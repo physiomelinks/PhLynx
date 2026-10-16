@@ -156,7 +156,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
 
   /** Simulates the whole model or the part, as the switch says. */
   function play() {
-    run(playScopeNodeIds.value)
+    run(playScopeNodeIds.value).catch(console.error)
   }
 
   // In the instance editor, a whole-model run that fails may have failed on another module, which running the

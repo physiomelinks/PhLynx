@@ -12,7 +12,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
     useVueFlow: () => ({ nodes, getSelectedNodes: computed(() => selected.value.map((id) => ({ id }))) }),
   }
 })
-const run = vi.hoisted(() => vi.fn())
+const run = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { fakeSimulation } = await import('../helpers/simulationMocks.js')
   return { useSimulation: () => fakeSimulation({ run }) }

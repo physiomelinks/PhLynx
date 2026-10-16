@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountWithPrime } from '../helpers/mounting.js'
 import { stubRowLayout } from '../helpers/rowLayout.js'
 
-const run = vi.hoisted(() => vi.fn())
+const run = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { fakeSimulation } = await import('../helpers/simulationMocks.js')
   return { useSimulation: () => fakeSimulation({ run }) }
