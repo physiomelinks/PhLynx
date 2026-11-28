@@ -774,8 +774,8 @@ describe('the area skins the pieces are drawn with', () => {
       expect(skinOf(onBulk, 'out')).toMatchObject({ ref: 'local:sea' })
       // A skin on the membrane is no area skin of its cell's.
       expect(skinOf(laidOut(cell({ membrane: { ref: 'local:cyto' } })), 'm')).toBeUndefined()
-      // One for something else is not drawn.
-      expect(skinOf(laidOut(cell({ bulk: { ref: 'local:sea' } })), 'm')).toBeUndefined()
+      // One chosen for another kind of area is drawn still, as for a fluid moved into a cell.
+      expect(skinOf(laidOut(cell({ bulk: { ref: 'local:sea' } })), 'm')).toMatchObject({ ref: 'local:sea' })
     } finally {
       setLoadedSkins([])
     }
@@ -834,10 +834,11 @@ describe('the line skins membranes are drawn with', () => {
     const skinOf = (layout, id) => layout.places.get(pieceKey(id)).membraneSkin
     expect(skinOf(laidOut(raw()), 'm')).toBe('bilayer')
     expect(skinOf(laidOut(raw('wall')), 'm')).toBe('wall')
-    // A double membrane is an organelle's alone: a cell's chosen one is drawn as a bilayer, the choice kept.
+    // A double membrane is offered for an organelle, but one chosen is drawn on a cell too, as for an organelle
+    // moved out of its cell.
     const doubled = laidOut(raw('double-membrane'))
     expect(skinOf(doubled, 'om')).toBe('double-membrane')
-    expect(skinOf(doubled, 'm')).toBe('bilayer')
+    expect(skinOf(doubled, 'm')).toBe('double-membrane')
   })
 })
 

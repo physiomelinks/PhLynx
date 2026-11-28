@@ -161,11 +161,15 @@ describe('planDeletion on a cell with no single inside', () => {
     expect(planDeletion(cardiomyocyte, [], { pieces: ['sarcolemma'] }).alongWith).toContain('t-tubule')
   })
 
-  it('says plainly why a segment can’t be deleted', () => {
+  it('deletes a segment, the one left becoming the cell’s inside', () => {
     const plan = planDeletion(rod, [], { pieces: ['inner-segment'] })
-    expect(plan.next).toBeNull()
-    expect(plan.errors).toHaveLength(1)
-    expect(plan.errors[0]).toMatch(/^It is part of the inside of a cell with no other inside/)
+    expect(plan.errors).toEqual([])
+    const ids = plan.next.map((piece) => piece.id)
+    expect(ids).not.toContain('inner-segment')
+    expect(plan.next.find((piece) => piece.id === 'plasma-membrane').encloses).toEqual(['outer-segment'])
+    // No longer docked inside its own membrane.
+    const docks = plan.next.find((piece) => piece.id === 'outer-segment').docks ?? []
+    expect(docks.some((dock) => dock.on === 'plasma-membrane' && dock.face === 'inside')).toBe(false)
   })
 })
 

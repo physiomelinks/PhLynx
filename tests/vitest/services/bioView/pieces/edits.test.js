@@ -96,11 +96,13 @@ describe('removePieces', () => {
     expect(byId(left, 'gj')).toMatchObject({ flux: 'flow', label: 'Tube' })
   })
 
-  it('leaves the pieces to say why when what is left doesn’t hold together', () => {
-    // The rod's segments are docked along its membrane with no inside of its own: without one, a stretch meets nothing.
+  it('makes the last segment of a cell with no single inside its inside, when the others go', () => {
+    // The rod's segments are docked along its membrane with no inside of its own: the one left fills it.
     const segment = rod.find((piece) => piece.kind === 'compartment' && piece.docks?.length)
-    const { errors } = validatePieces(removePieces(rod, [segment.id]).pieces)
-    expect(errors.length).toBeGreaterThan(0)
+    const left = valid(removePieces(rod, [segment.id]).pieces)
+    const membrane = left.find((piece) => piece.kind === 'membrane')
+    expect(membrane.encloses).toHaveLength(1)
+    expect(topologyOf(left).bulkOf(membrane.id)).toBe(membrane.encloses[0])
   })
 })
 
