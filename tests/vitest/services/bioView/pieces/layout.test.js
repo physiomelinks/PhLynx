@@ -952,3 +952,45 @@ describe('a docked compartment with something standing in it', () => {
     expect(layout.rects.get('sarcolemma')).toEqual(before.get('sarcolemma'))
   })
 })
+
+describe('what stands in a cell beside a compartment docked inside it that holds something', () => {
+  const overlaps = (a, b) => a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a)
+  const cell = (side, extra = []) => [
+    { id: 'cell', kind: 'compartment', label: 'Cell' },
+    { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame: { x: 0, y: 0, width: 520, height: 360 } },
+    {
+      id: 'domain',
+      kind: 'compartment',
+      label: 'Microdomain',
+      parent: 'cell',
+      docks: [{ on: 'pm', side, face: 'inside', from: 0, to: 1 }],
+    },
+    { id: 'pool', kind: 'compartment', label: 'Pool', parent: 'domain', frame: { x: 40, y: 40, width: 200, height: 160 } },
+    { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+    {
+      id: 'om',
+      kind: 'membrane',
+      label: 'OM',
+      encloses: ['lumen'],
+      parent: 'cell',
+      frame: { x: 60, y: 60, width: 200, height: 140 },
+    },
+    { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cell' },
+    ...extra,
+  ]
+
+  for (const side of ['top', 'bottom', 'left', 'right']) {
+    it(`is kept clear of one along the ${side}, the cell growing to hold them all`, () => {
+      const layout = laidOut(cell(side))
+      const { rects } = layout
+      const domain = rects.get('domain')
+      expect(contains(domain, rects.get('pool'))).toBe(true)
+      expect(contains(rects.get('pm'), domain)).toBe(true)
+      expect(overlaps(domain, rects.get('om'))).toBe(false)
+      expect(overlaps(domain, rects.get('zone'))).toBe(false)
+      expect(contains(rects.get('pm'), rects.get('om'))).toBe(true)
+      // The same laid out again: nothing goes back and forth.
+      expect(laidOut(cell(side)).rects).toEqual(rects)
+    })
+  }
+})

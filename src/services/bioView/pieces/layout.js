@@ -691,6 +691,15 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const bulks = new Map(membranes.map((membrane) => [topology.bulkOf(membrane.id), membrane.id]))
   bulks.delete(null)
   const isDocked = (compartment) => !!compartment.docks?.length
+  /** How far a compartment docked inside a membrane reaches in from it. */
+  const insideDepthOf = (compartment) =>
+    Math.max(compartment.depth ?? INNER_DEPTH, grown.depths.get(compartment.id) ?? 0)
+  /** Where a dock inside a membrane's side puts its compartment, in from the stretch it is docked to. */
+  const insideDockBox = (rect, dock, depth) => {
+    const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
+    const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
+    return between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y })
+  }
   const isEnclosed = (compartment) => !!topology.enclosureOf(compartment.id)
   /** A compartment that stands by its own frame: neither docked nor filling a membrane. */
   const isFree = (piece) => piece.kind === 'compartment' && !isDocked(piece) && !isEnclosed(piece)
@@ -844,6 +853,26 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       })
   }
 
+  /** The compartments docked along one side inside each membrane that hold something, by the membrane. */
+  const holdingInside = new Map()
+  for (const compartment of ofKind('compartment')) {
+    const [dock] = compartment.docks ?? []
+    if (compartment.docks?.length !== 1 || dock.face !== 'inside' || !dock.side) continue
+    if (byId.get(dock.on)?.kind !== 'membrane' || !standing.has(compartment.id)) continue
+    holdingInside.set(dock.on, [...(holdingInside.get(dock.on) ?? []), compartment])
+  }
+  /**
+   * What each compartment docked inside a membrane that holds something keeps clear of what stands in its cell, from
+   * the cell's corner, as big as `size`: where it is drawn (see placeDocked), as foldsIn gives a fold's.
+   */
+  const holdingDocksIn = (membraneId, size) => {
+    const rect = { x: 0, y: 0, width: size.width, height: size.height }
+    return (holdingInside.get(membraneId) ?? []).map((compartment) => {
+      const [dock] = compartment.docks
+      return { edge: dock.side, box: insideDockBox(rect, dock, insideDepthOf(compartment)) }
+    })
+  }
+
   /**
    * Lays out what stands in a container whose inside is `width` wide (and `height` high, as it is laid out now),
    * from its corner. In a cell, all of it is kept clear of the cell's folds.
@@ -855,7 +884,9 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const others = list.filter((piece) => piece.kind !== 'zone')
     others.forEach(measure)
     const membraneId = containerId && bulks.get(containerId)
-    const folds = membraneId ? foldsIn(membraneId, { width, height }) : []
+    // Compartments docked inside it that hold something are kept clear of too, as its folds are.
+    const docked = membraneId ? holdingDocksIn(membraneId, { width, height }) : []
+    const folds = membraneId ? [...foldsIn(membraneId, { width, height }), ...docked] : []
     const margins = containerId ? zoneMargins(containerId) : { top: 0, right: 0, bottom: 0, left: 0 }
     // Rows of zones start below its name, where that is in its upper-left corner, so a zone dropped in leaves the
     // name where it was; a zone moved there by the user moves the name instead.
@@ -901,7 +932,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     // over a row anything with a frame stands in or comes within a margin of, so a zone dropped in is drawn in a
     // spare place touching nothing, for the user to move where they want it.
     let row = 0
-    const placed = framed.map((piece) => rel.get(piece.id))
+    const placed = [...framed.map((piece) => rel.get(piece.id)), ...docked.map(({ box }) => box)]
     const isTaken = (band) =>
       placed.some((rect) =>
         overlapping(
@@ -1222,11 +1253,9 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const rect = rects.get(target.id)
       if (!rect) continue
       if (dock.face === 'inside') {
-        const depth = Math.max(compartment.depth ?? INNER_DEPTH, grown.depths.get(compartment.id) ?? 0)
+        const depth = insideDepthOf(compartment)
         reach = Math.max(reach, depth)
-        const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
-        const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
-        parts.push(between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y }))
+        parts.push(insideDockBox(rect, dock, depth))
         continue
       }
       // Outside: out by its depth, and in under the membrane's rounded corners, which are drawn over it.
@@ -1337,7 +1366,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       }
       const depth = Math.ceil(reach + short)
       wants.depths.set(compartment.id, depth)
-      if (isInside && hostRect) floorOf(axis, Math.max(hostRect[axis] + short, depth + 2 * INNER_INSET))
+      // What stands in its cell moves clear of it, or the cell grows for that (see holdingDocksIn).
+      if (isInside && hostRect) floorOf(axis, depth + 2 * INNER_INSET)
     }
   }
   // One docked to a membrane that stands in another docked compartment waits for that one to be placed.
