@@ -866,3 +866,89 @@ describe('a compartment docked to a membrane side and a fold', () => {
     expect(placeOf(template).form).toBe('inner')
   })
 })
+
+describe('a docked compartment with something standing in it', () => {
+  const frame = { x: 100, y: 100, width: 420, height: 300 }
+  const cell = (extra) => [
+    { id: 'cell', kind: 'compartment', label: 'Cell' },
+    { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame },
+    ...extra,
+  ]
+  const holding = (dock, more = {}) =>
+    cell([
+      { id: 'fluid', kind: 'compartment', label: 'Fluid', docks: [{ on: 'pm', from: 0, to: 1, ...dock }], ...more },
+      {
+        id: 'pool',
+        kind: 'compartment',
+        label: 'Pool',
+        parent: 'fluid',
+        frame: { x: 60, y: 50, width: 320, height: 240 },
+      },
+      { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'fluid' },
+    ])
+
+  for (const side of ['top', 'bottom', 'left', 'right']) {
+    it(`reaches further out from a ${side} side until it holds it, its cell where it was`, () => {
+      const layout = laidOut(holding({ side, face: 'outside' }))
+      const fluid = layout.rects.get('fluid')
+      expect(contains(fluid, layout.rects.get('pool'))).toBe(true)
+      expect(contains(fluid, layout.rects.get('zone'))).toBe(true)
+      // What stands in it is clear of the cell it is against.
+      const host = layout.rects.get('pm')
+      const pool = layout.rects.get('pool')
+      const apart = right(pool) <= host.x || pool.x >= right(host) || bottom(pool) <= host.y || pool.y >= bottom(host)
+      expect(apart).toBe(true)
+      expect(host).toMatchObject({ x: frame.x, y: frame.y })
+    })
+  }
+
+  it('keeps a depth it was given that is more than it needs', () => {
+    const layout = laidOut(holding({ side: 'bottom', face: 'outside' }, { depth: 600 }))
+    expect(layout.rects.get('fluid').height).toBe(600 + CELL_RADIUS)
+    expect(layout.rects.get('pm')).toEqual(frame)
+  })
+
+  it('has its cell grow until its stretch of a side is long enough', () => {
+    const layout = laidOut(holding({ side: 'top', face: 'outside', from: 0.5, to: 1 }))
+    const fluid = layout.rects.get('fluid')
+    expect(contains(fluid, layout.rects.get('pool'))).toBe(true)
+    // Half the side holds what needs more than 380 across.
+    expect(layout.rects.get('pm').width).toBeGreaterThan(760)
+    expect(layout.rects.get('pm')).toMatchObject({ x: frame.x, y: frame.y, height: frame.height })
+  })
+
+  it('docked inside a side, reaches further in, its cell growing to hold it', () => {
+    const layout = laidOut(holding({ side: 'bottom', face: 'inside', from: 0, to: 1 }, { parent: 'cell' }))
+    const fluid = layout.rects.get('fluid')
+    expect(contains(fluid, layout.rects.get('pool'))).toBe(true)
+    expect(contains(layout.rects.get('pm'), fluid)).toBe(true)
+    expect(layout.rects.get('pm').height).toBeGreaterThan(frame.height)
+  })
+
+  it('as a segment of a cell with no single inside, has the cell grow on both axes', () => {
+    const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+    const before = laidOut(rod).rects
+    const layout = laidOut([
+      ...rod,
+      {
+        id: 'pool',
+        kind: 'compartment',
+        label: 'Pool',
+        parent: 'inner-segment',
+        frame: { x: 40, y: 40, width: before.get('inner-segment').width + 100, height: 400 },
+      },
+    ])
+    expect(contains(layout.rects.get('inner-segment'), layout.rects.get('pool'))).toBe(true)
+    expect(contains(layout.rects.get('plasma-membrane'), layout.rects.get('inner-segment'))).toBe(true)
+    expect(layout.rects.get('plasma-membrane').width).toBeGreaterThan(before.get('plasma-membrane').width)
+    expect(layout.rects.get('plasma-membrane').height).toBeGreaterThan(before.get('plasma-membrane').height)
+  })
+
+  it('leaves a cleft between two membranes as it is', () => {
+    const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
+    const before = laidOut(cardiomyocyte).rects
+    const layout = laidOut([...cardiomyocyte, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
+    expect(layout.rects.get('cleft')).toEqual(before.get('cleft'))
+    expect(layout.rects.get('sarcolemma')).toEqual(before.get('sarcolemma'))
+  })
+})

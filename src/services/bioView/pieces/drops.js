@@ -791,7 +791,9 @@ export function previewDrop(scene, drop, choice) {
     if (before.has(place.piece)) {
       // A compartment or cell made bigger to fit what the drop adds, or pushed out of the way of one that is.
       const was = GROWING_KINDS.has(place.kind) && scene.rects.get(place.piece)
-      if (was && place.rect && isMoved(place.rect, was)) {
+      // A docked compartment grown for what the drop puts in it may move its corner too: it grows all the same.
+      const isDockGrown = !!scene.byId.get(place.piece)?.docks?.length && was && place.rect && isLarger(place.rect, was)
+      if (was && place.rect && isMoved(place.rect, was) && !isDockGrown) {
         grown.push({ type: 'moves', kind: place.kind, label: place.label, rect: place.rect, was })
       } else if (was && place.rect && isLarger(place.rect, was)) {
         grown.push({ type: 'grows', kind: place.kind, label: place.label, rect: place.rect, was })

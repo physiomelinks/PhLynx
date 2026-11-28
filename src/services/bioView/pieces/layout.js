@@ -648,7 +648,39 @@ export function siteRolesOf(pieces, nodes) {
  *   module, a membrane's); rects: piece id -> where it is drawn (a bulk has its membrane's); sites: every site, as
  *   layoutPhysiology gives a template's, for the drop prompts.
  */
-export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
+export function layoutPieces(pieces, options) {
+  const grown = { depths: new Map(), floors: new Map() }
+  let laid = layoutOnce(pieces, options, grown)
+  // A docked compartment too small for what stands in it reaches further from its membrane, or the cell it is
+  // against grows until its stretch is long enough, and all is laid out again with that: until everything fits.
+  for (let pass = 0; laid.wants && pass < GROW_PASSES; pass++) {
+    for (const [id, depth] of laid.wants.depths) grown.depths.set(id, Math.max(grown.depths.get(id) ?? 0, depth))
+    for (const [id, floor] of laid.wants.floors) {
+      const had = grown.floors.get(id) ?? { width: 0, height: 0 }
+      grown.floors.set(id, { width: Math.max(had.width, floor.width), height: Math.max(had.height, floor.height) })
+    }
+    laid = layoutOnce(pieces, options, grown)
+  }
+  return { places: laid.places, rects: laid.rects, sites: laid.sites }
+}
+
+/** How many times a layout is done again for docked compartments still too small for what stands in them. */
+const GROW_PASSES = 6
+/** The least share of a side a dock's stretch is taken to be, in working out how long the side must be for it. */
+const LEAST_SHARE = 0.05
+
+/**
+ * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
+ * `grown` says.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {Object} [options] - As layoutPieces takes.
+ * @param {{depths: Map<string, number>, floors: Map<string, {width: number, height: number}>}} grown - depths: by
+ *   docked compartment, how far it reaches at least; floors: by membrane, how big it is at least.
+ * @returns {{places: Map, rects: Map, sites: Array, wants: {depths: Map, floors: Map}|null}} wants: what `grown`
+ *   would need to say for every docked compartment to fit what stands in it; null where they all do.
+ */
+function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const topology = topologyOf(pieces)
   const { occupants } = boundToPieces(pieces, nodes)
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
@@ -945,6 +977,9 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
         widthsOf(piece.id),
         least,
       )
+      // At least as big as the compartments docked to it need it, for what stands in them.
+      const floor = grown.floors.get(piece.id)
+      if (floor) size = { width: Math.max(size.width, floor.width), height: Math.max(size.height, floor.height) }
       const bulk = topology.bulkOf(piece.id)
       if (bulk) {
         // Grown for what stands in it; and again while that moves round its folds, which move as it grows. Its size is
@@ -1148,6 +1183,8 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
   /** Places a docked compartment, once what it is docked to has a place; false while it hasn't. */
   function placeDocked(compartment) {
     const parts = []
+    // How far it reaches from the sides it is docked to, as it is drawn.
+    let reach = 0
     const face = compartment.docks.every((dock) => dock.face === 'outside') ? 'outside' : 'inside'
     const sides = new Set(compartment.docks.map((dock) => dock.side).filter(Boolean))
     for (const dock of compartment.docks) {
@@ -1185,16 +1222,20 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
       const rect = rects.get(target.id)
       if (!rect) continue
       if (dock.face === 'inside') {
-        const depth = compartment.depth ?? INNER_DEPTH
+        const depth = Math.max(compartment.depth ?? INNER_DEPTH, grown.depths.get(compartment.id) ?? 0)
+        reach = Math.max(reach, depth)
         const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
         const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
         parts.push(between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y }))
         continue
       }
       // Outside: out by its depth, and in under the membrane's rounded corners, which are drawn over it.
-      const depth =
+      const depth = Math.max(
         compartment.depth ??
-        (sides.size > 2 ? SURROUND_DEPTH : isHorizontal(dock.side) ? REGION_HEIGHT : SIDE_REGION_WIDTH)
+          (sides.size > 2 ? SURROUND_DEPTH : isHorizontal(dock.side) ? REGION_HEIGHT : SIDE_REGION_WIDTH),
+        grown.depths.get(compartment.id) ?? 0,
+      )
+      reach = Math.max(reach, depth)
       const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -CELL_RADIUS)
       const [r] = sideLine(rect, dock.side, dock.from, dock.from, depth)
       parts.push(between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y }))
@@ -1231,10 +1272,73 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
     }
     // What stands in it, from its corner.
     if (standing.has(compartment.id)) {
-      arrange(compartment.id, rect.width)
+      const inside = arrange(compartment.id, rect.width)
+      // Too small for it, it is laid out again reaching further, or with its membrane bigger (see wantRoom).
+      if (!foldGap(compartment) && !sideGap(compartment)) {
+        // Out from a top or left side, its far end from its corner runs in under the membrane's rounded corners,
+        // which what stands in it keeps clear of.
+        const [side] = sides
+        const under = face === 'outside' && sides.size === 1 && (side === 'top' || side === 'left') ? CELL_RADIUS : 0
+        const width = Math.max(inside.width ? inside.width + ROOM_INSIDE : 0, inside.zonesNeed)
+        const height = Math.max(inside.height ? inside.height + ROOM_INSIDE : 0, inside.zonesHeight)
+        const named = heightForName(compartment.id, 'region', {
+          width: rect.width,
+          height: Math.max(height, rect.height),
+        })
+        wantRoom(compartment, rect, reach, {
+          width: width + (side === 'left' ? under : 0),
+          height: Math.max(height + (side === 'top' ? under : 0), named),
+        })
+      }
       placeIn(compartment.id, rect)
     }
     return true
+  }
+  /** What `grown` would need to say for the docked compartments to fit what stands in them (see layoutOnce). */
+  const wants = { depths: new Map(), floors: new Map() }
+  /**
+   * Notes what a docked compartment drawn too small for what stands in it needs: across the side it is docked to, to
+   * reach further from it, and inside a membrane, the membrane to be that much bigger; along the side, the membrane
+   * to be long enough for its stretch of it to be. Only one docked to the sides of one membrane, on one face, has
+   * its membrane grown; a band along several cells only reaches further.
+   *
+   * @param {Object} compartment
+   * @param {Object} rect - Where it is drawn.
+   * @param {number} reach - How far it reaches from its sides, as drawn.
+   * @param {{width: number, height: number}} need - How big what stands in it needs it.
+   */
+  function wantRoom(compartment, rect, reach, need) {
+    const { docks } = compartment
+    if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return
+    const isInside = docks.every((dock) => dock.face === 'inside')
+    if (!isInside && docks.some((dock) => dock.face === 'inside')) return
+    const hosts = new Set(docks.map((dock) => dock.on))
+    const host = hosts.size === 1 ? docks[0].on : null
+    const hostRect = host && rects.get(host)
+    const floorOf = (axis, least) => {
+      const had = wants.floors.get(host) ?? { width: 0, height: 0 }
+      wants.floors.set(host, { ...had, [axis]: Math.max(had[axis], Math.ceil(least)) })
+    }
+    for (const axis of ['width', 'height']) {
+      const short = need[axis] - rect[axis]
+      if (short < 0.5) continue
+      const along = docks.filter((dock) => isHorizontal(dock.side) === (axis === 'width'))
+      if (along.length) {
+        if (!hostRect) continue
+        const from = Math.min(...along.map((dock) => dock.from ?? 0))
+        const to = Math.max(...along.map((dock) => dock.to ?? 1))
+        floorOf(axis, hostRect[axis] + short / Math.max(LEAST_SHARE, to - from))
+        continue
+      }
+      // Docked to both of the sides it lies between, it is as big as its membrane is.
+      if (isInside && hostRect && new Set(docks.map((dock) => dock.side)).size > 1) {
+        floorOf(axis, hostRect[axis] + short)
+        continue
+      }
+      const depth = Math.ceil(reach + short)
+      wants.depths.set(compartment.id, depth)
+      if (isInside && hostRect) floorOf(axis, Math.max(hostRect[axis] + short, depth + 2 * INNER_INSET))
+    }
   }
   // One docked to a membrane that stands in another docked compartment waits for that one to be placed.
   let pending = ofKind('compartment').filter(isDocked)
@@ -1622,5 +1726,5 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
       })
   }
 
-  return { places, rects, sites }
+  return { places, rects, sites, wants: wants.depths.size || wants.floors.size ? wants : null }
 }
