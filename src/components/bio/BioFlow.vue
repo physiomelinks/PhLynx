@@ -524,6 +524,7 @@ import SpeciesPlaybackBar from './SpeciesPlaybackBar.vue'
 import SanitisedInput from '../SanitisedInput.vue'
 import { useBioNodes } from '../../composables/useBioNodes'
 import { useBioEdits } from '../../composables/useBioEdits'
+import { usePlacementLinks } from '../../composables/usePlacementLinks'
 import { useBioImages } from '../../composables/useBioImages'
 import { isImageFileDrag } from '../../services/bioView/images'
 import {
@@ -551,7 +552,7 @@ import {
 import { connectionsMenu } from '../../services/bioView/connections'
 import { primeMenuItems } from '../../services/bioView/menus'
 import { SKIN_ASPECT, SKIN_LIMITS, SKIN_MODES, skinHref } from '../../services/bioView/skins'
-import { PIECES_INSTANCE, boundToPieces, layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
@@ -564,7 +565,6 @@ import {
   resolveTubeEnd,
 } from '../../services/bioView/pieces/drops'
 import {
-  mergeFreeSpans,
   relabelPiece,
   removeDock,
   replaceImage,
@@ -593,12 +593,10 @@ import { NO_SKIN, allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../se
 import { skinLibraryFile } from '../../services/bioView/skinLibrary'
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
 import { problemLabel, readTemplateFile, summariseProblems, templateFile } from '../../services/bioView/templateFiles'
-import { dropLabel, hasPorts, isPlacementEdge, siteLabel, siteLinks, staleLinks } from '../../services/bioView/links'
-import { isPlaceholder, isPlaceholderNameFor, placeholderName } from '../../services/bioView/placeholders'
+import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/bioView/links'
+import { isPlaceholder } from '../../services/bioView/placeholders'
 import {
   isPieceModule,
-  modulesOf,
-  owedSites,
   pieceNameOf,
   pieceNames,
   piecesByModuleName,
@@ -710,6 +708,22 @@ const {
   nameError,
   renameInstance,
 } = useBioEdits()
+// What keeps the placement edges and each piece's module in line with the pieces, shared with the diagram's Delete.
+const {
+  connectToNeighbours,
+  dropStaleLinks,
+  editPieces,
+  fillOwedModules,
+  moduleOfPiece,
+  neighbourSites,
+  neighboursAt,
+  neighboursOf,
+  withOwedModules,
+} = usePlacementLinks({
+  createInstance: () => props.createInstance,
+  connectInstances: () => props.connectInstances,
+  disconnectInstances: () => props.disconnectInstances,
+})
 const { chooseImage, keepImageFile } = useBioImages()
 
 onMounted(() => loadSidecars())
@@ -831,142 +845,6 @@ function trackDrag(point, target) {
   // A dragover repeats while the pointer rests.
   if (point.x !== pointer.value?.x || point.y !== pointer.value?.y) pointer.value = point
   if (targetKey(target) !== targetKey(activeTarget.value)) activeTarget.value = target
-}
-
-/**
- * The sites of the pieces next to a site, which a module dropped there connects to: the topology's neighbours.
- *
- * @param {Object} site - A drop target.
- * @returns {Array<{ref: string, relation: string}>}
- */
-function neighbourSites(site) {
-  const parsed = parseSiteRef(site.ref)
-  if (parsed?.instance !== PIECES_INSTANCE || !piecesStore.pieces.length) return []
-  return topologyOf(piecesStore.pieces)
-    .neighbours(parsed.path)
-    .map(({ path, relation }) => ({ ref: pieceSiteRef(path), relation }))
-}
-
-/** The nodes a node dropped on a site connects to: those on the sites next to it not joined to it yet. */
-const neighboursAt = (site, id) =>
-  neighbourNodes(siteTargets.value, neighbourSites(site), { id, edges: main.edges.value })
-
-/**
- * Joins a node just bound to a site of the pieces to the nodes on the sites next to it, in the current step, by the
- * links the site's relationships make (see siteLinks).
- *
- * @param {string} id
- * @param {Object} site - The drop target it was bound to.
- * @returns {Promise<void>}
- */
-async function connectToNeighbours(id, site) {
-  if (!props.connectInstances) return
-  const links = siteLinks(id, site.role, neighboursAt(site, id))
-  if (links.length) await props.connectInstances(links)
-}
-
-/**
- * Every node a node lies next to where it is placed now, joined to it or not: those on the sites next to its
- * site of the pieces.
- *
- * @param {string} id
- * @returns {Array<string>}
- */
-function placedNeighbours(id) {
-  const place = layout.value.get(id)
-  if (!place?.instance || !place.site) return []
-  return neighbourNodes(siteTargets.value, neighbourSites({ ref: place.site }), { id }).map((n) => n.id)
-}
-
-/**
- * Where some nodes lie before they move: each one's neighbours (see placedNeighbours).
- *
- * @param {Array<string>} ids
- * @returns {Map<string, Array<string>>}
- */
-const neighboursOf = (ids) => new Map(ids.map((id) => [id, placedNeighbours(id)]))
-
-/**
- * Takes away, in the current step, the edges placement made between nodes just moved and the neighbours they
- * left, so a protein moved to another facet no longer joins the fluid it left. An edge to such a neighbour drawn
- * or edited by hand stays, and the user is told (see staleLinks). Run once the move is applied; a fresh drop's
- * links follow it.
- *
- * @param {Map<string, Array<string>>} before - From neighboursOf, taken before the move.
- * @returns {Promise<void>}
- */
-async function dropStaleLinks(before) {
-  if (!props.disconnectInstances || !before.size) return
-  // The layout as the move leaves it.
-  await nextTick()
-  const remove = new Map()
-  const keep = new Map()
-  for (const [id, was] of before) {
-    const stale = staleLinks(id, was, placedNeighbours(id), main.edges.value)
-    stale.remove.forEach((edge) => remove.set(edge.id, edge))
-    stale.keep.forEach((edge) => keep.set(edge.id, edge))
-  }
-  if (remove.size) await props.disconnectInstances([...remove.keys()])
-  if (!keep.size) return
-  const names = [...keep.values()].map((edge) => `${nameOf(edge.source)} → ${nameOf(edge.target)}`).join(', ')
-  const many = keep.size > 1
-  notify.info({
-    title: many ? 'Connections kept' : 'Connection kept',
-    message:
-      `${names} ${many ? 'were' : 'was'} drawn or edited by hand, so ${many ? 'they stay' : 'it stays'} ` +
-      'though its modules are no longer neighbours.',
-  })
-}
-
-/** Each tube's label, by its id. */
-const labelsOfTubes = () =>
-  new Map(piecesStore.pieces.filter((piece) => piece.kind === 'tube').map((piece) => [piece.id, piece.label]))
-
-/**
- * Renames the module of each tube an edit renamed for what it now carries (a gap junction become a bridge), where
- * the module still has the name it was given for the tube's old label: one the user named keeps its name.
- *
- * @param {Map<string, string>} before - From labelsOfTubes, taken before the edit.
- * @returns {Promise<void>}
- */
-async function renameTubeModules(before) {
-  for (const [id, label] of labelsOfTubes()) {
-    const was = before.get(id)
-    const module = was && was !== label ? moduleOfPiece(id) : null
-    if (!module || !isPlaceholderNameFor(nameOf(module), was)) continue
-    const others = main.nodes.value.filter((node) => node.id !== module).map((node) => node.data?.name)
-    const name = placeholderName(label, others)
-    if (name) await renameInstance(module, name)
-  }
-}
-
-/** The modules on a site of the pieces. */
-const placedModuleIds = () =>
-  [...layout.value].filter(([id, place]) => place?.instance && place.site && main.findNode(id)).map(([id]) => id)
-
-/**
- * Brings the placement edges in line with the pieces after an edit of them moved what lies next to what, as a
- * reparented cell, a re-docked compartment or a re-ended tube does: the placement edges to neighbours a module
- * left go (see dropStaleLinks), and it is joined to the ones it gained, by the links its site makes (see
- * siteLinks). Only new neighbours are joined, so an edge the user took away between neighbours that stay is not
- * put back. Run in the edit's step.
- *
- * @param {Map<string, Array<string>>} before - From neighboursOf, taken before the edit.
- * @returns {Promise<void>}
- */
-async function relinkPlaced(before) {
-  await dropStaleLinks(before)
-  if (!props.connectInstances) return
-  for (const id of placedModuleIds()) {
-    const ref = layout.value.get(id)?.site
-    const site = ref && siteTargets.value.find((target) => target.ref === ref)
-    if (!site) continue
-    const was = new Set(before.get(id) ?? [])
-    const gained = neighboursAt(site, id).filter((other) => !was.has(other.id))
-    const links = siteLinks(id, site.role, gained)
-    // Each made in turn, so its far end sees it as joined and doesn't make it again.
-    if (links.length) await props.connectInstances(links)
-  }
 }
 
 /** Whether a replace confirmation is open, so the workspace's shortcuts wait. */
@@ -1691,80 +1569,6 @@ async function takeOut(id, plan, type) {
 
 // ── Editing the pieces ─────────────────────────────────────────────────
 /**
- * Makes an edit and gives each compartment, membrane and tube it leaves with no module a new, empty one, all as one
- * step: none is ever without a module (see pieces/pairing.js).
- *
- * @param {string} type - The step's type.
- * @param {() => Promise<boolean>} edit - Whether it made a change.
- * @returns {Promise<boolean>}
- */
-async function withOwedModules(type, edit) {
-  history.startBatch()
-  try {
-    const before = neighboursOf(placedModuleIds())
-    const tubeLabels = labelsOfTubes()
-    const done = await edit()
-    if (done) {
-      await fillOwedModules()
-      await relinkPlaced(before)
-      await renameTubeModules(tubeLabels)
-    }
-    return done
-  } finally {
-    history.endBatch(type)
-  }
-}
-
-/**
- * Replaces the pieces with an edit of them, as one step, each compartment, membrane and tube left with no module
- * given one (see withOwedModules). Every edit of the pieces made here goes through it.
- *
- * @param {ReadonlyArray<Object>} next - Validated.
- * @param {string} [type='bio-pieces-edit']
- * @returns {Promise<boolean>}
- */
-const editPieces = (next, type = 'bio-pieces-edit') =>
-  withOwedModules(type, () => editPiecesOnly(joinFreeStretches(next), type))
-
-/**
- * The pieces with the stretches of each membrane side that nothing keeps apart any more joined back up (see
- * mergeFreeSpans), as a dock that left, or a compartment that went, leaves them: so docking and undocking again
- * leaves a side as it was.
- *
- * @param {ReadonlyArray<Object>} pieces - Validated.
- * @returns {ReadonlyArray<Object>}
- */
-function joinFreeStretches(pieces) {
-  const { occupants } = boundToPieces(pieces, main.nodes.value)
-  const occupied = new Set([...occupants].filter(([, ids]) => ids.length).map(([path]) => path))
-  const raw = mergeFreeSpans(pieces, occupied)
-  return (raw && validatePieces(raw).pieces) || pieces
-}
-
-/**
- * Gives each compartment, membrane and tube with no module a new, empty one, named for it and joined to what is next
- * to it, in the step already open.
- *
- * @returns {Promise<void>}
- */
-async function fillOwedModules() {
-  const module = newModule()
-  if (!module || !props.createInstance) return
-  for (const site of owedSites(piecesStore.pieces, main.nodes.value)) {
-    const ref = pieceSiteRef(site.path)
-    // Named for the piece, which is drawn by its module's name.
-    const name = placeholderName(
-      site.label,
-      main.nodes.value.map((node) => node.data?.name)
-    )
-    const id = props.createInstance(module, { site: ref }, { name })
-    // The layout takes it in before it is joined to its neighbours, as the next one is to it.
-    await nextTick()
-    await connectToNeighbours(id, { ref, role: site.role })
-  }
-}
-
-/**
  * Keeps an edit to the pieces as one step, or says why it can't be made.
  *
  * @param {Array<Object>|null} raw - What an edit gives (see pieces/edits.js), or null when it can't be made.
@@ -1790,14 +1594,6 @@ const namedPieceOf = (place) => (place.kind === 'cell' ? place.bulk ?? place.pie
  * inside of its own (all of it docked compartments) has none.
  */
 const skinnedPieceOf = (place) => (place.kind === 'cell' ? place.bulk : place.piece)
-
-/**
- * The module a piece is, if it has one: a compartment's, membrane's or tube's, which is its one name.
- *
- * @param {string} pieceId
- * @returns {string|null} Its node id.
- */
-const moduleOfPiece = (pieceId) => [...modulesOf(piecesStore.pieces, main.nodes.value, [pieceId])][0] ?? null
 
 /**
  * Names a cell or compartment from the field its name becomes on a click: its module, as the diagram renames an

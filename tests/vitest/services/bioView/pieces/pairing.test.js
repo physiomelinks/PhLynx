@@ -14,6 +14,7 @@ import {
   piecesByModuleName,
   piecesOrphanedBy,
   piecesOwed,
+  placedSites,
 } from '../../../../../src/services/bioView/pieces/pairing.js'
 
 const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
@@ -199,5 +200,29 @@ describe('pieceNameOf', () => {
     expect(pieceNameOf(scene(), nodes, 'bath')).toBe('Saline')
     expect(pieceNameOf(scene(), nodes, 'cell')).toBe('Cell')
     expect(pieceNameOf(scene(), nodes, 'nowhere')).toBe('nowhere')
+  })
+})
+
+describe('placedSites', () => {
+  it('gives each site the modules the layout draws on it, so neighbours are the same from either view', () => {
+    const { pieces } = validatePieces(cardiomyocyte)
+    const nodes = [
+      node('cytosol', 'pieces/myocyte'),
+      node('lumen', 'pieces/sr'),
+      node('wall', 'pieces/sarcolemma'),
+      node('pump', `pieces/${layoutPieces(pieces).sites.find((site) => site.kind === 'slots').path}`),
+      node('loose', null),
+    ]
+    const pick = ({ ref, role, kind, occupant, occupants }) => ({
+      ref,
+      role,
+      kind,
+      occupant: occupant ?? null,
+      occupants: kind === 'slots' ? occupants : [],
+    })
+    const byRef = (a, b) => a.ref.localeCompare(b.ref)
+    const drawn = layoutPieces(pieces, { nodes }).sites.map(pick).sort(byRef)
+    expect(placedSites(pieces, nodes).map(pick).sort(byRef)).toEqual(drawn)
+    expect(placedSites([], nodes)).toEqual([])
   })
 })

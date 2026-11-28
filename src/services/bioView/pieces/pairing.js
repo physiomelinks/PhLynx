@@ -160,3 +160,28 @@ export function compartmentsFor(pieces, nodes) {
   }
   return { pieces: [...raw], sites }
 }
+
+/**
+ * The sites of the pieces with the modules on each, as neighbourNodes reads drop targets: enough to tell which
+ * modules lie next to which, from the pieces and the nodes alone, so it holds whichever view is showing.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {Array<{id: string, data?: Object}>} nodes
+ * @returns {Array<{ref: string, role: string, kind: 'single'|'slots', label: string, occupants: string[],
+ *   occupant: string|null}>}
+ */
+export function placedSites(pieces, nodes) {
+  if (!pieces.length) return []
+  const { occupants } = boundToPieces(pieces, nodes)
+  return topologyOf(pieces).sites.map(({ path, role, kind, label }) => {
+    const members = occupants.get(path) ?? []
+    return {
+      ref: pieceSiteRef(path),
+      role,
+      kind,
+      label,
+      occupants: kind === 'slots' ? members : [],
+      occupant: kind === 'single' ? (members[0] ?? null) : null,
+    }
+  })
+}
