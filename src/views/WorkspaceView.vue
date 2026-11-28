@@ -775,7 +775,7 @@ import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../composables/useW
 import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
 import { owedSites, pieceNameOf, piecesOrphanedBy, piecesOwed } from '../services/bioView/pieces/pairing'
 import { topologyOf } from '../services/bioView/pieces/topology'
-import { useBioEdits } from '../composables/useBioEdits'
+import { usePlacementLinks } from '../composables/usePlacementLinks'
 import { usePiecePairing } from '../composables/usePiecePairing'
 import { pieceSiteRef } from '../services/bioView/pieces/layout'
 import { placeholderName } from '../services/bioView/placeholders'
@@ -953,7 +953,13 @@ const omexStore = useOmexStore()
 const bioPiecesStore = useBioPiecesStore()
 const viewMode = useViewModeStore()
 const pairing = usePiecePairing()
-const { editPieces } = useBioEdits()
+// An edit of the pieces made from the diagram, as the physiology view makes its own: each module left on a piece
+// is joined to the neighbours the edit gave it (see usePlacementLinks). Called only by deleteDiagramSelection.
+const { editPieces } = usePlacementLinks({
+  createInstance: () => createBioInstance,
+  connectInstances: () => connectBioInstances,
+  disconnectInstances: () => disconnectBioInstances,
+})
 
 /**
  * Whether the diagram's selection holds a compartment's, membrane's or tube's module, which is that piece: its Delete
