@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+
+import { BUILT_IN_PIECE_TEMPLATES } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
+import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
+import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+
+/**
+ * Pins where everything is drawn, for layouts in which no docked compartment holds anything: a docked compartment
+ * grows for what stands in it, and nothing else about the layout may change for that. A change here is a change to
+ * every such workspace, so update the snapshot only on purpose.
+ */
+const valid = (raw) => {
+  const { pieces, errors } = validatePieces(raw)
+  expect(errors).toEqual([])
+  return pieces
+}
+const drawn = (pieces, options) => {
+  const { rects, places } = layoutPieces(pieces, options)
+  return { rects: Object.fromEntries([...rects].sort()), places: Object.fromEntries([...places].sort()) }
+}
+
+const cell = (extra = [], membrane = {}) => [
+  { id: 'cell', kind: 'compartment', label: 'Cell' },
+  {
+    id: 'pm',
+    kind: 'membrane',
+    label: 'PM',
+    encloses: ['cell'],
+    frame: { x: 100, y: 100, width: 420, height: 300 },
+    ...membrane,
+  },
+  ...extra,
+]
+
+describe('layouts with nothing in a docked compartment', () => {
+  for (const template of BUILT_IN_PIECE_TEMPLATES) {
+    it(`draws the ${template.id} template where it did`, () => {
+      expect(drawn(valid(template.pieces))).toMatchSnapshot()
+    })
+  }
+
+  it('draws a compartment docked outside along part of a side, with a depth, where it did', () => {
+    const pieces = valid(
+      cell([
+        {
+          id: 'fluid',
+          kind: 'compartment',
+          label: 'Fluid',
+          depth: 180,
+          docks: [{ on: 'pm', side: 'right', face: 'outside', from: 0.2, to: 0.7 }],
+        },
+      ]),
+    )
+    expect(drawn(pieces)).toMatchSnapshot()
+  })
+
+  it('draws a compartment docked inside a cell that holds a zone and an organelle where it did', () => {
+    const pieces = valid(
+      cell([
+        { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cell' },
+        { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+        { id: 'om', kind: 'membrane', label: 'OM', encloses: ['lumen'], parent: 'cell' },
+        {
+          id: 'domain',
+          kind: 'compartment',
+          label: 'Microdomain',
+          parent: 'cell',
+          docks: [{ on: 'pm', side: 'bottom', face: 'inside', from: 0.1, to: 0.6 }],
+        },
+        {
+          id: 'top',
+          kind: 'compartment',
+          label: 'Subspace',
+          parent: 'cell',
+          docks: [{ on: 'pm', side: 'top', face: 'inside', from: 0.5, to: 1 }],
+        },
+      ]),
+    )
+    expect(drawn(pieces)).toMatchSnapshot()
+  })
+
+  it('draws a cell with proteins on a stretch a dock cut, and a band over it, where it did', () => {
+    const pieces = valid(
+      cell(
+        [
+          {
+            id: 'band',
+            kind: 'compartment',
+            label: 'Band',
+            docks: [{ on: 'pm', side: 'top', face: 'outside', from: 0, to: 1 }],
+          },
+          {
+            id: 'pool',
+            kind: 'compartment',
+            label: 'Pool',
+            docks: [{ on: 'pm', side: 'bottom', face: 'outside', from: 0.25, to: 0.75 }],
+          },
+        ],
+        {
+          sides: {
+            bottom: [
+              { id: 'b1', label: 'PM (bottom)', to: 0.25 },
+              { id: 'b2', label: 'PM (Pool)', to: 0.75 },
+              { id: 'b3', label: 'PM (bottom)' },
+            ],
+          },
+        },
+      ),
+    )
+    const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
+    const nodes = [node('p1', 'pieces/pm.b2'), node('p2', 'pieces/pm.b2'), node('p3', 'pieces/pm.b1'), node('c', 'pieces/cell')]
+    expect(drawn(pieces, { nodes, widthOf: () => 90 })).toMatchSnapshot()
+  })
+})
