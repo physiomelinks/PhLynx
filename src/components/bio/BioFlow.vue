@@ -595,7 +595,14 @@ import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MEMBRANE_BAND_HALF, roundedRectPath } from
 import { problemLabel, readTemplateFile, summariseProblems, templateFile } from '../../services/bioView/templateFiles'
 import { dropLabel, hasPorts, isPlacementEdge, siteLabel, siteLinks, staleLinks } from '../../services/bioView/links'
 import { isPlaceholder, isPlaceholderNameFor, placeholderName } from '../../services/bioView/placeholders'
-import { isPieceModule, modulesOf, owedSites, pieceNameOf, piecesByModuleName } from '../../services/bioView/pieces/pairing'
+import {
+  isPieceModule,
+  modulesOf,
+  owedSites,
+  pieceNameOf,
+  pieceNames,
+  piecesByModuleName,
+} from '../../services/bioView/pieces/pairing'
 import { CARD, GAP, processSize } from '../../services/bioView/layout'
 import { CELL_RADIUS } from '../../services/bioView/metrics'
 import useDragAndDrop from '../../composables/useDnD'
@@ -2641,9 +2648,9 @@ function removeMenu(place, piece) {
     place.kind === 'cell'
       ? [
           remove([piece.id, ...enclosed], `${pieceName(namedPieceOf(place))} (whole cell)`),
-          remove([piece.id], `${piece.label} only`),
+          remove([piece.id], `${pieceName(piece.id)} only`),
         ]
-      : [remove([piece.id], piece.label)]
+      : [remove([piece.id], pieceName(piece.id))]
   if (whole.length === 1 && !parts.length) return [{ ...item, command: whole[0].command }]
   return [{ ...item, items: [...whole, ...(parts.length ? [{ separator: true }, ...parts] : [])] }]
 }
@@ -2686,7 +2693,7 @@ function relocateMenu(piece) {
         ),
     })
   }
-  const from = outOf(piecesStore.pieces, piece.id)
+  const from = outOf(piecesStore.pieces, piece.id, pieceNames(piecesStore.pieces, main.nodes.value))
   if (from) {
     items.push({
       label: `Move Out of ${from.label}`,
@@ -2713,7 +2720,7 @@ function detachMenu(piece) {
     icon: 'pi pi-link',
     items: piece.docks.map((dock, index) => {
       const target = piecesStore.pieces.find((each) => each.id === dock.on)
-      const name = target?.label ?? dock.on
+      const name = target ? pieceName(target.id) : dock.on
       return {
         label: dock.side ? `${name} (${SIDE_WORDS[dock.side]})` : name,
         command: () =>
@@ -2805,7 +2812,7 @@ function showPieceDrop({ scene, drop }, point) {
 function templateHost(scene, point) {
   const host = compartmentAtPoint(scene, point)
   const rect = host && scene.rects.get(host.id)
-  return rect ? { id: host.id, label: host.label, rect, corner: { x: rect.x, y: rect.y } } : null
+  return rect ? { id: host.id, label: scene.names?.(host.id) ?? host.label, rect, corner: { x: rect.x, y: rect.y } } : null
 }
 
 /**

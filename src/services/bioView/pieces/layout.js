@@ -596,6 +596,30 @@ export function boundToPieces(pieces, nodes) {
   return { occupants, bound }
 }
 
+/** The kinds of piece that are their module, and go by its name. */
+const NAMED_BY_MODULE = new Set(['compartment', 'membrane', 'tube'])
+
+/** A piece's shown name by its id, given the modules on the sites (see pieceNames). */
+function namesFrom(pieces, occupants, nodes) {
+  const nameOfNode = new Map(nodes.map((node) => [node.id, node.data?.name]))
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  return (id) => {
+    const piece = byId.get(id)
+    const module = piece && NAMED_BY_MODULE.has(piece.kind) ? occupants.get(id)?.[0] : null
+    return (module && nameOfNode.get(module)) || piece?.label
+  }
+}
+
+/**
+ * Each piece's name, as it is shown: a compartment's, membrane's or tube's is its module's, the one name the two
+ * have; any other piece's, or one with no module yet, is its label.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {Array<{id: string, data?: Object}>} [nodes]
+ * @returns {(id: string) => string|undefined} Undefined for a piece there is not.
+ */
+export const pieceNames = (pieces, nodes = []) => namesFrom(pieces, boundToPieces(pieces, nodes).occupants, nodes)
+
 /**
  * The role of each node bound to a site of the pieces: its site's role (see topologyOf). A node on no site the pieces
  * offer has none.
@@ -628,6 +652,8 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
   const topology = topologyOf(pieces)
   const { occupants } = boundToPieces(pieces, nodes)
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  /** Each piece's name as it is shown: its module's, where it has one. */
+  const shown = namesFrom(pieces, occupants, nodes)
   const ofKind = (kind) => pieces.filter((piece) => piece.kind === kind)
   const membranes = ofKind('membrane')
   const bulks = new Map(membranes.map((membrane) => [topology.bulkOf(membrane.id), membrane.id]))
@@ -730,7 +756,7 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
     const top = membraneId ? proteinReachOf(membraneId).top : 0
     const proteins = top ? [{ x: 0, y: 0, width, height: top }] : []
     const rect = { x: 0, y: 0, width, height: LIMITS.size.max }
-    const name = byId.get(containerId)?.label ?? ''
+    const name = shown(containerId) ?? ''
     const spot = nameInUpperCorner(membraneId ? 'cell' : 'region', rect, name, proteins, empty)
     return spot ? bottomOf(spot) : 0
   }
@@ -741,7 +767,7 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
    * along its sides, which growing doesn't clear, and the name is drawn over it as nameInCorners falls back to.
    */
   const heightForName = (containerId, kind, size) => {
-    const name = byId.get(containerId)?.label ?? ''
+    const name = shown(containerId) ?? ''
     const membraneId = bulks.get(containerId)
     const reach = membraneId ? proteinReachOf(membraneId) : { top: 0, right: 0, bottom: 0, left: 0 }
     const empty = !occupants.get(containerId)?.length
@@ -1301,7 +1327,7 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
       membraneSite: sitePath(membrane),
       site: bulk ? sitePath(bulk) : null,
       empty: !(bulkId && occupantOf(bulkId)),
-      label: bulk?.label ?? membrane.label,
+      label: shown(bulk?.id ?? membrane.id),
       tone: null,
       ...(membrane.parent && { parent: keyOfCompartment(membrane.parent) }),
       membraneSkin: membraneSkinOf(membrane),
@@ -1401,7 +1427,7 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
       ...(clips.has(compartment.id) && { clip: clips.get(compartment.id) }),
       ...(areaSkinOf(compartment) && { skin: areaSkinOf(compartment) }),
       ...(compartment.style === 'vessel' && { shape: 'tube' }),
-      label: compartment.label,
+      label: shown(compartment.id),
     })
     // One within a membrane is told from the cell round it by being the smaller (see nearestSite).
     if (compartment.site !== false) {
@@ -1483,7 +1509,7 @@ export function layoutPieces(pieces, { nodes = [], widthOf = () => 0 } = {}) {
       site: sitePath(tube),
       empty: !node,
       flow: tube.flux,
-      label: tube.label,
+      label: shown(tube.id),
       // The skin its joint is drawn with, where it has one (see BioJointSymbol).
       jointSkin: resolveSkin(contextOfPiece(topology, tube.id), tube.skin)?.id ?? null,
     }

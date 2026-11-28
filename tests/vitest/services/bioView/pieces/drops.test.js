@@ -4,6 +4,7 @@ import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pie
 import {
   dropScene,
   previewDrop,
+  resolveCarry,
   resolveDrop,
   resolveTubeEnd,
 } from '../../../../../src/services/bioView/pieces/drops.js'
@@ -245,6 +246,22 @@ describe('dropping a membrane', () => {
 })
 
 describe('dropping a tube, fold or zone', () => {
+  it('names what it joins, and what a carried piece goes into, by their modules', () => {
+    const start = valid([
+      { id: 'a', kind: 'compartment', label: 'Cell', frame: { x: 0, y: 0, width: 200, height: 100 } },
+      { id: 'b', kind: 'compartment', label: 'Cell', frame: { x: 400, y: 0, width: 200, height: 100 } },
+    ])
+    const named = (id, site, name) => ({ id, data: { name, bioView: { site } } })
+    const nodes = [named('n1', 'pieces/a', 'Cell'), named('n2', 'pieces/b', 'Hepatocyte')]
+    expect(resolveDrop('tube', { x: 50, y: 50 }, dropScene(start, { nodes })).label).toBe('Joins Cell to Hepatocyte')
+    expect(resolveDrop('zone', { x: 500, y: 50 }, dropScene(start, { nodes })).label).toBe(
+      'A process zone in Hepatocyte',
+    )
+    expect(resolveCarry(dropScene(start, { nodes }), 'a', { x: 500, y: 50 }, { x: 450, y: 20 }).label).toBe('Moves Cell into Hepatocyte')
+    // With no modules, by their labels.
+    expect(resolveDrop('tube', { x: 50, y: 50 }, dropScene(start)).label).toBe('Joins Cell to Cell')
+  })
+
   it('joins the compartment it is dropped on to the nearest other', () => {
     const start = valid([
       { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 200, height: 100 } },

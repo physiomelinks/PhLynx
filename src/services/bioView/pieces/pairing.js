@@ -8,7 +8,9 @@
 
 import { SIZES } from './drops.js'
 import { addCompartment } from './edits.js'
-import { boundToPieces, layoutPieces, pieceSiteRef } from './layout.js'
+import { boundToPieces, layoutPieces, pieceNames, pieceSiteRef } from './layout.js'
+
+export { pieceNames }
 import { topologyOf } from './topology.js'
 import { LIMITS } from './constants.js'
 import { isPlaceholderNameFor } from '../placeholders.js'
@@ -74,11 +76,7 @@ export function piecesOrphanedBy(pieces, nodes, removedIds) {
  * @param {string} id - A piece's.
  * @returns {string} The id, for a piece there is not.
  */
-export function pieceNameOf(pieces, nodes, id) {
-  const [module] = modulesOf(pieces, nodes, [id])
-  const name = module && nodes.find((node) => node.id === module)?.data?.name
-  return name || pieces.find((piece) => piece.id === id)?.label || id
-}
+export const pieceNameOf = (pieces, nodes, id) => pieceNames(pieces, nodes)(id) || id
 
 /**
  * The pieces with each compartment, membrane and tube labelled by its module's name where the module was renamed, as

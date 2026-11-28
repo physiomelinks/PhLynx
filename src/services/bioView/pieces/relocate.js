@@ -31,24 +31,27 @@ const containerOf = (piece) => containerIdOf(piece) ?? null
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown (see pieceNames), for the
+ *   label and the reasons; its label, without.
  * @returns {{root: string, kind: 'compartment'|'cell'|'zone', label: string, tops: string[], ids: Set<string>}|
  *   {error: string}} root: the piece that is lifted (a cell's membrane); tops: it, and the cells joined to it; error:
  *   why it can't be lifted.
  */
-export function liftedWith(pieces, id) {
+export function liftedWith(pieces, id, nameOf) {
   const topology = topologyOf(pieces)
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  const named = (each) => (each && nameOf?.(each.id)) || each?.label
   let piece = byId.get(id)
-  let label = piece?.label
+  let label = named(piece)
   if (piece?.kind === 'compartment') {
     const enclosure = topology.enclosureOf(id)
     const bulk = enclosure && topology.bulkOf(enclosure)
     if (bulk === id) piece = byId.get(enclosure)
     else if (enclosure && !bulk) {
-      const cell = byId.get(enclosure).label
-      return { error: `${piece.label} is part of the inside of ${cell}, which has no other: it stays where it is.` }
+      const cell = named(byId.get(enclosure))
+      return { error: `${label} is part of the inside of ${cell}, which has no other: it stays where it is.` }
     }
-  } else if (piece?.kind === 'membrane') label = byId.get(topology.bulkOf(id))?.label ?? label
+  } else if (piece?.kind === 'membrane') label = named(byId.get(topology.bulkOf(id))) ?? label
   if (piece?.kind === 'image') return { error: 'An image stays on the canvas: drag it to move it there.' }
   if (!['compartment', 'membrane', 'zone'].includes(piece?.kind)) {
     return { error: 'Only a compartment, a cell or a process zone can be moved somewhere else.' }
@@ -238,14 +241,14 @@ export function detachPiece(pieces, id, rects) {
  * @returns {{id: string, label: string, drawn: string, parent: string|null}|null} Null for one on the view, or one
  *   that can't be lifted.
  */
-export function outOf(pieces, id) {
-  const lifted = liftedWith(pieces, id)
+export function outOf(pieces, id, nameOf) {
+  const lifted = liftedWith(pieces, id, nameOf)
   if (lifted.error || isWithinPiece({ kind: lifted.kind })) return null
   const within = pieces.find((piece) => piece.id === standingIn(pieces, lifted.root))
   if (!within) return null
   return {
     id: within.id,
-    label: within.label,
+    label: nameOf?.(within.id) || within.label,
     drawn: topologyOf(pieces).enclosureOf(within.id) ?? within.id,
     parent: within.parent ?? null,
   }

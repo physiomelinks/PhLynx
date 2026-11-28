@@ -10,6 +10,7 @@ import {
   modulesOwed,
   owedSites,
   pieceNameOf,
+  pieceNames,
   piecesByModuleName,
   piecesOrphanedBy,
   piecesOwed,
@@ -104,6 +105,23 @@ describe('modulesOf', () => {
     const nodes = [node('saline', 'pieces/bath'), node('wall', 'pieces/pm'), node('pump', 'pieces/pm.apical')]
     expect([...modulesOf(scene(), nodes, ['pm', 'bath'])].sort()).toEqual(['saline', 'wall'])
     expect([...modulesOf(scene(), nodes, ['cell'])]).toEqual([])
+  })
+})
+
+describe('pieceNames', () => {
+  it('names a compartment, membrane or tube by its module, and anything else, or one with no module, by its label', () => {
+    const named = (id, site, name) => ({ id, data: { name, bioView: { site } } })
+    const nodes = [named('n1', 'pieces/bath', 'Sinusoid'), named('n2', 'pieces/cell', 'Cell_2'), named('n4', 'pieces/pm.apical', 'Pump')]
+    const nameOf = pieceNames(scene(), nodes)
+    expect(['bath', 'cell', 'pm', 'link', 'nowhere'].map(nameOf)).toEqual([
+      'Sinusoid',
+      'Cell_2',
+      'Plasma membrane',
+      'Link',
+      undefined,
+    ])
+    expect(pieceNames(scene())('bath')).toBe('Bath')
+    expect(pieceNameOf(scene(), nodes, 'nowhere')).toBe('nowhere')
   })
 })
 

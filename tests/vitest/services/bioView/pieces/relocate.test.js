@@ -239,6 +239,8 @@ describe('moveOut', () => {
   })
 
   it('offers nothing for a piece on the view, or a process zone', () => {
+    // Named as it is shown, given the names.
+    expect(outOf(cardiomyocyte, 'sr', (id) => (id === 'myocyte' ? 'Myocyte_1' : undefined)).label).toBe('Myocyte_1')
     expect(outOf(cardiomyocyte, 'sarcolemma')).toBeNull()
     expect(outOf(cardiomyocyte, 'mitochondria')).toBeNull()
     expect(moveOut(tissue, 'c', rectsOf(tissue)).error).toBe('It stands in no compartment to move out of.')

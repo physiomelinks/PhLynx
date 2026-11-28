@@ -20,7 +20,7 @@ import {
   freeStretch,
   joinsTwoCells,
 } from './edits.js'
-import { compartmentsTouch, layoutPieces } from './layout.js'
+import { compartmentsTouch, layoutPieces, pieceNames } from './layout.js'
 import { validatePieces } from './model.js'
 import { reattachTube } from './moves.js'
 import { dockPiece, liftedWith, standPiece, standingIn } from './relocate.js'
@@ -99,7 +99,7 @@ const snap = ({ x, y }) => `${Math.round(x / 8) * 8},${Math.round(y / 8) * 8}`
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {{ nodes?: Array<Object>, widthOf?: (id: string) => number }} [options] - As for layoutPieces.
- * @returns {{pieces: ReadonlyArray<Object>, rects: Map<string, Object>, byId: Map<string, Object>,
+ * @returns {{pieces: ReadonlyArray<Object>, rects: Map<string, Object>, byId: Map<string, Object>, names: Function,
  *   nodes: Array<Object>, widthOf: Function|undefined}}
  */
 export function dropScene(pieces, { nodes = [], widthOf } = {}) {
@@ -115,10 +115,14 @@ export function dropScene(pieces, { nodes = [], widthOf } = {}) {
     folds,
     drawn: drawnShapes(places),
     byId: new Map(pieces.map((piece) => [piece.id, piece])),
+    names: pieceNames(pieces, nodes),
     nodes,
     widthOf,
   }
 }
+
+/** A piece's name as a drop's label has it: its module's, where the scene has the modules, else its label. */
+const shown = (scene, piece) => scene.names?.(piece.id) ?? piece.label
 
 /** How near a tube's way a point counts as on it. */
 const ON_TUBE = 12
@@ -289,15 +293,15 @@ function resolveCompartment(scene, point) {
     if (!stretch) {
       return {
         key: `compartment|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${membrane.label}, on that face.`,
+        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
       }
     }
     return {
       key: `compartment|dock|${membrane.id}|${side}|${face}|${stretch.from}`,
       label:
         face === 'inside'
-          ? `Inside ${membrane.label}, along its ${SIDE_NAMES[side]}`
-          : `Against ${membrane.label}’s ${SIDE_NAMES[side]}, outside`,
+          ? `Inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
+          : `Against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockCompartment(pieces, { membrane: membrane.id, side, face, ...stretch }),
     }
@@ -307,7 +311,7 @@ function resolveCompartment(scene, point) {
     const rect = scene.rects.get(host.id)
     return {
       key: `compartment|in|${host.id}|${snap(point)}`,
-      label: `A compartment in ${host.label}`,
+      label: `A compartment in ${shown(scene, host)}`,
       highlights: [{ type: 'rect', rect }],
       apply: (pieces) =>
         addCompartment(pieces, { parent: host.id, frame: frameBeside(point, SIZES.subcompartment, rect, scene, host.id) }),
@@ -337,17 +341,17 @@ function resolveMembrane(scene, point) {
   if (topology.enclosureOf(target.id)) {
     return {
       key: `membrane|enclosed|${target.id}`,
-      invalid: `${target.label} has a membrane already. Drop it on a compartment inside it, to make an organelle.`,
+      invalid: `${shown(scene, target)} has a membrane already. Drop it on a compartment inside it, to make an organelle.`,
     }
   }
   if (target.docks?.length) {
     return {
       key: `membrane|docked|${target.id}`,
-      invalid: `${target.label} is against a membrane, so it can’t be enclosed by another.`,
+      invalid: `${shown(scene, target)} is against a membrane, so it can’t be enclosed by another.`,
     }
   }
   const group = topology.tubeGroupOf(target.id)
-  const names = group.map((id) => scene.byId.get(id).label)
+  const names = group.map((id) => shown(scene, scene.byId.get(id)))
   const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
   return {
     key: `membrane|enclose|${target.id}`,
@@ -374,7 +378,7 @@ function ancestorsOf(scene, id) {
 function cellJoin(scene, ends) {
   const cells = joinsTwoCells(scene.pieces, ends)
   const apart = cells && !compartmentsTouch(...ends.map((id) => scene.rects.get(id)))
-  return { apart, cells: cells && !apart ? ends.map((id) => scene.byId.get(id).label) : undefined }
+  return { apart, cells: cells && !apart ? ends.map((id) => shown(scene, scene.byId.get(id))) : undefined }
 }
 
 /**
@@ -404,13 +408,13 @@ function resolveTube(scene, point) {
   }
   if (!first) return { key: 'tube|none', invalid: 'Drop it on or between two compartments.' }
   if (!second) {
-    return { key: `tube|${first.id}|none`, invalid: `Nothing else is near enough to ${first.label} to join it to.` }
+    return { key: `tube|${first.id}|none`, invalid: `Nothing else is near enough to ${shown(scene, first)} to join it to.` }
   }
   const ends = [first.id, second.id]
   const { apart, cells } = cellJoin(scene, ends)
   return {
     key: `tube|${ends.join('|')}`,
-    label: apart ? `Bridges ${first.label} to ${second.label}` : `Joins ${first.label} to ${second.label}`,
+    label: apart ? `Bridges ${shown(scene, first)} to ${shown(scene, second)}` : `Joins ${shown(scene, first)} to ${shown(scene, second)}`,
     highlights: ends.map((id) => ({ type: 'rect', rect: scene.rects.get(id) })),
     ...(cells && { cells }),
     apply: (pieces, { flux = apart ? 'bridge' : undefined } = {}) => addTube(pieces, ends, flux),
@@ -438,12 +442,12 @@ export function resolveTubeEnd(scene, tubeId, end, point) {
   ends[end] = target.id
   const which = end ? 'downstream' : 'upstream'
   if (ends[0] === ends[1]) {
-    return { key: `tube-end|${tubeId}|${end}|${target.id}`, invalid: `A tube can’t join ${target.label} to itself.` }
+    return { key: `tube-end|${tubeId}|${end}|${target.id}`, invalid: `A tube can’t join ${shown(scene, target)} to itself.` }
   }
   const { apart, cells } = cellJoin(scene, ends)
   return {
     key: `tube-end|${tubeId}|${end}|${target.id}`,
-    label: `Joins its ${which} end to ${target.label}`,
+    label: `Joins its ${which} end to ${shown(scene, target)}`,
     highlights: [{ type: 'rect', rect: scene.rects.get(target.id) }],
     ...(cells && { cells }),
     apply: (pieces, { flux = apart ? 'bridge' : undefined } = {}) => reattachTube(pieces, tubeId, end, target.id, flux),
@@ -457,7 +461,7 @@ function resolveFold(scene, point) {
   const step = Math.round(at * 40) / 40
   return {
     key: `fold|${membrane.id}|${side}|${step}`,
-    label: `Folds ${membrane.label} in from its ${SIDE_NAMES[side]}`,
+    label: `Folds ${shown(scene, membrane)} in from its ${SIDE_NAMES[side]}`,
     highlights: [sideHighlight(rect, side, Math.max(0, step - 0.04), Math.min(1, step + 0.04))],
     apply: (pieces) => addFold(pieces, { membrane: membrane.id, side, at: step }),
   }
@@ -468,7 +472,7 @@ function resolveZone(scene, point) {
   if (!host) return { key: 'zone|none', invalid: 'Drop it in a compartment.' }
   return {
     key: `zone|${host.id}`,
-    label: `A process zone in ${host.label}`,
+    label: `A process zone in ${shown(scene, host)}`,
     highlights: [{ type: 'rect', rect: scene.rects.get(host.id) }],
     apply: (pieces) => addZone(pieces, host.id),
   }
@@ -541,8 +545,8 @@ export function resolveExtraDock(scene, compartmentId, point) {
       key: `dock|${compartmentId}|${fold.id}|${fold.face}`,
       label:
         fold.face === 'inside'
-          ? `Also against ${target.label}, round its walls`
-          : `Also against ${target.label}, in its lumen`,
+          ? `Also against ${shown(scene, target)}, round its walls`
+          : `Also against ${shown(scene, target)}, in its lumen`,
       highlights: [{ type: 'rect', rect: fold.rect }],
       apply: (pieces) => addDock(pieces, compartmentId, { on: fold.id, face: fold.face }),
     }
@@ -553,13 +557,13 @@ export function resolveExtraDock(scene, compartmentId, point) {
   if (!free) {
     return {
       key: `dock|${compartmentId}|full|${membrane.id}|${side}|${face}`,
-      invalid: `A compartment is already against that stretch of ${membrane.label}, on that face.`,
+      invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
     }
   }
   if (!facesItsDocks(scene, compartment, { on: membrane.id, side, face })) {
     return {
       key: `dock|${compartmentId}|apart|${membrane.id}|${side}|${face}`,
-      invalid: `${membrane.label}’s ${SIDE_NAMES[side]} doesn’t face the side ${compartment.label} is against.`,
+      invalid: `${shown(scene, membrane)}’s ${SIDE_NAMES[side]} doesn’t face the side ${shown(scene, compartment)} is against.`,
     }
   }
   // The stretch the compartment spans, as far as it is free: it lies across from it.
@@ -582,8 +586,8 @@ export function resolveExtraDock(scene, compartmentId, point) {
     key: `dock|${compartmentId}|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
     label:
       face === 'inside'
-        ? `Also inside ${membrane.label}, along its ${SIDE_NAMES[side]}`
-        : `Also against ${membrane.label}’s ${SIDE_NAMES[side]}, outside`,
+        ? `Also inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
+        : `Also against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
     highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
     apply: (pieces) => addDock(pieces, compartmentId, { on: membrane.id, side, face, ...stretch }),
   }
@@ -603,7 +607,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
  *   and `lifted` (the ids of all that goes with it).
  */
 export function resolveCarry(scene, id, point, shift) {
-  const lifted = liftedWith(scene.pieces, id)
+  const lifted = liftedWith(scene.pieces, id, scene.names)
   if (lifted.error) return { key: `carry|${id}|held`, invalid: lifted.error }
   const carry = { carried: lifted.tops, lifted: lifted.ids }
   const name = lifted.label
@@ -615,7 +619,7 @@ export function resolveCarry(scene, id, point, shift) {
     if (!free) {
       return {
         key: `carry|${id}|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${membrane.label}, on that face.`,
+        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
       }
     }
     // As much of the free stretch as it is long, round the point, taking what it would leave too short to use.
@@ -644,8 +648,8 @@ export function resolveCarry(scene, id, point, shift) {
       key: `carry|${id}|dock|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
       label:
         face === 'inside'
-          ? `Docks ${name} inside ${membrane.label}, along its ${SIDE_NAMES[side]}`
-          : `Docks ${name} against ${membrane.label}’s ${SIDE_NAMES[side]}, outside`,
+          ? `Docks ${name} inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
+          : `Docks ${name} against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockPiece(pieces, id, { on: membrane.id, side, face, ...stretch }, scene.rects),
     }
@@ -655,14 +659,14 @@ export function resolveCarry(scene, id, point, shift) {
   const here = standingIn(scene.pieces, lifted.root)
   const docked = !!scene.byId.get(lifted.root)?.docks?.length
   const stays = (host?.id ?? null) === here
-  const where = host ? ` in ${host.label}` : ''
+  const where = host ? ` in ${shown(scene, host)}` : ''
   return {
     ...carry,
     key: `carry|${id}|in|${host?.id ?? ''}|${snap(shift)}`,
     label: stays
       ? `${docked ? 'Detaches' : 'Moves'} ${name}${docked ? `, to stand${where || ' on its own'}` : where}`
       : host
-        ? `Moves ${name} into ${host.label}`
+        ? `Moves ${name} into ${shown(scene, host)}`
         : `Moves ${name} out, onto the view`,
     highlights: host ? [{ type: 'rect', rect: scene.rects.get(host.id) }] : [],
     apply: (pieces) => standPiece(pieces, id, { parent: host?.id ?? null, shift }, scene.rects),
