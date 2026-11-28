@@ -11,6 +11,7 @@ import {
   liftedWith,
   moveOut,
   outOf,
+  whyHoldsNothing,
   standPiece,
   standingIn,
 } from '../../../../../src/services/bioView/pieces/relocate.js'
@@ -311,6 +312,30 @@ describe('resolveCarry', () => {
     const heart = dropScene(cardiomyocyte)
     expect(resolveCarry(heart, 'mitochondria', { x: -900, y: -900 }, { x: 0, y: 0 }).invalid).toBe(
       'Drop it in a compartment.',
+    )
+  })
+})
+
+describe('whyHoldsNothing', () => {
+  const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+  const epithelium = getBuiltInPieceTemplate('two-cell-epithelium').pieces
+  const valid = (raw) => validatePieces(raw).pieces
+
+  it('lets a compartment standing freely, docked along one side, or a segment of a cell hold pieces', () => {
+    expect(whyHoldsNothing(cardiomyocyte, 'myocyte')).toBeNull()
+    expect(whyHoldsNothing(cardiomyocyte, 'extracellular')).toBeNull()
+    expect(whyHoldsNothing(valid(rod), 'inner-segment')).toBeNull()
+    // A band along the same side of two cells.
+    const band = valid(epithelium).find((piece) => piece.docks?.length === 2 && new Set(piece.docks.map((d) => d.on)).size === 2 && new Set(piece.docks.map((d) => d.side)).size === 1)
+    expect(whyHoldsNothing(valid(epithelium), band.id)).toBeNull()
+  })
+
+  it('says why a cleft between two membranes, or a fluid round a cell, holds none, by the name it is shown by', () => {
+    expect(whyHoldsNothing(cardiomyocyte, 'cleft')).toMatch(/^Dyadic cleft lies between what it is against/)
+    expect(whyHoldsNothing(cardiomyocyte, 'cleft', () => 'Cleft_1')).toMatch(/^Cleft_1 lies between/)
+    expect(whyHoldsNothing(valid(rod), 'extracellular')).toMatch(/runs round its cell/)
+    expect(standPiece(cardiomyocyte, 'mitochondria', { parent: 'cleft' }, rectsOf(cardiomyocyte)).error).toMatch(
+      /lies between/,
     )
   })
 })

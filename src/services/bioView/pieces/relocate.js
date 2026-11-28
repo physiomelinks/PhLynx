@@ -132,6 +132,8 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
     return fail('It can only stand in a compartment, or on the view.')
   }
   if (lifted.kind === 'zone' && !parent) return fail('A process zone goes in a compartment.')
+  const full = parent && parent !== standingIn(pieces, lifted.root) && whyHoldsNothing(pieces, parent)
+  if (full) return fail(full)
   const corner = parent ? rects.get(parent) : { x: 0, y: 0 }
   if (!corner) return fail('That compartment has no place yet.')
   const raw = copy(pieces)
@@ -230,6 +232,34 @@ export function detachPiece(pieces, id, rects) {
   const piece = pieces.find((each) => each.id === id)
   if (piece?.kind !== 'compartment' || !piece.docks?.length) return fail('It is against no membrane.')
   return standPiece(pieces, id, { parent: standingIn(pieces, id) }, rects)
+}
+
+/**
+ * Why a compartment can hold no other pieces: one docked where the layout can't make it bigger for what stands in it
+ * (see layoutPieces), which is drawn as the gap between what it is against, or as a ring round its cell. Any other
+ * compartment grows to fit what is put in it.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {string} id - A compartment's.
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown (see pieceNames).
+ * @returns {string|null} Null for one that can.
+ */
+export function whyHoldsNothing(pieces, id, nameOf) {
+  const byId = new Map(pieces.map((piece) => [piece.id, piece]))
+  const compartment = byId.get(id)
+  const docks = compartment?.docks ?? []
+  if (!docks.length) return null
+  const name = nameOf?.(id) || compartment.label
+  const isOutside = docks.every((dock) => dock.face === 'outside')
+  const sides = new Set(docks.map((dock) => dock.side))
+  const hosts = new Set(docks.map((dock) => dock.on))
+  const between = `${name} lies between what it is against, and can’t hold other pieces.`
+  if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
+  if (!isOutside && docks.some((dock) => dock.face === 'outside')) return between
+  // Along the same side of several cells it is a band over them, which reaches as far out as it needs to.
+  if (hosts.size > 1) return isOutside && sides.size === 1 ? null : between
+  if (isOutside && sides.size > 1) return `${name} runs round its cell, and can’t hold other pieces.`
+  return null
 }
 
 /**

@@ -23,7 +23,7 @@ import {
 import { compartmentsTouch, layoutPieces, pieceNames } from './layout.js'
 import { validatePieces } from './model.js'
 import { reattachTube } from './moves.js'
-import { dockPiece, liftedWith, standPiece, standingIn } from './relocate.js'
+import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
 
 /** The kinds of piece the palette offers, in its order. */
@@ -308,6 +308,8 @@ function resolveCompartment(scene, point) {
   }
   const host = compartmentAt(scene, point)
   if (host) {
+    const full = whyHoldsNothing(scene.pieces, host.id, scene.names)
+    if (full) return { key: `compartment|full|${host.id}`, invalid: full }
     const rect = scene.rects.get(host.id)
     return {
       key: `compartment|in|${host.id}|${snap(point)}`,
@@ -470,6 +472,8 @@ function resolveFold(scene, point) {
 function resolveZone(scene, point) {
   const host = compartmentAt(scene, point)
   if (!host) return { key: 'zone|none', invalid: 'Drop it in a compartment.' }
+  const full = whyHoldsNothing(scene.pieces, host.id, scene.names)
+  if (full) return { key: `zone|full|${host.id}`, invalid: full }
   return {
     key: `zone|${host.id}`,
     label: `A process zone in ${shown(scene, host)}`,
@@ -659,6 +663,8 @@ export function resolveCarry(scene, id, point, shift) {
   const here = standingIn(scene.pieces, lifted.root)
   const docked = !!scene.byId.get(lifted.root)?.docks?.length
   const stays = (host?.id ?? null) === here
+  const full = host && !stays && whyHoldsNothing(scene.pieces, host.id, scene.names)
+  if (full) return { ...carry, key: `carry|${id}|full|${host.id}`, invalid: full }
   const where = host ? ` in ${shown(scene, host)}` : ''
   return {
     ...carry,

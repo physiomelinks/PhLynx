@@ -581,7 +581,7 @@ import {
   reachTo,
   slideDock,
 } from '../../services/bioView/pieces/moves'
-import { detachPiece, moveOut, outOf } from '../../services/bioView/pieces/relocate'
+import { detachPiece, moveOut, outOf, whyHoldsNothing } from '../../services/bioView/pieces/relocate'
 import { PIECES_SCHEMA_VERSION } from '../../services/bioView/pieces/constants'
 import { validatePieces } from '../../services/bioView/pieces/model'
 import { useBioPiecesStore } from '../../stores/bioPiecesStore'
@@ -1829,6 +1829,7 @@ async function placePiecesAt(templateId, point, { inCompartment = false } = {}) 
   const template = templateLibrary.getTemplate(templateId)
   if (!template) return
   const into = inCompartment ? templateHost(dropScene(piecesStore.pieces, sceneOptions()), point) : null
+  if (into?.invalid) return notify.info({ title: 'It can’t go there', message: into.invalid })
   let errors = []
   await withOwedModules('bio-pieces-add', async () => {
     errors = await placePiecesTemplate(template, point, { into })
@@ -2603,12 +2604,22 @@ function showPieceDrop({ scene, drop }, point) {
  *
  * @param {Object} scene - From dropScene.
  * @param {{x: number, y: number}} point - In flow coordinates.
- * @returns {{id: string, label: string, rect: Object, corner: {x: number, y: number}}|null}
+ * @returns {{id: string, label: string, rect: Object, corner: {x: number, y: number}, invalid?: string}|null}
+ *   invalid: why it can hold no pieces (see whyHoldsNothing).
  */
 function templateHost(scene, point) {
   const host = compartmentAtPoint(scene, point)
   const rect = host && scene.rects.get(host.id)
-  return rect ? { id: host.id, label: scene.names?.(host.id) ?? host.label, rect, corner: { x: rect.x, y: rect.y } } : null
+  if (!rect) return null
+  // One docked where it can't grow for what stands in it holds no pieces.
+  const invalid = whyHoldsNothing(scene.pieces, host.id, scene.names)
+  return {
+    id: host.id,
+    label: scene.names?.(host.id) ?? host.label,
+    rect,
+    corner: { x: rect.x, y: rect.y },
+    ...(invalid && { invalid }),
+  }
 }
 
 /**
@@ -2625,6 +2636,7 @@ function templateDrop(templateId, point, scene) {
   if (!template) return null
   const at = whole(point)
   const into = templateHost(scene, point)
+  if (into?.invalid) return { key: `template ${templateId} ${into.id} full`, invalid: into.invalid }
   return {
     key: `template ${templateId} ${into?.id ?? ''} ${at.x} ${at.y}`,
     label: into ? `Add ${template.name} in ${into.label}` : `Add ${template.name}`,
