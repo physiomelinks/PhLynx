@@ -8,6 +8,9 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  * Pins where everything is drawn, for layouts in which no docked compartment holds anything: a docked compartment
  * grows for what stands in it, and nothing else about the layout may change for that. A change here is a change to
  * every such workspace, so update the snapshot only on purpose.
+ *
+ * Updated on purpose on 2026-11-30: a compartment docked inside a cell takes over that part of it whether it holds
+ * anything or not, so what stands in the cell is kept clear of an empty one too (review finding B-11).
  */
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

@@ -96,8 +96,14 @@ const MEMBRANE_ZONE_INSET = Math.ceil(
     CELL_RADIUS - ZONE_CORNER - (CELL_RADIUS - MEMBRANE_BAND_HALF - ZONE_MARGIN - ZONE_CORNER) / Math.SQRT2,
   ),
 )
+/** How far what stands in a cell keeps from a compartment docked inside it. */
+const DOCK_CLEARANCE = ZONE_MARGIN
+/** How many times what stands in a cell is pushed clear of its docks and of each other, until nothing moves. */
+const DOCK_ROUNDS = 4
 /** How far a compartment is grown at a time to find room for its name. */
 const NAME_GROWTH = 8
+/** The most a cell is widened for its name, where compartments docked inside it leave it no room. */
+const NAME_WIDTH = 640
 /** The most room a compartment's name takes below what stands in it: its inset, its height, and its hint's. */
 const NAME_ROOM = 96
 /** A piece with a frame is resized from its bottom-right corner. */
@@ -512,15 +518,21 @@ const overlapping = (a, b) => a.x < rightOf(b) && b.x < rightOf(a) && a.y < bott
  *
  * @param {Array<Object>} framed - The pieces standing by their frames in one container.
  * @param {Map<string, Object>} rel - Where each is, from the container's corner, as big as it is drawn: updated.
+ * @param {Map<string, Object>} [stood] - Where each stood before a compartment docked in the container pushed it,
+ *   where one did. One pushed so pushes what it comes within DOCK_CLEARANCE of, or as near as the two stood if that
+ *   was nearer, and that the next: each starts to move as the gap closes to that and keeps it, so none jumps.
  */
-function makeRoom(framed, rel) {
-  const frameOf = (piece) => ({ ...rel.get(piece.id), width: piece.frame.width, height: piece.frame.height })
+function makeRoom(framed, rel, stood = rel) {
+  const frameOf = (piece) => ({ ...stood.get(piece.id), width: piece.frame.width, height: piece.frame.height })
   const frames = new Map(framed.map((piece) => [piece.id, frameOf(piece)]))
   const isGrown = (piece) => {
     const rect = rel.get(piece.id)
     return rect.width > piece.frame.width || rect.height > piece.frame.height
   }
-  const moved = new Set()
+  const isPushed = ({ id }) => rel.get(id).x !== stood.get(id).x || rel.get(id).y !== stood.get(id).y
+  const moved = new Set(framed.filter(isPushed).map((piece) => piece.id))
+  /** Those pushed by a docked compartment, and by one of those. */
+  const pushed = new Set(moved)
   for (let pass = 0; pass < framed.length; pass++) {
     let changed = false
     for (const a of framed) {
@@ -528,11 +540,27 @@ function makeRoom(framed, rel) {
       const [ra, fa] = [rel.get(a.id), frames.get(a.id)]
       for (const b of framed) {
         const [rb, fb] = [rel.get(b.id), frames.get(b.id)]
-        if (b === a || !overlapping(ra, rb) || overlapping(fa, fb)) continue
-        const right = fb.x >= rightOf(fa) ? rightOf(ra) + (fb.x - rightOf(fa)) - rb.x : Infinity
-        const down = fb.y >= bottomOf(fa) ? bottomOf(ra) + (fb.y - bottomOf(fa)) - rb.y : Infinity
-        if (right === Infinity && down === Infinity) continue
-        rel.set(b.id, right <= down ? { ...rb, x: rb.x + right } : { ...rb, y: rb.y + down })
+        if (b === a || overlapping(fa, fb)) continue
+        if (pushed.has(a.id)) {
+          const gap = {
+            x: Math.min(DOCK_CLEARANCE, fb.x - rightOf(fa)),
+            y: Math.min(DOCK_CLEARANCE, fb.y - bottomOf(fa)),
+          }
+          // As near as the other may come either way; it is in the way where it is nearer both ways.
+          const reach = { ...ra, width: ra.width + Math.max(0, gap.x), height: ra.height + Math.max(0, gap.y) }
+          if (!overlapping(reach, rb)) continue
+          const right = gap.x >= 0 ? rightOf(reach) - rb.x : Infinity
+          const down = gap.y >= 0 ? bottomOf(reach) - rb.y : Infinity
+          if (right === Infinity && down === Infinity) continue
+          rel.set(b.id, right <= down ? { ...rb, x: rb.x + right } : { ...rb, y: rb.y + down })
+          pushed.add(b.id)
+        } else {
+          if (!overlapping(ra, rb)) continue
+          const right = fb.x >= rightOf(fa) ? rightOf(ra) + (fb.x - rightOf(fa)) - rb.x : Infinity
+          const down = fb.y >= bottomOf(fa) ? bottomOf(ra) + (fb.y - bottomOf(fa)) - rb.y : Infinity
+          if (right === Infinity && down === Infinity) continue
+          rel.set(b.id, right <= down ? { ...rb, x: rb.x + right } : { ...rb, y: rb.y + down })
+        }
         moved.add(b.id)
         changed = true
       }
@@ -804,7 +832,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
    * its top, for rows of zones to start below; 0 where it isn't drawn there: a cell with no module has its name
    * centred, with its hint, below what stands in it.
    */
-  const nameBottomOf = (containerId, width) => {
+  const nameBottomOf = (containerId, width, height) => {
     const membraneId = bulks.get(containerId)
     const empty = !occupants.get(containerId)?.length
     if (membraneId && empty) return 0
@@ -812,7 +840,9 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const proteins = top ? [{ x: 0, y: 0, width, height: top }] : []
     const rect = { x: 0, y: 0, width, height: LIMITS.size.max }
     const name = shown(containerId) ?? ''
-    const spot = nameInUpperCorner(membraneId ? 'cell' : 'region', rect, name, proteins, empty)
+    // Clear of the compartments docked inside it too, which nothing of the cell's is drawn in.
+    const docks = membraneId && height ? nameDocks(membraneId, { width, height }) : []
+    const spot = nameInUpperCorner(membraneId ? 'cell' : 'region', rect, name, proteins, empty, docks)
     return spot ? bottomOf(spot) : 0
   }
   /**
@@ -820,15 +850,24 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
    * grows from its bottom until the name fits there, where what stands in it leaves no room. It grows no further than
    * puts its lower-left corner past all that stands in it: where the name still doesn't fit, what is in the way is
    * along its sides, which growing doesn't clear, and the name is drawn over it as nameInCorners falls back to.
+   *
+   * @returns {{height: number, fits: boolean}} fits: whether the name finds a corner at that height.
    */
-  const heightForName = (containerId, kind, size) => {
+  const roomForName = (containerId, kind, size) => {
     const name = shown(containerId) ?? ''
     const membraneId = bulks.get(containerId)
     const reach = membraneId ? proteinReachOf(membraneId) : { top: 0, right: 0, bottom: 0, left: 0 }
     const empty = !occupants.get(containerId)?.length
     const inside = [...(arrangements.get(containerId)?.values() ?? [])]
-    const lowest = Math.max(0, ...inside.map(bottomOf))
-    const limit = Math.min(LIMITS.size.max, Math.max(size.height, lowest + reach.bottom + NAME_ROOM))
+    // Past the compartments docked inside it too: those in from its bottom move down as it grows.
+    const docked = membraneId ? docksIn(membraneId, size) : []
+    const lowest = Math.max(
+      0,
+      ...inside.map(bottomOf),
+      ...docked.filter(({ edge }) => edge !== 'bottom').map(({ box }) => bottomOf(box)),
+    )
+    const under = Math.max(0, ...docked.filter(({ edge }) => edge === 'bottom').map(({ box }) => size.height - box.y))
+    const limit = Math.min(LIMITS.size.max, Math.max(size.height, lowest + under + reach.bottom + NAME_ROOM))
     // The proteins along its top and bottom with their names, which a name in a corner keeps clear of. Those down its
     // sides stand at points along them, which the name finds its way between.
     const fits = (height) => {
@@ -836,11 +875,29 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         { x: 0, y: 0, width: size.width, height: reach.top },
         { x: 0, y: height - reach.bottom, width: size.width, height: reach.bottom },
       ].filter((strip) => strip.height > 0)
-      return nameFits(kind, { x: 0, y: 0, width: size.width, height }, name, [...inside, ...proteins], empty)
+      const docks = membraneId ? nameDocks(membraneId, { width: size.width, height }) : []
+      return nameFits(kind, { x: 0, y: 0, width: size.width, height }, name, [...inside, ...proteins], empty, docks)
     }
     let height = size.height
     while (height < limit && !fits(height)) height += NAME_GROWTH
-    return fits(height) ? height : size.height
+    return fits(height) ? { height, fits: true } : { height: size.height, fits: false }
+  }
+  const heightForName = (containerId, kind, size) => roomForName(containerId, kind, size).height
+  /**
+   * How big a cell must be for its name to find a clear corner: taller, as heightForName finds; and where
+   * compartments docked inside it leave the name no room however tall it is, as two facing each other across it may,
+   * wider too, until they do. The name is never drawn in one of them.
+   */
+  const sizeForName = (containerId, size) => {
+    const room = roomForName(containerId, 'cell', size)
+    const membraneId = bulks.get(containerId)
+    if (room.fits || !dockedInside.has(membraneId)) return { ...size, height: room.height }
+    const limit = Math.min(LIMITS.size.max, size.width + NAME_WIDTH)
+    for (let width = size.width + NAME_GROWTH; width <= limit; width += NAME_GROWTH) {
+      const wider = roomForName(containerId, 'cell', { ...size, width })
+      if (wider.fits) return { width, height: wider.height }
+    }
+    return size
   }
 
   // ── 1. Sizes, from the inside out ─────────────────────────────────────
@@ -867,25 +924,30 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       })
   }
 
-  /** The compartments docked along one side inside each membrane that hold something, by the membrane. */
-  const holdingInside = new Map()
+  /**
+   * The compartments docked inside each membrane, by the membrane: each takes over the part of the cell it is drawn
+   * in, whether it holds anything or not.
+   */
+  const dockedInside = new Map()
   for (const compartment of ofKind('compartment')) {
-    const [dock] = compartment.docks ?? []
-    if (compartment.docks?.length !== 1 || dock.face !== 'inside' || !dock.side) continue
-    if (byId.get(dock.on)?.kind !== 'membrane' || !standing.has(compartment.id)) continue
-    holdingInside.set(dock.on, [...(holdingInside.get(dock.on) ?? []), compartment])
+    const [first] = compartment.docks ?? []
+    if (!first || byId.get(first.on)?.kind !== 'membrane') continue
+    if (!compartment.docks.every((dock) => dock.face === 'inside' && dock.side && dock.on === first.on)) continue
+    dockedInside.set(first.on, [...(dockedInside.get(first.on) ?? []), compartment])
   }
   /**
-   * What each compartment docked inside a membrane that holds something keeps clear of what stands in its cell, from
-   * the cell's corner, as big as `size`: where it is drawn (see placeDocked), as foldsIn gives a fold's.
+   * What each compartment docked inside a membrane takes of its cell, from the cell's corner, as big as `size`: where
+   * it is drawn (see placeDocked), and the side it lies in from.
    */
-  const holdingDocksIn = (membraneId, size) => {
+  const docksIn = (membraneId, size) => {
     const rect = { x: 0, y: 0, width: size.width, height: size.height }
-    return (holdingInside.get(membraneId) ?? []).map((compartment) => {
-      const [dock] = compartment.docks
-      return { edge: dock.side, box: insideDockBox(rect, dock, insideDepthOf(compartment)) }
-    })
+    return (dockedInside.get(membraneId) ?? []).map((compartment) => ({
+      edge: compartment.docks[0].side,
+      box: boxOf(compartment.docks.map((dock) => insideDockBox(rect, dock, insideDepthOf(compartment)))),
+    }))
   }
+  /** The same, as a name looking for a corner reads them (see nameInUpperCorner). */
+  const nameDocks = (membraneId, size) => docksIn(membraneId, size).map(({ edge, box }) => ({ edge, rect: box }))
 
   /**
    * Lays out what stands in a container whose inside is `width` wide (and `height` high, as it is laid out now),
@@ -898,28 +960,64 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const others = list.filter((piece) => piece.kind !== 'zone')
     others.forEach(measure)
     const membraneId = containerId && bulks.get(containerId)
-    // Compartments docked inside it that hold something are kept clear of too, as its folds are.
-    const docked = membraneId ? holdingDocksIn(membraneId, { width, height }) : []
-    const folds = membraneId ? [...foldsIn(membraneId, { width, height }), ...docked] : []
+    const folds = membraneId ? foldsIn(membraneId, { width, height }) : []
+    // The compartments docked inside it, each with the room it keeps round it. Nothing of the cell's stands in one,
+    // and each is kept clear of by one rule, the same however deep it is, so that nothing jumps as one is resized:
+    // what lies level with one in from the top or left is pushed on past its far edge, down or right, and the cell
+    // grows past that as it does for anything; what lies level with one in from the bottom or right stays where it
+    // is, and the cell grows until that one is past it.
+    const docks = (membraneId ? docksIn(membraneId, { width, height }) : []).map(({ edge, box }) => ({
+      edge,
+      box,
+      kept: grownBy(box, DOCK_CLEARANCE),
+      // How far it and its room reach in from its side, however big the cell is.
+      reach: DOCK_CLEARANCE + (edge === 'bottom' ? height - box.y : edge === 'right' ? width - box.x : 0),
+    }))
+    const docksFrom = (edge) => docks.filter((dock) => dock.edge === edge)
+    const levelWith = (rect, { edge, kept }) =>
+      isHorizontal(edge)
+        ? rect.x < rightOf(kept) && kept.x < rightOf(rect)
+        : rect.y < bottomOf(kept) && kept.y < bottomOf(rect)
+    /** A rect pushed down and right, clear of the compartments docked in from the top and left. */
+    const pastDocks = (rect) => {
+      let placed = rect
+      // Pushed past one, it may come level with another.
+      for (let round = 0; round <= docks.length; round++) {
+        const dock = docks.find(({ edge, kept }) => (edge === 'top' || edge === 'left') && overlapping(placed, kept))
+        if (!dock) break
+        placed = dock.edge === 'top' ? { ...placed, y: bottomOf(dock.kept) } : { ...placed, x: rightOf(dock.kept) }
+      }
+      return placed
+    }
     const margins = containerId ? zoneMargins(containerId) : { top: 0, right: 0, bottom: 0, left: 0 }
     // Rows of zones start below its name, where that is in its upper-left corner, so a zone dropped in leaves the
-    // name where it was; a zone moved there by the user moves the name instead.
-    const rowsTop = containerId ? Math.max(margins.top, nameBottomOf(containerId, width) + ZONE_MARGIN) : margins.top
-    /** The band a zone without a frame is laid out in, in its row from the top, as wide as the container allows. */
-    const zoneRow = (wide, index) => ({
-      x: margins.left,
-      y: rowsTop + index * (ZONE_HEIGHT + ZONE_MARGIN),
-      width: wide - margins.left - margins.right,
-      height: ZONE_HEIGHT,
-    })
-    // How big the container must be for what is moved clear of its folds, past what they reach.
+    // name where it was; a zone moved there by the user moves the name instead. They start below what is docked in
+    // from its top too, as a row spans the cell.
+    const rowsTop = Math.max(
+      margins.top,
+      containerId ? nameBottomOf(containerId, width, height) + ZONE_MARGIN : 0,
+      ...docksFrom('top').map(({ kept }) => bottomOf(kept)),
+    )
+    /**
+     * The band a zone without a frame is laid out in, in its row from the top, as wide as the container allows:
+     * between what is docked in from its left and right level with the row.
+     */
+    const zoneRow = (wide, index) => {
+      const y = rowsTop + index * (ZONE_HEIGHT + ZONE_MARGIN)
+      const level = (edge) => docksFrom(edge).filter((dock) => levelWith({ y, height: ZONE_HEIGHT }, dock))
+      const left = Math.max(margins.left, ...level('left').map(({ kept }) => rightOf(kept)))
+      const right = Math.max(margins.right, ...level('right').map(({ reach }) => reach))
+      return { x: left, y, width: Math.max(0, wide - left - right), height: ZONE_HEIGHT, right }
+    }
+    // How big the container must be for what is moved clear of its folds, past what they reach, and for what is
+    // docked inside it.
     const need = { width: 0, height: 0 }
     const clear = (rect, least) => {
-      if (!folds.length) return rect
+      if (!folds.length) return pastDocks(rect)
       const cleared = clearOfFolds(rect, folds, { width, height }, least)
       need.width = Math.max(need.width, cleared.need.width)
       need.height = Math.max(need.height, cleared.need.height)
-      return cleared.rect
+      return pastDocks(cleared.rect)
     }
     /** How long a zone's row of cards is, with a spare place past them. */
     const cardsOf = (zone) => CELL_RADIUS / 2 + zoneLength((occupants.get(zone.id) ?? []).map(widthOf))
@@ -928,10 +1026,17 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     // frame pushes the others out of its way.
     const framed = list.filter((piece) => piece.frame)
     // A zone is kept its margin in from the container's top and left; past its right and bottom, the container grows.
+    // Where each would stand were nothing docked in the container (see makeRoom).
+    const stood = new Map()
+    const standAt = (piece, rect, least) => {
+      const dockless = folds.length ? clearOfFolds(rect, folds, { width, height }, least).rect : rect
+      stood.set(piece.id, dockless)
+      rel.set(piece.id, clear(rect, least))
+    }
     for (const zone of framed.filter((piece) => piece.kind === 'zone')) {
       const { width: wide, height: high } = zone.frame
       const [x, y] = [Math.max(zone.frame.x, margins.left), Math.max(zone.frame.y, margins.top)]
-      rel.set(zone.id, clear({ x, y, width: Math.max(wide, cardsOf(zone)), height: Math.max(high, ZONE_HEIGHT) }))
+      standAt(zone, { x, y, width: Math.max(wide, cardsOf(zone)), height: Math.max(high, ZONE_HEIGHT) })
     }
     // The rest keep the same room from each side of what they stand in: in from its top and left, as it grows to
     // leave past its right and bottom.
@@ -942,15 +1047,29 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const out = outsetOf(piece)
       const least = { x: low + out.left, y: low + out.top }
       const [x, y] = [Math.max(piece.frame.x, least.x), Math.max(piece.frame.y, least.y)]
-      rel.set(piece.id, clear({ x, y, ...sizes.get(piece.id) }, least))
+      standAt(piece, { x, y, ...sizes.get(piece.id) }, least)
     }
-    makeRoom(framed, rel)
+    makeRoom(framed, rel, stood)
+    // What is pushed out of another's way may come level with a docked compartment, and what that pushes on with
+    // another piece: round again until nothing moves.
+    for (let round = 0; docks.length && round < DOCK_ROUNDS; round++) {
+      let pushed = false
+      for (const piece of framed) {
+        const rect = rel.get(piece.id)
+        const past = pastDocks(rect)
+        if (past.x === rect.x && past.y === rect.y) continue
+        rel.set(piece.id, past)
+        pushed = true
+      }
+      if (!pushed) break
+      makeRoom(framed, rel, stood)
+    }
     const framedZones = framed.filter((piece) => piece.kind === 'zone').map((zone) => rel.get(zone.id))
     // Process zones without a frame in rows from the top, their margin in from its sides, as wide as it is, passing
     // over a row anything with a frame stands in or comes within a margin of, so a zone dropped in is drawn in a
     // spare place touching nothing, for the user to move where they want it.
     let row = 0
-    const placed = [...framed.map((piece) => rel.get(piece.id)), ...docked.map(({ box }) => box)]
+    const placed = framed.map((piece) => rel.get(piece.id))
     const isTaken = (band) =>
       placed.some((rect) =>
         overlapping(
@@ -973,7 +1092,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         let area = zoneRow(width, row++)
         while (isTaken(area)) area = zoneRow(width, row++)
         const cards = cardsOf(zone)
-        zonesNeed = Math.max(zonesNeed, area.x + cards + margins.right)
+        zonesNeed = Math.max(zonesNeed, area.x + cards + area.right)
         // A fold it would cross leaves it the wider side, and the cell grows until its cards fit there. The folds
         // move as it does, so step out from the width it needs with none by what is still short, to find the least
         // width they fit at whatever width it is laid out at now.
@@ -986,8 +1105,9 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           }
           zonesNeed = Math.max(zonesNeed, wide)
         }
-        const along = widestClear(area, folds)
-        rel.set(zone.id, along !== area ? along : { ...area, width: Math.max(area.width, cards) })
+        const { right: _right, ...band } = area
+        const along = widestClear(band, folds)
+        rel.set(zone.id, along !== band ? along : { ...band, width: Math.max(band.width, cards) })
       }
     }
     const zoneBottoms = zones.map((zone) => bottomOf(rel.get(zone.id)))
@@ -1017,6 +1137,19 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       }
     })
     const reach = boxOf([...fixed, { x: 0, y: 0, width: 0, height: 0 }])
+    // The cell is big enough to hold each compartment docked inside it whole, and for those in from its bottom and
+    // right to lie past all that is level with them: what stands in it, and what is docked in from the other side.
+    for (const dock of docks) {
+      const across = isHorizontal(dock.edge) ? 'height' : 'width'
+      need[across] = Math.max(need[across], dock.box[across] + 2 * INNER_INSET)
+      if (dock.edge === 'top' || dock.edge === 'left') continue
+      const facing = docksFrom(OPPOSITE[dock.edge]).map(({ box }) => box)
+      for (const rect of [...rel.values(), ...fixed, ...facing]) {
+        if (!levelWith(rect, dock)) continue
+        const far = dock.edge === 'bottom' ? bottomOf(rect) : rightOf(rect)
+        need[across] = Math.max(need[across], Math.ceil(far + dock.reach))
+      }
+    }
     arrangements.set(containerId ?? '', rel)
     return {
       width: fixed.length ? reach.x + reach.width : 0,
@@ -1081,7 +1214,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           size = grown
         }
         // Taller where its name finds no clear corner, then the zones span the cell as it finally is.
-        if (standing.has(bulk)) size = { ...size, height: heightForName(bulk, 'cell', size) }
+        if (standing.has(bulk) || dockedInside.has(piece.id)) size = sizeForName(bulk, size)
         arrange(bulk, size.width, size.height)
       } else if (bulk) arrange(bulk, size.width, size.height)
       sizes.set(piece.id, { width: size.width, height: size.height })

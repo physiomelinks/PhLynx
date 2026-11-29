@@ -4,18 +4,14 @@ import {
   BUILT_IN_PIECE_TEMPLATES,
   getBuiltInPieceTemplate,
 } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import {
-  layoutPieces,
-  pieceKey,
-  routeTube,
-  runAt,
-} from '../../../../../src/services/bioView/pieces/layout.js'
+import { layoutPieces, pieceKey, routeTube, runAt } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { CELL_RADIUS, SYMBOL_WIDTH, MIN_CELL } from '../../../../../src/services/bioView/geometry.js'
 import { encloseCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { LABEL_GAP } from '../../../../../src/services/bioView/metrics.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
+import { cellNameBox } from '../../../../../src/services/bioView/speciesLayout.js'
 
 const laidOut = (raw, options) => {
   const { pieces, errors } = validatePieces(raw)
@@ -985,7 +981,13 @@ describe('what stands in a cell beside a compartment docked inside it that holds
       parent: 'cell',
       docks: [{ on: 'pm', side, face: 'inside', from: 0, to: 1 }],
     },
-    { id: 'pool', kind: 'compartment', label: 'Pool', parent: 'domain', frame: { x: 40, y: 40, width: 200, height: 160 } },
+    {
+      id: 'pool',
+      kind: 'compartment',
+      label: 'Pool',
+      parent: 'domain',
+      frame: { x: 40, y: 40, width: 200, height: 160 },
+    },
     { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
     {
       id: 'om',
@@ -1011,6 +1013,160 @@ describe('what stands in a cell beside a compartment docked inside it that holds
       expect(contains(rects.get('pm'), rects.get('om'))).toBe(true)
       // The same laid out again: nothing goes back and forth.
       expect(laidOut(cell(side)).rects).toEqual(rects)
+    })
+  }
+})
+
+describe('a compartment docked inside a cell, holding something or not', () => {
+  const overlaps = (a, b) => a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a)
+  const SIDES = ['top', 'bottom', 'left', 'right']
+  const domain = (side, more = {}) => ({
+    id: 'domain',
+    kind: 'compartment',
+    label: 'Microdomain',
+    parent: 'cell',
+    docks: [{ on: 'pm', side, face: 'inside', from: 0.2, to: 0.7 }],
+    ...more,
+  })
+  const cell = (extra) => [
+    { id: 'cell', kind: 'compartment', label: 'Cell' },
+    { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame: { x: 0, y: 0, width: 520, height: 360 } },
+    ...extra,
+  ]
+  const framed = [
+    { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+    {
+      id: 'om',
+      kind: 'membrane',
+      label: 'OM',
+      encloses: ['lumen'],
+      parent: 'cell',
+      frame: { x: 60, y: 60, width: 200, height: 140 },
+    },
+    { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cell', frame: { x: 280, y: 80, width: 180, height: 90 } },
+  ]
+  const loose = [
+    { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+    { id: 'om', kind: 'membrane', label: 'OM', encloses: ['lumen'], parent: 'cell' },
+    { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cell' },
+  ]
+  const named = { nodes: [{ id: 'n', data: { name: 'Cytosol', bioView: { site: 'pieces/cell' } } }] }
+
+  it('keeps a zone already in the cell clear of an empty one docked along its bottom', () => {
+    const { rects } = laidOut(
+      cell([{ id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cell' }, domain('bottom')]),
+    )
+    expect(overlaps(rects.get('domain'), rects.get('zone'))).toBe(false)
+    expect(contains(rects.get('pm'), rects.get('domain'))).toBe(true)
+  })
+
+  for (const [what, inside] of [
+    ['by their frames', framed],
+    ['in rows', loose],
+  ]) {
+    for (const side of SIDES) {
+      it(`moves what stands ${what} no further than one along the ${side} is made deeper, and never back`, () => {
+        const step = 10
+        let before = null
+        for (let depth = 20; depth <= 400; depth += step) {
+          const { rects } = laidOut(cell([...inside, domain(side, { depth })]), named)
+          const taken = rects.get('domain')
+          expect(contains(rects.get('pm'), taken)).toBe(true)
+          for (const id of ['om', 'zone']) {
+            const rect = rects.get(id)
+            expect(overlaps(taken, rect)).toBe(false)
+            expect(contains(rects.get('pm'), rect)).toBe(true)
+            if (!before) continue
+            // No jump: each goes down or right by the step at most, and its cell grows by no more.
+            for (const axis of ['x', 'y']) {
+              expect(rect[axis] - before.get(id)[axis]).toBeGreaterThanOrEqual(0)
+              expect(rect[axis] - before.get(id)[axis]).toBeLessThanOrEqual(step)
+            }
+          }
+          if (before) {
+            for (const axis of ['width', 'height']) {
+              expect(rects.get('pm')[axis] - before.get('pm')[axis]).toBeGreaterThanOrEqual(0)
+              expect(rects.get('pm')[axis] - before.get('pm')[axis]).toBeLessThanOrEqual(step)
+            }
+          }
+          before = rects
+        }
+      })
+    }
+  }
+
+  it('leaves what stands beside one, not level with it, where its frame says', () => {
+    const beside = {
+      id: 'zone',
+      kind: 'zone',
+      label: 'Zone',
+      compartment: 'cell',
+      frame: { x: 400, y: 40, width: 100, height: 90 },
+    }
+    const { rects } = laidOut(cell([beside, domain('top', { depth: 200 })]))
+    expect(rects.get('zone')).toMatchObject({ x: 400, y: 40 })
+    expect(rects.get('pm')).toMatchObject({ width: 520 + 10, height: 360 })
+  })
+
+  it('pushes on what a piece it pushes comes to cover', () => {
+    const under = {
+      id: 'under',
+      kind: 'zone',
+      label: 'Under',
+      compartment: 'cell',
+      frame: { x: 380, y: 240, width: 120, height: 90 },
+    }
+    const { rects } = laidOut(cell([...framed, under, domain('left', { depth: 200 })]))
+    for (const [a, b] of [
+      ['om', 'zone'],
+      ['zone', 'under'],
+      ['om', 'under'],
+    ]) {
+      expect(overlaps(rects.get(a), rects.get(b))).toBe(false)
+    }
+  })
+
+  it('grows its cell to hold one deeper than the cell is, and two that face each other', () => {
+    const deep = laidOut(cell([domain('bottom', { depth: 500 })])).rects
+    expect(deep.get('domain').height).toBe(500)
+    expect(deep.get('pm').height).toBe(500 + 2 * INNER_INSET)
+    const facing = laidOut(
+      cell([domain('bottom', { depth: 250 }), { ...domain('top', { depth: 250 }), id: 'other', label: 'Other' }]),
+    ).rects
+    expect(overlaps(facing.get('domain'), facing.get('other'))).toBe(false)
+  })
+
+  for (const docks of [
+    [{ side: 'left', from: 0, to: 1 }],
+    [{ side: 'top', from: 0, to: 1 }],
+    [{ side: 'top', from: 0, to: 0.6 }],
+    [
+      { side: 'left', from: 0, to: 1 },
+      { side: 'top', from: 0, to: 1 },
+    ],
+    [
+      { side: 'left', from: 0, to: 1 },
+      { side: 'top', from: 0, to: 1 },
+      { side: 'bottom', from: 0, to: 1 },
+      { side: 'right', from: 0, to: 1 },
+    ],
+  ]) {
+    it(`draws the cell's name in none docked along its ${docks.map((dock) => dock.side).join(', ')}`, () => {
+      for (const depth of [40, 160, 320]) {
+        const docked = docks.map((dock, index) => ({
+          ...domain(dock.side, { depth }),
+          id: `domain-${index}`,
+          label: `Domain ${index}`,
+          docks: [{ on: 'pm', face: 'inside', ...dock }],
+        }))
+        for (const inside of [[], loose]) {
+          const { places, rects } = laidOut(cell([...inside, ...docked]), named)
+          const name = cellNameBox('n', places, () => ({ name: 'Cytosol' }))
+          expect(contains(rects.get('pm'), name)).toBe(true)
+          for (const { id } of docked) expect(overlaps(name, rects.get(id))).toBe(false)
+          for (const id of inside.length ? ['om', 'zone'] : []) expect(overlaps(name, rects.get(id))).toBe(false)
+        }
+      }
     })
   }
 })

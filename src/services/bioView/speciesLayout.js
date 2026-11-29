@@ -367,7 +367,33 @@ export function cellNameBox(cellId, layout, labelOf = () => undefined) {
     if (other.kind === 'cytosolic') others.push(...processBoxes(other, labelOf(id)))
   }
   const [size, options] = nameFitting('cell', name)
-  return nameInCorners(rect, size, others, options)
+  return nameInCorners(rect, size, others, options, docksWithin(cellId, layout))
+}
+
+/** How near a cell's side a compartment docked inside it lies: INNER_INSET, and a little. */
+const DOCK_NEAR = 12
+
+/**
+ * The compartments docked inside a cell, each with the side it lies in from: its name is drawn in none of them, and
+ * looks for its corner past those that take the cell's own (see cornerSpot).
+ *
+ * @param {string} cellId
+ * @param {Map<string, Object>} layout
+ * @returns {Array<{edge: string, rect: Object}>}
+ */
+function docksWithin(cellId, layout) {
+  const cell = layout.get(cellId)?.rect
+  if (!cell) return []
+  const lies = {
+    top: (rect) => rect.y - cell.y,
+    left: (rect) => rect.x - cell.x,
+    bottom: (rect) => cell.y + cell.height - rect.y - rect.height,
+    right: (rect) => cell.x + cell.width - rect.x - rect.width,
+  }
+  return [...layout.values()]
+    .filter((other) => other.kind === 'region' && other.form === 'inner' && other.parent === cellId && other.rect)
+    .filter((other) => lies[other.edge]?.(other.rect) <= DOCK_NEAR)
+    .map((other) => ({ edge: other.edge, rect: other.rect }))
 }
 
 /**
@@ -403,12 +429,13 @@ function nameFitting(kind, name, empty = false) {
  * @param {string} name
  * @param {Array<Object>} others - What else is drawn in it.
  * @param {boolean} [empty] - A compartment's: whether its hint is drawn with its name.
+ * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
  * @returns {Object|null} Its box.
  */
-export function nameInUpperCorner(kind, rect, name, others, empty = false) {
+export function nameInUpperCorner(kind, rect, name, others, empty = false, docks = []) {
   if (!name) return null
   const [size, options] = nameFitting(kind, name, empty)
-  return cornerSpot(rect, size, others, options, { lower: false })
+  return cornerSpot(rect, size, others, options, { lower: false, docks })
 }
 
 /**
@@ -419,12 +446,13 @@ export function nameInUpperCorner(kind, rect, name, others, empty = false) {
  * @param {string} name
  * @param {Array<Object>} others - What is drawn in it.
  * @param {boolean} [empty] - A compartment's: whether its hint is drawn with its name.
+ * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
  * @returns {boolean}
  */
-export function nameFits(kind, rect, name, others, empty = false) {
+export function nameFits(kind, rect, name, others, empty = false, docks = []) {
   if (!name) return true
   const [size, options] = nameFitting(kind, name, empty)
-  return !!cornerSpot(rect, size, others, options)
+  return !!cornerSpot(rect, size, others, options, { docks })
 }
 
 /**
@@ -450,29 +478,54 @@ function nestedIn(id, layout) {
  * @param {Array<Object>} others - What to keep clear of.
  * @param {{inset: number, reachY: number}} options - How far in from the edge it goes, and how far further down (or
  *   up) it may move.
+ * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
  * @returns {Object} Its box.
  */
-function nameInCorners(rect, size, others, options) {
+function nameInCorners(rect, size, others, options, docks = []) {
   const { inset } = options
   return (
-    cornerSpot(rect, size, others, options) ??
+    cornerSpot(rect, size, others, options, { docks }) ??
     box(rect.x + inset, rect.y + rect.height - inset - size.height, size.width, size.height)
   )
 }
 
-/** As nameInCorners, but nothing where neither corner is clear. */
-function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower = true } = {}) {
+/**
+ * As nameInCorners, but nothing where neither corner is clear.
+ *
+ * A compartment docked inside a cell takes over that part of it, so the cell's name is never drawn in one: where one
+ * takes a corner, the corner the name looks from is that of what is left, past the docked compartment's far edge
+ * (right of one in from the left, below one in from the top, above one in from the bottom).
+ */
+function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower = true, docks = [] } = {}) {
   const [left, top] = [rect.x + inset, rect.y + inset]
   const bottom = rect.y + rect.height - inset - height
   // The name stays in a corner or tries the next.
   const reachX = rect.width * CORNER - inset
-  const clear = (candidate) => others.every((other) => !overlap(grow(candidate, CLEARANCE / 2), other))
+  const all = docks.length ? [...others, ...docks.map((dock) => dock.rect)] : others
+  const clear = (candidate) => all.every((other) => !overlap(grow(candidate, CLEARANCE / 2), other))
   const steps = (reach) => Array.from({ length: Math.max(0, Math.floor(reach / NAME_STEP)) + 1 }, (_, i) => i)
+  /** The corner of what the docked compartments leave of the cell; nothing where they leave none. */
+  const cornerPast = (y0, way) => {
+    let at = { x: left, y: y0 }
+    for (let round = 0; round <= docks.length; round++) {
+      const dock = docks.find((each) => overlap(grow(box(at.x, at.y, width, height), CLEARANCE / 2), each.rect))
+      if (!dock) break
+      const { edge, rect: taken } = dock
+      if (edge === 'left') at = { ...at, x: taken.x + taken.width + CLEARANCE }
+      else if (edge === 'top' && way > 0) at = { ...at, y: taken.y + taken.height + CLEARANCE }
+      else if (edge === 'bottom' && way < 0) at = { ...at, y: taken.y - CLEARANCE - height }
+      else return null
+    }
+    const isInside = at.x < rect.x + rect.width && at.y >= rect.y && at.y + height <= rect.y + rect.height
+    return isInside ? at : null
+  }
   // Nearest the corner first, moving in from it down (or up) and across.
   const inCorner = (y0, way) => {
+    const from = docks.length ? cornerPast(y0, way) : { x: left, y: y0 }
+    if (!from) return undefined
     const spots = steps(reachY).flatMap((i) => steps(reachX).map((j) => ({ i, j })))
     spots.sort((a, b) => a.i + a.j - (b.i + b.j) || a.i - b.i)
-    return spots.map(({ i, j }) => box(left + j * NAME_STEP, y0 + way * i * NAME_STEP, width, height)).find(clear)
+    return spots.map(({ i, j }) => box(from.x + j * NAME_STEP, from.y + way * i * NAME_STEP, width, height)).find(clear)
   }
   return inCorner(top, 1) ?? (lower ? inCorner(bottom, -1) : null) ?? null
 }

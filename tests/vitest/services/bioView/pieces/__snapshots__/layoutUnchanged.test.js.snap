@@ -259,7 +259,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "kind": "grip",
       "piece": "domain",
       "x": 247,
-      "y": 358,
+      "y": 518,
     },
     "grip:reach:top": {
       "grip": "reach",
@@ -272,11 +272,11 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
     "pc:domain": {
       "adjacent": null,
       "clip": {
-        "height": 332,
+        "height": 492,
         "radius": 30,
         "width": 400,
         "x": -32,
-        "y": -248,
+        "y": -408,
       },
       "drag": "slide",
       "edge": "bottom",
@@ -292,7 +292,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
         "height": 84,
         "width": 210,
         "x": 142,
-        "y": 358,
+        "y": 518,
       },
       "side": null,
       "site": "pieces/domain",
@@ -341,7 +341,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
         "height": 144,
         "width": 200,
         "x": 200,
-        "y": 278,
+        "y": 358,
       },
       "resize": {
         "mode": "frame",
@@ -412,7 +412,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       ],
       "hintAt": {
         "x": 210,
-        "y": 322,
+        "y": 437,
       },
       "instance": "pieces",
       "kind": "cell",
@@ -423,7 +423,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "path": "pm",
       "piece": "pm",
       "rect": {
-        "height": 352,
+        "height": 512,
         "width": 420,
         "x": 100,
         "y": 100,
@@ -473,7 +473,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
             "height": 88,
             "width": 360,
             "x": 130,
-            "y": 130,
+            "y": 210,
           },
         },
       ],
@@ -481,7 +481,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
     "pc:top": {
       "adjacent": null,
       "clip": {
-        "height": 332,
+        "height": 492,
         "radius": 30,
         "width": 400,
         "x": -200,
@@ -522,7 +522,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
         "height": 88,
         "width": 360,
         "x": 130,
-        "y": 130,
+        "y": 210,
       },
       "resize": {
         "mode": "frame",
@@ -533,7 +533,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
   },
   "rects": {
     "cell": {
-      "height": 352,
+      "height": 512,
       "width": 420,
       "x": 100,
       "y": 100,
@@ -542,22 +542,22 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "height": 84,
       "width": 210,
       "x": 142,
-      "y": 358,
+      "y": 518,
     },
     "lumen": {
       "height": 144,
       "width": 200,
       "x": 200,
-      "y": 278,
+      "y": 358,
     },
     "om": {
       "height": 144,
       "width": 200,
       "x": 200,
-      "y": 278,
+      "y": 358,
     },
     "pm": {
-      "height": 352,
+      "height": 512,
       "width": 420,
       "x": 100,
       "y": 100,
@@ -572,7 +572,7 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "height": 88,
       "width": 360,
       "x": 130,
-      "y": 130,
+      "y": 210,
     },
   },
 }
