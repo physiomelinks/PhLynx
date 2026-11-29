@@ -373,6 +373,25 @@ describe('a tube too short for its module', () => {
   })
 })
 
+describe('a flow too short for its room', () => {
+  it('keeps its module’s room on its way, where its vessel is drawn', () => {
+    const pieces = [
+      { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 300, height: 200 } },
+      { id: 'b', kind: 'compartment', label: 'B', frame: { x: 200, y: 260, width: 300, height: 200 } },
+      { id: 't', kind: 'tube', label: 'T', ends: ['a', 'b'], flux: 'flow' },
+    ]
+    const nodes = [{ id: 'r', data: { name: 'r', bioView: { site: 'pieces/t' } } }]
+    const { places } = layoutPieces(pieces, { nodes })
+    const { zone, points } = places.get(pieceKey('t'))
+    expect(places.get('r')).toMatchObject({ joint: 'conduit' })
+    expect(points).toHaveLength(2)
+    expect(zone.x + zone.width / 2).toBe(points[0].x)
+    expect(zone.y + zone.height / 2).toBe((points[0].y + points[1].y) / 2)
+    // Its bend grip with it.
+    expect(places.get('grip:bend:t').x).toBe(points[0].x)
+  })
+})
+
 describe('a tube between a compartment and one inside it', () => {
   it('is the joint on the inner one’s side', () => {
     const layout = laidOut([

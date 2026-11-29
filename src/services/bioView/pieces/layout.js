@@ -1742,7 +1742,10 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       // to run down a way that runs down.
       conduit = tube.flux === 'flow' ? runAt(points, centre) : null
       const size = conduit?.vertical ? { width: TUBE_ZONE.height, height: TUBE_ZONE.width } : TUBE_ZONE
-      zone = tube.bends?.length === 1 ? zoneAt(centre, size) : clearOfEnds(zoneAt(centre, size), points, [a, b])
+      // A conduit's module is its vessel, drawn along its way however short: its room stays on the way, where its
+      // name, its bend grip and its couplings' lines are. Any other is moved beside a way too short to hold it.
+      const isOnWay = tube.bends?.length === 1 || (conduit && node)
+      zone = isOnWay ? zoneAt(centre, size) : clearOfEnds(zoneAt(centre, size), points, [a, b])
       const rect = boxOf([zone, ...points.map((point) => ({ ...point, width: 0, height: 0 }))])
       broken = tube.flux === 'junction'
       places.set(key, {
