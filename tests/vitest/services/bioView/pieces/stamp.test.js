@@ -100,6 +100,33 @@ describe('stampTemplate into a compartment', () => {
     },
   )
 
+  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor'])(
+    'grows a small compartment to hold all of the %s template, the fluids round its cells too',
+    (id) => {
+      const small = [
+        {
+          id: 'interstitium',
+          kind: 'compartment',
+          label: 'Interstitium',
+          frame: { x: 100, y: 50, width: 340, height: 150 },
+        },
+      ]
+      const template = getBuiltInPieceTemplate(id)
+      const { pieces, errors } = stampTemplate(small, template, { x: 150, y: 100 }, { into: into(small) })
+      expect(errors).toEqual([])
+      const { rects } = layoutPieces(pieces)
+      const host = rects.get('interstitium')
+      for (const piece of template.pieces) {
+        const rect = rects.get(piece.id)
+        if (!rect) continue
+        expect(rect.x, piece.id).toBeGreaterThanOrEqual(host.x)
+        expect(rect.y, piece.id).toBeGreaterThanOrEqual(host.y)
+        expect(rect.x + rect.width, piece.id).toBeLessThanOrEqual(host.x + host.width)
+        expect(rect.y + rect.height, piece.id).toBeLessThanOrEqual(host.y + host.height)
+      }
+    },
+  )
+
   it('still puts a template on the canvas where it is dropped in none', () => {
     const template = getBuiltInPieceTemplate('cell')
     const { pieces } = stampTemplate(HOST, template, { x: 2000, y: 0 })
