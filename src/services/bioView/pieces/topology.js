@@ -434,3 +434,33 @@ function buildTopology(pieces) {
     neighbours,
   }
 }
+
+/**
+ * What a docked compartment is drawn as, where that is not a plain band along one side, by what it is docked to: the
+ * gap between two that face each other across it (a fold's wall and a membrane's side, or the sides of two membranes),
+ * as a cleft is, or a ring round a cell, out from more than one of its sides. The layout draws a gap only where the
+ * two do face each other (see layoutPieces).
+ *
+ * @param {Object} compartment
+ * @param {Map<string, Object>} byId - The pieces, by id.
+ * @returns {'gap'|'ring'|null}
+ */
+export function dockShapeOf(compartment, byId) {
+  const docks = compartment?.docks ?? []
+  const kindOf = (dock) => byId.get(dock.on)?.kind
+  if (docks.length === 2) {
+    const onFold = docks.find((dock) => kindOf(dock) === 'fold' && dock.face === 'inside')
+    const onSide = docks.find((dock) => kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside')
+    if (onFold && onSide) return 'gap'
+    const [a, b] = docks
+    const isAcross = (side) => side === 'top' || side === 'bottom'
+    const areSides = docks.every((dock) => kindOf(dock) === 'membrane' && dock.side)
+    if (areSides && a.on !== b.on && isAcross(a.side) === isAcross(b.side)) return 'gap'
+  }
+  const isRing =
+    docks.length > 1 &&
+    docks.every(
+      (dock) => dock.on === docks[0].on && kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside',
+    )
+  return isRing ? 'ring' : null
+}

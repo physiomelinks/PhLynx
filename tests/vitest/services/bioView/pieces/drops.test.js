@@ -455,6 +455,17 @@ describe('dropping a tube, fold or zone', () => {
     expect(resolveDrop('fold', { x: -500, y: -500 }, dropScene(cell())).invalid).toMatch(/side of a membrane/)
   })
 
+  it('refuses a second fold on a side that has one, and takes one on another side', () => {
+    const { pieces } = dropped(cell(), 'fold', { x: cellRect(cell()).x + 80, y: cellRect(cell()).y + 20 })
+    const scene = dropScene(pieces)
+    const rect = scene.rects.get('plasma-membrane')
+    const again = resolveDrop('fold', { x: rect.x + rect.width - 80, y: rect.y + 20 }, scene)
+    expect(again.invalid).toMatch(/has a fold on its top already: a side takes one fold\.$/)
+    const other = resolveDrop('fold', { x: rect.x + rect.width / 2, y: rect.y + rect.height - 20 }, scene)
+    expect(other.invalid).toBeUndefined()
+    expect(previewDrop(scene, other).pieces.filter((piece) => piece.kind === 'fold')).toHaveLength(2)
+  })
+
   it('puts a process zone in the compartment it is dropped in', () => {
     const rect = cellRect(cell())
     const { pieces, id, drop } = dropped(cell(), 'zone', { x: rect.x + 100, y: rect.y + 100 })

@@ -960,12 +960,86 @@ describe('a docked compartment with something standing in it', () => {
     expect(layout.rects.get('plasma-membrane').height).toBeGreaterThan(before.get('plasma-membrane').height)
   })
 
-  it('leaves a cleft between two membranes as it is', () => {
+  it('grows a cleft beside a fold for the process zones in it, the fold dipping deeper and the organelle longer', () => {
     const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
     const before = laidOut(cardiomyocyte).rects
-    const layout = laidOut([...cardiomyocyte, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
-    expect(layout.rects.get('cleft')).toEqual(before.get('cleft'))
-    expect(layout.rects.get('sarcolemma')).toEqual(before.get('sarcolemma'))
+    const zones = [
+      { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' },
+      { id: 'zone-2', kind: 'zone', label: 'Zone 2', compartment: 'cleft' },
+    ]
+    const layout = laidOut([...cardiomyocyte, ...zones])
+    const cleft = layout.rects.get('cleft')
+    for (const { id } of zones) expect(contains(cleft, layout.rects.get(id))).toBe(true)
+    expect(cleft.height).toBeGreaterThan(before.get('cleft').height)
+    // It still starts where it did: only what it is against makes room for it.
+    expect(cleft).toMatchObject({ x: before.get('cleft').x, y: before.get('cleft').y })
+    expect(layout.rects.get('sr-membrane').height).toBeGreaterThan(before.get('sr-membrane').height)
+    expect(contains(layout.rects.get('sarcolemma'), layout.rects.get('sr-membrane'))).toBe(true)
+    // The zones keep clear of the organelle's membrane, which the cleft runs in under.
+    expect(layout.rects.get('zone').x).toBeGreaterThan(right(layout.rects.get('sr-membrane')))
+  })
+
+  it('pushes two cells apart for the process zones in the cleft between them', () => {
+    const synapse = getBuiltInPieceTemplate('chemical-synapse').pieces
+    const before = laidOut(synapse).rects
+    const layout = laidOut([...synapse, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
+    const [pre, post, zone] = ['pre-membrane', 'post-membrane', 'zone'].map((id) => layout.rects.get(id))
+    expect(pre).toEqual(before.get('pre-membrane'))
+    expect(post.y).toBeGreaterThan(before.get('post-membrane').y)
+    expect(post).toMatchObject({ x: before.get('post-membrane').x, width: before.get('post-membrane').width })
+    expect(contains(layout.rects.get('cleft'), zone)).toBe(true)
+    expect(zone.y).toBeGreaterThan(bottom(pre))
+    expect(bottom(zone)).toBeLessThan(post.y)
+  })
+
+  it('pushes an organelle in from its cell’s membrane for the zones in the cleft between them', () => {
+    const pieces = [
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame: { x: 0, y: 0, width: 600, height: 400 } },
+      { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+      {
+        id: 'om',
+        kind: 'membrane',
+        label: 'OM',
+        parent: 'cell',
+        encloses: ['lumen'],
+        frame: { x: 60, y: 120, width: 240, height: 200 },
+      },
+      {
+        id: 'cleft',
+        kind: 'compartment',
+        label: 'Cleft',
+        parent: 'cell',
+        docks: [
+          { on: 'om', side: 'left', face: 'outside' },
+          { on: 'pm', side: 'left', face: 'inside' },
+        ],
+      },
+    ]
+    const before = laidOut(pieces).rects
+    const layout = laidOut([...pieces, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
+    expect(layout.rects.get('om').x).toBeGreaterThan(before.get('om').x)
+    expect(layout.rects.get('om').y).toBe(before.get('om').y)
+    expect(contains(layout.rects.get('cleft'), layout.rects.get('zone'))).toBe(true)
+    expect(right(layout.rects.get('zone'))).toBeLessThan(layout.rects.get('om').x)
+    expect(contains(layout.rects.get('pm'), layout.rects.get('om'))).toBe(true)
+  })
+
+  it('has a ring round a cell reach further for the process zones in it, which stay above the cell', () => {
+    const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+    const before = laidOut(rod).rects
+    const zones = [
+      { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'extracellular' },
+      { id: 'zone-2', kind: 'zone', label: 'Zone 2', compartment: 'extracellular' },
+    ]
+    const layout = laidOut([...rod, ...zones])
+    const cell = layout.rects.get('plasma-membrane')
+    expect(cell).toEqual(before.get('plasma-membrane'))
+    expect(layout.rects.get('extracellular').width).toBeGreaterThan(before.get('extracellular').width)
+    for (const { id } of zones) {
+      expect(contains(layout.rects.get('extracellular'), layout.rects.get(id))).toBe(true)
+      expect(bottom(layout.rects.get(id))).toBeLessThan(cell.y)
+    }
   })
 })
 

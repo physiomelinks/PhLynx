@@ -7,8 +7,9 @@
 
 import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
 import { cutStretch, refluxTubes } from './edits.js'
+import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
-import { topologyOf } from './topology.js'
+import { dockShapeOf, topologyOf } from './topology.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
 const ZONE_INSET = 8
@@ -115,24 +116,29 @@ function letGo(raw, compartment) {
 /**
  * Stands a piece in a compartment, or on the view, moved by `shift` from where it is drawn: a compartment loses its
  * docks and stands by a frame its size, a cell goes whole with the cells joined to it, a process zone goes to the
- * compartment (it has to have one). Standing where it stood already, it is only detached, or moved.
+ * compartment (it has to have one). Standing where it stood already, it is only detached, or moved. A compartment that
+ * was docked stands as big as it was seen (see seenRect), without what being docked added to how it was drawn, so
+ * docking and detaching it again and again doesn't make it grow, nor leave it on the membrane it was against.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id
  * @param {{parent?: string|null, shift?: {x: number, y: number}}} to - The compartment it goes in (null: the view),
  *   and how far it moves, in the view's coordinates.
  * @param {Map<string, Object>} rects - From layoutPieces.
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown (see pieceNames), for the
+ *   reasons.
  * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}}
  */
-export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } } = {}, rects) {
-  const lifted = liftedWith(pieces, id)
+export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } } = {}, rects, nameOf) {
+  const lifted = liftedWith(pieces, id, nameOf)
   if (lifted.error) return fail(lifted.error)
   if (parent && lifted.ids.has(parent)) return fail(`${lifted.label} can’t go inside itself.`)
   if (parent && pieces.find((piece) => piece.id === parent)?.kind !== 'compartment') {
     return fail('It can only stand in a compartment, or on the view.')
   }
   if (lifted.kind === 'zone' && !parent) return fail('A process zone goes in a compartment.')
-  const full = parent && parent !== standingIn(pieces, lifted.root) && whyHoldsNothing(pieces, parent)
+  const full =
+    parent && parent !== standingIn(pieces, lifted.root) && whyHoldsNothing(pieces, parent, nameOf, lifted.kind)
   if (full) return fail(full)
   const corner = parent ? rects.get(parent) : { x: 0, y: 0 }
   if (!corner) return fail('That compartment has no place yet.')
@@ -153,8 +159,11 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
     else delete piece.parent
     // Drawn by its own frame: a membrane, a zone, and a compartment neither docked nor enclosed.
     if (piece.kind === 'compartment' && (piece.docks?.length || enclosed.has(piece.id))) continue
-    const rect = rects.get(piece.id)
-    if (!rect) return fail(`${piece.label} has no place yet.`)
+    const drawn = rects.get(piece.id)
+    if (!drawn) return fail(`${nameOf?.(piece.id) || piece.label} has no place yet.`)
+    // One that was docked, as its validated piece still says, stands where it was seen.
+    const was = pieces.find((each) => each.id === piece.id)
+    const rect = was?.docks?.length ? seenRect(was, drawn) : drawn
     const size = piece.frame ?? rect
     framed.push({
       piece,
@@ -187,10 +196,11 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
  * @param {string} id
  * @param {{on: string, side: string, face: 'inside'|'outside', from?: number, to?: number}} dock
  * @param {Map<string, Object>} rects - From layoutPieces.
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown, for the reasons.
  * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}}
  */
-export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rects) {
-  const lifted = liftedWith(pieces, id)
+export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rects, nameOf) {
+  const lifted = liftedWith(pieces, id, nameOf)
   if (lifted.error) return fail(lifted.error)
   if (lifted.kind !== 'compartment') {
     return fail('Only a compartment can be docked against a membrane; cells are joined by tubes.')
@@ -202,7 +212,16 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   const raw = copy(pieces)
   const root = raw.find((piece) => piece.id === id)
   const membrane = raw.find((piece) => piece.id === on)
-  const rect = rects.get(id)
+  // As far as it was seen to reach, where it was docked already: not the strip that ran in under a membrane.
+  const drawn = rects.get(id)
+  const rect =
+    drawn &&
+    (root.docks?.length
+      ? seenRect(
+          pieces.find((piece) => piece.id === id),
+          drawn,
+        )
+      : drawn)
   letGo(raw, root)
   leaveBehind(raw, lifted.ids)
   delete root.frame
@@ -221,44 +240,52 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
 }
 
 /**
- * Takes a docked compartment off every membrane it is against, leaving it standing where it is drawn.
+ * Takes a docked compartment off every membrane it is against, leaving it standing where it is seen (see standPiece).
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id
  * @param {Map<string, Object>} rects - From layoutPieces.
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown, for the reasons.
  * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}}
  */
-export function detachPiece(pieces, id, rects) {
+export function detachPiece(pieces, id, rects, nameOf) {
   const piece = pieces.find((each) => each.id === id)
   if (piece?.kind !== 'compartment' || !piece.docks?.length) return fail('It is against no membrane.')
-  return standPiece(pieces, id, { parent: standingIn(pieces, id) }, rects)
+  return standPiece(pieces, id, { parent: standingIn(pieces, id) }, rects, nameOf)
 }
 
 /**
- * Why a compartment can hold no other pieces: one docked where the layout can't make it bigger for what stands in it
- * (see layoutPieces), which is drawn as the gap between what it is against, or as a ring round its cell. Any other
- * compartment grows to fit what is put in it.
+ * Why a compartment can't hold a piece: one docked where the layout can't make it bigger for what stands in it (see
+ * layoutPieces). A cleft between what it is against, and a fluid in a ring round its cell that runs along the cell's
+ * top or bottom, hold process zones and nothing else: the layout pushes a cleft's membranes apart, and makes a ring
+ * reach further, for the zones in them. Any other compartment grows to fit what is put in it.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id - A compartment's.
  * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown (see pieceNames).
+ * @param {string} [kind] - What would be put in it: 'zone' for a process zone; anything else, a piece that isn't one.
  * @returns {string|null} Null for one that can.
  */
-export function whyHoldsNothing(pieces, id, nameOf) {
+export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
   const compartment = byId.get(id)
   const docks = compartment?.docks ?? []
   if (!docks.length) return null
   const name = nameOf?.(id) || compartment.label
+  const shape = dockShapeOf(compartment, byId)
+  const holdsZones =
+    shape === 'gap' || (shape === 'ring' && docks.some((dock) => dock.side === 'top' || dock.side === 'bottom'))
+  if (holdsZones && kind === 'zone') return null
+  const holds = holdsZones ? 'can hold only process zones' : 'can’t hold other pieces'
   const isOutside = docks.every((dock) => dock.face === 'outside')
   const sides = new Set(docks.map((dock) => dock.side))
   const hosts = new Set(docks.map((dock) => dock.on))
-  const between = `${name} lies between what it is against, and can’t hold other pieces.`
+  const between = `${name} lies between what it is against, and ${holds}.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
   if (!isOutside && docks.some((dock) => dock.face === 'outside')) return between
   // Along the same side of several cells it is a band over them, which reaches as far out as it needs to.
   if (hosts.size > 1) return isOutside && sides.size === 1 ? null : between
-  if (isOutside && sides.size > 1) return `${name} runs round its cell, and can’t hold other pieces.`
+  if (isOutside && sides.size > 1) return `${name} runs round its cell, and ${holds}.`
   return null
 }
 
@@ -291,14 +318,15 @@ export function outOf(pieces, id, nameOf) {
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id
  * @param {Map<string, Object>} rects - From layoutPieces.
+ * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown, for the reasons.
  * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}}
  */
-export function moveOut(pieces, id, rects) {
-  const lifted = liftedWith(pieces, id)
+export function moveOut(pieces, id, rects, nameOf) {
+  const lifted = liftedWith(pieces, id, nameOf)
   if (lifted.error) return fail(lifted.error)
   const from = outOf(pieces, id)
   const [rect, beside] = [rects.get(lifted.root), from && rects.get(from.drawn)]
   if (!from || !rect || !beside) return fail('It stands in no compartment to move out of.')
   const shift = { x: beside.x + beside.width + OUT_GAP - rect.x, y: beside.y - rect.y }
-  return standPiece(pieces, id, { parent: from.parent, shift }, rects)
+  return standPiece(pieces, id, { parent: from.parent, shift }, rects, nameOf)
 }

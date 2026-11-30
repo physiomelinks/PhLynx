@@ -514,14 +514,29 @@ export function addTube(pieces, ends, flux = fluxBetween(pieces, ends)) {
 }
 
 /**
- * Adds a fold to a membrane, dipping in from one side at a point along it.
+ * Whether a side of a membrane has a fold already. A side takes one fold: a second is refused where one is added (see
+ * addFold), though pieces read with more, from a file, are drawn as they are.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} membrane - The membrane's id.
+ * @param {string} side
+ * @returns {boolean}
+ */
+export const hasFoldOn = (pieces, membrane, side) =>
+  pieces.some((piece) => piece.kind === 'fold' && piece.membrane === membrane && piece.side === side)
+
+/**
+ * Adds a fold to a membrane, dipping in from one side at a point along it. A side that has a fold takes no other.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {{membrane: string, side: string, at: number}} options
- * @returns {{pieces: Array<Object>, id: string}}
+ * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}}
  */
 export function addFold(pieces, { membrane, side, at }) {
   const membranePiece = pieces.find((piece) => piece.id === membrane)
+  if (hasFoldOn(pieces, membrane, side)) {
+    return { pieces: null, id: null, error: `${membranePiece?.label ?? 'It'} has a fold on that side already.` }
+  }
   const ids = taken(pieces)
   for (const span of Object.values(membranePiece.sides).flat()) ids.add(span.id)
   const id = freeId('fold', ids)

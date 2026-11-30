@@ -12,6 +12,7 @@ import {
   addCompartment,
   addDock,
   addFold,
+  hasFoldOn,
   addImage,
   addTube,
   addZone,
@@ -308,7 +309,7 @@ function resolveCompartment(scene, point) {
   }
   const host = compartmentAt(scene, point)
   if (host) {
-    const full = whyHoldsNothing(scene.pieces, host.id, scene.names)
+    const full = whyHoldsNothing(scene.pieces, host.id, scene.names, 'compartment')
     if (full) return { key: `compartment|full|${host.id}`, invalid: full }
     const rect = scene.rects.get(host.id)
     return {
@@ -316,7 +317,10 @@ function resolveCompartment(scene, point) {
       label: `A compartment in ${shown(scene, host)}`,
       highlights: [{ type: 'rect', rect }],
       apply: (pieces) =>
-        addCompartment(pieces, { parent: host.id, frame: frameBeside(point, SIZES.subcompartment, rect, scene, host.id) }),
+        addCompartment(pieces, {
+          parent: host.id,
+          frame: frameBeside(point, SIZES.subcompartment, rect, scene, host.id),
+        }),
     }
   }
   return {
@@ -410,13 +414,18 @@ function resolveTube(scene, point) {
   }
   if (!first) return { key: 'tube|none', invalid: 'Drop it on or between two compartments.' }
   if (!second) {
-    return { key: `tube|${first.id}|none`, invalid: `Nothing else is near enough to ${shown(scene, first)} to join it to.` }
+    return {
+      key: `tube|${first.id}|none`,
+      invalid: `Nothing else is near enough to ${shown(scene, first)} to join it to.`,
+    }
   }
   const ends = [first.id, second.id]
   const { apart, cells } = cellJoin(scene, ends)
   return {
     key: `tube|${ends.join('|')}`,
-    label: apart ? `Bridges ${shown(scene, first)} to ${shown(scene, second)}` : `Joins ${shown(scene, first)} to ${shown(scene, second)}`,
+    label: apart
+      ? `Bridges ${shown(scene, first)} to ${shown(scene, second)}`
+      : `Joins ${shown(scene, first)} to ${shown(scene, second)}`,
     highlights: ends.map((id) => ({ type: 'rect', rect: scene.rects.get(id) })),
     ...(cells && { cells }),
     apply: (pieces, { flux = apart ? 'bridge' : undefined } = {}) => addTube(pieces, ends, flux),
@@ -444,7 +453,10 @@ export function resolveTubeEnd(scene, tubeId, end, point) {
   ends[end] = target.id
   const which = end ? 'downstream' : 'upstream'
   if (ends[0] === ends[1]) {
-    return { key: `tube-end|${tubeId}|${end}|${target.id}`, invalid: `A tube can’t join ${shown(scene, target)} to itself.` }
+    return {
+      key: `tube-end|${tubeId}|${end}|${target.id}`,
+      invalid: `A tube can’t join ${shown(scene, target)} to itself.`,
+    }
   }
   const { apart, cells } = cellJoin(scene, ends)
   return {
@@ -460,6 +472,13 @@ function resolveFold(scene, point) {
   const by = membraneSideAt(scene, point, FOLD_BAND)
   if (!by) return { key: 'fold|none', invalid: 'Drop it on a side of a membrane.' }
   const { membrane, side, at, rect } = by
+  // One fold to a side.
+  if (hasFoldOn(scene.pieces, membrane.id, side)) {
+    return {
+      key: `fold|full|${membrane.id}|${side}`,
+      invalid: `${shown(scene, membrane)} has a fold on its ${SIDE_NAMES[side]} already: a side takes one fold.`,
+    }
+  }
   const step = Math.round(at * 40) / 40
   return {
     key: `fold|${membrane.id}|${side}|${step}`,
@@ -472,7 +491,7 @@ function resolveFold(scene, point) {
 function resolveZone(scene, point) {
   const host = compartmentAt(scene, point)
   if (!host) return { key: 'zone|none', invalid: 'Drop it in a compartment.' }
-  const full = whyHoldsNothing(scene.pieces, host.id, scene.names)
+  const full = whyHoldsNothing(scene.pieces, host.id, scene.names, 'zone')
   if (full) return { key: `zone|full|${host.id}`, invalid: full }
   return {
     key: `zone|${host.id}`,
@@ -645,8 +664,15 @@ export function resolveCarry(scene, id, point, shift) {
     }
     from = snap(from)
     to = snap(to)
-    const fraction = (value) => Math.round(value * 1000) / 1000
-    const stretch = to - from > 0.05 ? { from: fraction(from), to: fraction(to) } : free
+    // Rounded outwards, within what is free: rounded short of what an empty span needs, the cell would grow by the
+    // few pixels that are missing, and the label would say it grows for a change no one can see.
+    const stretch =
+      to - from > 0.05
+        ? {
+            from: Math.max(free.from, Math.floor(from * 1000 + 1e-6) / 1000),
+            to: Math.min(free.to, Math.ceil(to * 1000 - 1e-6) / 1000),
+          }
+        : free
     return {
       ...carry,
       key: `carry|${id}|dock|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
@@ -655,7 +681,7 @@ export function resolveCarry(scene, id, point, shift) {
           ? `Docks ${name} inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
           : `Docks ${name} against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
-      apply: (pieces) => dockPiece(pieces, id, { on: membrane.id, side, face, ...stretch }, scene.rects),
+      apply: (pieces) => dockPiece(pieces, id, { on: membrane.id, side, face, ...stretch }, scene.rects, scene.names),
     }
   }
   const host = compartmentAt(rest, point)
@@ -663,7 +689,7 @@ export function resolveCarry(scene, id, point, shift) {
   const here = standingIn(scene.pieces, lifted.root)
   const docked = !!scene.byId.get(lifted.root)?.docks?.length
   const stays = (host?.id ?? null) === here
-  const full = host && !stays && whyHoldsNothing(scene.pieces, host.id, scene.names)
+  const full = host && !stays && whyHoldsNothing(scene.pieces, host.id, scene.names, lifted.kind)
   if (full) return { ...carry, key: `carry|${id}|full|${host.id}`, invalid: full }
   const where = host ? ` in ${shown(scene, host)}` : ''
   return {
@@ -675,7 +701,7 @@ export function resolveCarry(scene, id, point, shift) {
         ? `Moves ${name} into ${shown(scene, host)}`
         : `Moves ${name} out, onto the view`,
     highlights: host ? [{ type: 'rect', rect: scene.rects.get(host.id) }] : [],
-    apply: (pieces) => standPiece(pieces, id, { parent: host?.id ?? null, shift }, scene.rects),
+    apply: (pieces) => standPiece(pieces, id, { parent: host?.id ?? null, shift }, scene.rects, scene.names),
   }
 }
 

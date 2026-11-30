@@ -2484,7 +2484,7 @@ function relocateMenu(piece) {
       icon: 'pi pi-link',
       command: () =>
         keepRelocation(
-          detachPiece(piecesStore.pieces, piece.id, drawnRects()),
+          detachPiece(piecesStore.pieces, piece.id, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
           'Could not detach it',
           'bio-pieces-undock',
         ),
@@ -2497,7 +2497,7 @@ function relocateMenu(piece) {
       icon: 'pi pi-sign-out',
       command: () =>
         keepRelocation(
-          moveOut(piecesStore.pieces, piece.id, drawnRects()),
+          moveOut(piecesStore.pieces, piece.id, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
           'Could not move it out',
           'bio-pieces-move-out',
         ),
@@ -2529,7 +2529,7 @@ function detachMenu(piece) {
         label: 'All of Them',
         command: () =>
           keepRelocation(
-            detachPiece(piecesStore.pieces, piece.id, drawnRects()),
+            detachPiece(piecesStore.pieces, piece.id, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
             'Could not detach it',
             'bio-pieces-undock',
           ),
@@ -2612,7 +2612,7 @@ function templateHost(scene, point) {
   const rect = host && scene.rects.get(host.id)
   if (!rect) return null
   // One docked where it can't grow for what stands in it holds no pieces.
-  const invalid = whyHoldsNothing(scene.pieces, host.id, scene.names)
+  const invalid = whyHoldsNothing(scene.pieces, host.id, scene.names, 'template')
   return {
     id: host.id,
     label: scene.names?.(host.id) ?? host.label,
