@@ -1554,6 +1554,7 @@ function setChoices(ids, patch, type) {
  */
 function chooseSkin(ids, skin) {
   const modules = ids.filter((id) => main.findNode(id) && !isJointNode(id) && roles.value.get(id)?.skinContext)
+  skinStore.adoptSkin(skin)
   if (!modules.length) {
     let pieces = piecesStore.pieces
     for (const id of new Set(ids.map(skinnedPieceOfNode).filter(Boolean))) {
@@ -1562,7 +1563,6 @@ function chooseSkin(ids, skin) {
     }
     return keepEdit(pieces === piecesStore.pieces ? null : pieces, 'bio-pieces-skin', 'Could not change its skin')
   }
-  skinStore.adoptSkin(skin)
   return setChoices(modules, { skin }, 'bio-skin')
 }
 
@@ -1663,6 +1663,7 @@ provide('bioSkinOf', (skin) => {
  * @param {{ref: string, mode?: string, opacity?: number}|null} skin
  */
 function setSkin(id, skin) {
+  if (skin?.ref) skinStore.adoptSkin(skin.ref)
   return keepEdit(skinPiece(piecesStore.pieces, id, skin), 'bio-pieces-skin', 'Could not change its skin')
 }
 
