@@ -233,20 +233,6 @@ const addHandle = async (side) => {
 }
 
 onConnect(async (connection) => {
-  confirmActivation()
-  if (connection.sourceHandle) {
-    activateHandle(connection.source, getHandleUidFromHandleId(connection.sourceHandle))
-  }
-
-  if (connection.targetHandle) { 
-    const targetNode = findNode(connection.target)
-    if (targetNode.type === GHOST_NODE_TYPE) {
-      activateHandle(targetNode.data.targetNodeId, getHandleUidFromHandleId(connection.targetHandle))
-    } else {
-      activateHandle(connection.target, getHandleUidFromHandleId(connection.targetHandle))
-    }
-  }
-
   const duplicate = edges.value.find(
     (e) => e.source === connection.source && e.target === connection.target
   )
@@ -266,7 +252,10 @@ onConnect(async (connection) => {
     activateHandle(connection.source, sourceHandleUid, { trackHistory: false })
   }
   if (targetHandleUid) {
-    activateHandle(connection.target, targetHandleUid, { trackHistory: false })
+    // A ghost stands in for its node, whose handle the edge uses.
+    const targetNode = findNode(connection.target)
+    const targetId = targetNode?.type === GHOST_NODE_TYPE ? targetNode.data.targetNodeId : connection.target
+    activateHandle(targetId, targetHandleUid, { trackHistory: false })
   }
 
   if (duplicate) {
