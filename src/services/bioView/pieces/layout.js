@@ -35,7 +35,7 @@ import { withFolds } from '../shape.js'
 import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
 import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
-import { dragModeOf, gapEndsOf } from './moves.js'
+import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './moves.js'
 import { dockShapeOf, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
@@ -2228,6 +2228,25 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const at =
       ends.axis === 'x' ? { x: p.x, y: bottomOf(gap) - GAP_GRIP_IN } : { x: rightOf(gap) - GAP_GRIP_IN, y: p.y }
     places.set(`grip:gap:${compartment.id}`, { kind: 'grip', grip: 'gap', piece: compartment.id, ...own, ...at })
+  }
+
+  // A grip at each end of a compartment's stretch of its side, to shorten or lengthen it (see stretchingOf): where its
+  // stretch ends along the side, across the middle of it. Where an end carries the next compartment's with it, only
+  // the earlier of the two has one there.
+  for (const compartment of ofKind('compartment').filter(isDocked)) {
+    const stretching = stretchingOf(compartment, byId)
+    const rect = stretching && rects.get(compartment.id)
+    const host = rect && rects.get(stretching.docks[0].on)
+    if (!host) continue
+    const [dock] = stretching.docks
+    for (const end of stretching.ends) {
+      if (end === 'from' && abuttingDocks(pieces, compartment.id, stretching.docks, end).length) continue
+      const value = end === 'from' ? (dock.from ?? 0) : (dock.to ?? 1)
+      const at = isHorizontal(dock.side)
+        ? { x: host.x + value * host.width, y: rect.y + rect.height / 2 }
+        : { x: rect.x + rect.width / 2, y: host.y + value * host.height }
+      places.set(`grip:${end}:${compartment.id}`, { kind: 'grip', grip: end, piece: compartment.id, ...own, ...at })
+    }
   }
 
   const isWanting = wants.depths.size || wants.floors.size || wants.outsets.size || wants.gaps.size || wants.folds.size

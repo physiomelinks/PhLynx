@@ -249,6 +249,24 @@ describe('dockPiece', () => {
       'Pool can’t be docked to what is inside it.',
     )
   })
+
+  it('refuses a stretch inside that runs across a fold’s mouth, but not one outside', () => {
+    const pieces = valid([
+      ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+      {
+        id: 'x',
+        kind: 'compartment',
+        label: 'X',
+        parent: 'myocyte',
+        frame: { x: 400, y: 250, width: 100, height: 60 },
+      },
+    ])
+    const rects = rectsOf(pieces)
+    const across = { on: 'sarcolemma', side: 'top', face: 'inside', from: 0.5, to: 0.9 }
+    expect(dockPiece(pieces, 'x', across, rects).error).toMatch(/can’t run across the mouth of a fold/)
+    expect(dockPiece(pieces, 'x', { ...across, to: 0.6 }, rects).error).toBeUndefined()
+    expect(dockPiece(pieces, 'x', { ...across, face: 'outside' }, rects).error).toBeUndefined()
+  })
 })
 
 describe('moveOut', () => {

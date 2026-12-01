@@ -10,6 +10,7 @@ import {
 } from '../../../../../src/services/bioView/pieces/drops.js'
 import { encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 
 const valid = (raw) => {
@@ -67,6 +68,48 @@ describe('dropping a compartment', () => {
     expect(drop.label).toBe('Inside Plasma membrane, along its top')
     expect(pieces.find((piece) => piece.id === id)).toMatchObject({ parent: 'cell', label: 'Microdomain' })
     expect(topologyOf(pieces).insideOf('plasma-membrane.top')).toBe(id)
+  })
+
+  it('docks inside beside a fold up to its mouth, and not on the mouth itself', () => {
+    const pieces = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const scene = dropScene(pieces)
+    const rect = scene.rects.get('sarcolemma')
+    const [mouth] = foldMouths(pieces, 'sarcolemma', 'top', rect)
+    const { pieces: after, id } = dropped(pieces, 'compartment', { x: rect.x + rect.width * 0.3, y: rect.y + 10 })
+    expect(after.find((piece) => piece.id === id).docks).toEqual([
+      { on: 'sarcolemma', side: 'top', face: 'inside', from: 0, to: mouth.from },
+    ])
+    const tops = topologyOf(after)
+      .spansOf('sarcolemma')
+      .filter((span) => span.side === 'top')
+    expect(tops.map(({ from, to }) => [from, to])).toEqual([
+      [0, mouth.from],
+      [mouth.from, 1],
+    ])
+    expect(tops.map((span) => topologyOf(after).insideOf(`sarcolemma.${span.id}`))).toEqual([id, 'myocyte'])
+    // Beside the fold's walls, but within its mouth: refused.
+    const beside = resolveDrop('compartment', { x: rect.x + rect.width * 0.75 + 60, y: rect.y + 10 }, scene)
+    expect(beside.invalid).toMatch(/can’t run across the mouth of its fold/)
+  })
+
+  it('refuses a microdomain where the free stretch is too short for it', () => {
+    const pieces = valid([
+      ...getBuiltInPieceTemplate('cell').pieces,
+      {
+        id: 'md',
+        kind: 'compartment',
+        label: 'MD',
+        parent: 'cell',
+        docks: [{ on: 'plasma-membrane', side: 'top', face: 'inside', to: 0.7 }],
+      },
+    ])
+    const rect = cellRect(pieces)
+    const drop = resolveDrop('compartment', { x: rect.x + rect.width * 0.9, y: rect.y + 10 }, dropScene(pieces))
+    expect(drop.invalid).toMatch(/too short for a compartment/)
+    // Outside, it still takes the stretch.
+    expect(
+      resolveDrop('compartment', { x: rect.x + rect.width * 0.9, y: rect.y - 10 }, dropScene(pieces)).invalid,
+    ).toBeUndefined()
   })
 
   it('takes only the free stretch of a side, splitting its span', () => {
@@ -464,6 +507,26 @@ describe('dropping a tube, fold or zone', () => {
     const other = resolveDrop('fold', { x: rect.x + rect.width / 2, y: rect.y + rect.height - 20 }, scene)
     expect(other.invalid).toBeUndefined()
     expect(previewDrop(scene, other).pieces.filter((piece) => piece.kind === 'fold')).toHaveLength(2)
+  })
+
+  it('refuses a fold whose mouth would cross a compartment docked inside, but not one docked outside', () => {
+    const docked = (face) =>
+      valid([
+        ...getBuiltInPieceTemplate('cell').pieces,
+        {
+          id: 'md',
+          kind: 'compartment',
+          label: 'MD',
+          ...(face === 'inside' && { parent: 'cell' }),
+          docks: [{ on: 'plasma-membrane', side: 'top', face, to: 0.5 }],
+        },
+      ])
+    const scene = dropScene(docked('inside'))
+    const rect = scene.rects.get('plasma-membrane')
+    const over = resolveDrop('fold', { x: rect.x + rect.width * 0.55, y: rect.y + 20 }, scene)
+    expect(over.invalid).toMatch(/a fold can’t go through it/)
+    const outside = dropScene(docked('outside'))
+    expect(resolveDrop('fold', { x: rect.x + rect.width * 0.55, y: rect.y + 20 }, outside).invalid).toBeUndefined()
   })
 
   it('puts a process zone in the compartment it is dropped in', () => {

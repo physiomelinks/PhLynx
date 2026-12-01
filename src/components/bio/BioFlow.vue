@@ -580,6 +580,7 @@ import {
   resizeFrame,
   reachTo,
   slideDock,
+  stretchDock,
   widenGap,
 } from '../../services/bioView/pieces/moves'
 import { detachPiece, moveOut, outOf, whyHoldsNothing } from '../../services/bioView/pieces/relocate'
@@ -2016,6 +2017,8 @@ function moveDraft(pointer) {
       ? reachTo(base, piece, pointer, rects)
       : mode === 'grip:gap'
       ? widenGap(base, piece, delta, rects)
+      : mode === 'grip:from' || mode === 'grip:to'
+      ? stretchDock(base, piece, mode.slice('grip:'.length), grip, rects)
       : null
   return raw && validatePieces(raw).pieces
 }

@@ -15,8 +15,10 @@ import {
   LEAST_GAP,
   setDepth,
   slideDock,
+  stretchDock,
   widenGap,
 } from '../../../../../src/services/bioView/pieces/moves.js'
+import { foldMouths, leastStretch } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 
 const valid = (raw) => {
@@ -449,6 +451,211 @@ describe('slideDock', () => {
     const rects = rectsOf(withMicrodomain)
     const slid = valid(slideDock(withMicrodomain, 'md', { x: -2000, y: 0 }, rects))
     expect(byId(slid, 'md').docks[0]).toMatchObject({ from: 0.05, to: 0.3 })
+  })
+})
+
+describe('stretchDock', () => {
+  /** A cell 800 wide with a microdomain along 0.2-0.6 of its top, inside, and more docked where asked. */
+  const domain = (extra = []) =>
+    valid([
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      {
+        id: 'pm',
+        kind: 'membrane',
+        label: 'PM',
+        encloses: ['cell'],
+        frame: { x: 0, y: 0, width: 800, height: 300 },
+        sides: {
+          top: [
+            { id: 'top', label: 'PM (top)', to: 0.2 },
+            { id: 'md', label: 'PM (MD)', to: 0.6 },
+            { id: 'top-2', label: 'PM (top)' },
+          ],
+        },
+      },
+      {
+        id: 'md',
+        kind: 'compartment',
+        label: 'MD',
+        parent: 'cell',
+        docks: [{ on: 'pm', side: 'top', face: 'inside', from: 0.2, to: 0.6 }],
+      },
+      ...extra,
+    ])
+  const along = (pieces, at) => {
+    const rect = rectsOf(pieces).get('pm')
+    return { x: rect.x + at * rect.width, y: 40 }
+  }
+  const spansOf = (pieces, side = 'top') =>
+    topologyOf(pieces)
+      .spansOf('pm')
+      .filter((span) => span.side === side)
+      .map(({ id, from, to }) => [id, from, to])
+  const least = (pieces) => leastStretch(rectsOf(pieces).get('pm'), 'top')
+
+  it('shortens it, the membrane it leaves a span of its own that meets the cytoplasm', () => {
+    const pieces = domain()
+    const short = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.5), rectsOf(pieces)))
+    expect(byId(short, 'md').docks[0]).toMatchObject({ from: 0.2, to: 0.5 })
+    expect(spansOf(short)).toEqual([
+      ['top', 0, 0.2],
+      ['md', 0.2, 0.5],
+      ['top-3', 0.5, 0.6],
+      ['top-2', 0.6, 1],
+    ])
+    expect(topologyOf(short).insideOf('pm.top-3')).toBe('cell')
+    expect(topologyOf(short).insideOf('pm.md')).toBe('md')
+    // From its start, likewise.
+    const later = valid(stretchDock(pieces, 'md', 'from', along(pieces, 0.3), rectsOf(pieces)))
+    expect(byId(later, 'md').docks[0]).toMatchObject({ from: 0.3, to: 0.6 })
+    expect(topologyOf(later).insideOf(`pm.${spansOf(later)[1][0]}`)).toBe('cell')
+  })
+
+  it('lengthens it, its own span taking what it runs over', () => {
+    const pieces = domain()
+    const long = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.7), rectsOf(pieces)))
+    expect(byId(long, 'md').docks[0]).toMatchObject({ from: 0.2, to: 0.7 })
+    expect(spansOf(long)).toEqual([
+      ['top', 0, 0.2],
+      ['md', 0.2, 0.7],
+      ['top-2', 0.7, 1],
+    ])
+  })
+
+  it('stops short of its other end by the least stretch, and moves nothing for a drag that goes nowhere', () => {
+    const pieces = domain()
+    const shortest = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.1), rectsOf(pieces)))
+    expect(byId(shortest, 'md').docks[0].to).toBeCloseTo(0.2 + least(pieces), 3)
+    const still = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.6), rectsOf(pieces)))
+    expect(still).toEqual(pieces)
+  })
+
+  it('stops at the next compartment along on that face, snapping shut within half the least stretch of it', () => {
+    const pieces = domain([
+      {
+        id: 'next',
+        kind: 'compartment',
+        label: 'Next',
+        parent: 'cell',
+        docks: [{ on: 'pm', side: 'top', face: 'inside', from: 0.85 }],
+      },
+    ])
+    const rects = rectsOf(pieces)
+    expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.95), rects)), 'md').docks[0].to).toBe(0.85)
+    const near = 0.85 - least(pieces) / 2 + 0.01
+    expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, near), rects)), 'md').docks[0].to).toBe(0.85)
+    const far = 0.85 - least(pieces) / 2 - 0.02
+    expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, far), rects)), 'md').docks[0].to).toBeCloseTo(
+      far,
+      3,
+    )
+    // To the side's start, likewise.
+    expect(byId(valid(stretchDock(pieces, 'md', 'from', along(pieces, 0.03), rects)), 'md').docks[0].from).toBe(0)
+  })
+
+  it('stops at a fold’s mouth inside the cell', () => {
+    const pieces = valid([
+      ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+      {
+        id: 'md',
+        kind: 'compartment',
+        label: 'MD',
+        parent: 'myocyte',
+        docks: [{ on: 'sarcolemma', side: 'top', face: 'inside', to: 0.4 }],
+      },
+    ])
+    const rects = rectsOf(pieces)
+    const rect = rects.get('sarcolemma')
+    const [mouth] = foldMouths(pieces, 'sarcolemma', 'top', rect)
+    const long = valid(stretchDock(pieces, 'md', 'to', { x: rect.x + 0.95 * rect.width, y: 0 }, rects))
+    expect(byId(long, 'md').docks[0].to).toBe(mouth.from)
+  })
+
+  it('moves the boundary between a rod’s segments, both of them, along both sides', () => {
+    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rects = rectsOf(rod)
+    const cell = rects.get('plasma-membrane')
+    // Only the outer segment has a grip there; neither has one at the corners it docks round.
+    const { places } = layoutPieces(rod)
+    expect([...places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual(['grip:to:outer-segment'])
+    for (const at of [0.4, 0.6]) {
+      const moved = valid(stretchDock(rod, 'outer-segment', 'to', { x: cell.x + at * cell.width, y: 0 }, rects))
+      for (const side of ['top', 'bottom']) {
+        expect(byId(moved, 'outer-segment').docks.find((dock) => dock.side === side)).toMatchObject({ from: 0, to: at })
+        expect(byId(moved, 'inner-segment').docks.find((dock) => dock.side === side)).toMatchObject({ from: at, to: 1 })
+      }
+      // Each keeps its one span along each side, moved with the boundary.
+      const spans = topologyOf(moved).spansOf('plasma-membrane')
+      expect(spans.filter((span) => span.side === 'top').map(({ id, from, to }) => [id, from, to])).toEqual([
+        ['os-upper', 0, at],
+        ['is-upper', at, 1],
+      ])
+      expect(topologyOf(moved).insideOf('plasma-membrane.is-lower')).toBe('inner-segment')
+    }
+  })
+
+  it('stops at the neighbour of a compartment with a bulk beside it, rather than carrying it', () => {
+    const pieces = domain([
+      {
+        id: 'next',
+        kind: 'compartment',
+        label: 'Next',
+        parent: 'cell',
+        docks: [{ on: 'pm', side: 'top', face: 'inside', from: 0.6 }],
+      },
+    ])
+    const rects = rectsOf(pieces)
+    const shorter = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.5), rects))
+    expect(byId(shorter, 'next').docks[0].from).toBe(0.6)
+    expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.8), rects)), 'md').docks[0].to).toBe(0.6)
+    // Both have grips there.
+    const { places } = layoutPieces(pieces)
+    expect(places.has('grip:to:md') && places.has('grip:from:next')).toBe(true)
+  })
+
+  it('gives grips only to what it can stretch', () => {
+    const { places } = layoutPieces(cardiomyocyte)
+    expect([...places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual([])
+    expect(stretchDock(cardiomyocyte, 'extracellular', 'to', { x: 0, y: 0 }, rectsOf(cardiomyocyte))).toBeNull()
+    const pieces = domain()
+    const { places: grips, rects } = layoutPieces(pieces)
+    const rect = rects.get('pm')
+    expect(grips.get('grip:from:md')).toMatchObject({ grip: 'from', x: rect.x + 0.2 * rect.width })
+    expect(grips.get('grip:to:md')).toMatchObject({ grip: 'to', x: rect.x + 0.6 * rect.width })
+  })
+})
+
+describe('slideDock and moveFold keep clear of a fold’s mouth', () => {
+  const withDomain = valid([
+    ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+    {
+      id: 'md',
+      kind: 'compartment',
+      label: 'MD',
+      parent: 'myocyte',
+      docks: [{ on: 'sarcolemma', side: 'top', face: 'inside', from: 0.2, to: 0.45 }],
+    },
+  ])
+
+  it('slides a microdomain no further than the mouth', () => {
+    const rects = rectsOf(withDomain)
+    const rect = rects.get('sarcolemma')
+    const [mouth] = foldMouths(withDomain, 'sarcolemma', 'top', rect)
+    const slid = valid(slideDock(withDomain, 'md', { x: rect.width, y: 0 }, rects))
+    expect(byId(slid, 'md').docks[0].to).toBeCloseTo(mouth.from, 3)
+    expect(byId(slid, 'md').docks[0].to).toBeLessThanOrEqual(mouth.from)
+  })
+
+  it('moves a fold along its side no further than the microdomain beside it', () => {
+    const rects = rectsOf(withDomain)
+    const rect = rects.get('sarcolemma')
+    const moved = valid(moveFold(withDomain, 't-tubule', { x: rect.x + 0.1 * rect.width, y: rect.y + 300 }, rects))
+    const [mouth] = foldMouths(moved, 'sarcolemma', 'top', rect)
+    expect(mouth.from).toBeGreaterThanOrEqual(0.45)
+    expect(byId(moved, 't-tubule').at).toBeLessThan(0.75)
+    // Without the microdomain, it goes all the way.
+    const free = valid(moveFold(cardiomyocyte, 't-tubule', { x: rect.x + 0.1 * rect.width, y: rect.y + 300 }, rects))
+    expect(byId(free, 't-tubule').at).toBe(0.1)
   })
 })
 

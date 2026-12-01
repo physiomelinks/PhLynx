@@ -5,7 +5,9 @@
  */
 
 import { INNER_INSET, LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
-import { fluxBetween, isDefaultTubeName, tubeName } from './edits.js'
+import { FOLD } from '../geometry.js'
+import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js'
+import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
 import { freeId } from './stamp.js'
 
@@ -345,11 +347,12 @@ export function slideDock(pieces, id, delta, rects) {
   if (!rect) return null
   const length = isAcross(dock.side) ? rect.width : rect.height
   let shift = (isAcross(dock.side) ? delta.x : delta.y) / length
-  // Not past the docks either side of it, on the same face of the same side.
+  // Not past the docks either side of it, on the same face of the same side, nor inside, a fold's mouth.
   const others = raw
     .filter((each) => each.id !== id)
     .flatMap((each) => each.docks ?? [])
     .filter((each) => each.on === dock.on && each.side === dock.side && each.face === dock.face)
+    .concat(dock.face === 'inside' ? foldMouths(pieces, dock.on, dock.side, rect) : [])
   const before = Math.max(0, ...others.filter((each) => (each.to ?? 1) <= from).map((each) => each.to ?? 1))
   const after = Math.min(1, ...others.filter((each) => (each.from ?? 0) >= to).map((each) => each.from ?? 0))
   // Nor so far that a span next to its own is left too short.
@@ -535,8 +538,214 @@ export function widenGap(pieces, id, delta, rects) {
   return moveFrame(pieces, ends.far.on, { x: axis === 'x' ? shift : 0, y: axis === 'y' ? shift : 0 }, rects)
 }
 
+/** The pairs of opposite sides, each with the sides at its start and its end. */
+const PAIRS = Object.freeze([
+  { sides: ['top', 'bottom'], from: 'left', to: 'right' },
+  { sides: ['left', 'right'], from: 'top', to: 'bottom' },
+])
+
 /**
- * Moves a fold to where its grip, at its far end, is dragged: along its side, and as deep in.
+ * Which of a docked compartment's docks its end grips lengthen or shorten, and which ends: a compartment docked
+ * inside along one side, or outside along part of one; or one docked inside along a pair of opposite sides over the
+ * same stretch of each, as a rod's segment is, which goes as one, but not at an end where it also docks round the
+ * corner. Not a band along a whole side, a gap, or a ring.
+ *
+ * @param {Object} compartment
+ * @param {Map<string, Object>} byId - Every piece, by id.
+ * @returns {{docks: Array<Object>, ends: Array<'from'|'to'>}|null}
+ */
+export function stretchingOf(compartment, byId) {
+  const docks = compartment?.docks ?? []
+  if (!docks.length || docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return null
+  if (docks.length === 1) {
+    const [dock] = docks
+    const isWhole = (dock.from ?? 0) === 0 && (dock.to ?? 1) === 1
+    return dock.face === 'outside' && isWhole ? null : { docks, ends: ['from', 'to'] }
+  }
+  if (docks.some((dock) => dock.face !== 'inside' || dock.on !== docks[0].on)) return null
+  for (const pair of PAIRS) {
+    const paired = docks.filter((dock) => pair.sides.includes(dock.side))
+    const [a, b] = paired
+    if (paired.length !== 2 || a.side === b.side) continue
+    if ((a.from ?? 0) !== (b.from ?? 0) || (a.to ?? 1) !== (b.to ?? 1)) continue
+    const rest = docks.filter((dock) => !paired.includes(dock)).map((dock) => dock.side)
+    if (rest.some((side) => side !== pair.from && side !== pair.to)) continue
+    const ends = ['from', 'to'].filter((end) => !rest.includes(pair[end]))
+    return ends.length ? { docks: paired, ends } : null
+  }
+  return null
+}
+
+/**
+ * The docks of other compartments that abut an end of a compartment's docks on a membrane with no bulk, which that end
+ * carries with it (see stretchDock): the compartment there would otherwise leave the membrane with nothing inside it.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} id - The compartment.
+ * @param {Array<Object>} docks - Its docks that move.
+ * @param {'from'|'to'} end
+ * @returns {Array<Object>} The docks, of the pieces given.
+ */
+export function abuttingDocks(pieces, id, docks, end) {
+  const [first] = docks
+  if (topologyOf(pieces).bulkOf(first.on)) return []
+  const at = end === 'from' ? (first.from ?? 0) : (first.to ?? 1)
+  return pieces
+    .filter((piece) => piece.id !== id)
+    .flatMap((piece) => piece.docks ?? [])
+    .filter(
+      (dock) =>
+        docks.some((own) => own.on === dock.on && own.side === dock.side && own.face === dock.face) &&
+        (end === 'from' ? (dock.to ?? 1) : (dock.from ?? 0)) === at,
+    )
+}
+
+/**
+ * Moves one end of a compartment's stretch of its side (see stretchingOf) to where its grip is dragged: along the
+ * side, shortening or lengthening it. It stops short of its other end by the least stretch (see leastStretch), and at
+ * the next dock on that side and face, a fold's mouth inside, or the side's end, snapping to that within half the
+ * least stretch, so no sliver is left. On a membrane with no bulk, a compartment whose stretch abuts that end goes with
+ * it, as far as its own least stretch lets it. The side's spans follow: what the end moves over is a span of whatever
+ * is docked there now, or of the membrane alone, a stretch of it then uncovered.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} id
+ * @param {'from'|'to'} end
+ * @param {{x: number, y: number}} point - Where the grip is.
+ * @param {Map<string, Object>} rects
+ * @returns {Array<Object>|null}
+ */
+export function stretchDock(pieces, id, end, point, rects) {
+  const byId = new Map(pieces.map((each) => [each.id, each]))
+  const piece = byId.get(id)
+  const stretching = stretchingOf(piece, byId)
+  if (!stretching?.ends.includes(end)) return null
+  const [first] = stretching.docks
+  const rect = rects.get(first.on)
+  if (!rect) return null
+  const across = isAcross(first.side)
+  const length = across ? rect.width : rect.height
+  const least = leastStretch(rect, first.side)
+  const growth = end === 'to' ? 1 : -1
+  const was = end === 'from' ? (first.from ?? 0) : (first.to ?? 1)
+  const other = end === 'from' ? (first.to ?? 1) : (first.from ?? 0)
+  const carried = abuttingDocks(pieces, id, stretching.docks, end)
+  // What it can't pass on the way it grows: the side's end, the next dock on the same face, inside a fold's mouth.
+  let stop = end === 'to' ? 1 : 0
+  for (const dock of stretching.docks) {
+    const stops = pieces
+      .flatMap((each) => each.docks ?? [])
+      .filter((each) => !stretching.docks.includes(each) && !carried.includes(each))
+      .filter((each) => each.on === dock.on && each.side === dock.side && each.face === dock.face)
+      .map((each) => ({ from: each.from ?? 0, to: each.to ?? 1 }))
+      .concat(dock.face === 'inside' ? foldMouths(pieces, dock.on, dock.side, rect) : [])
+    for (const each of stops) {
+      if (end === 'to' && each.from >= was - 1e-9) stop = Math.min(stop, each.from)
+      if (end === 'from' && each.to <= was + 1e-9) stop = Math.max(stop, each.to)
+    }
+  }
+  // What it carries keeps its least stretch too.
+  let reach = stop
+  for (const dock of carried) {
+    const far = end === 'to' ? (dock.to ?? 1) - least : (dock.from ?? 0) + least
+    reach = end === 'to' ? Math.min(reach, far) : Math.max(reach, far)
+  }
+  const inner = other + growth * least
+  // Never so as to move it on a drag that hasn't moved, where it is nearer its limits than they allow already.
+  const [low, high] =
+    end === 'to' ? [Math.min(was, inner), Math.max(was, reach)] : [Math.min(was, reach), Math.max(was, inner)]
+  let value = clamp((across ? point.x - rect.x : point.y - rect.y) / length, low, high)
+  if (!carried.length && value !== was && Math.abs(stop - value) < least / 2) value = stop
+  value = fraction(value)
+  if (value === was) return copy(pieces)
+  const raw = copy(pieces)
+  const own = raw.find((each) => each.id === id)
+  const membrane = raw.find((each) => each.id === first.on)
+  const validated = byId.get(first.on)
+  const ids = new Set(
+    Object.values(validated.sides)
+      .flat()
+      .map((span) => span.id),
+  )
+  const setEnd = (dock, which, at) => {
+    dock[which] = at
+    if (which === 'from' && !at) delete dock.from
+    if (which === 'to' && at === 1) delete dock.to
+  }
+  const indexOf = (dock) => (byId.get(id).docks ?? []).indexOf(dock)
+  for (const dock of stretching.docks) setEnd(own.docks[indexOf(dock)], end, value)
+  // Carried: the end it abuts moves too.
+  const carriers = []
+  for (const neighbour of pieces) {
+    neighbour.docks?.forEach((dock, index) => {
+      if (!carried.includes(dock)) return
+      setEnd(raw.find((each) => each.id === neighbour.id).docks[index], end === 'to' ? 'from' : 'to', value)
+      carriers.push({ piece: neighbour, dock })
+    })
+  }
+  // The spans follow: the stretch between where the end was and is now is a span of what covers it now, the span of
+  // its that ended at the end taking it where nothing else starts or ends there.
+  const [from, to] = [Math.min(was, value), Math.max(value, was)]
+  const isGrowing = (value - was) * growth > 0
+  const moving = new Set([...stretching.docks, ...carried])
+  for (const side of new Set(stretching.docks.map((dock) => dock.side))) {
+    const by = carriers.find(({ dock }) => dock.side === side)?.piece
+    const covering = isGrowing ? piece : by
+    const stretch = covering
+      ? { id: freeId(covering.id, ids), label: `${membrane.label} (${covering.label})` }
+      : { id: freeId(side, ids), label: `${membrane.label} (${side})` }
+    let spans = splitSpans(validated.sides[side], from, to, stretch, ids)
+    const edges = pieces
+      .flatMap((each) => each.docks ?? [])
+      .filter((dock) => !moving.has(dock) && dock.on === first.on && dock.side === side)
+      .flatMap((dock) => [dock.from ?? 0, dock.to ?? 1])
+    const added = spans.find((span) => span.id === stretch.id && span.from === from && span.to === to)
+    const beside = spans.find((span) => (was === to ? span.from === to : span.to === from) && span !== added)
+    if (covering && added && beside && !edges.some((edge) => edge >= from - 1e-9 && edge <= to + 1e-9)) {
+      spans = spans
+        .filter((span) => span !== added)
+        .map((span) =>
+          span === beside ? { ...span, from: Math.min(span.from, from), to: Math.max(span.to, to) } : span,
+        )
+    }
+    membrane.sides[side] = writtenSpans(spans)
+  }
+  return raw
+}
+
+/** A side's spans as a template writes them: each with its end, the last running to the end of the side. */
+const writtenSpans = (spans) =>
+  spans.map(({ from: _, to, ...span }, index) => (index === spans.length - 1 ? span : { ...span, to }))
+
+/**
+ * How far along its side a fold may go (`at`, low and high) with its mouth kept within the stretch it is in now
+ * between the compartments docked inside along that side (see foldMouths). Where its mouth lies across one already,
+ * as a file may have it, or the stretch is too short to move in, it goes nowhere it isn't.
+ *
+ * @returns {[number, number]}
+ */
+function mouthRoom(pieces, fold, rect) {
+  const anywhere = [-Infinity, Infinity]
+  const [mouth] = foldMouths(pieces, fold.membrane, fold.side, rect, fold)
+  if (!mouth) return anywhere
+  const docks = pieces
+    .flatMap((piece) => piece.docks ?? [])
+    .filter((dock) => dock.on === fold.membrane && dock.side === fold.side && dock.face === 'inside')
+    .map((dock) => ({ from: dock.from ?? 0, to: dock.to ?? 1 }))
+  if (!docks.length || overlapsAny(mouth, docks)) return anywhere
+  const low = Math.max(0, ...docks.filter((dock) => dock.to <= mouth.from).map((dock) => dock.to))
+  const high = Math.min(1, ...docks.filter((dock) => dock.from >= mouth.to).map((dock) => dock.from))
+  const length = isAcross(fold.side) ? rect.width : rect.height
+  const half = (FOLD.width / 2 + FOLD.clearance) / length
+  // A thousandth in, for the mouth's rounding outwards.
+  const [least, most] = [Math.ceil((low + half) * 1000) / 1000 + 0.001, Math.floor((high - half) * 1000) / 1000 - 0.001]
+  const at = fold.at ?? mouth.from + (mouth.to - mouth.from) / 2
+  return least <= most ? [least, most] : [at, at]
+}
+
+/**
+ * Moves a fold to where its grip, at its far end, is dragged: along its side, and as deep in. Along its side, its mouth
+ * stays clear of the compartments docked inside along it.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} id
@@ -550,7 +759,8 @@ export function moveFold(pieces, id, point, rects) {
   const rect = fold && rects.get(fold.membrane)
   if (!rect) return null
   const across = isAcross(fold.side)
-  fold.at = fraction(clamp(across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height, 0.05, 0.95))
+  const at = clamp(across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height, 0.05, 0.95)
+  fold.at = fraction(clamp(at, ...mouthRoom(pieces, fold, rect)))
   const inward = {
     top: point.y - rect.y,
     bottom: rect.y + rect.height - point.y,

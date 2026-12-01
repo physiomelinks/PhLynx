@@ -9,6 +9,7 @@ import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.j
 import { cutStretch, refluxTubes } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
+import { foldMouths, overlapsAny } from './stretches.js'
 import { dockShapeOf, topologyOf } from './topology.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
@@ -208,6 +209,10 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   const validated = pieces.find((piece) => piece.id === on)
   if (validated?.kind !== 'membrane') return fail('It can only be docked to a membrane’s side.')
   if (lifted.ids.has(on)) return fail(`${lifted.label} can’t be docked to what is inside it.`)
+  const at = rects.get(on)
+  if (face === 'inside' && at && overlapsAny({ from, to }, foldMouths(pieces, on, side, at))) {
+    return fail(`${lifted.label} can’t run across the mouth of a fold inside the membrane.`)
+  }
   const bulk = topologyOf(pieces).bulkOf(on)
   const raw = copy(pieces)
   const root = raw.find((piece) => piece.id === id)

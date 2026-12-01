@@ -10,6 +10,7 @@ import { IMAGE_LABEL, LIMITS, SIDES, ZONE_LABEL, isWithinPiece } from './constan
 const NO_SKIN_REF = 'none'
 import { writtenPieces } from './model.js'
 import { freeId } from './stamp.js'
+import { foldMouths } from './stretches.js'
 import { topologyOf } from './topology.js'
 
 /** How near a compartment's edge must be to its enclosure's to count as meeting it. */
@@ -152,19 +153,23 @@ export function mergeFreeSpans(pieces, occupied) {
 
 /**
  * The stretch of a membrane's side free on one face, around a point along it: from the end of the dock before it to
- * the start of the dock after it.
+ * the start of the dock after it. Given where the membrane is drawn, the mouth of a fold bounds it on the inside face
+ * as a dock does (see foldMouths).
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} membraneId
  * @param {string} side
  * @param {'inside'|'outside'} face
  * @param {number} at - 0 to 1 along the side.
- * @returns {{from: number, to: number}|null} Null when a dock covers the point.
+ * @param {{width: number, height: number}} [rect] - Where the membrane is drawn.
+ * @returns {{from: number, to: number}|null} Null when a dock, or on the inside a fold's mouth, covers the point.
  */
-export function freeStretch(pieces, membraneId, side, face, at) {
+export function freeStretch(pieces, membraneId, side, face, at, rect) {
+  const mouths = rect && face === 'inside' ? foldMouths(pieces, membraneId, side, rect) : []
   const docks = pieces
     .flatMap((piece) => piece.docks ?? [])
     .filter((dock) => dock.on === membraneId && dock.side === side && dock.face === face)
+    .concat(mouths)
   if (docks.some((dock) => dock.from <= at && at < dock.to)) return null
   const from = Math.max(0, ...docks.filter((dock) => dock.to <= at).map((dock) => dock.to))
   const to = Math.min(1, ...docks.filter((dock) => dock.from > at).map((dock) => dock.from))

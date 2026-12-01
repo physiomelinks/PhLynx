@@ -1400,6 +1400,50 @@ class TestBioTemplates(unittest.TestCase):
         wait_until_still(page)
         self.assert_moved(before["b"], piece(page, "b").bounding_box(), (0, 0), delta=1)
 
+    def test_a_microdomain_shortened_by_its_end_grip_leaves_membrane_that_meets_the_cytoplasm(self):
+        page = self.page
+        self.open_physiology_with_template("Cell")
+        fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
+        fit.click()
+        wait_until_still(page)
+        cell = piece(page, "cell")
+        cytoplasm = cell.get_attribute("data-id")
+
+        # A compartment dropped just inside the cell's top docks along all of it, inside: a microdomain, with a grip
+        # at each end.
+        page.locator("[data-testid=library-tab-build]").click()
+        box = cell.bounding_box()
+        self.drop_piece("compartment", (box["x"] + box["width"] / 2, box["y"] + 12))
+        microdomain = piece(page, "microdomain")
+        expect(microdomain).to_be_visible()
+        fit.click()
+        wait_until_still(page)
+        ends = page.locator('[data-testid=bio-grip][data-piece="microdomain"]')
+        expect(ends.and_(page.locator('[data-grip="from"]'))).to_have_count(1)
+        grip = ends.and_(page.locator('[data-grip="to"]'))
+        expect(grip).to_have_count(1)
+
+        # Its far end dragged back along the side shortens it, as far as it may go, leaving the cell as wide as it
+        # was; its near end stays.
+        before, outer = microdomain.bounding_box(), cell.bounding_box()
+        self.drag(centre(grip.bounding_box()), (-before["width"] * 0.8, 0))
+        wait_until_still(page)
+        after = microdomain.bounding_box()
+        assert after["width"] < before["width"] * 0.6, (before, after)
+        self.assertAlmostEqual(after["x"], before["x"], delta=3)
+        self.assertAlmostEqual(cell.bounding_box()["width"], outer["width"], delta=3)
+
+        # A module dropped on the membrane it left is a protein there, joined to the cytoplasm's module.
+        page.locator("[data-testid=library-tab-modules]").click()
+        box = cell.bounding_box()
+        self.drop_module(0, ((after["x"] + after["width"] + box["x"] + box["width"]) / 2, box["y"]))
+        protein = bound(page, "bioProtein")
+        expect(protein).to_have_count(1)
+        p = protein.get_attribute("data-id")
+        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        joined = f'.vue-flow__edge[data-id="{cytoplasm}--{p}"], .vue-flow__edge[data-id="{p}--{cytoplasm}"]'
+        expect(page.locator(joined)).to_have_count(1)
+
     def alt_drag(self, start, offset, release=True):
         """Drag with Alt held, which lifts a piece out of where it is; held at the end, Alt is still down."""
         self.page.keyboard.down("Alt")
