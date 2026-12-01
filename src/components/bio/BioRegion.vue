@@ -6,35 +6,37 @@
       edge && `bio-region--edge-${edge}`,
       {
         'bio-region--selected': selected,
-        'bio-region--empty': data.empty,
         'bio-region--template': data.instance,
-        'bio-region--inner': data.form === 'inner' && !data.clip,
-        'bio-region--drawn': !!data.clip,
+        'bio-region--inner': data.form === 'inner',
+        'bio-region--lumen': !!lumen,
+        'bio-region--lumen-across': lumen && (lumen.edge === 'top' || lumen.edge === 'bottom'),
         'bio-region--tube': data.shape === 'tube',
         'bio-region--tinting': !!tintOf,
       },
     ]"
-    :style="[cutoutStyle, tintStyle]"
+    :style="[clipStyle, lumenStyle, tintStyle]"
     :data-tint="tintStyle ? data.tint : undefined"
     data-testid="bio-region"
     :data-site="data.site ?? undefined"
   >
-    <!-- Its skin: artwork of the user's, filling it under its name -->
+    <!-- Its skin: artwork of the user's, filling it under its name; a rod's segment's, its body, clear of the neck's
+         channel -->
     <svg v-if="skin" class="bio-region__skin" :width="data.width" :height="data.height" data-testid="bio-skin">
       <image
         :href="skin.href"
-        x="0"
-        y="0"
-        :width="data.width"
-        :height="data.height"
+        :x="skinBox.x"
+        :y="skinBox.y"
+        :width="skinBox.width"
+        :height="skinBox.height"
         :preserveAspectRatio="skin.aspect"
         :opacity="skin.opacity"
       />
     </svg>
     <BioHandles :handles="data.handles ?? []" />
-    <span class="bio-region__label">
+    <!-- A piece of the pieces is resized from its handle -->
+    <BioPieceResize v-if="data.resize && id" :node-id="id" :position="data.resize.position" />
+    <span class="bio-region__label" :style="labelStyle">
       <BioPieceName :id="id" :name="data.name" />
-      <small v-if="data.empty" class="bio-region__hint" data-testid="bio-empty-hint">Drop a module</small>
     </span>
   </div>
 </template>
@@ -43,8 +45,8 @@
 import { computed, inject } from 'vue'
 import BioHandles from './BioHandles.vue'
 import BioPieceName from './BioPieceName.vue'
-import { partOf } from '../../services/bioView/geometry'
-import { EPITHELIAL_SHAPE, facetById } from '../../services/bioView/shape'
+import BioPieceResize from './BioPieceResize.vue'
+import { roundedRectPath } from '../../services/bioView/geometry'
 import { tintColour } from '../../services/bioView/speciesLayout'
 
 const props = defineProps({
@@ -54,34 +56,78 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
 })
 
-/** The colour of a region against each of the epithelial cell's facets, or of a region against none. */
-const TONES = { apical: 'sky', basolateral: 'rose', lateral: 'teal' }
+/** Its corners' radius, as its style rounds them, where it has no clip to follow. */
+const REGION_RADIUS = 12
+
+/** The colour of a compartment with none of its own. */
 const DEFAULT_TONE = 'sky'
 
-/**
- * The edge of the cell the region lies against: a template's own, else the epithelial facet it faces, a left
- * one with no side given, as layout puts it.
- */
-const edge = computed(() => {
-  if (props.data.instance) return props.data.edge ?? null
-  if (!props.data.side) return null
-  return facetById(EPITHELIAL_SHAPE, partOf(props.data.side, props.data.at ?? undefined))?.edge ?? null
-})
+/** The edge of the membrane the compartment lies against, as the pieces' layout gives it. */
+const edge = computed(() => props.data.edge ?? null)
 /** The view's `(skin) => { href, aspect, opacity } | null`: the artwork a piece's skin names, if the workspace has it. */
 const skinOf = inject('bioSkinOf', () => null)
 const skin = computed(() => skinOf(props.data.skin))
 
-/** A microdomain round a fold leaves the fold clear: the fold is the cell's, drawn under it. */
-const cutoutStyle = computed(() => {
-  // An area a skin draws is drawn to its own outline, not its box.
-  const clip = props.data.clip
-  if (clip?.length) return { clipPath: `polygon(${clip.map((point) => `${point.x}px ${point.y}px`).join(', ')})` }
-  const hole = props.data.cutout
-  if (!hole) return undefined
-  const { x, y, width, height, radius } = hole
-  const r = Math.min(radius, width / 2, height / 2)
-  const cut = `M ${x + r} ${y} H ${x + width - r} A ${r} ${r} 0 0 1 ${x + width} ${y + r} V ${y + height - r} A ${r} ${r} 0 0 1 ${x + width - r} ${y + height} H ${x + r} A ${r} ${r} 0 0 1 ${x} ${y + height - r} V ${y + r} A ${r} ${r} 0 0 1 ${x + r} ${y} Z`
-  return { clipPath: `path(evenodd, "M -4 -4 H 100000 V 100000 H -4 Z ${cut}")` }
+/**
+ * Clipped to the inside of the membrane it lies within, so neither its colour nor its skin runs over the membrane's
+ * rounded corners; and a microdomain round a fold leaves the fold clear, as a rod's segment leaves its neck's pockets,
+ * stopping at its body's rounded end and along the channel's wall: the fold or pocket is the cell's, drawn under it.
+ */
+const clipStyle = computed(() => {
+  const { clip, cutouts = [] } = props.data
+  if (!clip && !cutouts.length) return undefined
+  const keep = clip ? roundedRectPath(clip, clip.radius) : 'M -4 -4 H 100000 V 100000 H -4 Z'
+  // A neck's flat pocket's hole comes as its own outline (see notchPath); a fold's is a rect rounded at its end.
+  const cut = cutouts.map((hole) => ` ${hole.d ?? roundedRectPath(hole, hole.radius)}`).join('')
+  const style = { clipPath: `path(evenodd, "${keep}${cut}")` }
+  if (!clip) return style
+  // Its corners where they are the membrane's inside's too are rounded as those are, so its outline follows the clip.
+  const { width, height } = props.data
+  const at = (x, y) => Math.abs(x) < 0.5 && Math.abs(y) < 0.5
+  const round = (x, y) => (at(x, y) ? `${Math.min(clip.radius, width / 2, height / 2)}px` : `${REGION_RADIUS}px`)
+  style.borderRadius = [
+    round(clip.x, clip.y),
+    round(clip.x + clip.width - width, clip.y),
+    round(clip.x + clip.width - width, clip.y + clip.height - height),
+    round(clip.x, clip.y + clip.height - height),
+  ].join(' ')
+  return style
+})
+
+/** Where its skin is drawn: all of it, or its body where it is an end of a neck's bridge (see the layout's bodyOf). */
+const skinBox = computed(() => props.data.body ?? { x: 0, y: 0, width: props.data.width, height: props.data.height })
+
+/** A fold's lumen: open at the fold's mouth, rounded at its end, as the fold is. */
+const lumen = computed(() => (props.data.form === 'lumen' && props.data.lumen) || null)
+const lumenStyle = computed(() => {
+  if (!lumen.value) return undefined
+  const { edge, radius } = lumen.value
+  const end = `${Math.max(0, radius)}px`
+  // Corners clockwise from the top left; the end is across from the side the fold dips in from.
+  const corners = {
+    top: ['0', '0', end, end],
+    bottom: [end, end, '0', '0'],
+    left: ['0', end, end, '0'],
+    right: [end, '0', '0', end],
+  }[edge]
+  return corners ? { borderRadius: corners.join(' ') } : undefined
+})
+
+/** How far into its top-left corner its name reaches down, and how far along a cutout may start and still cover it. */
+const NAME_CORNER = 32
+
+/**
+ * Where the layout found room for its name, clear of the compartments nested in it (see regionNameAt); else in its
+ * top-left corner, starting past a cutout there, as a rod's inner segment has at its neck, which would hide it.
+ */
+const labelStyle = computed(() => {
+  const at = props.data.nameAt
+  if (at) return { position: 'absolute', left: `${at.x}px`, top: `${at.y}px`, whiteSpace: 'nowrap' }
+  const corner = (props.data.cutouts ?? []).filter(
+    (hole) => hole.x < NAME_CORNER && hole.y < NAME_CORNER && hole.y + hole.height > 0
+  )
+  const past = Math.max(0, ...corner.map((hole) => hole.x + hole.width))
+  return past ? { marginLeft: `${past}px` } : undefined
 })
 
 /** The focused species' colour, which its concentration tints a compartment holding it with; null with none. */
@@ -93,7 +139,7 @@ const tintStyle = computed(() => {
   return { backgroundImage: `linear-gradient(${colour}, ${colour})` }
 })
 
-const tone = computed(() => (props.data.instance && props.data.tone) || TONES[props.data.side] || DEFAULT_TONE)
+const tone = computed(() => props.data.tone || DEFAULT_TONE)
 </script>
 
 <style scoped>
@@ -188,14 +234,34 @@ const tone = computed(() => (props.data.instance && props.data.tone) || TONES[pr
   background: var(--p-content-background);
 }
 
+/*
+ * A fold's lumen: its colour is the fold's own, which its cell fills in, so it is drawn clear over that. Its name runs
+ * along the fold, down one dipping in from a top or bottom side.
+ */
+.bio-region.bio-region--lumen {
+  background: transparent;
+}
+
+.bio-region--lumen .bio-region__label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.bio-region--lumen-across .bio-region__label {
+  writing-mode: vertical-rl;
+}
+
 /* While a species tints the compartments holding it, none keeps its own colour, so a tint means the same everywhere */
 .bio-region.bio-region--tinting {
   background-color: var(--p-content-background);
 }
 
 /* A tube, a stretch of vessel or duct: walls along its length, open at its ends */
-.bio-region--tube,
-.bio-region--tube.bio-region--empty {
+.bio-region--tube {
   border-radius: 0;
   border-left: 0;
   border-right: 0;
@@ -206,27 +272,6 @@ const tone = computed(() => (props.data.instance && props.data.tone) || TONES[pr
 .bio-region--tube.bio-region--selected {
   border-top-color: var(--p-primary-color);
   border-bottom-color: var(--p-primary-color);
-}
-
-/* An area a skin draws shows the skin's artwork through its tint, and is outlined by the skin, not by a box */
-.bio-region--drawn,
-.bio-region--drawn.bio-region--empty {
-  border-color: transparent;
-}
-
-.bio-region--empty {
-  border: 2px dashed color-mix(in srgb, var(--p-text-muted-color) 45%, transparent);
-  opacity: 0.75;
-}
-
-.bio-region--empty.bio-region--selected {
-  border-color: var(--p-primary-color);
-}
-
-.bio-region__hint {
-  display: block;
-  font-weight: 400;
-  font-size: 0.75rem;
 }
 
 .bio-region__skin {
