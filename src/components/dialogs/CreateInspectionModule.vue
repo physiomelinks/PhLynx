@@ -434,7 +434,7 @@ const defaultName = computed(() => {
 const isNameDuplicate = computed(() => {
   const input = sanitiseName(moduleName.value)
   if (!input) return false // Empty string falls back to defaultName, which is guaranteed unique
-  return existingNames.value.includes(input)
+  return existingNames.value.includes(input.toLowerCase())
 })
 
 // ── Selection / validation ──────────────────────────────────────────────────
