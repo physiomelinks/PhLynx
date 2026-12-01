@@ -1,6 +1,5 @@
 import { issueLines } from '../services/celldl/issues'
 import { useLibraryStore } from '../stores/libraryStore'
-import { escapeHtml } from '../utils/importBatch'
 import { readFileAsText } from '../utils/misc'
 import { notify } from '../utils/notify'
 
@@ -48,18 +47,17 @@ export function useCelldlImport({ confirm }) {
           confirmWarnings: (warnings) => confirmWarnings(name, warnings),
         })
         if (result.ok) {
-          notify.success({ title: 'CellDL Diagram Loaded', message: escapeHtml(`Added ${result.componentName} from ${name}.`), html: true })
+          notify.success({ title: 'CellDL Diagram Loaded', message: `Added ${result.componentName} from ${name}.` })
         } else if (!result.cancelled) {
           notify.error({
             title: 'CellDL Import Error',
-            message: [`${name} can't be imported:`, ...issueLines(result.errors)].map(escapeHtml).join('<br>'),
-            html: true,
+            message: [`${name} can't be imported:`, ...issueLines(result.errors)].join('\n'),
           })
         }
         results.push({ ok: result.ok, name, mathRef: result.ok ? result.mathRef : undefined })
       } catch (error) {
         console.error('CellDL import failed:', error)
-        notify.error({ title: 'CellDL Import Error', message: escapeHtml(`${name} can't be converted: ${error.message}`), html: true })
+        notify.error({ title: 'CellDL Import Error', message: `${name} can't be converted: ${error.message}` })
         results.push({ ok: false, name })
       }
     }

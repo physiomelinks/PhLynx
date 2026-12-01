@@ -243,7 +243,6 @@ import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
 import { createDynamicFields, checkResourcesAreLoaded, getImportConfig } from '../utils/import'
 import {
   buildBatchSummary,
-  escapeHtml,
   fileKeyOfEntry,
   parseForRole,
   planBatchEntries,
@@ -992,8 +991,7 @@ function importBatch(entries, options = {}) {
         showSummary({
           type: 'error',
           title: 'Import Error',
-          message: escapeHtml(`Something went wrong while sorting the files: ${error.message}`),
-          html: true,
+          message: `Something went wrong while sorting the files: ${error.message}`,
         })
       }
     })
@@ -1116,8 +1114,7 @@ async function runAutoFillFromFolder() {
   } catch (error) {
     notify.error({
       title: 'Folder Import',
-      message: escapeHtml(error.message || 'Failed to read files from the connected folder.'),
-      html: true,
+      message: error.message || 'Failed to read files from the connected folder.',
     })
     return null
   } finally {

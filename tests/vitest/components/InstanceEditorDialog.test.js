@@ -3202,8 +3202,7 @@ local:sink_vdecayx01 semsim:hasPhysicalEntityReference local:entity_self .
     expect(wrapper.emitted('confirm')[0][0].annotations.text).not.toContain('0006096')
     expect(warning).toHaveBeenCalledWith({
       title: 'Annotations',
-      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.".replaceAll("'", '&#39;'),
-      html: true,
+      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.",
     })
     warning.mockRestore()
   })

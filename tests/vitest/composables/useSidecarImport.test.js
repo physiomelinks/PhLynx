@@ -98,7 +98,6 @@ describe('useSidecarImport', () => {
       expect(notify.warning).toHaveBeenCalledWith({
         title: 'Unknown Ontology Terms',
         message: expect.stringContaining('pool.ttl: c_A: OLS has no term CHEBI:99999999'),
-        html: true,
       })
     )
     expect(lookup.mock.calls.map(([curie]) => curie)).toEqual(['CHEBI:99999999'])

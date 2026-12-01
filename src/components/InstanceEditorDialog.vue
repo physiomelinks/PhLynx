@@ -709,7 +709,6 @@ import { cleanName, sanitiseName } from '../utils/identifiers'
 import { detachReactivity } from '../utils/reactivity'
 import { waitUntilStable } from '../utils/layout'
 import { notify } from '../utils/notify'
-import { escapeHtml } from '../utils/importBatch'
 import { renameLayoutComponent, renameModelComponent } from '../utils/cellml'
 import {
   areModelsEquivalentInBackground,
@@ -3265,7 +3264,7 @@ async function saveInstance(options) {
   if (!(await confirmDroppedCouplings(save))) return
   emit('confirm', save)
   if (annotationWarnings.length) {
-    notify.warning({ title: 'Annotations', message: annotationWarnings.map(escapeHtml).join('<br>'), html: true })
+    notify.warning({ title: 'Annotations', message: annotationWarnings.join('\n') })
   }
 
   // The editor keeps the diagram as saved, so the dialog reloading after Apply doesn't open it again, unless it shows

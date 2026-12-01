@@ -20,16 +20,16 @@ describe('useCelldlImport messages', () => {
     confirm = vi.fn(async () => true)
   })
 
-  it('lists five errors, escaped, and counts the rest', async () => {
+  it('lists five errors, one per line, and counts the rest', async () => {
     importCelldl.mockResolvedValueOnce({ ok: false, errors: [1, 2, 3, 4, 5, 6, 7].map(issue), warnings: [] })
 
     const [result] = await useCelldlImport({ confirm }).loadCelldlFiles([{ name: '<a>.celldl', content: '' }])
 
     expect(result).toEqual({ ok: false, name: '<a>.celldl', mathRef: undefined })
     const { message } = notify.error.mock.calls[0][0]
-    expect(message.split('<br>')).toEqual([
-      '&lt;a&gt;.celldl can&#39;t be imported:',
-      ...[1, 2, 3, 4, 5].map((n) => `• e${n}: bad &lt;${n}&gt;`),
+    expect(message.split('\n')).toEqual([
+      "<a>.celldl can't be imported:",
+      ...[1, 2, 3, 4, 5].map((n) => `• e${n}: bad <${n}>`),
       '…and 2 more',
     ])
   })
@@ -64,9 +64,8 @@ describe('useCelldlImport messages', () => {
     ])
     expect(notify.error).toHaveBeenCalledWith({
       title: 'CellDL Import Error',
-      message: 'a.celldl can&#39;t be converted: no &lt;wasm&gt;',
-      html: true,
+      message: "a.celldl can't be converted: no <wasm>",
     })
-    expect(notify.success).toHaveBeenCalledWith({ title: 'CellDL Diagram Loaded', message: 'Added b from b.celldl.', html: true })
+    expect(notify.success).toHaveBeenCalledWith({ title: 'CellDL Diagram Loaded', message: 'Added b from b.celldl.' })
   })
 })

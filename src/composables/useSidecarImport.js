@@ -11,15 +11,13 @@ import {
   termIdProblems,
 } from '../services/annotations/termIds'
 import { lookupGoNamespace, lookupTerm } from '../services/ontology/ols'
-import { escapeHtml } from '../utils/importBatch'
 import { notify } from '../utils/notify'
 import { FLOW_IDS } from '../utils/constants'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
 import { useConfirmDialog } from './useConfirmDialog'
 import { useNodeDataHistory } from './useNodeDataHistory'
 
-// Notifications show their message as HTML, and these lines quote file names.
-const lines = (texts) => texts.map(escapeHtml).join('<br>')
+const lines = (texts) => texts.join('\n')
 
 /**
  * Imports module side-car files into the library, as one undo step.
@@ -53,7 +51,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     )
     const skipped = unmatched.map(({ name, reason }) => `${name} ${reason}`)
     if (!matched.length) {
-      notify.warning({ title: 'No Modules Annotated', message: lines(skipped) || 'No side-car files given.', html: true })
+      notify.warning({ title: 'No Modules Annotated', message: lines(skipped) || 'No side-car files given.' })
       return 0
     }
 
@@ -113,8 +111,8 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     const names = matched.map(({ mathRef }) => mathRef.split(':').pop()).join(', ')
     const notes = [...skipped, ...unresolved, ...badIds]
     const message = lines([`Annotated ${names}.`, ...notes])
-    if (notes.length) notify.warning({ title: 'Annotations Imported', message, html: true })
-    else notify.success({ title: 'Annotations Imported', message, html: true })
+    if (notes.length) notify.warning({ title: 'Annotations Imported', message })
+    else notify.success({ title: 'Annotations Imported', message })
     warnOfUnknownTerms(terms, cited)
     warnOfMisplacedTerms(parsed.map((sidecar) => sidecarPlaceTerms(sidecar)), cited)
     return matched.length
@@ -130,7 +128,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     const unknown = await Promise.all(
       terms.map(async (fileTerms, i) => cited(await findUnknownTerms(fileTerms, lookup), i))
     )
-    if (unknown.flat().length) notify.warning({ title: 'Unknown Ontology Terms', message: lines(unknown.flat()), html: true })
+    if (unknown.flat().length) notify.warning({ title: 'Unknown Ontology Terms', message: lines(unknown.flat()) })
   }
 
   /**
@@ -142,7 +140,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
    */
   async function warnOfMisplacedTerms(places, cited) {
     const wrong = await Promise.all(places.map(async (filePlaces, i) => cited(await findMisplacedTerms(filePlaces, lookupNamespace), i)))
-    if (wrong.flat().length) notify.warning({ title: 'Places That Are Not Cellular Components', message: lines(wrong.flat()), html: true })
+    if (wrong.flat().length) notify.warning({ title: 'Places That Are Not Cellular Components', message: lines(wrong.flat()) })
   }
 
   return { importSidecars }
