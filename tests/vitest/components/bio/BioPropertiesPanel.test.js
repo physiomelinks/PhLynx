@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
 import { NO_SKIN } from '../../../../src/services/bioView/skinRegistry.js'
+import { TONES } from '../../../../src/services/bioView/pieces/constants.js'
 
 const nodes = ref([])
 
@@ -88,5 +89,47 @@ describe('BioPropertiesPanel', () => {
     select('p', 'gly')
     mountPanel({ p: role('membraneProtein', 'pump'), gly: role('cytosolic') })
     expect(tiles()).toHaveLength(0)
+  })
+
+  describe('Colour', () => {
+    const swatches = () => wrapper.findAll('.tone-swatch')
+    const swatch = (tone) => wrapper.find(`.tone-swatch[data-tone="${tone}"]`)
+
+    function mountToned(tones) {
+      properties = {
+        roles: ref(new Map()),
+        chooseSkin: vi.fn(),
+        chooseTone: vi.fn(),
+        toneOf: (id) => tones[id] ?? null,
+      }
+      wrapper = mount(BioPropertiesPanel, { props: { properties }, global: { plugins: [PrimeVue] } })
+    }
+
+    it('offers the seven tones for a compartment, its own marked, and sets the choice for the selection', async () => {
+      select('p', 'q')
+      mountToned({ p: 'teal', q: 'teal' })
+      expect(swatches().map((each) => each.attributes('data-tone'))).toEqual(TONES)
+      expect(swatch('teal').attributes('aria-pressed')).toBe('true')
+      expect(swatch('sky').attributes('aria-pressed')).toBe('false')
+      await swatch('violet').trigger('click')
+      expect(properties.chooseTone).toHaveBeenCalledWith(['p', 'q'], 'violet')
+    })
+
+    it('marks none for a mixed selection, and is hidden while any selected node has no colour', () => {
+      select('p', 'q')
+      mountToned({ p: 'teal', q: 'rose' })
+      expect(swatches()).toHaveLength(TONES.length)
+      expect(wrapper.findAll('.tone-swatch--active')).toHaveLength(0)
+
+      wrapper.unmount()
+      select('p', 'cell')
+      mountToned({ p: 'teal' })
+      expect(wrapper.find('[data-testid="bio-properties-tones"]').exists()).toBe(false)
+
+      wrapper.unmount()
+      select('p')
+      mountPanel({ p: role('membraneProtein', 'pump') })
+      expect(swatches()).toHaveLength(0)
+    })
   })
 })

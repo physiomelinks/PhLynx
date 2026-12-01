@@ -45,6 +45,26 @@
       </div>
       <p v-if="loadHint" class="hint">{{ loadHint }}</p>
     </div>
+
+    <!-- ── The colour a compartment is drawn in ─────────── -->
+    <div v-if="hasTones" class="panel-block">
+      <span class="block-title">Colour</span>
+      <div class="tone-swatches" role="group" aria-label="Colours" data-testid="bio-properties-tones">
+        <button
+          v-for="tone in TONES"
+          :key="tone"
+          type="button"
+          class="tone-swatch"
+          :class="{ 'tone-swatch--active': commonTone === tone }"
+          :style="{ background: `var(--p-${tone}-300)` }"
+          :aria-pressed="commonTone === tone"
+          :aria-label="tone"
+          :title="tone[0].toUpperCase() + tone.slice(1)"
+          :data-tone="tone"
+          @click="properties.chooseTone(skinIds, tone)"
+        ></button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -56,13 +76,15 @@ import BioJointSymbol from './BioJointSymbol.vue'
 import BioMembraneLine from './BioMembraneLine.vue'
 import BioSymbol from './BioSymbol.vue'
 import { NO_SKIN, allowsNoSkin, skinsFor } from '../../services/bioView/skinRegistry'
+import { TONES } from '../../services/bioView/pieces/constants'
 import { skinHref } from '../../services/bioView/skins'
 import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
 
 const props = defineProps({
   /**
    * From the open physiology view (BioFlow's exposed `properties`): { roles: Ref<Map>, chooseSkin(ids, skin),
-   * skinOf(id) }. Without skinOf, a node's skin is its role's.
+   * skinOf(id), chooseTone(ids, tone), toneOf(id) }. Without skinOf, a node's skin is its role's; without toneOf, no
+   * node has a colour to choose.
    */
   properties: { type: Object, required: true },
 })
@@ -102,6 +124,13 @@ const skinContext = computed(() => {
 /** Only some things can be drawn without one: a protein or membrane always has a skin. */
 const noneAllowed = computed(() => !!skinContext.value && allowsNoSkin(skinContext.value.target))
 const commonSkin = computed(() => shared(selectedSkins.value.map((entry) => entry?.skin ?? null)))
+
+/** The colour each selected node's compartment is drawn in; null for a node with no colour to choose. */
+const selectedTones = computed(() => skinIds.value.map((id) => props.properties.toneOf?.(id) ?? null))
+/** Whether every selected node has a colour to choose. */
+const hasTones = computed(() => selectedTones.value.length > 0 && selectedTones.value.every(Boolean))
+/** The colour the whole selection shares, or MIXED. */
+const commonTone = computed(() => shared(selectedTones.value))
 
 /** The skins for what the selection is, those their annotations match first. */
 const skins = computed(() => skinsFor(skinContext.value))
@@ -206,6 +235,30 @@ const loadHint = computed(
   --bilayer-head: var(--p-amber-700);
   --bilayer-tail: var(--p-amber-600);
   --bilayer-core: color-mix(in srgb, var(--p-amber-200) 70%, var(--p-content-background));
+}
+
+.tone-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.tone-swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.tone-swatch:hover {
+  border-color: var(--p-primary-color);
+}
+
+.tone-swatch--active {
+  border-color: var(--p-primary-color);
+  box-shadow: 0 0 0 2px var(--p-primary-color);
 }
 
 .skin-tile__name {

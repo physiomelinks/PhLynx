@@ -7,6 +7,7 @@ import {
   relabelPiece,
   removePieces,
   removedWith,
+  setTone,
   skinPiece,
 } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
@@ -54,6 +55,21 @@ describe('relabelPiece and skinPiece', () => {
     expect(byId(skinned, 'sarcolemma').skin).toMatchObject({ ref: 'myocyte', mode: 'cover' })
     expect(byId(valid(skinPiece(skinned, 'sarcolemma', null)), 'sarcolemma').skin).toBeUndefined()
     expect(skinPiece(cardiomyocyte, 't-tubule', { ref: 'x' })).toBeNull()
+  })
+})
+
+describe('setTone', () => {
+  it('colours a compartment with one of the tones', () => {
+    const toned = valid(setTone(cardiomyocyte, 'sr', 'violet'))
+    expect(byId(toned, 'sr').tone).toBe('violet')
+    expect(byId(cardiomyocyte, 'sr').tone).not.toBe('violet')
+  })
+
+  it('refuses a membrane, a piece that isn’t there, and a tone that isn’t one of the tones', () => {
+    expect(setTone(cardiomyocyte, 'sarcolemma', 'violet')).toBeNull()
+    expect(setTone(cardiomyocyte, 'nowhere', 'violet')).toBeNull()
+    expect(setTone(cardiomyocyte, 'sr', 'magenta')).toBeNull()
+    expect(setTone(cardiomyocyte, 'sr', undefined)).toBeNull()
   })
 })
 

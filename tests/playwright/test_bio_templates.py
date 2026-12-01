@@ -1730,6 +1730,31 @@ class TestBioTemplates(unittest.TestCase):
         undo(page)
         expect(piece(page, "paracellular")).to_have_attribute("data-id", module)
 
+    def test_colour_a_compartment_from_its_menu_and_undo(self):
+        page = self.page
+        self.open_physiology_with_template("Epithelial cell")
+        region = piece(page, "paracellular").locator(".bio-region")
+        expect(region).to_have_class(has_class("bio-region--tone-teal"))
+
+        # Its menu offers the tones, its own checked; another draws it in that one, as one step.
+        page.mouse.click(*centre(piece(page, "paracellular").bounding_box()), button="right")
+        menu = page.locator(".p-contextmenu")
+        menu.get_by_text("Colour", exact=True).hover()
+        teal = menu.locator(".p-contextmenu-item").filter(has_text=re.compile(r"^Teal$"))
+        expect(teal.locator(".pi-check")).to_have_count(1)
+        menu.get_by_text("Violet", exact=True).click()
+        expect(menu).to_be_hidden()
+        expect(region).to_have_class(has_class("bio-region--tone-violet"))
+        undo(page)
+        expect(region).to_have_class(has_class("bio-region--tone-teal"))
+
+        # A cell's inside is not drawn in its own colour, so offers none.
+        box = piece(page, "cell").bounding_box()
+        page.mouse.click(box["x"] + 30, box["y"] + box["height"] * 0.6, button="right")
+        expect(menu).to_be_visible()
+        expect(menu.get_by_text("Membrane Skin", exact=True)).to_be_visible()
+        expect(menu.get_by_text("Colour", exact=True)).to_have_count(0)
+
     # ---------- renaming instances -----------
 
     def test_rename_an_instance_from_the_physiology_view(self):
