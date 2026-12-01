@@ -881,8 +881,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const margins = { top: ZONE_MARGIN, right: ZONE_MARGIN, bottom: ZONE_MARGIN, left: ZONE_MARGIN }
     const onSide = compartment.docks.find((dock) => dock.side)
     for (const dock of compartment.docks) {
-      // A fold's wall is at its edge away from the membrane's side it lies out from.
-      if (!dock.side) margins[onSide.side] = past
+      // A fold's wall is INNER_INSET past its edge away from the membrane's side it lies out from.
+      if (!dock.side) margins[onSide.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
       else if (dock.face === 'outside') margins[OPPOSITE[dock.side]] = CELL_RADIUS / 2 + past
       else margins[dock.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
     }
@@ -1077,25 +1077,27 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const pocket = foldPocket({ x: 0, y: 0, ...size }, facet)
       // Where along its side a fold's middle may be at most: clear of the corner at its far end.
       const ends = CELL_RADIUS + FOLD.margin + pocket.half
+      // How far the cleft's edge is from the fold's middle: it keeps INNER_INSET clear of the fold's wall.
+      const wall = pocket.half + INNER_INSET
       if (isAfter(piece)) {
         // The fold lies past it: the container grows until the fold's near wall is far enough along.
         rules.push({
           need: long,
           least: (rel) => {
-            const middle = endOf(rel.get(piece.on), axis) - half + wide + pocket.half
+            const middle = endOf(rel.get(piece.on), axis) - half + wide + wall
             return Math.max(middle + ends, Number.isFinite(facet.at) && facet.at > 0 ? middle / facet.at : 0)
           },
         })
       } else {
         // It lies past the fold: it moves on from the fold's far wall, and the container grows to hold it there, as
         // the fold moves on too while it does.
-        rules.push({ push: piece.on, axis, least: () => pocket.at + pocket.half + wide - half })
+        rules.push({ push: piece.on, axis, least: () => pocket.at + wall + wide - half })
         if (Number.isFinite(facet.at) && facet.at < 0.9) {
           rules.push({
             need: long,
             least: (rel) =>
               rel.get(piece.on)
-                ? (pocket.half + wide - half + rel.get(piece.on)[long] + ROOM_INSIDE) / (1 - facet.at)
+                ? (wall + wide - half + rel.get(piece.on)[long] + ROOM_INSIDE) / (1 - facet.at)
                 : -Infinity,
           })
         }
@@ -1471,7 +1473,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   }
   /**
    * The gap between the wall of a fold a compartment is docked into and the side of a membrane it is docked out from,
-   * where the two face each other across it: from the side to the wall, over the stretch both reach.
+   * where the two face each other across it: from the side to INNER_INSET short of the wall, as a compartment docked
+   * inside a side is kept in from it, so the fold's membrane is drawn whole beside it; over the stretch both reach.
    *
    * @returns {Object|null} Null for any other compartment, or where the two don't face each other.
    */
@@ -1489,7 +1492,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const [p, q] = sideLine(other, onSide.side, onSide.from, onSide.to)
     if (isHorizontal(pocket.edge) && !isHorizontal(onSide.side)) {
       // A fold down from the top or up from the bottom, beside an organelle's left or right side.
-      const wall = mouth.x + (onSide.side === 'right' ? -pocket.half : pocket.half)
+      const wall = mouth.x + (onSide.side === 'right' ? -1 : 1) * (pocket.half + INNER_INSET)
       const top = Math.max(Math.min(mouth.y, end.y), Math.min(p.y, q.y) + CELL_RADIUS / 2)
       const bottom = Math.min(Math.max(mouth.y, end.y), Math.max(p.y, q.y) - CELL_RADIUS / 2)
       const isFacing = onSide.side === 'right' ? wall > p.x : wall < p.x
@@ -1501,7 +1504,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         : null
     }
     if (!isHorizontal(pocket.edge) && isHorizontal(onSide.side)) {
-      const wall = mouth.y + (onSide.side === 'bottom' ? -pocket.half : pocket.half)
+      const wall = mouth.y + (onSide.side === 'bottom' ? -1 : 1) * (pocket.half + INNER_INSET)
       const left = Math.max(Math.min(mouth.x, end.x), Math.min(p.x, q.x) + CELL_RADIUS / 2)
       const right = Math.min(Math.max(mouth.x, end.x), Math.max(p.x, q.x) - CELL_RADIUS / 2)
       const isFacing = onSide.side === 'bottom' ? wall > p.y : wall < p.y
@@ -1557,6 +1560,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   /** Places a docked compartment, once what it is docked to has a place; false while it hasn't. */
   function placeDocked(compartment) {
     const parts = []
+    cutouts.delete(compartment.id)
     // How far it reaches from the sides it is docked to, as it is drawn.
     let reach = 0
     const face = compartment.docks.every((dock) => dock.face === 'outside') ? 'outside' : 'inside'
@@ -1580,16 +1584,14 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
             [at + half + INNER_INSET + reach, depth + reach],
           )
           parts.push(box)
-          // Round a fold alone, it leaves the fold itself clear: the membrane is drawn under it.
-          if (compartment.docks.length === 1) {
-            const hole = foldBox(
-              rect,
-              edge,
-              [at - half - INNER_INSET, -half],
-              [at + half + INNER_INSET, depth + INNER_INSET],
-            )
-            cutouts.set(compartment.id, { ...hole, radius: half + INNER_INSET })
-          }
+          // It leaves the fold itself clear, where it is drawn over it: the membrane is drawn under it.
+          const hole = foldBox(
+            rect,
+            edge,
+            [at - half - INNER_INSET, -half],
+            [at + half + INNER_INSET, depth + INNER_INSET],
+          )
+          if (!cutouts.has(compartment.id)) cutouts.set(compartment.id, { ...hole, radius: half + INNER_INSET })
         }
         continue
       }
@@ -1640,7 +1642,11 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     rects.set(compartment.id, rect)
     if (cutouts.has(compartment.id)) {
       const hole = cutouts.get(compartment.id)
-      cutouts.set(compartment.id, { ...hole, x: hole.x - rect.x, y: hole.y - rect.y })
+      // Only where it is drawn over the fold: a cleft beside its wall stops short of it.
+      const over = overlapOf(hole, rect)
+      if (over.width > 0 && over.height > 0)
+        cutouts.set(compartment.id, { ...hole, x: hole.x - rect.x, y: hole.y - rect.y })
+      else cutouts.delete(compartment.id)
     }
     // What stands in it, from its corner.
     if (standing.has(compartment.id)) {

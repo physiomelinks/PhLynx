@@ -848,11 +848,12 @@ class TestBioTemplates(unittest.TestCase):
         page.mouse.up()
         expect(page.locator(".bio-drop-label")).to_have_count(0)
 
-        # Drawn between the two: from the organelle's side to the fold's wall, with no reach grip of its own now.
+        # Drawn between the two: from the organelle's side to just short of the fold's wall, which is drawn whole
+        # beside it, with no reach grip of its own now.
         expect(reach).to_have_count(0)
         wait_until_still(page)
         inner, gap, wall = organelle.bounding_box(), cleft.bounding_box(), fold.bounding_box()
-        assert abs(gap["x"] + gap["width"] - wall["x"]) < 12, (gap, wall)
+        assert 0 < wall["x"] - (gap["x"] + gap["width"]) < 24, (gap, wall)
         assert gap["x"] < inner["x"] + inner["width"], (gap, inner)
 
         # Detach From takes the fold dock away again, as one undo step.
