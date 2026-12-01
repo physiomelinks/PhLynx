@@ -430,3 +430,78 @@ describe('junctionNeighbours and junctionGroupOf', () => {
     expect(t.junctionNeighbours('ab')).toEqual([])
   })
 })
+
+describe('necks', () => {
+  const withDocks = (outer, inner) =>
+    ROD.map((piece) => {
+      if (piece.id === 'outer-segment') return { ...piece, docks: outer }
+      if (piece.id === 'inner-segment') return { ...piece, docks: inner }
+      return piece
+    })
+  const dock = (side, stretch = {}) => ({ on: 'rod-membrane', side, face: 'inside', ...stretch })
+
+  it('pinches a rod’s membrane where its cilium joins its segments, half way along its top and bottom', () => {
+    expect(topology(ROD).necks).toEqual([
+      { tube: 'cilium', membrane: 'rod-membrane', sides: ['top', 'bottom'], at: 0.5 },
+    ])
+  })
+
+  it('pinches a membrane split across its left and right, one segment above the other', () => {
+    const stacked = withDocks(
+      [dock('left', { to: 0.4 }), dock('right', { to: 0.4 }), dock('top')],
+      [dock('left', { from: 0.4 }), dock('right', { from: 0.4 }), dock('bottom')],
+    ).map((piece) =>
+      piece.id === 'rod-membrane'
+        ? {
+            ...piece,
+            sides: {
+              left: [
+                { id: 'l1', label: 'L1', to: 0.4 },
+                { id: 'l2', label: 'L2' },
+              ],
+              right: [
+                { id: 'r1', label: 'R1', to: 0.4 },
+                { id: 'r2', label: 'R2' },
+              ],
+              top: [{ id: 't', label: 'T' }],
+              bottom: [{ id: 'b', label: 'B' }],
+            },
+          }
+        : piece,
+    )
+    expect(topology(stacked).necks).toEqual([
+      { tube: 'cilium', membrane: 'rod-membrane', sides: ['left', 'right'], at: 0.4 },
+    ])
+  })
+
+  it('makes none where a fold dips in from one of the sides', () => {
+    const folded = [...ROD, { id: 'f', kind: 'fold', label: 'F', membrane: 'rod-membrane', side: 'top', at: 0.25 }]
+    expect(topology(folded).necks).toEqual([])
+  })
+
+  it('makes none where the two sides split at different points', () => {
+    const unequal = withDocks(
+      [dock('top', { to: 0.5 }), dock('bottom', { to: 0.6 }), dock('left')],
+      [dock('top', { from: 0.5 }), dock('bottom', { from: 0.6 }), dock('right')],
+    )
+    expect(topology(unequal).necks).toEqual([])
+  })
+
+  it('makes none for a tube that is not a bridge', () => {
+    const diffusing = ROD.map((piece) => (piece.id === 'cilium' ? { ...piece, flux: 'diffusion' } : piece))
+    expect(topology(diffusing).necks).toEqual([])
+  })
+
+  it('makes one neck per membrane, the first bridge’s', () => {
+    const twice = [
+      ...ROD,
+      { id: 'second', kind: 'tube', label: 'Second', ends: ['inner-segment', 'outer-segment'], flux: 'bridge' },
+    ]
+    expect(topology(twice).necks.map((neck) => neck.tube)).toEqual(['cilium'])
+  })
+
+  it('says what lies outside a side at a point along it', () => {
+    expect(topology(ROD).outsideAtSide('rod-membrane', 'top', 0.5)).toEqual(['extracellular'])
+    expect(topology(ROD).outsideAtSide('cilium', 'top', 0.5)).toEqual([])
+  })
+})

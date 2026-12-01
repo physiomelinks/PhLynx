@@ -203,3 +203,57 @@ describe('a fold', () => {
     expect(end.lipids).toBe(Math.round((Math.PI * 38) / 5))
   })
 })
+
+describe('a neck', () => {
+  const rect = { x: 0, y: 0, width: 900, height: 260 }
+  const shape = {
+    facets: [
+      { id: 'os', label: 'OS', edge: 'top', from: 0, to: 0.5 },
+      { id: 'is', label: 'IS', edge: 'top', from: 0.5, to: 1 },
+      { id: 'tip', label: 'Tip', edge: 'left', from: 0, to: 1 },
+    ],
+    necks: [
+      { edge: 'top', at: 0.5 },
+      { edge: 'bottom', at: 0.5 },
+    ],
+    processes: [],
+  }
+
+  it('notches each side in to the waist, clear of the corners', async () => {
+    const { NECK, neckPocket } = await import('../../../../src/services/bioView/geometry.js')
+    expect(neckPocket(rect, shape.necks[0])).toEqual({ edge: 'top', at: 450, half: NECK.half, depth: 130 - NECK.open })
+    expect(neckPocket(rect, { edge: 'top', at: 0.01 }).at).toBe(40 + NECK.half)
+    expect(neckPocket({ width: 300, height: 600 }, { edge: 'left', at: 0.5 })).toMatchObject({ at: 300, depth: 122 })
+  })
+
+  it('keeps the proteins either side of it clear of its notch', async () => {
+    const { NECK, FOLD } = await import('../../../../src/services/bioView/geometry.js')
+    const clear = NECK.half + FOLD.clearance
+    for (const count of [1, 3]) {
+      const before = slotPositions(rect, 'os', count, shape)
+      const after = slotPositions(rect, 'is', count, shape)
+      expect(Math.max(...before.map((slot) => slot.x))).toBeLessThanOrEqual(450 - clear)
+      expect(Math.min(...after.map((slot) => slot.x))).toBeGreaterThanOrEqual(450 + clear)
+    }
+    // A side it doesn't notch is spread as it was.
+    const plain = { ...shape, necks: undefined }
+    expect(slotPositions(rect, 'tip', 2, shape)).toEqual(slotPositions(rect, 'tip', 2, plain))
+  })
+
+  it('makes the cell long enough for the notches and the proteins beside them, and wide enough for the waist', async () => {
+    const { NECK } = await import('../../../../src/services/bioView/geometry.js')
+    const fitted = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, shape)
+    expect(fitted.height).toBeGreaterThanOrEqual(2 * (NECK.open + NECK.half))
+    const plain = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, { ...shape, necks: undefined })
+    expect(fitted.width).toBeGreaterThan(plain.width)
+    // Four proteins fit their stretch, beside the notch.
+    const slots = slotPositions(fitted, 'os', 4, shape)
+    expect(Math.min(...slots.map((slot) => slot.x))).toBeGreaterThanOrEqual(FACET_INSET)
+    expect(Math.max(...slots.map((slot) => slot.x))).toBeLessThanOrEqual(fitted.width / 2 - NECK.half)
+    // Across the necked sides it needs the waist, however short it is otherwise.
+    const tiny = { facets: [], necks: shape.necks, processes: [] }
+    expect(fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, {}, tiny, {}, { width: 0, height: 0 }).height).toBe(
+      2 * (NECK.open + NECK.half),
+    )
+  })
+})

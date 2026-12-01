@@ -18,6 +18,7 @@ import {
   stretchDock,
   widenGap,
 } from '../../../../../src/services/bioView/pieces/moves.js'
+import { FOLD, NECK } from '../../../../../src/services/bioView/geometry.js'
 import { foldMouths, leastStretch } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 
@@ -591,6 +592,24 @@ describe('stretchDock', () => {
         ['is-upper', at, 1],
       ])
       expect(topologyOf(moved).insideOf('plasma-membrane.is-lower')).toBe('inner-segment')
+    }
+  })
+
+  it('keeps room either side of a rod’s neck for its notch as well as the least stretch, the neck going along', () => {
+    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rects = rectsOf(rod)
+    const cell = rects.get('plasma-membrane')
+    const least = leastStretch(cell, 'top') + (NECK.half + FOLD.clearance) / cell.width
+    const ends = [
+      [cell.x, Math.round(least * 1000) / 1000],
+      [right(cell), Math.round((1 - least) * 1000) / 1000],
+    ]
+    for (const [x, at] of ends) {
+      const moved = valid(stretchDock(rod, 'outer-segment', 'to', { x, y: 0 }, rects))
+      expect(byId(moved, 'outer-segment').docks[0].to).toBe(at)
+      expect(topologyOf(moved).necks).toEqual([
+        { tube: 'cilium', membrane: 'plasma-membrane', sides: ['top', 'bottom'], at },
+      ])
     }
   })
 

@@ -1716,6 +1716,21 @@ class TestBioTemplates(unittest.TestCase):
             expect(piece(page, segment).locator("[data-testid=bio-skin]")).to_have_count(1)
         box = rod.bounding_box()
         assert box["width"] > 2 * box["height"], box
+        # Pinched at its connecting cilium to a waist: a notch in from the top and one from the bottom, half way along,
+        # each in the colour of the space outside, and the cilium's joint in the waist between them.
+        notches = rod.locator("[data-testid=bio-neck]")
+        expect(notches).to_have_count(2)
+        expect(notches.first).to_have_class(has_class("bio-cell__lumen--sky"))
+        top, under = notches.nth(0).bounding_box(), notches.nth(1).bounding_box()
+        middle = box["x"] + box["width"] / 2
+        for notch in (top, under):
+            assert abs(centre(notch)[0] - middle) < 2, (notch, box)
+        assert abs(top["y"] - box["y"]) < 2 and abs(under["y"] + under["height"] - box["y"] - box["height"]) < 2
+        waist = (top["y"] + top["height"], under["y"])
+        assert waist[0] < box["y"] + box["height"] / 2 < waist[1], (waist, box)
+        joint = page.locator(f'{BIO_NODE}[data-id="pc:cilium"]').bounding_box()
+        assert abs(centre(joint)[0] - middle) < 2, (joint, box)
+        assert waist[0] - 1 <= joint["y"] and joint["y"] + joint["height"] <= waist[1] + 1, (joint, waist)
         # Its segments are spaces of their own, the outer left of the inner, and the space outside lies round it on
         # every side.
         outer, inner = piece(page, "outer-segment").bounding_box(), piece(page, "inner-segment").bounding_box()

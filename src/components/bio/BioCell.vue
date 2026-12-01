@@ -45,9 +45,17 @@
         :d="lumenPath(fold)"
         data-testid="bio-fold"
       />
+      <!-- So is each notch of a neck: a pocket as a fold's is, in from one side to the waist -->
+      <path
+        v-for="neck in necks"
+        :key="`neck-${neck.edge}`"
+        :class="['bio-cell__lumen', neck.tone && `bio-cell__lumen--${neck.tone}`]"
+        :d="lumenPath(neck)"
+        data-testid="bio-neck"
+      />
       <!-- The membrane, drawn by its skin (a lipid bilayer unless chosen otherwise) -->
       <g class="bio-cell__bilayer" data-testid="bio-bilayer">
-        <BioMembraneLine :skin="data.membraneSkin" :width="width" :height="height" :folds="folds" />
+        <BioMembraneLine :skin="data.membraneSkin" :width="width" :height="height" :folds="pockets" />
       </g>
       <!-- Selected with its membrane a node of its own: a ring just inside the bilayer, which is the membrane's -->
       <path
@@ -157,8 +165,14 @@ const skinClipId = `bio-skin-${useId()}`
 /** The cell's folds, each where it is in the cell (see foldPocket). */
 const folds = computed(() => props.data.folds ?? [])
 
-/** The cell's outline grown by an offset, outward when positive; it dips in round each fold. */
-const leaflet = (offset) => leafletPath(props.width, props.height, offset, folds.value)
+/** The notches of a neck it is pinched to, each where it is in the cell (see neckPocket): unnamed folds, as drawn. */
+const necks = computed(() => props.data.necks ?? [])
+
+/** Every pocket its outline dips in round: its folds' and its neck's notches. */
+const pockets = computed(() => [...folds.value, ...necks.value])
+
+/** The cell's outline grown by an offset, outward when positive; it dips in round each fold and notch. */
+const leaflet = (offset) => leafletPath(props.width, props.height, offset, pockets.value)
 
 const box = computed(() => ({ x: 0, y: 0, width: props.width, height: props.height }))
 

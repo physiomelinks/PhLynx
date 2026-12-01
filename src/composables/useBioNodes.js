@@ -87,7 +87,7 @@ function pieceData(place) {
       ? {
           ...data,
           form: 'inner',
-          ...(place.cutout && { cutout: place.cutout }),
+          ...(place.cutouts && { cutouts: place.cutouts }),
           ...(place.clip && { clip: place.clip }),
         }
       : data
@@ -97,6 +97,7 @@ function pieceData(place) {
     facetLabels: place.facetLabels ?? [],
     ...(place.hintAt && { hintAt: { ...place.hintAt } }),
     ...(place.folds && { folds: place.folds }),
+    ...(place.necks && { necks: place.necks }),
   }
 }
 
@@ -266,6 +267,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
                   joint: place.joint,
                   jointSkin: place.jointSkin,
                   tone: place.tone,
+                  // Through a neck's waist, it runs down where the cell's parts are one above the other.
+                  ...(place.vertical && { vertical: true }),
                   ...(place.channel && {
                     channel: { ...place.channel, from: shift(place.channel.from), to: shift(place.channel.to) },
                   }),
@@ -419,7 +422,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
               joint: place.joint,
               jointSkin: place.jointSkin,
               tone: layout.get(place.link).tone,
-              vertical: !!layout.get(place.link).channel?.vertical,
+              vertical: !!(layout.get(place.link).channel?.vertical ?? layout.get(place.link).vertical),
               // A conduit's vessel runs along its tube's whole way, drawn from the joint's own corner.
               ...(place.conduit &&
                 points && {
@@ -468,7 +471,10 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
             ...own.data,
             width: cell.width,
             height: cell.height,
-            ...(layout.get(place.cell).folds && { folds: layout.get(place.cell).folds }),
+            // Its band follows the outline in round the notches of a neck as round its folds.
+            ...((layout.get(place.cell).folds || layout.get(place.cell).necks) && {
+              folds: [...(layout.get(place.cell).folds ?? []), ...(layout.get(place.cell).necks ?? [])],
+            }),
             ...(layout.get(place.cell).membraneSkin && { membraneSkin: layout.get(place.cell).membraneSkin }),
           },
         })

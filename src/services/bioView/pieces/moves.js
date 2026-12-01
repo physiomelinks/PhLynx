@@ -5,7 +5,7 @@
  */
 
 import { INNER_INSET, LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
-import { FOLD } from '../geometry.js'
+import { FOLD, NECK } from '../geometry.js'
 import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
@@ -625,9 +625,14 @@ export function stretchDock(pieces, id, end, point, rects) {
   if (!rect) return null
   const across = isAcross(first.side)
   const length = across ? rect.width : rect.height
-  const least = leastStretch(rect, first.side)
   const growth = end === 'to' ? 1 : -1
   const was = end === 'from' ? (first.from ?? 0) : (first.to ?? 1)
+  // Where the end is a neck's (see topology's necks), which moves with it, the stretch either side keeps room for half
+  // its notch and the proteins' room beside it too.
+  const isNeck = topologyOf(pieces).necks.some(
+    (neck) => neck.membrane === first.on && neck.at === was && neck.sides.includes(first.side),
+  )
+  const least = leastStretch(rect, first.side) + (isNeck ? (NECK.half + FOLD.clearance) / length : 0)
   const other = end === 'from' ? (first.to ?? 1) : (first.from ?? 0)
   const carried = abuttingDocks(pieces, id, stretching.docks, end)
   // What it can't pass on the way it grows: the side's end, the next dock on the same face, inside a fold's mouth.

@@ -1845,18 +1845,18 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       "path": "cilium",
       "piece": "cilium",
       "rect": {
-        "height": 88,
-        "width": 196,
-        "x": 352,
-        "y": 86,
+        "height": 56,
+        "width": 100,
+        "x": 400,
+        "y": 102,
       },
       "site": "pieces/cilium",
       "tone": "violet",
       "zone": {
-        "height": 88,
-        "width": 196,
-        "x": 352,
-        "y": 86,
+        "height": 56,
+        "width": 100,
+        "x": 400,
+        "y": 102,
       },
     },
     "pc:extracellular": {
@@ -1887,6 +1887,22 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         "x": -440,
         "y": 0,
       },
+      "cutouts": [
+        {
+          "height": 150,
+          "radius": 48,
+          "width": 96,
+          "x": -48,
+          "y": -48,
+        },
+        {
+          "height": 150,
+          "radius": 48,
+          "width": 96,
+          "x": -48,
+          "y": 138,
+        },
+      ],
       "empty": true,
       "form": "inner",
       "instance": "pieces",
@@ -1919,6 +1935,22 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         "x": 0,
         "y": 0,
       },
+      "cutouts": [
+        {
+          "height": 150,
+          "radius": 48,
+          "width": 96,
+          "x": 392,
+          "y": -48,
+        },
+        {
+          "height": 150,
+          "radius": 48,
+          "width": 96,
+          "x": 392,
+          "y": 138,
+        },
+      ],
       "empty": true,
       "form": "inner",
       "instance": "pieces",
@@ -1949,7 +1981,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       "facetLabels": [
         {
           "at": {
-            "x": 253,
+            "x": 212,
             "y": 0,
           },
           "edge": "top",
@@ -1958,7 +1990,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 647,
+            "x": 688,
             "y": 0,
           },
           "edge": "top",
@@ -1972,7 +2004,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 253,
+            "x": 212,
             "y": 260,
           },
           "edge": "bottom",
@@ -1981,7 +2013,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 647,
+            "x": 688,
             "y": 260,
           },
           "edge": "bottom",
@@ -2004,6 +2036,22 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       "membrane": null,
       "membraneSite": "pieces/plasma-membrane",
       "membraneSkin": "bilayer",
+      "necks": [
+        {
+          "at": 450,
+          "depth": 102,
+          "edge": "top",
+          "half": 38,
+          "tone": "sky",
+        },
+        {
+          "at": 450,
+          "depth": 102,
+          "edge": "bottom",
+          "half": 38,
+          "tone": "sky",
+        },
+      ],
       "path": "plasma-membrane",
       "piece": "plasma-membrane",
       "rect": {
@@ -2059,6 +2107,16 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
             "id": "os-tip",
             "label": "Outer segment tip",
             "to": 1,
+          },
+        ],
+        "necks": [
+          {
+            "at": 0.5,
+            "edge": "top",
+          },
+          {
+            "at": 0.5,
+            "edge": "bottom",
           },
         ],
         "processes": [],

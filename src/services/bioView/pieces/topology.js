@@ -378,6 +378,60 @@ function buildTopology(pieces) {
   }
 
   /**
+   * Where a bridge pinches a membrane to a neck, as a rod's connecting cilium does: both its ends are docked inside
+   * that membrane alone, one up to a point and the other on from it along both of a pair of opposite sides, neither of
+   * which a fold dips in from.
+   *
+   * @returns {{tube: string, membrane: string, sides: string[], at: number}|null}
+   */
+  function neckOf(tube) {
+    const [a, b] = tube.ends.map((id) => byId.get(id))
+    if (a?.kind !== 'compartment' || b?.kind !== 'compartment' || a === b) return null
+    /** The membrane a compartment is docked inside of on every dock, each to one of its sides. */
+    const within = ({ docks = [] }) =>
+      docks.length &&
+      docks.every((dock) => dock.face === 'inside' && dock.side && dock.on === docks[0].on) &&
+      byId.get(docks[0].on)?.kind === 'membrane'
+        ? docks[0].on
+        : null
+    const membraneId = within(a)
+    if (!membraneId || within(b) !== membraneId) return null
+    const folded = new Set(
+      ofKind('fold')
+        .filter((fold) => fold.membrane === membraneId)
+        .map((fold) => fold.side),
+    )
+    /** Where along a side one compartment's dock ends and the other's begins. */
+    const meetings = (side, first, second) =>
+      first.docks.flatMap((x) =>
+        second.docks
+          .filter((y) => x.side === side && y.side === side && (x.to ?? 1) === (y.from ?? 0))
+          .map((y) => y.from ?? 0),
+      )
+    for (const sides of [
+      ['top', 'bottom'],
+      ['left', 'right'],
+    ]) {
+      if (sides.some((side) => folded.has(side))) continue
+      for (const [first, second] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const [one, two] = sides.map((side) => meetings(side, first, second))
+        const at = one.find((each) => each > 0 && each < 1 && two.includes(each))
+        if (at !== undefined) return { tube: tube.id, membrane: membraneId, sides, at }
+      }
+    }
+    return null
+  }
+  /** The necks bridges pinch membranes to (see neckOf): one at most per membrane, the first tube's. */
+  const necks = []
+  for (const tube of ofKind('tube')) {
+    const neck = tube.flux === 'bridge' && neckOf(tube)
+    if (neck && !necks.some((each) => each.membrane === neck.membrane)) necks.push(Object.freeze(neck))
+  }
+
+  /**
    * The sites next to a site, which a module put there connects to. The relation holds both ways, so modules put in
    * any order end up joined the same.
    *
@@ -418,6 +472,16 @@ function buildTopology(pieces) {
     span: (path) => spanByPath.get(path),
     insideOf,
     outsideOf,
+    /**
+     * @param {string} membraneId
+     * @param {string} side
+     * @param {number} at - 0 to 1 along the side.
+     * @returns {string[]} What lies outside the membrane's side there.
+     */
+    outsideAtSide: (membraneId, side, at) =>
+      byId.get(membraneId)?.kind === 'membrane' ? outsideAt(byId.get(membraneId), side, at) : [],
+    /** @type {ReadonlyArray<{tube: string, membrane: string, sides: string[], at: number}>} See neckOf. */
+    necks: Object.freeze(necks),
     /** @param {string} zoneId @returns {string|null} The compartment a process zone is within. */
     withinOf: (zoneId) => (byId.get(zoneId)?.kind === 'zone' ? byId.get(zoneId).compartment : null),
     /** @param {string} tubeId @returns {[string, string]|null} The compartments it joins, upstream first. */

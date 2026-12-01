@@ -53,4 +53,34 @@ describe('template artwork', () => {
     expect(region.classes()).not.toContain('bio-region--empty')
     expect(region.find('[data-testid=bio-empty-hint]').exists()).toBe(false)
   })
+
+  it('pinches a rod’s cell to a waist: a notch from each side, drawn as a fold’s pocket and unnamed', () => {
+    const necks = [
+      { edge: 'top', at: 120, half: 38, depth: 72, tone: 'sky' },
+      { edge: 'bottom', at: 120, half: 38, depth: 72, tone: 'sky' },
+    ]
+    const drawn = cell({ instance: 'bt-1', necks })
+    const notches = drawn.findAll('[data-testid=bio-neck]')
+    expect(notches).toHaveLength(2)
+    expect(notches[0].classes()).toContain('bio-cell__lumen--sky')
+    expect(drawn.findAll('[data-testid=bio-fold]')).toHaveLength(0)
+    expect(drawn.findAll('[data-testid=bio-facet-label]')).toHaveLength(0)
+    // Its outline, and so its cytosol and bilayer, dips in round each notch.
+    expect(drawn.find('.bio-cell__cytosol').attributes('d')).toContain('A 45 45 0 0 0')
+  })
+
+  it('leaves each of a compartment’s cutouts clear', () => {
+    const hole = (y) => ({ x: 200, y, width: 96, height: 150, radius: 48 })
+    const region = mount(BioRegion, {
+      props: { data: { name: 'Outer segment', tone: 'violet', form: 'inner', cutouts: [hole(-48), hole(138)] } },
+    })
+    const clip = region.attributes('style')
+    expect(clip.match(/ M /g)).toHaveLength(2)
+    // Its name, in its top-left corner, is clear of them there.
+    expect(region.find('.bio-region__label').attributes('style') ?? '').not.toContain('margin-left')
+    const notched = mount(BioRegion, {
+      props: { data: { name: 'Inner segment', tone: 'teal', form: 'inner', cutouts: [{ ...hole(-48), x: -48 }] } },
+    })
+    expect(notched.find('.bio-region__label').attributes('style')).toContain('margin-left: 48px')
+  })
 })

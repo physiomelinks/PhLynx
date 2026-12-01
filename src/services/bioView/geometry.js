@@ -161,6 +161,29 @@ export function foldPocket(rect, facet) {
 }
 
 /**
+ * A neck's measures: a cell pinched to a waist, as a rod's is at its connecting cilium, by two notches drawn as folds
+ * are, one in from each of a pair of opposite sides. Each notch is as wide as a fold; between their ends the waist
+ * stays `open` either side of the cell's middle.
+ */
+export const NECK = Object.freeze({ half: FOLD.width / 2, open: 28 })
+
+/**
+ * Gives where one of a neck's two notches is in its cell, in a fold's terms (see foldPocket): how far along its side
+ * its middle is, kept clear of the corners, half its width, and how deep it reaches in, leaving the waist open.
+ *
+ * @param {{width: number, height: number}} rect - The cell.
+ * @param {{edge: string, at: number}} neck - The side it is in from, and where along it (0 to 1), as a shape's neck.
+ * @returns {{edge: string, at: number, half: number, depth: number}}
+ */
+export function neckPocket(rect, neck) {
+  const half = NECK.half
+  const along = EDGES[neck.edge].axis === 'x' ? rect.width : rect.height
+  const across = EDGES[neck.edge].axis === 'x' ? rect.height : rect.width
+  const at = Math.min(along - CELL_RADIUS - half, Math.max(CELL_RADIUS + half, neck.at * along))
+  return { edge: neck.edge, at, half, depth: Math.max(half, across / 2 - NECK.open) }
+}
+
+/**
  * Turns a place in a fold's own terms, how far along its side and how far in from it, into the cell's.
  *
  * @param {{x: number, y: number, width: number, height: number}} rect - The cell.
@@ -211,22 +234,39 @@ function foldReserve(shape, edge) {
 const isPartSpan = (facet) =>
   Number.isFinite(facet?.from) && Number.isFinite(facet?.to) && (facet.from > 0 || facet.to < 1)
 
-/** How much of a side a fold's mouth keeps clear, from its middle each way: its own width and its proteins' room. */
+/**
+ * How much of a side a fold's mouth, or a neck's notch, keeps clear, from its middle each way: its own width and its
+ * proteins' room.
+ */
 const MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
 
+/** Whether a neck pinches a cell in from a side. */
+const isNecked = (shape, edge) => !!shape.necks?.some((neck) => neck.edge === edge)
+
 /**
- * Where along a folded side a span along part of it holds its proteins: the stretch a compartment docked there
- * takes (0 to the side's length), clear of the rounded corners, less the mouth of any fold in from that side, which
- * leaves the longer part of it either side.
+ * The middles of the mouths along a side, from its start: of each fold in from it, and of a neck's notch.
+ *
+ * @returns {number[]}
+ */
+function mouthsAlong(rect, shape, edge) {
+  return [
+    ...shape.facets.filter((facet) => facet.fold === edge).map((fold) => foldPocket(rect, fold).at),
+    ...(shape.necks ?? []).filter((neck) => neck.edge === edge).map((neck) => neckPocket(rect, neck).at),
+  ]
+}
+
+/**
+ * Where along a folded or necked side a span holds its proteins: the stretch a compartment docked there takes (0 to
+ * the side's length), clear of the rounded corners, less the mouth of any fold in from that side, or the notch of a
+ * neck, which leaves the longer part of it either side.
  *
  * @returns {[number, number]} From the side's start.
  */
 function foldedStretch(rect, shape, edge, span) {
   const length = edge.axis === 'x' ? rect.width : rect.height
-  let low = Math.max(FACET_INSET, span.from * length)
-  let high = Math.min(length - FACET_INSET, span.to * length)
-  for (const fold of shape.facets.filter((facet) => facet.fold === edge.name)) {
-    const { at } = foldPocket(rect, fold)
+  let low = Math.max(FACET_INSET, (span.from ?? 0) * length)
+  let high = Math.min(length - FACET_INSET, (span.to ?? 1) * length)
+  for (const at of mouthsAlong(rect, shape, edge.name)) {
     const [a, b] = [at - MOUTH_HALF, at + MOUTH_HALF]
     if (b <= low || a >= high) continue
     if (a - low >= high - b) high = Math.min(high, a)
@@ -252,9 +292,10 @@ export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, width
   const edge = edgeOf(shape, part)
   // A fold in from this side takes its far end.
   const reserve = foldReserve(shape, edge.name)
-  // A span along only part of a folded side, as a compartment docked there cuts, takes the stretch the dock does.
+  // A span along only part of a folded side, as a compartment docked there cuts, takes the stretch the dock does; any
+  // span on a side a neck pinches in from keeps its proteins clear of the notch.
   const span = facetById(shape, part)
-  if (reserve && isPartSpan(span)) {
+  if ((reserve && isPartSpan(span)) || isNecked(shape, edge.name)) {
     const [low, high] = foldedStretch(rect, shape, edge, span)
     if (edge.axis === 'x') {
       const lineY = edge.name === 'top' ? y : y + height
@@ -362,18 +403,15 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
   const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(0.05, facet.to - facet.from) : 1)
   // An empty one with no fold in from its side has its spare in its middle, so it needs only its symbol's room
   // clear of the rounded corners.
-  // One along part of a folded side holds its row in its own stretch (see foldedStretch), less a fold's mouth in it.
+  // One along part of a folded side holds its row in its own stretch (see foldedStretch), less a fold's mouth in it;
+  // so does any on a necked side, less the notch.
   const partFolded = (facet, axis) => {
-    const [low, high] = [facet.from, facet.to].map((at) => at * (axis === 'x' ? rect.width : rect.height))
-    const isOpen = shape.facets.some((fold) => {
-      if (fold.fold !== facet.edge) return false
-      const { at } = foldPocket(rect, fold)
-      return at - MOUTH_HALF < high && low < at + MOUTH_HALF
-    })
+    const [low, high] = [facet.from ?? 0, facet.to ?? 1].map((at) => at * (axis === 'x' ? rect.width : rect.height))
+    const isOpen = mouthsAlong(rect, shape, facet.edge).some((at) => at - MOUTH_HALF < high && low < at + MOUTH_HALF)
     return (row(facet, axis) + (isOpen ? 2 * MOUTH_HALF : 0)) / share(facet) + 2 * FACET_INSET
   }
   const need = (facet, axis) =>
-    foldReserve(shape, facet.edge) && isPartSpan(facet)
+    (foldReserve(shape, facet.edge) && isPartSpan(facet)) || isNecked(shape, facet.edge)
       ? partFolded(facet, axis)
       : counts[facet.id] || facet.fold || foldReserve(shape, facet.edge)
         ? row(facet, axis) / share(facet) + foldReserve(shape, facet.edge) + 2 * FACET_INSET
@@ -384,11 +422,16 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
   const mouth = (axis) => (folds(axis).length ? 2 * CELL_RADIUS + 2 * FOLD.margin + FOLD.width : 0)
   const reach = (axis) =>
     Math.max(0, ...folds(axis).map((facet) => Math.max(facet.depth ?? FOLD.depth, foldDepthFor(counts[facet.id] ?? 0)) + CELL_RADIUS + 24))
+  // A neck needs its sides long enough for a notch clear of the corners, and the cell wide enough across it for both
+  // notches' rounded ends and the waist between them.
+  const necks = (axis) => (shape.necks ?? []).filter((neck) => EDGES[neck.edge].axis === axis)
+  const notch = (axis) => (necks(axis).length ? 2 * CELL_RADIUS + 2 * FOLD.margin + 2 * NECK.half : 0)
+  const waist = (axis) => (necks(axis).length ? 2 * (NECK.open + NECK.half) : 0)
   return {
     x: rect.x,
     y: rect.y,
-    width: Math.max(rect.width, least.width, length('x'), mouth('x'), reach('y')),
-    height: Math.max(rect.height, least.height, length('y'), mouth('y'), reach('x')),
+    width: Math.max(rect.width, least.width, length('x'), mouth('x'), reach('y'), notch('x'), waist('y')),
+    height: Math.max(rect.height, least.height, length('y'), mouth('y'), reach('x'), notch('y'), waist('x')),
   }
 }
 

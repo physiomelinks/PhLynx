@@ -182,6 +182,27 @@ describe('physiological view nodes', () => {
     expect(z[band]).toBeGreaterThan(z[deeper])
   })
 
+  it('draws a rod’s neck as notches in its cell and membrane, its segments clear of them, its cilium in the waist', () => {
+    const pieces = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+    const nodes = [
+      { id: 'wall', data: { name: 'wall', bioView: { site: 'pieces/plasma-membrane' } } },
+      { id: 'cilium', data: { name: 'cilium', bioView: { site: 'pieces/cilium' } } },
+    ]
+    const roles = new Map([
+      ['wall', role('membrane')],
+      ['cilium', role('cytosolic')],
+    ])
+    const { places } = layoutPieces(pieces, { nodes })
+    const byId = Object.fromEntries(bioFlowNodes(nodes, roles, places).map((n) => [n.id, n]))
+    const cell = byId[pieceKey('plasma-membrane')]
+    expect(cell.data.necks.map((neck) => neck.edge)).toEqual(['top', 'bottom'])
+    expect(cell.data.folds).toBeUndefined()
+    // The membrane's band dips in round the notches as round folds.
+    expect(byId.wall.data.folds).toEqual(cell.data.necks)
+    for (const id of ['outer-segment', 'inner-segment']) expect(byId[pieceKey(id)].data.cutouts).toHaveLength(2)
+    expect(byId.cilium).toMatchObject({ type: 'bioJoint', data: { joint: 'bridge', vertical: false } })
+  })
+
   it('draws a process zone’s modules as cartoons, and the zone as empty only until one is in it', () => {
     const { pieces, errors } = validatePieces([
       { id: 'cell', kind: 'compartment', label: 'Cell' },

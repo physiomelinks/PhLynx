@@ -69,13 +69,14 @@ const skin = computed(() => skinOf(props.data.skin))
 
 /**
  * Clipped to the inside of the membrane it lies within, so neither its colour nor its skin runs over the membrane's
- * rounded corners; and a microdomain round a fold leaves the fold clear: the fold is the cell's, drawn under it.
+ * rounded corners; and a microdomain round a fold leaves the fold clear, as a rod's segment leaves its neck's notches:
+ * the fold or notch is the cell's, drawn under it.
  */
 const clipStyle = computed(() => {
-  const { clip, cutout: hole } = props.data
-  if (!clip && !hole) return undefined
+  const { clip, cutouts = [] } = props.data
+  if (!clip && !cutouts.length) return undefined
   const keep = clip ? roundedRectPath(clip, clip.radius) : 'M -4 -4 H 100000 V 100000 H -4 Z'
-  const cut = hole ? ` ${roundedRectPath(hole, hole.radius)}` : ''
+  const cut = cutouts.map((hole) => ` ${roundedRectPath(hole, hole.radius)}`).join('')
   const style = { clipPath: `path(evenodd, "${keep}${cut}")` }
   if (!clip) return style
   // Its corners where they are the membrane's inside's too are rounded as those are, so its outline follows the clip.
@@ -107,10 +108,21 @@ const lumenStyle = computed(() => {
   return corners ? { borderRadius: corners.join(' ') } : undefined
 })
 
-/** Where the layout found room for its name, clear of the compartments nested in it (see regionNameAt). */
+/** How far into its top-left corner its name reaches down, and how far along a cutout may start and still cover it. */
+const NAME_CORNER = 32
+
+/**
+ * Where the layout found room for its name, clear of the compartments nested in it (see regionNameAt); else in its
+ * top-left corner, starting past a cutout there, as a rod's inner segment has at its neck, which would hide it.
+ */
 const labelStyle = computed(() => {
   const at = props.data.nameAt
-  return at ? { position: 'absolute', left: `${at.x}px`, top: `${at.y}px`, whiteSpace: 'nowrap' } : undefined
+  if (at) return { position: 'absolute', left: `${at.x}px`, top: `${at.y}px`, whiteSpace: 'nowrap' }
+  const corner = (props.data.cutouts ?? []).filter(
+    (hole) => hole.x < NAME_CORNER && hole.y < NAME_CORNER && hole.y + hole.height > 0
+  )
+  const past = Math.max(0, ...corner.map((hole) => hole.x + hole.width))
+  return past ? { marginLeft: `${past}px` } : undefined
 })
 
 /** The focused species' colour, which its concentration tints a compartment holding it with; null with none. */

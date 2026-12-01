@@ -21,11 +21,13 @@ import {
   SYMBOL_WIDTH,
   MEMBRANE_BAND_HALF,
   MIN_CELL,
+  NECK,
   fitCellRect,
   foldDepthFor,
   foldPocket,
   facetSlots,
   foldPoint,
+  neckPocket,
   proteinPlacement,
 } from '../geometry.js'
 import { LABEL_GAP } from '../metrics.js'
@@ -444,8 +446,8 @@ function clearOfEnds(zone, points, ends) {
 
 const zoneAt = (centre, size = TUBE_ZONE) => ({ x: centre.x - size.width / 2, y: centre.y - size.height / 2, ...size })
 
-/** Half a bridge's width, between the middles of its two walls. */
-const BRIDGE_HALF = 28
+/** Half a bridge's width, between the middles of its two walls: as open as a neck's waist. */
+const BRIDGE_HALF = NECK.open
 
 /**
  * The open channel a bridge makes between two cells that face each other across a gap, side by side or one above the
@@ -835,7 +837,15 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         Object.freeze({ id, label, fold: side, at, ...(depth && { depth }) }),
       ),
     ]
-    let shape = Object.freeze({ facets: Object.freeze(facets), processes: Object.freeze([]) })
+    // A bridge pinching it to a neck notches each of a pair of its opposite sides (see neckPocket).
+    const necks = topology.necks
+      .filter((neck) => neck.membrane === membrane.id)
+      .flatMap(({ sides, at }) => sides.map((edge) => Object.freeze({ edge, at })))
+    let shape = Object.freeze({
+      facets: Object.freeze(facets),
+      processes: Object.freeze([]),
+      ...(necks.length && { necks: Object.freeze(necks) }),
+    })
     // A fold is as deep as its proteins need, at least, and as a cleft along its wall needs for what is in it.
     shape = withFolds(shape, (facet) => ({
       depth: Math.max(
@@ -1455,6 +1465,14 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   /** Turns two corners in a fold's own terms (along its side, in from it) into a rect. */
   const foldBox = (rect, edge, [alongA, inA], [alongB, inB]) =>
     between(foldPoint(rect, edge, alongA, inA), foldPoint(rect, edge, alongB, inB))
+  /**
+   * The hole a compartment drawn over a fold's pocket, or a neck's notch, leaves in itself, so the membrane drawn
+   * under it is whole: the pocket and INNER_INSET round it, rounded at its end as the pocket is.
+   */
+  const pocketHole = (rect, { edge, at, half, depth }) => ({
+    ...foldBox(rect, edge, [at - half - INNER_INSET, -half], [at + half + INNER_INSET, depth + INNER_INSET]),
+    radius: half + INNER_INSET,
+  })
 
   // Docked compartments, drawn from their docks: inside ones in from the stretches they are docked to, outside ones
   // out from them.
@@ -1591,13 +1609,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           )
           parts.push(box)
           // It leaves the fold itself clear, where it is drawn over it: the membrane is drawn under it.
-          const hole = foldBox(
-            rect,
-            edge,
-            [at - half - INNER_INSET, -half],
-            [at + half + INNER_INSET, depth + INNER_INSET],
-          )
-          if (!cutouts.has(compartment.id)) cutouts.set(compartment.id, { ...hole, radius: half + INNER_INSET })
+          cutouts.set(compartment.id, [...(cutouts.get(compartment.id) ?? []), pocketHole(rect, pocket)])
         }
         continue
       }
@@ -1646,14 +1658,22 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       })
     }
     rects.set(compartment.id, rect)
-    if (cutouts.has(compartment.id)) {
-      const hole = cutouts.get(compartment.id)
-      // Only where it is drawn over the fold: a cleft beside its wall stops short of it.
-      const over = overlapOf(hole, rect)
-      if (over.width > 0 && over.height > 0)
-        cutouts.set(compartment.id, { ...hole, x: hole.x - rect.x, y: hole.y - rect.y })
-      else cutouts.delete(compartment.id)
-    }
+    // An end of a bridge that pinches its membrane to a neck leaves the neck's notches clear too.
+    const neck = topology.necks.find((each) => topology.endsOf(each.tube).includes(compartment.id))
+    const necked = neck && rects.get(neck.membrane)
+    const holes = [
+      ...(cutouts.get(compartment.id) ?? []),
+      ...(necked ? shapeOf.get(neck.membrane).necks.map((each) => pocketHole(necked, neckPocket(necked, each))) : []),
+    ]
+    // Only where it is drawn over the fold or notch: a cleft beside a fold's wall stops short of it.
+    const over = holes
+      .filter((hole) => {
+        const { width, height } = overlapOf(hole, rect)
+        return width > 0 && height > 0
+      })
+      .map((hole) => ({ ...hole, x: hole.x - rect.x, y: hole.y - rect.y }))
+    if (over.length) cutouts.set(compartment.id, over)
+    else cutouts.delete(compartment.id)
     // What stands in it, from its corner.
     if (standing.has(compartment.id)) {
       const isGap = !!(foldGap(compartment) ?? sideGap(compartment))
@@ -1909,6 +1929,11 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         const lumen = topology.foldLumen(fold.id).map((id) => byId.get(id))[0]
         return { facetId: fold.id, label: fold.label, ...foldPocket(rect, facet), tone: lumen?.tone ?? null }
       })
+    // Each notch of a neck, drawn as a fold's pocket is, in the colour of what lies outside it.
+    const necks = (shape.necks ?? []).map((neck) => {
+      const [outside] = topology.outsideAtSide(membrane.id, neck.edge, neck.at).map((id) => byId.get(id))
+      return { ...neckPocket(rect, neck), tone: outside?.tone ?? null }
+    })
     const within = (standing.get(bulkId) ?? [])
       .filter((piece) => !isWithinPiece(piece))
       .map((piece) => ({ rect: rects.get(piece.id) }))
@@ -1950,6 +1975,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           }
         }),
       ...(folds.length && { folds }),
+      ...(necks.length && { necks }),
       zones: zonesIn(bulkId),
     })
     if (bulk && bulk.site !== false) offer(bulkId, 'cytosol', 'single', bulk.label, key, { key, rect })
@@ -2028,7 +2054,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         new Set(compartment.docks.map((dock) => dock.side)).size <= 2 && {
           edge: compartment.docks.find((dock) => dock.side)?.side ?? 'top',
         }),
-      ...(cutouts.has(compartment.id) && { cutout: cutouts.get(compartment.id) }),
+      ...(cutouts.has(compartment.id) && { cutouts: cutouts.get(compartment.id) }),
       ...(clips.has(compartment.id) && { clip: clips.get(compartment.id) }),
       ...(areaSkinOf(compartment) && { skin: areaSkinOf(compartment) }),
       ...(compartment.style === 'vessel' && { shape: 'tube' }),
@@ -2125,6 +2151,10 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }
     let zone
     let joint = null
+    // A bridge that pinches its membrane to a neck runs through the waist: its room is the waist, and as long as the
+    // notches are wide, reaching a little past them, as a channel's does.
+    const neck = topology.necks.find((each) => each.tube === tube.id)
+    const necked = neck && rects.get(neck.membrane)
     // A gap junction needs its two membranes to meet: apart, it is drawn broken, its connexons with nothing to dock to.
     let broken = false
     // A flow between compartments apart runs along a conduit: which way its way runs at its room.
@@ -2137,7 +2167,25 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       cells.length === 2 &&
       cells.every((id) => id && rects.get(id)) &&
       bridgeChannel(rects.get(cells[0]), rects.get(cells[1]))
-    if (channel) {
+    if (necked) {
+      const pocket = neckPocket(necked, shapeOf.get(neck.membrane).necks[0])
+      // Notched in from the left and right, the cell's two parts are one above the other, and the bridge runs down.
+      const vertical = !isHorizontal(pocket.edge)
+      const centre = vertical
+        ? { x: necked.x + necked.width / 2, y: necked.y + pocket.at }
+        : { x: necked.x + pocket.at, y: necked.y + necked.height / 2 }
+      const size = { width: Math.min(TUBE_ZONE.width, 2 * (NECK.half + MEMBRANE_BAND_HALF)), height: 2 * NECK.open }
+      zone = zoneAt(centre, vertical ? { width: size.height, height: size.width } : size)
+      joint = tube.flux
+      places.set(key, {
+        ...base,
+        rect: zone,
+        joint,
+        tone: byId.get(tube.ends[0]).tone,
+        zone,
+        ...(vertical && { vertical }),
+      })
+    } else if (channel) {
       const { from, to, vertical } = channel
       const length = vertical ? to.y - from.y : to.x - from.x
       // Its module is drawn on it, reaching a little into each cell at most, as the lumen does.

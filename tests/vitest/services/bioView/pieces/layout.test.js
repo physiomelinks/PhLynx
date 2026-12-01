@@ -6,7 +6,13 @@ import {
 } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceKey, routeTube, runAt } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
-import { CELL_RADIUS, SYMBOL_WIDTH, MIN_CELL } from '../../../../../src/services/bioView/geometry.js'
+import {
+  CELL_RADIUS,
+  MEMBRANE_BAND_HALF,
+  NECK,
+  SYMBOL_WIDTH,
+  MIN_CELL,
+} from '../../../../../src/services/bioView/geometry.js'
 import { encloseCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { LABEL_GAP } from '../../../../../src/services/bioView/metrics.js'
@@ -282,7 +288,7 @@ describe('layoutPieces', () => {
     const { at, half, depth } = cell.folds[0]
     expect(cleft.x).toBeLessThan(right(sr))
     expect(right(cleft)).toBeCloseTo(cell.rect.x + at - half - INNER_INSET)
-    expect(layout.places.get(pieceKey('cleft')).cutout).toBeUndefined()
+    expect(layout.places.get(pieceKey('cleft')).cutouts).toBeUndefined()
     expect(cleft.y).toBeGreaterThanOrEqual(sr.y)
     expect(bottom(cleft)).toBeLessThanOrEqual(Math.min(bottom(sr), cell.rect.y + depth))
     expect(cleft.height).toBeGreaterThan(60)
@@ -766,6 +772,111 @@ describe('compartments docked inside a membrane on several sides', () => {
   })
 })
 
+describe('a bridge that pinches its membrane to a neck', () => {
+  const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+  const layout = laidOut(rod)
+  const cell = rectOf(layout, 'plasma-membrane')
+  const membrane = layout.places.get(pieceKey('plasma-membrane'))
+
+  it('notches the rod’s top and bottom half way along, each as deep as leaves the waist open', () => {
+    expect(membrane.necks).toEqual([
+      { edge: 'top', at: cell.width / 2, half: NECK.half, depth: 130 - NECK.open, tone: 'sky' },
+      { edge: 'bottom', at: cell.width / 2, half: NECK.half, depth: 130 - NECK.open, tone: 'sky' },
+    ])
+    // Not as folds: they have no names, grips or proteins of their own.
+    expect(membrane.folds).toBeUndefined()
+    expect(membrane.shape.necks).toEqual([
+      { edge: 'top', at: 0.5 },
+      { edge: 'bottom', at: 0.5 },
+    ])
+  })
+
+  it('cuts both notches, and INNER_INSET round them, out of each segment', () => {
+    for (const id of ['outer-segment', 'inner-segment']) {
+      const rect = rectOf(layout, id)
+      const { cutouts } = layout.places.get(pieceKey(id))
+      expect(cutouts).toHaveLength(2)
+      for (const hole of cutouts) {
+        expect(hole).toMatchObject({
+          x: cell.x + cell.width / 2 - NECK.half - INNER_INSET - rect.x,
+          width: 2 * (NECK.half + INNER_INSET),
+          radius: NECK.half + INNER_INSET,
+        })
+      }
+      const [top, under] = cutouts
+      expect(top.y + top.height + rect.y).toBe(cell.y + 130 - NECK.open + INNER_INSET)
+      expect(under.y + rect.y).toBe(bottom(cell) - (130 - NECK.open + INNER_INSET))
+    }
+  })
+
+  it('puts the cilium’s room in the waist, across it', () => {
+    const cilium = layout.places.get(pieceKey('cilium'))
+    expect(cilium).toMatchObject({
+      joint: 'bridge',
+      zone: { width: 2 * (NECK.half + MEMBRANE_BAND_HALF), height: 2 * NECK.open },
+    })
+    expect(cilium.zone.x + cilium.zone.width / 2).toBe(cell.x + cell.width / 2)
+    expect(cilium.zone.y + cilium.zone.height / 2).toBe(cell.y + cell.height / 2)
+    expect(cilium.vertical).toBeUndefined()
+  })
+
+  it('draws everything where it would be without the neck', () => {
+    const unpinched = rod.map((piece) => (piece.id === 'cilium' ? { ...piece, flux: 'diffusion' } : piece))
+    expect(layout.rects).toEqual(laidOut(unpinched).rects)
+  })
+
+  /** Two compartments filling a membrane, split at `at` along a pair of its opposite sides, joined by a bridge. */
+  const pinched = (sides, ends, at = 0.5) => [
+    {
+      id: 'a',
+      kind: 'compartment',
+      label: 'A',
+      docks: [
+        ...sides.map((side) => ({ on: 'm', side, face: 'inside', to: at })),
+        { on: 'm', side: ends[0], face: 'inside' },
+      ],
+    },
+    {
+      id: 'b',
+      kind: 'compartment',
+      label: 'B',
+      docks: [
+        ...sides.map((side) => ({ on: 'm', side, face: 'inside', from: at })),
+        { on: 'm', side: ends[1], face: 'inside' },
+      ],
+    },
+    {
+      id: 'm',
+      kind: 'membrane',
+      label: 'M',
+      encloses: ['a', 'b'],
+      frame: { x: 0, y: 0, width: 600, height: 400 },
+    },
+    { id: 't', kind: 'tube', label: 'T', ends: ['a', 'b'], flux: 'bridge' },
+  ]
+
+  it('pinches a hand-built pair side by side the same way', () => {
+    const built = laidOut(pinched(['top', 'bottom'], ['left', 'right'], 0.4))
+    const m = rectOf(built, 'm')
+    expect(built.places.get(pieceKey('m')).necks.map(({ edge, at, depth }) => [edge, at, depth])).toEqual([
+      ['top', 0.4 * m.width, m.height / 2 - NECK.open],
+      ['bottom', 0.4 * m.width, m.height / 2 - NECK.open],
+    ])
+    expect(built.places.get(pieceKey('a')).cutouts).toHaveLength(2)
+  })
+
+  it('runs the bridge down through the waist of a pair one above the other', () => {
+    const built = laidOut(pinched(['left', 'right'], ['top', 'bottom']))
+    const m = rectOf(built, 'm')
+    expect(built.places.get(pieceKey('m')).necks.map(({ edge }) => edge)).toEqual(['left', 'right'])
+    const tube = built.places.get(pieceKey('t'))
+    expect(tube.vertical).toBe(true)
+    expect(tube.zone).toMatchObject({ width: 2 * NECK.open, height: 2 * (NECK.half + MEMBRANE_BAND_HALF) })
+    expect(tube.zone.x + tube.zone.width / 2).toBe(m.x + m.width / 2)
+    expect(tube.zone.y + tube.zone.height / 2).toBe(m.y + m.height / 2)
+  })
+})
+
 describe('the area skins the pieces are drawn with', () => {
   const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>'
   const area = (id, appliesTo, terms) => ({ id, name: id, appliesTo, ...(terms && { terms }), svg: SVG })
@@ -919,7 +1030,7 @@ describe('a compartment docked to a membrane side and a fold', () => {
     const cleft = rectOf(layout, 'cleft')
     expect(cleft.y).toBe(bottom(rectOf(layout, 'om')) - CELL_RADIUS / 2)
     expect(bottom(cleft)).toBe(at - half - INNER_INSET)
-    expect(layout.places.get(pieceKey('cleft')).cutout).toBeUndefined()
+    expect(layout.places.get(pieceKey('cleft')).cutouts).toBeUndefined()
   })
 
   it('docked inside a fold and a side of the same membrane, leaves the fold clear', () => {
@@ -939,7 +1050,9 @@ describe('a compartment docked to a membrane side and a fold', () => {
     )
     const { at, half, depth } = layout.places.get(pieceKey('pm')).folds[0]
     const micro = rectOf(layout, 'micro')
-    const { cutout } = layout.places.get(pieceKey('micro'))
+    const { cutouts } = layout.places.get(pieceKey('micro'))
+    expect(cutouts).toHaveLength(1)
+    const [cutout] = cutouts
     // The hole is the fold and INNER_INSET round it, in the compartment's own coordinates.
     expect(cutout).toMatchObject({
       x: at - half - INNER_INSET - micro.x,

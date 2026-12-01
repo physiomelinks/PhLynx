@@ -22,6 +22,11 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  * Updated on purpose on 2026-12-01, additions only: a compartment docked inside along a side, or outside along part
  * of one, and a rod's segment, get grips at the ends of their stretch (grip:from, grip:to), to shorten or lengthen it
  * (rod and the hand-built cases).
+ *
+ * Updated on purpose on 2026-12-01: a bridge between two compartments that split a membrane's opposite sides at one
+ * point pinches it to a neck there, two notches drawn as fold pockets (rod only). The membrane's place and shape gain
+ * `necks`; each segment gains `cutouts` (formerly a single `cutout`, which no template had) for the notches; the
+ * cilium's room shrinks to the waist; the segments' span labels beside the neck move clear of it. `rects` unchanged.
  */
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

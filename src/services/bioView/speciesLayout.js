@@ -711,8 +711,8 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
     const named = cellNameBox(nodeId, layout, labelOf)
     if (named) boxes.push(named)
     for (const zone of place.zones ?? []) boxes.push(zone.rect)
-    // What lies within it and is not its inside: its organelles, its microdomains and its folds.
-    for (const fold of place.folds ?? []) {
+    // What lies within it and is not its inside: its organelles, its microdomains, its folds and a neck's notches.
+    for (const fold of [...(place.folds ?? []), ...(place.necks ?? [])]) {
       const reach = fold.half + HEAD_OFFSET + 4
       const a = foldPoint(place.rect, fold.edge, fold.at - reach, 0)
       const b = foldPoint(place.rect, fold.edge, fold.at + reach, fold.depth + HEAD_OFFSET + 4)
