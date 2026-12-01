@@ -248,6 +248,49 @@ describe('a docked compartment’s reach grip', () => {
     expect(outside.places.get('grip:reach:extracellular').y).toBe(outside.rects.get('extracellular').y)
   })
 
+  it('is on a band over several cells and a ring round one, to set their reach only, but not on a gap', () => {
+    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const ring = layoutPieces(rod)
+    const ringRect = ring.rects.get('extracellular')
+    expect(ring.places.get('grip:reach:extracellular')).toMatchObject({
+      grip: 'reach',
+      x: ringRect.x + ringRect.width / 2,
+      y: ringRect.y,
+      extra: false,
+    })
+    const epithelium = valid(getBuiltInPieceTemplate('two-cell-epithelium').pieces)
+    const two = layoutPieces(epithelium)
+    const band = two.rects.get('apical-fluid')
+    expect(two.places.get('grip:reach:apical-fluid')).toMatchObject({ y: band.y, extra: false })
+    expect(two.places.get('grip:reach:basolateral-fluid')).toMatchObject({ extra: false })
+    expect(two.places.has('grip:reach:paracellular')).toBe(false)
+    expect(layoutPieces(valid(getBuiltInPieceTemplate('chemical-synapse').pieces)).places.has('grip:reach:cleft')).toBe(
+      false,
+    )
+    // One docked along one side alone can still be docked somewhere else by it.
+    expect(layoutPieces(cardiomyocyte()).places.get('grip:reach:extracellular').extra).toBeUndefined()
+  })
+
+  it('sets one reach for a ring or a band, from the furthest out of its sides along its first', () => {
+    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const { rects } = layoutPieces(rod)
+    const cell = rects.get('plasma-membrane')
+    const deeper = valid(reachTo(rod, 'extracellular', { x: 0, y: cell.y - 150 }, rects))
+    expect(byId(deeper, 'extracellular').depth).toBe(150)
+    const after = layoutPieces(deeper).rects
+    expect(after.get('extracellular').y).toBe(after.get('plasma-membrane').y - 150)
+    expect(after.get('extracellular').x).toBe(after.get('plasma-membrane').x - 150)
+    // A band over two cells, one taller than the other: as far as the grip is from the higher one's top.
+    const epithelium = getBuiltInPieceTemplate('two-cell-epithelium').pieces.map((piece) =>
+      piece.id === 'b-membrane' ? { ...piece, frame: { ...piece.frame, y: -30 } } : piece,
+    )
+    const cells = valid(epithelium)
+    const two = layoutPieces(cells).rects
+    const banded = valid(reachTo(cells, 'apical-fluid', { x: 0, y: two.get('b-membrane').y - 100 }, two))
+    expect(byId(banded, 'apical-fluid').depth).toBe(100)
+    expect(layoutPieces(banded).rects.get('apical-fluid').y).toBe(two.get('b-membrane').y - 100)
+  })
+
   it('sets how far it reaches as far out as the grip is dragged, or in for one docked inside', () => {
     const { pieces, id } = cleftAgainstSr()
     const { rects } = layoutPieces(pieces)

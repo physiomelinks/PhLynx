@@ -580,6 +580,7 @@ import {
   resizeFrame,
   reachTo,
   slideDock,
+  widenGap,
 } from '../../services/bioView/pieces/moves'
 import { detachPiece, moveOut, outOf, whyHoldsNothing } from '../../services/bioView/pieces/relocate'
 import { PIECES_SCHEMA_VERSION } from '../../services/bioView/pieces/constants'
@@ -1885,9 +1886,10 @@ function startPieceMove(node, event) {
     rects: pieceRects(),
     end: place.end,
     below: place.below ?? 0,
-    // A compartment's far edge can be dropped on another membrane's side or a fold: what it could go on, read once.
+    // A compartment's far edge can be dropped on another membrane's side or a fold, unless it is docked along several
+    // already: what it could go on, read once.
     scene:
-      mode === 'grip:reach' || mode === 'grip:start' || mode === 'grip:end'
+      (mode === 'grip:reach' && place.extra !== false) || mode === 'grip:start' || mode === 'grip:end'
         ? dropScene(piecesStore.pieces, sceneOptions())
         : null,
     dock: null,
@@ -2012,6 +2014,8 @@ function moveDraft(pointer) {
       ? bendTube(base, piece, { x: grip.x, y: grip.y + below })
       : mode === 'grip:reach'
       ? reachTo(base, piece, pointer, rects)
+      : mode === 'grip:gap'
+      ? widenGap(base, piece, delta, rects)
       : null
   return raw && validatePieces(raw).pieces
 }
@@ -2072,7 +2076,7 @@ async function endPieceMove({ event, node }) {
   }
   setDown(move)
   if (move.liftable) clearPiecePreview()
-  if (move.mode === 'grip:reach') {
+  if (move.mode === 'grip:reach' && move.scene) {
     const docked = dockDraft(move, pointerAt(event))
     clearPiecePreview()
     if (docked) {

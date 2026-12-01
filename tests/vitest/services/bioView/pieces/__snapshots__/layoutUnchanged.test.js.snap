@@ -1169,6 +1169,14 @@ exports[`layouts with nothing in a docked compartment > draws the cell template 
 exports[`layouts with nothing in a docked compartment > draws the chemical-synapse template where it did 1`] = `
 {
   "places": {
+    "grip:gap:cleft": {
+      "grip": "gap",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "cleft",
+      "x": 332,
+      "y": 340,
+    },
     "grip:reach:ecs": {
       "grip": "reach",
       "instance": "pieces",
@@ -1745,6 +1753,15 @@ exports[`layouts with nothing in a docked compartment > draws the epithelial-cel
 exports[`layouts with nothing in a docked compartment > draws the rod-photoreceptor template where it did 1`] = `
 {
   "places": {
+    "grip:reach:extracellular": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "extracellular",
+      "x": 450,
+      "y": -110,
+    },
     "pc:cilium": {
       "empty": true,
       "flow": "bridge",
@@ -2011,6 +2028,32 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
 exports[`layouts with nothing in a docked compartment > draws the two-cell-epithelium template where it did 1`] = `
 {
   "places": {
+    "grip:gap:paracellular": {
+      "grip": "gap",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "paracellular",
+      "x": 440,
+      "y": 232,
+    },
+    "grip:reach:apical-fluid": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "apical-fluid",
+      "x": 380,
+      "y": -140,
+    },
+    "grip:reach:basolateral-fluid": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "basolateral-fluid",
+      "x": 380,
+      "y": 400,
+    },
     "pc:a-membrane": {
       "bulk": "a",
       "drag": "frame",

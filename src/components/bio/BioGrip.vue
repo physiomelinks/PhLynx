@@ -1,6 +1,6 @@
 <template>
-  <!-- A grip on a piece that is no node of its own: a fold's far end, a tube's end or its bend, or the far edge of a
-       compartment docked along one side -->
+  <!-- A grip on a piece that is no node of its own: a fold's far end, a tube's end or its bend, the far edge of a
+       docked compartment, or the far cell's side of a gap between two cells -->
   <div
     :class="['bio-grip', `bio-grip--${data.grip}`]"
     :title="TITLES[data.grip]"
@@ -21,6 +21,7 @@ const TITLES = {
   start: 'Upstream end: drag onto another compartment to join this end of the tube to it',
   end: 'Downstream end: drag onto another compartment to join this end of the tube to it',
   reach: 'Drag to set how far the compartment reaches, or onto another membrane or fold to dock it there too',
+  gap: 'Drag to move the cell across the gap, widening or narrowing it',
 }
 </script>
 
@@ -43,6 +44,12 @@ const TITLES = {
 /* A compartment's far edge: a bar along it. */
 .bio-grip--reach {
   border-radius: 4px;
+}
+
+/* A gap's: filled, as it moves a whole cell. */
+.bio-grip--gap {
+  border-radius: 4px;
+  background: var(--p-primary-color);
 }
 
 /* A tube's ends are joined to compartments: square, to tell them from its bend. */

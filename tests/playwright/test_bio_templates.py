@@ -1367,6 +1367,39 @@ class TestBioTemplates(unittest.TestCase):
         self.assert_moved(before[1], piece(page, "apical-fluid").bounding_box(), offset)
         self.assert_moved(before[2], protein.bounding_box(), (0, 0))
 
+    def test_the_gap_between_two_cells_is_widened_by_its_grip_moving_the_second_cell(self):
+        page = self.page
+        self.open_physiology_with_template("Two-cell epithelium")
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+        paths = ("a", "b", "paracellular", "apical-fluid")
+        boxes = lambda: {path: piece(page, path).bounding_box() for path in paths}
+        # The bands over both cells have a reach grip; the gap between them a grip of its own on cell B's side.
+        for band in ("apical-fluid", "basolateral-fluid"):
+            expect(page.locator(f'[data-testid=bio-grip][data-grip="reach"][data-piece="{band}"]')).to_have_count(1)
+        expect(page.locator('[data-testid=bio-grip][data-grip="reach"][data-piece="paracellular"]')).to_have_count(0)
+        grip = page.locator('[data-testid=bio-grip][data-grip="gap"][data-piece="paracellular"]')
+        expect(grip).to_have_count(1)
+        before = boxes()
+        start = centre(grip.bounding_box())
+        self.assertAlmostEqual(start[0], before["b"]["x"], delta=6)
+
+        # Dragged right, cell B and what is docked to it go as far; cell A stays; the gap and the bands widen.
+        self.drag(start, (70, 30))
+        wait_until_still(page)
+        after = boxes()
+        offset = self.moved(before["b"], after["b"])
+        self.assertGreater(offset[0], 50)
+        self.assert_moved(before["b"], after["b"], (offset[0], 0), delta=1)
+        self.assert_moved(before["a"], after["a"], (0, 0), delta=1)
+        self.assertAlmostEqual(after["paracellular"]["width"], before["paracellular"]["width"] + offset[0], delta=2)
+        self.assertAlmostEqual(after["apical-fluid"]["width"], before["apical-fluid"]["width"] + offset[0], delta=2)
+
+        # One step, which one undo takes back.
+        undo(page)
+        wait_until_still(page)
+        self.assert_moved(before["b"], piece(page, "b").bounding_box(), (0, 0), delta=1)
+
     def alt_drag(self, start, offset, release=True):
         """Drag with Alt held, which lifts a piece out of where it is; held at the end, Alt is still down."""
         self.page.keyboard.down("Alt")

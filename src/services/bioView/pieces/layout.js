@@ -35,7 +35,7 @@ import { withFolds } from '../shape.js'
 import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
 import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
-import { dragModeOf } from './moves.js'
+import { dragModeOf, gapEndsOf } from './moves.js'
 import { dockShapeOf, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
@@ -114,6 +114,8 @@ const OPPOSITE = Object.freeze({ top: 'bottom', bottom: 'top', left: 'right', ri
 
 /** How far above a tube's room its bend grip sits. */
 const GRIP_RISE = 10
+/** How far in from the lower or right end of a gap between two cells its grip sits. */
+const GAP_GRIP_IN = 8
 
 /** How rounded a compartment standing freely is drawn (see BioRegion). */
 const REGION_RADIUS = 12
@@ -1831,12 +1833,18 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   /**
    * The middle of the far edge of a compartment docked along one side, where its reach grip is: dragged across the
    * side, it sets how far the compartment reaches; dropped on another membrane's side or a fold, it docks it there
-   * too (see resolveExtraDock).
+   * too (see resolveExtraDock). One docked out from several membrane sides, as a band over cells or a ring round one
+   * is, but not a gap between two, has it on the far edge out from its first dock's side, to set its reach only.
    */
   const farEdge = (compartment) => {
-    const [dock] = compartment.docks
+    const { docks } = compartment
+    const [dock] = docks
     const rect = rects.get(compartment.id)
-    if (compartment.docks.length !== 1 || !dock.side || !rect) return null
+    if (!dock.side || !rect) return null
+    const isSpread = docks.every(
+      (each) => each.side && each.face === 'outside' && byId.get(each.on)?.kind === 'membrane',
+    )
+    if (docks.length > 1 && (!isSpread || foldGap(compartment) || sideGap(compartment))) return null
     const edge = dock.face === 'outside' ? dock.side : OPPOSITE[dock.side]
     const { x, y } = middleOf(rect)
     if (edge === 'top') return { x, y: rect.y }
@@ -2193,7 +2201,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     places.set(`grip:fold:${fold.id}`, { kind: 'grip', grip: 'fold', piece: fold.id, ...own, ...end })
   }
 
-  // A grip on the far edge of each compartment docked along one side, to set its reach or dock it somewhere else too.
+  // A grip on the far edge of each compartment docked along one side, to set its reach or dock it somewhere else too;
+  // one docked along several only sets its reach.
   for (const compartment of ofKind('compartment').filter(isDocked)) {
     const edge = !bulks.has(compartment.id) && farEdge(compartment)
     if (edge)
@@ -2203,7 +2212,22 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         piece: compartment.id,
         ...own,
         ...edge,
+        ...(compartment.docks.length > 1 && { extra: false }),
       })
+  }
+
+  // A grip on the far cell's side of each gap between two cells, to move that cell further from the other or nearer:
+  // by the gap's lower or right end, clear of the proteins along the side. Two joined by gap junctions go together.
+  for (const compartment of ofKind('compartment').filter(isDocked)) {
+    const ends = gapEndsOf(compartment, byId)
+    const isJoined = ends && topology.junctionGroupOf(ends.far.on).includes(ends.near.on)
+    const gap = ends && !isJoined && sideGap(compartment)
+    const far = ends && rects.get(ends.far.on)
+    if (!gap || !far) continue
+    const [p] = sideLine(far, ends.far.side, 0, 0)
+    const at =
+      ends.axis === 'x' ? { x: p.x, y: bottomOf(gap) - GAP_GRIP_IN } : { x: rightOf(gap) - GAP_GRIP_IN, y: p.y }
+    places.set(`grip:gap:${compartment.id}`, { kind: 'grip', grip: 'gap', piece: compartment.id, ...own, ...at })
   }
 
   const isWanting = wants.depths.size || wants.floors.size || wants.outsets.size || wants.gaps.size || wants.folds.size

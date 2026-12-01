@@ -12,8 +12,10 @@ import {
   reattachTube,
   resizeFrame,
   reverseTube,
+  LEAST_GAP,
   setDepth,
   slideDock,
+  widenGap,
 } from '../../../../../src/services/bioView/pieces/moves.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 
@@ -24,6 +26,7 @@ const valid = (raw) => {
 }
 const rectsOf = (pieces) => layoutPieces(pieces).rects
 const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
+const right = (rect) => rect.x + rect.width
 
 const cardiomyocyte = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
 
@@ -446,6 +449,52 @@ describe('slideDock', () => {
     const rects = rectsOf(withMicrodomain)
     const slid = valid(slideDock(withMicrodomain, 'md', { x: -2000, y: 0 }, rects))
     expect(byId(slid, 'md').docks[0]).toMatchObject({ from: 0.05, to: 0.3 })
+  })
+})
+
+describe('widenGap', () => {
+  const epithelium = valid(getBuiltInPieceTemplate('two-cell-epithelium').pieces)
+
+  it('moves the far cell across the gap, and what is docked to it with it; the near one stays', () => {
+    const rects = rectsOf(epithelium)
+    const wider = valid(widenGap(epithelium, 'paracellular', { x: 60, y: 25 }, rects))
+    const after = rectsOf(wider)
+    expect(after.get('b-membrane')).toMatchObject({ x: rects.get('b-membrane').x + 60, y: rects.get('b-membrane').y })
+    expect(after.get('a-membrane')).toEqual(rects.get('a-membrane'))
+    expect(after.get('paracellular').width).toBe(rects.get('paracellular').width + 60)
+    expect(right(after.get('apical-fluid'))).toBe(right(rects.get('apical-fluid')) + 60)
+    // A synaptic cleft: the postsynaptic cell, below, moves down.
+    const synapse = valid(getBuiltInPieceTemplate('chemical-synapse').pieces)
+    const before = rectsOf(synapse)
+    const deeper = rectsOf(valid(widenGap(synapse, 'cleft', { x: 40, y: 30 }, before)))
+    expect(deeper.get('post-membrane')).toMatchObject({
+      x: before.get('post-membrane').x,
+      y: before.get('post-membrane').y + 30,
+    })
+    expect(deeper.get('pre-membrane')).toEqual(before.get('pre-membrane'))
+  })
+
+  it('brings the cells no nearer than the least gap, and leaves them be where nothing was dragged', () => {
+    const rects = rectsOf(epithelium)
+    const near = rectsOf(valid(widenGap(epithelium, 'paracellular', { x: -1000, y: 0 }, rects)))
+    expect(near.get('b-membrane').x - right(near.get('a-membrane'))).toBe(LEAST_GAP)
+    const still = valid(widenGap(epithelium, 'paracellular', { x: 0, y: 0 }, rects))
+    expect(rectsOf(still)).toEqual(rects)
+    // Already nearer than that, a drag in moves nothing, and a drag out moves it as far as dragged.
+    const close = valid(
+      epithelium.map((piece) => (piece.id === 'b-membrane' ? { ...piece, frame: { ...piece.frame, x: 330 } } : piece)),
+    )
+    const closeRects = rectsOf(close)
+    expect(rectsOf(valid(widenGap(close, 'paracellular', { x: -20, y: 0 }, closeRects))).get('b-membrane').x).toBe(330)
+    expect(rectsOf(valid(widenGap(close, 'paracellular', { x: 5, y: 0 }, closeRects))).get('b-membrane').x).toBe(335)
+  })
+
+  it('moves nothing but a gap between two cells not joined by gap junctions', () => {
+    expect(widenGap(cardiomyocyte, 'cleft', { x: 20, y: 0 }, rectsOf(cardiomyocyte))).toBeNull()
+    expect(widenGap(epithelium, 'apical-fluid', { x: 0, y: 20 }, rectsOf(epithelium))).toBeNull()
+    const joined = valid([...epithelium, { id: 'gj', kind: 'tube', label: 'GJ', ends: ['a', 'b'], flux: 'junction' }])
+    expect(widenGap(joined, 'paracellular', { x: 20, y: 0 }, rectsOf(joined))).toBeNull()
+    expect(layoutPieces(joined).places.has('grip:gap:paracellular')).toBe(false)
   })
 })
 

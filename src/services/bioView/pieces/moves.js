@@ -452,8 +452,10 @@ export function setDepth(pieces, id, depth) {
 }
 
 /**
- * Sets how far a compartment docked along one side reaches, as its far edge's grip, dragged to a point, leaves it:
- * out from the side for one docked outside, in from it for one docked inside.
+ * Sets how far a docked compartment reaches, as its far edge's grip, dragged to a point, leaves it: out from the side
+ * for one docked outside, in from it for one docked inside. One docked out from several membrane sides, as a band over
+ * cells or a ring round one is, reaches as far as the grip is from the furthest out of those along its first dock's
+ * side, as its far edge is drawn from that one.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} id
@@ -463,16 +465,74 @@ export function setDepth(pieces, id, depth) {
  */
 export function reachTo(pieces, id, point, rects) {
   const piece = pieces.find((each) => each.id === id)
-  const dock = piece?.docks?.length === 1 && piece.docks[0]
-  const rect = dock?.side && rects.get(dock.on)
-  if (!rect) return null
-  const out = {
-    top: rect.y - point.y,
-    bottom: point.y - rect.y - rect.height,
-    left: rect.x - point.x,
-    right: point.x - rect.x - rect.width,
-  }[dock.side]
-  return setDepth(pieces, id, dock.face === 'outside' ? out : -out - INNER_INSET)
+  const docks = piece?.docks ?? []
+  const [first] = docks
+  if (!first?.side) return null
+  if (docks.length > 1 && !docks.every((dock) => dock.side && dock.face === 'outside')) return null
+  const outs = docks
+    .filter((dock) => dock.side === first.side)
+    .map((dock) => {
+      const rect = rects.get(dock.on)
+      if (!rect) return null
+      return {
+        top: rect.y - point.y,
+        bottom: point.y - rect.y - rect.height,
+        left: rect.x - point.x,
+        right: point.x - rect.x - rect.width,
+      }[dock.side]
+    })
+  if (outs.includes(null)) return null
+  // Its far edge is as far out as it reaches from the side furthest out, which is the least way from the grip.
+  const out = Math.min(...outs)
+  return setDepth(pieces, id, first.face === 'outside' ? out : -out - INNER_INSET)
+}
+
+/** How near a gap between two cells may bring them. */
+export const LEAST_GAP = 24
+
+/** The side of a cell that faces the side of another across a gap, for the near cell's right or bottom side. */
+const FACING = Object.freeze({ right: 'left', bottom: 'top' })
+
+/**
+ * The two docks of a gap between two cells, out from sides of theirs that face each other across it: the near cell's
+ * (its right or bottom side) and the far cell's (its left or top side), which a drag of the gap's grip moves.
+ *
+ * @param {Object} compartment
+ * @param {Map<string, Object>} byId - Every piece, by id.
+ * @returns {{near: Object, far: Object, axis: 'x'|'y'}|null} Null for any other compartment.
+ */
+export function gapEndsOf(compartment, byId) {
+  const docks = compartment?.docks ?? []
+  if (docks.length !== 2) return null
+  const isOut = (dock) => dock.side && dock.face === 'outside' && byId.get(dock.on)?.kind === 'membrane'
+  if (!docks.every(isOut) || docks[0].on === docks[1].on) return null
+  const near = docks.find((dock) => FACING[dock.side])
+  const far = near && docks.find((dock) => dock.side === FACING[near.side])
+  return far ? { near, far, axis: isAcross(near.side) ? 'y' : 'x' } : null
+}
+
+/**
+ * Widens or narrows a gap between two cells by moving the far one (see gapEndsOf) along the gap's axis, as far as its
+ * grip was dragged that way; what is docked to it goes with it. Never nearer than LEAST_GAP, nor nearer at all where
+ * the two are nearer than that already.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} id - The gap.
+ * @param {{x: number, y: number}} delta
+ * @param {Map<string, Object>} rects
+ * @returns {Array<Object>|null} Null for anything else, or where the two cells are joined by gap junctions, which
+ *   hold them together.
+ */
+export function widenGap(pieces, id, delta, rects) {
+  const piece = pieces.find((each) => each.id === id)
+  const ends = gapEndsOf(piece, new Map(pieces.map((each) => [each.id, each])))
+  const [a, b] = ends ? [rects.get(ends.near.on), rects.get(ends.far.on)] : []
+  if (!a || !b) return null
+  if (topologyOf(pieces).junctionGroupOf(ends.far.on).includes(ends.near.on)) return null
+  const { axis } = ends
+  const gap = axis === 'x' ? b.x - (a.x + a.width) : b.y - (a.y + a.height)
+  const shift = Math.max(delta[axis], Math.min(0, LEAST_GAP - gap))
+  return moveFrame(pieces, ends.far.on, { x: axis === 'x' ? shift : 0, y: axis === 'y' ? shift : 0 }, rects)
 }
 
 /**
