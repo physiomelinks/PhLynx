@@ -26,7 +26,7 @@ export const stripExtension = (filename) => {
  */
 export const ensureExtension = (filename, extension) => {
   // should confirm that extension provided is valid
-  const ext = extension.startsWith('.') ? extension : `${extension}`
+  const ext = extension.startsWith('.') ? extension : `.${extension}`
   return filename.endsWith(ext) ? filename : `${stripExtension(filename)}${ext}`
 }
 

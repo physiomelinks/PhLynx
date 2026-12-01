@@ -55,6 +55,12 @@ describe('ensureExtension', () => {
     expect(ensureExtension('my.model.cellml', '.cellml')).toBe('my.model.cellml')
   })
 
+  it('adds the dot to an extension given without one', () => {
+    expect(ensureExtension('model', 'cellml')).toBe('model.cellml')
+    expect(ensureExtension('model.cellml', 'cellml')).toBe('model.cellml')
+    expect(ensureExtension('model.xml', 'cellml')).toBe('model.cellml')
+  })
+
   it('matches the extension case-sensitively', () => {
     expect(ensureExtension('model.CELLML', '.cellml')).toBe('model.cellml')
   })
