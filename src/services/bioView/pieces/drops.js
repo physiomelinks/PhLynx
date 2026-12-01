@@ -25,6 +25,7 @@ import {
 import { compartmentsTouch, layoutPieces, pieceNames } from './layout.js'
 import { validatePieces } from './model.js'
 import { reattachTube } from './moves.js'
+import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
 
@@ -308,11 +309,25 @@ function resolveCompartment(scene, point) {
   const by = membraneSideAt(scene, point, DOCK_BAND)
   if (by) {
     const { membrane, side, face, at, rect } = by
-    const stretch = freeStretch(scene.pieces, membrane.id, side, face, at)
+    const stretch = freeStretch(scene.pieces, membrane.id, side, face, at, rect)
+    const mouths = face === 'inside' ? foldMouths(scene.pieces, membrane.id, side, rect) : []
+    if (mouths.some((mouth) => mouth.from <= at && at < mouth.to)) {
+      return {
+        key: `compartment|mouth|${membrane.id}|${side}`,
+        invalid: `A compartment inside ${shown(scene, membrane)} can’t run across the mouth of its fold.`,
+      }
+    }
     if (!stretch) {
       return {
         key: `compartment|full|${membrane.id}|${side}|${face}`,
         invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+      }
+    }
+    // Inside, as a microdomain, it takes the whole free stretch: one too short for it would make the cell grow.
+    if (face === 'inside' && stretch.to - stretch.from < leastStretch(rect, side) - 1e-9) {
+      return {
+        key: `compartment|short|${membrane.id}|${side}|${stretch.from}`,
+        invalid: `That stretch of ${shown(scene, membrane)} is too short for a compartment.`,
       }
     }
     return {
@@ -498,6 +513,17 @@ function resolveFold(scene, point) {
     }
   }
   const step = Math.round(at * 40) / 40
+  // Its mouth is closed to compartments docked inside: none may be there already.
+  const [mouth] = foldMouths(scene.pieces, membrane.id, side, rect, { at: step })
+  const inside = scene.pieces
+    .flatMap((piece) => piece.docks ?? [])
+    .filter((dock) => dock.on === membrane.id && dock.side === side && dock.face === 'inside')
+  if (overlapsAny(mouth, inside)) {
+    return {
+      key: `fold|docked|${membrane.id}|${side}|${step}`,
+      invalid: `A compartment inside ${shown(scene, membrane)} is along that stretch: a fold can’t go through it.`,
+    }
+  }
   return {
     key: `fold|${membrane.id}|${side}|${step}`,
     label: `Folds ${shown(scene, membrane)} in from its ${SIDE_NAMES[side]}`,
@@ -591,7 +617,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   }
   if (!by) return null
   const { membrane, side, face, at, rect } = by
-  const free = freeStretch(scene.pieces, membrane.id, side, face, at)
+  const free = freeStretch(scene.pieces, membrane.id, side, face, at, rect)
   if (!free) {
     return {
       key: `dock|${compartmentId}|full|${membrane.id}|${side}|${face}`,
@@ -653,7 +679,7 @@ export function resolveCarry(scene, id, point, shift) {
   const by = lifted.kind === 'compartment' && membraneSideAt(rest, point, DOCK_BAND)
   if (by) {
     const { membrane, side, face, at, rect } = by
-    const free = freeStretch(rest.pieces, membrane.id, side, face, at)
+    const free = freeStretch(rest.pieces, membrane.id, side, face, at, rect)
     if (!free) {
       return {
         key: `carry|${id}|full|${membrane.id}|${side}|${face}`,

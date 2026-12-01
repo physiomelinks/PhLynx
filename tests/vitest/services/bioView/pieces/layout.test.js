@@ -994,6 +994,25 @@ describe('a compartment in a fold’s lumen', () => {
   })
 })
 
+describe('a gap between two cells', () => {
+  it('has a grip on the far cell’s facing side, in from the gap’s lower or right end', () => {
+    const two = laidOut(getBuiltInPieceTemplate('two-cell-epithelium').pieces)
+    const [b, gap] = [two.rects.get('b-membrane'), two.rects.get('paracellular')]
+    expect(two.places.get('grip:gap:paracellular')).toMatchObject({
+      kind: 'grip',
+      grip: 'gap',
+      piece: 'paracellular',
+      x: b.x,
+      y: bottom(gap) - 8,
+    })
+    const synapse = laidOut(getBuiltInPieceTemplate('chemical-synapse').pieces)
+    const [post, cleft] = [synapse.rects.get('post-membrane'), synapse.rects.get('cleft')]
+    expect(synapse.places.get('grip:gap:cleft')).toMatchObject({ x: right(cleft) - 8, y: post.y })
+    // A cleft between an organelle and a fold is no gap between two cells.
+    expect(laidOut(getBuiltInPieceTemplate('cardiomyocyte').pieces).places.has('grip:gap:cleft')).toBe(false)
+  })
+})
+
 describe('a docked compartment with something standing in it', () => {
   const frame = { x: 100, y: 100, width: 420, height: 300 }
   const cell = (extra) => [

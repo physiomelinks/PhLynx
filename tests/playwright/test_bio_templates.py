@@ -1368,6 +1368,83 @@ class TestBioTemplates(unittest.TestCase):
         self.assert_moved(before[1], piece(page, "apical-fluid").bounding_box(), offset)
         self.assert_moved(before[2], protein.bounding_box(), (0, 0))
 
+    def test_the_gap_between_two_cells_is_widened_by_its_grip_moving_the_second_cell(self):
+        page = self.page
+        self.open_physiology_with_template("Two-cell epithelium")
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+        paths = ("a", "b", "paracellular", "apical-fluid")
+        boxes = lambda: {path: piece(page, path).bounding_box() for path in paths}
+        # The bands over both cells have a reach grip; the gap between them a grip of its own on cell B's side.
+        for band in ("apical-fluid", "basolateral-fluid"):
+            expect(page.locator(f'[data-testid=bio-grip][data-grip="reach"][data-piece="{band}"]')).to_have_count(1)
+        expect(page.locator('[data-testid=bio-grip][data-grip="reach"][data-piece="paracellular"]')).to_have_count(0)
+        grip = page.locator('[data-testid=bio-grip][data-grip="gap"][data-piece="paracellular"]')
+        expect(grip).to_have_count(1)
+        before = boxes()
+        start = centre(grip.bounding_box())
+        self.assertAlmostEqual(start[0], before["b"]["x"], delta=6)
+
+        # Dragged right, cell B and what is docked to it go as far; cell A stays; the gap and the bands widen.
+        self.drag(start, (70, 30))
+        wait_until_still(page)
+        after = boxes()
+        offset = self.moved(before["b"], after["b"])
+        self.assertGreater(offset[0], 50)
+        self.assert_moved(before["b"], after["b"], (offset[0], 0), delta=1)
+        self.assert_moved(before["a"], after["a"], (0, 0), delta=1)
+        self.assertAlmostEqual(after["paracellular"]["width"], before["paracellular"]["width"] + offset[0], delta=2)
+        self.assertAlmostEqual(after["apical-fluid"]["width"], before["apical-fluid"]["width"] + offset[0], delta=2)
+
+        # One step, which one undo takes back.
+        undo(page)
+        wait_until_still(page)
+        self.assert_moved(before["b"], piece(page, "b").bounding_box(), (0, 0), delta=1)
+
+    def test_a_microdomain_shortened_by_its_end_grip_leaves_membrane_that_meets_the_cytoplasm(self):
+        page = self.page
+        self.open_physiology_with_template("Cell")
+        fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
+        fit.click()
+        wait_until_still(page)
+        cell = piece(page, "cell")
+        cytoplasm = cell.get_attribute("data-id")
+
+        # A compartment dropped just inside the cell's top docks along all of it, inside: a microdomain, with a grip
+        # at each end.
+        page.locator("[data-testid=library-tab-build]").click()
+        box = cell.bounding_box()
+        self.drop_piece("compartment", (box["x"] + box["width"] / 2, box["y"] + 12))
+        microdomain = piece(page, "microdomain")
+        expect(microdomain).to_be_visible()
+        fit.click()
+        wait_until_still(page)
+        ends = page.locator('[data-testid=bio-grip][data-piece="microdomain"]')
+        expect(ends.and_(page.locator('[data-grip="from"]'))).to_have_count(1)
+        grip = ends.and_(page.locator('[data-grip="to"]'))
+        expect(grip).to_have_count(1)
+
+        # Its far end dragged back along the side shortens it, as far as it may go, leaving the cell as wide as it
+        # was; its near end stays.
+        before, outer = microdomain.bounding_box(), cell.bounding_box()
+        self.drag(centre(grip.bounding_box()), (-before["width"] * 0.8, 0))
+        wait_until_still(page)
+        after = microdomain.bounding_box()
+        assert after["width"] < before["width"] * 0.6, (before, after)
+        self.assertAlmostEqual(after["x"], before["x"], delta=3)
+        self.assertAlmostEqual(cell.bounding_box()["width"], outer["width"], delta=3)
+
+        # A module dropped on the membrane it left is a protein there, joined to the cytoplasm's module.
+        page.locator("[data-testid=library-tab-modules]").click()
+        box = cell.bounding_box()
+        self.drop_module(0, ((after["x"] + after["width"] + box["x"] + box["width"]) / 2, box["y"]))
+        protein = bound(page, "bioProtein")
+        expect(protein).to_have_count(1)
+        p = protein.get_attribute("data-id")
+        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        joined = f'.vue-flow__edge[data-id="{cytoplasm}--{p}"], .vue-flow__edge[data-id="{p}--{cytoplasm}"]'
+        expect(page.locator(joined)).to_have_count(1)
+
     def alt_drag(self, start, offset, release=True):
         """Drag with Alt held, which lifts a piece out of where it is; held at the end, Alt is still down."""
         self.page.keyboard.down("Alt")

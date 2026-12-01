@@ -9,6 +9,7 @@ import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.j
 import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
+import { foldMouths, overlapsAny } from './stretches.js'
 import { dockShapeOf, isLumen, topologyOf } from './topology.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
@@ -61,7 +62,8 @@ export function liftedWith(pieces, id, nameOf) {
   const tops = piece.kind === 'membrane' ? topology.junctionGroupOf(piece.id) : [piece.id]
   const ids = new Set(tops)
   for (const top of tops) for (const enclosed of byId.get(top).encloses ?? []) ids.add(enclosed)
-  const isDockedBehind = (each) => (each.docks ?? []).some((dock) => !ids.has(dock.on))
+  // A lumen stays in its fold when what it stands in is lifted away.
+  const isDockedBehind = (each) => isLumen(each, byId) && !ids.has(each.docks[0].on)
   const goesWith = (each) =>
     (ids.has(each.parent) && !isDockedBehind(each)) ||
     (isWithinPiece(each) && ids.has(each.compartment)) ||
@@ -211,6 +213,10 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   const validated = pieces.find((piece) => piece.id === on)
   if (validated?.kind !== 'membrane') return fail('It can only be docked to a membrane’s side.')
   if (lifted.ids.has(on)) return fail(`${lifted.label} can’t be docked to what is inside it.`)
+  const at = rects.get(on)
+  if (face === 'inside' && at && overlapsAny({ from, to }, foldMouths(pieces, on, side, at))) {
+    return fail(`${lifted.label} can’t run across the mouth of a fold inside the membrane.`)
+  }
   const bulk = topologyOf(pieces).bulkOf(on)
   const raw = copy(pieces)
   const root = raw.find((piece) => piece.id === id)

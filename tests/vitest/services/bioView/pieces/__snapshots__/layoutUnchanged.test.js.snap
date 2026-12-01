@@ -124,6 +124,14 @@ exports[`layouts with nothing in a docked compartment > draws a cell with protei
       "tone": null,
       "zones": [],
     },
+    "grip:from:pool": {
+      "grip": "from",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "pool",
+      "x": 324,
+      "y": 450,
+    },
     "grip:reach:band": {
       "grip": "reach",
       "instance": "pieces",
@@ -139,6 +147,14 @@ exports[`layouts with nothing in a docked compartment > draws a cell with protei
       "piece": "pool",
       "x": 548,
       "y": 540,
+    },
+    "grip:to:pool": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "pool",
+      "x": 772,
+      "y": 450,
     },
     "p1": {
       "cell": "c",
@@ -253,6 +269,22 @@ exports[`layouts with nothing in a docked compartment > draws a cell with protei
 exports[`layouts with nothing in a docked compartment > draws a compartment docked inside a cell that holds a zone and an organelle where it did 1`] = `
 {
   "places": {
+    "grip:from:domain": {
+      "grip": "from",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "domain",
+      "x": 142,
+      "y": 560,
+    },
+    "grip:from:top": {
+      "grip": "from",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "top",
+      "x": 310,
+      "y": 152,
+    },
     "grip:reach:domain": {
       "grip": "reach",
       "instance": "pieces",
@@ -268,6 +300,22 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "piece": "top",
       "x": 410,
       "y": 194,
+    },
+    "grip:to:domain": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "domain",
+      "x": 352,
+      "y": 560,
+    },
+    "grip:to:top": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "top",
+      "x": 520,
+      "y": 152,
     },
     "pc:domain": {
       "adjacent": null,
@@ -581,6 +629,14 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
 exports[`layouts with nothing in a docked compartment > draws a compartment docked outside along part of a side, with a depth, where it did 1`] = `
 {
   "places": {
+    "grip:from:fluid": {
+      "grip": "from",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "fluid",
+      "x": 590,
+      "y": 160,
+    },
     "grip:reach:fluid": {
       "grip": "reach",
       "instance": "pieces",
@@ -588,6 +644,14 @@ exports[`layouts with nothing in a docked compartment > draws a compartment dock
       "piece": "fluid",
       "x": 700,
       "y": 235,
+    },
+    "grip:to:fluid": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "fluid",
+      "x": 590,
+      "y": 310,
     },
     "pc:fluid": {
       "adjacent": null,
@@ -1169,6 +1233,14 @@ exports[`layouts with nothing in a docked compartment > draws the cell template 
 exports[`layouts with nothing in a docked compartment > draws the chemical-synapse template where it did 1`] = `
 {
   "places": {
+    "grip:gap:cleft": {
+      "grip": "gap",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "cleft",
+      "x": 332,
+      "y": 340,
+    },
     "grip:reach:ecs": {
       "grip": "reach",
       "instance": "pieces",
@@ -1745,6 +1817,23 @@ exports[`layouts with nothing in a docked compartment > draws the epithelial-cel
 exports[`layouts with nothing in a docked compartment > draws the rod-photoreceptor template where it did 1`] = `
 {
   "places": {
+    "grip:reach:extracellular": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "extracellular",
+      "x": 450,
+      "y": -110,
+    },
+    "grip:to:outer-segment": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "outer-segment",
+      "x": 450,
+      "y": 130,
+    },
     "pc:cilium": {
       "empty": true,
       "flow": "bridge",
@@ -2011,6 +2100,32 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
 exports[`layouts with nothing in a docked compartment > draws the two-cell-epithelium template where it did 1`] = `
 {
   "places": {
+    "grip:gap:paracellular": {
+      "grip": "gap",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "paracellular",
+      "x": 440,
+      "y": 232,
+    },
+    "grip:reach:apical-fluid": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "apical-fluid",
+      "x": 380,
+      "y": -140,
+    },
+    "grip:reach:basolateral-fluid": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "basolateral-fluid",
+      "x": 380,
+      "y": 400,
+    },
     "pc:a-membrane": {
       "bulk": "a",
       "drag": "frame",

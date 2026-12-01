@@ -207,6 +207,34 @@ function foldReserve(shape, edge) {
   return shape.facets.some((facet) => facet.fold === edge) ? CELL_RADIUS + FOLD.margin + FOLD.width + FOLD.clearance - FACET_INSET : 0
 }
 
+/** Whether a facet is a span of a piece's membrane along only part of its side. */
+const isPartSpan = (facet) =>
+  Number.isFinite(facet?.from) && Number.isFinite(facet?.to) && (facet.from > 0 || facet.to < 1)
+
+/** How much of a side a fold's mouth keeps clear, from its middle each way: its own width and its proteins' room. */
+const MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
+
+/**
+ * Where along a folded side a span along part of it holds its proteins: the stretch a compartment docked there
+ * takes (0 to the side's length), clear of the rounded corners, less the mouth of any fold in from that side, which
+ * leaves the longer part of it either side.
+ *
+ * @returns {[number, number]} From the side's start.
+ */
+function foldedStretch(rect, shape, edge, span) {
+  const length = edge.axis === 'x' ? rect.width : rect.height
+  let low = Math.max(FACET_INSET, span.from * length)
+  let high = Math.min(length - FACET_INSET, span.to * length)
+  for (const fold of shape.facets.filter((facet) => facet.fold === edge.name)) {
+    const { at } = foldPocket(rect, fold)
+    const [a, b] = [at - MOUTH_HALF, at + MOUTH_HALF]
+    if (b <= low || a >= high) continue
+    if (a - low >= high - b) high = Math.min(high, a)
+    else low = Math.max(low, b)
+  }
+  return [low, Math.max(low, high)]
+}
+
 /**
  * Gives the centres of a membrane part's slots.
  *
@@ -224,6 +252,17 @@ export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, width
   const edge = edgeOf(shape, part)
   // A fold in from this side takes its far end.
   const reserve = foldReserve(shape, edge.name)
+  // A span along only part of a folded side, as a compartment docked there cuts, takes the stretch the dock does.
+  const span = facetById(shape, part)
+  if (reserve && isPartSpan(span)) {
+    const [low, high] = foldedStretch(rect, shape, edge, span)
+    if (edge.axis === 'x') {
+      const lineY = edge.name === 'top' ? y : y + height
+      return spread(x + low, x + high, count, widths).map((cx) => ({ x: cx, y: lineY }))
+    }
+    const lineX = edge.name === 'left' ? x : x + width
+    return spread(y + low, y + high, count).map((cy) => ({ x: lineX, y: cy }))
+  }
   // Facets that share a side take a stretch of it each, in the order the shape lists them.
   const sharing = shape.facets.filter((facet) => facet.edge === edge.name)
   const share = (from, to) => {
@@ -323,10 +362,22 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
   const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(0.05, facet.to - facet.from) : 1)
   // An empty one with no fold in from its side has its spare in its middle, so it needs only its symbol's room
   // clear of the rounded corners.
+  // One along part of a folded side holds its row in its own stretch (see foldedStretch), less a fold's mouth in it.
+  const partFolded = (facet, axis) => {
+    const [low, high] = [facet.from, facet.to].map((at) => at * (axis === 'x' ? rect.width : rect.height))
+    const isOpen = shape.facets.some((fold) => {
+      if (fold.fold !== facet.edge) return false
+      const { at } = foldPocket(rect, fold)
+      return at - MOUTH_HALF < high && low < at + MOUTH_HALF
+    })
+    return (row(facet, axis) + (isOpen ? 2 * MOUTH_HALF : 0)) / share(facet) + 2 * FACET_INSET
+  }
   const need = (facet, axis) =>
-    counts[facet.id] || facet.fold || foldReserve(shape, facet.edge)
-      ? row(facet, axis) / share(facet) + foldReserve(shape, facet.edge) + 2 * FACET_INSET
-      : EMPTY_SPAN / share(facet)
+    foldReserve(shape, facet.edge) && isPartSpan(facet)
+      ? partFolded(facet, axis)
+      : counts[facet.id] || facet.fold || foldReserve(shape, facet.edge)
+        ? row(facet, axis) / share(facet) + foldReserve(shape, facet.edge) + 2 * FACET_INSET
+        : EMPTY_SPAN / share(facet)
   const length = (axis) => Math.max(0, ...along(axis).map((facet) => need(facet, axis)))
   // A fold needs its side long enough to come in from, and the cell deep enough to hold it and its proteins.
   const folds = (axis) => shape.facets.filter((facet) => facet.fold && EDGES[facet.fold].axis === axis)

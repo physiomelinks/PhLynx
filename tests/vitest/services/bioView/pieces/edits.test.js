@@ -5,6 +5,7 @@ import {
   addCompartment,
   addDock,
   dockInLumen,
+  freeStretch,
   mergeFreeSpans,
   rehomeLumens,
   removeDock,
@@ -15,6 +16,7 @@ import {
   skinPiece,
 } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 
 const valid = (raw) => {
@@ -233,6 +235,21 @@ describe('mergeFreeSpans', () => {
       { id: 'x', kind: 'compartment', label: 'X', docks: [{ on: 'pm', side: 'top', face: 'outside', from: 0.3, to: 0.6 }] },
     ])
     expect(mergeFreeSpans(docked, new Set())).toBeNull()
+  })
+})
+
+describe('freeStretch', () => {
+  const rect = { x: 0, y: 0, width: 680, height: 580 }
+  const [mouth] = foldMouths(cardiomyocyte, 'sarcolemma', 'top', rect)
+
+  it('stops at a fold’s mouth inside, given where the membrane is, but not outside', () => {
+    expect(freeStretch(cardiomyocyte, 'sarcolemma', 'top', 'inside', 0.3, rect)).toEqual({ from: 0, to: mouth.from })
+    expect(freeStretch(cardiomyocyte, 'sarcolemma', 'top', 'inside', 0.95, rect)).toEqual({ from: mouth.to, to: 1 })
+    expect(freeStretch(cardiomyocyte, 'sarcolemma', 'top', 'inside', 0.75, rect)).toBeNull()
+    // Without where it is drawn, or on the outside, the fold doesn't count.
+    expect(freeStretch(cardiomyocyte, 'sarcolemma', 'top', 'inside', 0.3)).toEqual({ from: 0, to: 1 })
+    const bare = cardiomyocyte.filter((piece) => piece.id !== 'extracellular')
+    expect(freeStretch(bare, 'sarcolemma', 'top', 'outside', 0.75, rect)).toEqual({ from: 0, to: 1 })
   })
 })
 

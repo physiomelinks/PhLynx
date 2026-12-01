@@ -14,6 +14,14 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  *
  * Updated on purpose on 2026-12-01: a cleft between a fold's wall and an organelle stops INNER_INSET short of the
  * wall, so the fold's membrane is drawn whole beside it; the cardiomyocyte's dyadic cleft is 10 px narrower.
+ *
+ * Updated on purpose on 2026-12-01, additions only: a band over several cells and a ring round one get a reach grip
+ * (grip:reach), and a gap between two cells a grip that moves the far cell (grip:gap), so docked compartments with
+ * more than one dock can be resized (rod, two-cell epithelium, chemical synapse).
+ *
+ * Updated on purpose on 2026-12-01, additions only: a compartment docked inside along a side, or outside along part
+ * of one, and a rod's segment, get grips at the ends of their stretch (grip:from, grip:to), to shorten or lengthen it
+ * (rod and the hand-built cases).
  */
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)
