@@ -1682,23 +1682,9 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
         libraryStore.assignGlobalConstant(name, value, units, data_reference)
       }
     }
-  } else if (result.files?.moduleConfig) {
-    // Second best scenario: if we don't have a flow snapshot, we can still load the CellML file and module configuration to build the workspace.
-    const moduleConfigFile = archive.file(result.files.moduleConfig)
-    console.warn('------------------------------------------')
-    console.warn(
-      'This case is not fully implemented yet, but we will load the CellML file but the module configuration is not currently used to build the workspace.'
-    )
-    console.warn('moduleConfigFile', moduleConfigFile)
-    const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
-    const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
-    await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
-    const parameters = await loadParametersFromCellMLInBackground(importedCellml)
-    if (!(await loadFromCellML(cellmlPayload, result.files.cellml))) {
-      throw new Error(`${result.files.cellml} has no modules to place.`)
-    }
   } else {
-    // Last, and not great, scenario: if we don't have a flow snapshot or module configuration, we can still load the CellML file to build the workspace.
+    // Without a flow snapshot, the workspace is built from the CellML file alone. An archive's module configuration
+    // could place the modules better, but it is not used yet.
     const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
     const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
     await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
@@ -1760,7 +1746,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   rebuildNodeEdgeIndex()
   recomputeMissingCouplings()
 
-  await nextTick(fitView(fitViewParams.value))
+  await nextTick()
+  await fitView(fitViewParams.value)
 
   const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
 
