@@ -72,7 +72,7 @@ function convertHandles(oldNodeId, oldData, uidMap) {
   for (const port of oldData.ports) {
     const oldUid = port.uid
     const centralGhost = findMostCentralGhostHandle(port.side, migratedHandles)
-    if (!centralGhost) return
+    if (!centralGhost) continue
     uidMap[portKey(oldNodeId, oldUid)] = centralGhost.uid
     const handle = migratedHandles.find((h) => h.uid === centralGhost.uid)
     if (handle) {

@@ -315,6 +315,19 @@ describe('migrating the synthetic legacy workspace', () => {
     }
   })
 
+  it('keeps the handles of a node with more ports on a side than it has slots', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'original')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const migrated = migrateWorkspace(workspace)
+    const handles = migrated.flow.nodes.find((each) => each.data.name === 'original').data.handles
+    expect(Array.isArray(handles)).toBe(true)
+    // The five left slots take the first five ports; the right port still gets its slot.
+    expect(handles.filter((handle) => handle.side === 'left' && handle.type === 'target')).toHaveLength(5)
+    expect(handles.filter((handle) => handle.side === 'right' && handle.type === 'source')).toHaveLength(1)
+  })
+
   it('templateUserModules: gives each module made from the template its own moduleRef', () => {
     const migrated = migrateCase('templateUserModules')
     expect(moduleRefs(migrated)).toEqual({
