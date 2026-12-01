@@ -4,7 +4,7 @@
  * pieces does (see drops.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, ZONE_LABEL, isWithinPiece } from './constants.js'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, isWithinPiece } from './constants.js'
 
 /** The choice of no skin, as skinRegistry's NO_SKIN (not imported: the registry reads bundled assets). */
 const NO_SKIN_REF = 'none'
@@ -597,6 +597,23 @@ export function setImageOpacity(pieces, id, opacity) {
   if (!piece) return null
   if (opacity >= 1) delete piece.opacity
   else piece.opacity = Math.round(opacity * 100) / 100
+  return raw
+}
+
+/**
+ * Sets the colour a compartment is drawn in.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} id
+ * @param {string} tone - One of TONES.
+ * @returns {Array<Object>|null} Null for no such compartment, or no such tone.
+ */
+export function setTone(pieces, id, tone) {
+  if (!TONES.includes(tone)) return null
+  const raw = copy(pieces)
+  const piece = raw.find((each) => each.id === id && each.kind === 'compartment')
+  if (!piece) return null
+  piece.tone = tone
   return raw
 }
 

@@ -407,6 +407,7 @@
         <BioConnectionPanel v-if="item.connection" :connection="item.connection" />
         <a v-else v-bind="menu.action">
           <span v-if="item.icon" v-bind="menu.icon" />
+          <span v-if="item.tone" class="bio-menu-swatch" :style="{ background: `var(--p-${item.tone}-300)` }" />
           <span v-bind="menu.label">{{ label }}</span>
           <i v-if="hasSubmenu" v-bind="menu.submenuicon" class="pi pi-angle-right" />
         </a>
@@ -569,6 +570,7 @@ import {
   removeDock,
   replaceImage,
   setImageOpacity,
+  setTone,
   skinPiece,
 } from '../../services/bioView/pieces/edits'
 import {
@@ -582,7 +584,7 @@ import {
   slideDock,
 } from '../../services/bioView/pieces/moves'
 import { detachPiece, moveOut, outOf, whyHoldsNothing } from '../../services/bioView/pieces/relocate'
-import { PIECES_SCHEMA_VERSION } from '../../services/bioView/pieces/constants'
+import { PIECES_SCHEMA_VERSION, TONES } from '../../services/bioView/pieces/constants'
 import { validatePieces } from '../../services/bioView/pieces/model'
 import { useBioPiecesStore } from '../../stores/bioPiecesStore'
 import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
@@ -1773,6 +1775,44 @@ function skinMenu(id) {
   ]
 }
 
+/**
+ * The compartment whose colour can be chosen: any but a membrane's bulk, whose colour the cell does not draw.
+ *
+ * @param {string|null} id - A piece's.
+ * @returns {Object|null} The compartment; null for any other piece, or a bulk.
+ */
+function tonedPieceOf(id) {
+  const piece = id && piecesStore.pieces.find((each) => each.id === id && each.kind === 'compartment')
+  if (!piece) return null
+  const topology = topologyOf(piecesStore.pieces)
+  const isBulk = piecesStore.pieces.some((each) => each.kind === 'membrane' && topology.bulkOf(each.id) === id)
+  return isBulk ? null : piece
+}
+
+/** The colour a node of the view's compartment is drawn in; null for a node with no colour to choose. */
+const toneOf = (nodeId) => tonedPieceOf(skinnedPieceOfNode(nodeId))?.tone ?? null
+
+/** Draws the compartments of nodes in a colour, as one step. */
+function chooseTone(ids, tone) {
+  let pieces = piecesStore.pieces
+  for (const piece of new Set(ids.map((each) => tonedPieceOf(skinnedPieceOfNode(each))).filter(Boolean))) {
+    if (piece.tone !== tone) pieces = setTone(pieces, piece.id, tone) ?? pieces
+  }
+  return keepEdit(pieces === piecesStore.pieces ? null : pieces, 'bio-pieces-tone', 'Could not change its colour')
+}
+
+/** The Colour submenu of a compartment: one item per tone, the one it is drawn in checked. */
+function toneMenu(piece) {
+  return TONES.map((tone) => ({
+    label: tone[0].toUpperCase() + tone.slice(1),
+    tone,
+    icon: piece.tone === tone ? 'pi pi-check' : 'pi',
+    command: () =>
+      piece.tone !== tone &&
+      keepEdit(setTone(piecesStore.pieces, piece.id, tone), 'bio-pieces-tone', 'Could not change its colour'),
+  }))
+}
+
 /** Renaming a diagram instance: { id, name }. */
 const renamingNode = ref(null)
 const renameNodeError = computed(() => renamingNode.value && nameError(renamingNode.value.id, renamingNode.value.name))
@@ -2315,6 +2355,8 @@ function pieceMenu(place, nodeId = null) {
       ? skinMenu(piece.id)
       : []
   if (jointItems.length) items.push({ label: 'Skin', icon: 'pi pi-image', items: jointItems })
+  const toned = isStructure && tonedPieceOf(skinnedPieceOf(place))
+  if (toned) items.push({ label: 'Colour', icon: 'pi pi-palette', items: toneMenu(toned) })
   if (piece.kind === 'image') items.push(...imageMenu(piece))
   if (piece.frame && piece.kind !== 'zone' && piece.kind !== 'image') {
     items.push({
@@ -3533,7 +3575,7 @@ function newModuleItem(event) {
 /** Whether one of the view's dialogs is open, so the workspace's shortcuts wait. */
 const isDialogOpen = computed(() => !!renaming.value || !!renamingNode.value || isConfirming.value)
 /** What the properties panel reads and sets while this view is open: the roles, the skins, and the choices the menus make. */
-const properties = { roles, chooseSkin, skinOf }
+const properties = { roles, chooseSkin, skinOf, chooseTone, toneOf }
 
 defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
 </script>
@@ -3903,6 +3945,15 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
 .bio-drop-label__replace {
   font-style: italic;
   color: var(--p-text-muted-color);
+}
+
+.bio-menu-swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-right: 0.5rem;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--p-text-color) 25%, transparent);
+  flex: none;
 }
 </style>
 
