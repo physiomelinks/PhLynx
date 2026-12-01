@@ -277,10 +277,12 @@ describe('layoutPieces', () => {
     expect(cell.folds[0]).toMatchObject({ facetId: 't-tubule', edge: 'top', tone: 'sky' })
     const cleft = rectOf(layout, 'cleft')
     const sr = rectOf(layout, 'sr-membrane')
-    // Just the gap between the SR's junctional side and the T-tubule's nearer wall, over the stretch both reach.
+    // Just the gap between the SR's junctional side and the T-tubule's nearer wall, over the stretch both reach: kept
+    // INNER_INSET short of the wall, so the fold's membrane is drawn whole beside it, with no hole cut for the fold.
     const { at, half, depth } = cell.folds[0]
     expect(cleft.x).toBeLessThan(right(sr))
-    expect(right(cleft)).toBeCloseTo(cell.rect.x + at - half)
+    expect(right(cleft)).toBeCloseTo(cell.rect.x + at - half - INNER_INSET)
+    expect(layout.places.get(pieceKey('cleft')).cutout).toBeUndefined()
     expect(cleft.y).toBeGreaterThanOrEqual(sr.y)
     expect(bottom(cleft)).toBeLessThanOrEqual(Math.min(bottom(sr), cell.rect.y + depth))
     expect(cleft.height).toBeGreaterThan(60)
@@ -881,6 +883,115 @@ describe('a compartment docked to a membrane side and a fold', () => {
     expect(placeOf(reversed)).toMatchObject({ form: placeOf(template).form, rect: placeOf(template).rect })
     expect(placeOf(template).form).toBe('inner')
   })
+
+  const folded = (side, at, depth, extra) => [
+    { id: 'cell', kind: 'compartment', label: 'Cell' },
+    { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame: { x: 0, y: 0, width: 600, height: 600 } },
+    { id: 'tt', kind: 'fold', label: 'TT', membrane: 'pm', side, at, depth },
+    { id: 'lum', kind: 'compartment', label: 'Lum', parent: 'cell' },
+    ...extra,
+  ]
+
+  it('stops short of a fold in from the left by INNER_INSET, below an organelle, so its membrane is whole', () => {
+    const layout = laidOut(
+      folded('left', 0.7, 400, [
+        {
+          id: 'om',
+          kind: 'membrane',
+          label: 'OM',
+          parent: 'cell',
+          encloses: ['lum'],
+          frame: { x: 200, y: 100, width: 200, height: 200 },
+        },
+        {
+          id: 'cleft',
+          kind: 'compartment',
+          label: 'Cleft',
+          parent: 'cell',
+          docks: [
+            { on: 'tt', face: 'inside' },
+            { on: 'om', side: 'bottom', face: 'outside' },
+          ],
+        },
+      ]),
+    )
+    const { at, half } = layout.places.get(pieceKey('pm')).folds[0]
+    const cleft = rectOf(layout, 'cleft')
+    expect(cleft.y).toBe(bottom(rectOf(layout, 'om')) - CELL_RADIUS / 2)
+    expect(bottom(cleft)).toBe(at - half - INNER_INSET)
+    expect(layout.places.get(pieceKey('cleft')).cutout).toBeUndefined()
+  })
+
+  it('docked inside a fold and a side of the same membrane, leaves the fold clear', () => {
+    const layout = laidOut(
+      folded('top', 0.5, 200, [
+        {
+          id: 'micro',
+          kind: 'compartment',
+          label: 'Micro',
+          parent: 'cell',
+          docks: [
+            { on: 'tt', face: 'inside' },
+            { on: 'pm', side: 'top', face: 'inside', from: 0.3, to: 0.7 },
+          ],
+        },
+      ]),
+    )
+    const { at, half, depth } = layout.places.get(pieceKey('pm')).folds[0]
+    const micro = rectOf(layout, 'micro')
+    const { cutout } = layout.places.get(pieceKey('micro'))
+    // The hole is the fold and INNER_INSET round it, in the compartment's own coordinates.
+    expect(cutout).toMatchObject({
+      x: at - half - INNER_INSET - micro.x,
+      width: 2 * (half + INNER_INSET),
+      radius: half + INNER_INSET,
+    })
+    expect(cutout.y + cutout.height + micro.y).toBe(depth + INNER_INSET)
+  })
+})
+
+describe('a compartment in a fold’s lumen', () => {
+  const filled = [
+    ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+    {
+      id: 'lumen',
+      kind: 'compartment',
+      label: 'Lumen',
+      parent: 'extracellular',
+      tone: 'rose',
+      docks: [{ on: 't-tubule', face: 'outside' }],
+    },
+  ]
+
+  it('is drawn between the fold’s walls, INNER_INSET in from them and its end, over the cell', () => {
+    const layout = laidOut(filled)
+    const cell = layout.places.get(pieceKey('sarcolemma'))
+    const { at, half, depth } = cell.folds[0]
+    expect(rectOf(layout, 'lumen')).toEqual({
+      x: cell.rect.x + at - half + INNER_INSET,
+      y: cell.rect.y,
+      width: 2 * (half - INNER_INSET),
+      height: depth - INNER_INSET,
+    })
+    expect(layout.places.get(pieceKey('lumen'))).toMatchObject({
+      kind: 'region',
+      form: 'lumen',
+      parent: pieceKey('sarcolemma'),
+      lumen: { edge: 'top', radius: half - INNER_INSET },
+      tone: 'rose',
+    })
+    expect(layout.places.get(pieceKey('lumen')).edge).toBeUndefined()
+    // The cell fills its fold in the lumen's colour.
+    expect(cell.folds[0].tone).toBe('rose')
+    // A drop in it is told from its cell's by its being a lumen.
+    expect(layout.sites.find((site) => site.path === 'lumen')).toMatchObject({ lumen: true })
+  })
+
+  it('moves nothing else', () => {
+    const without = laidOut(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const layout = laidOut(filled)
+    for (const [id, rect] of without.rects) expect(layout.rects.get(id), id).toEqual(rect)
+  })
 })
 
 describe('a docked compartment with something standing in it', () => {
@@ -975,8 +1086,30 @@ describe('a docked compartment with something standing in it', () => {
     expect(cleft).toMatchObject({ x: before.get('cleft').x, y: before.get('cleft').y })
     expect(layout.rects.get('sr-membrane').height).toBeGreaterThan(before.get('sr-membrane').height)
     expect(contains(layout.rects.get('sarcolemma'), layout.rects.get('sr-membrane'))).toBe(true)
-    // The zones keep clear of the organelle's membrane, which the cleft runs in under.
+    // The zones keep clear of the organelle's membrane, which the cleft runs in under, and of the fold's wall, which
+    // the cleft stops INNER_INSET short of.
     expect(layout.rects.get('zone').x).toBeGreaterThan(right(layout.rects.get('sr-membrane')))
+    const { at, half } = layout.places.get(pieceKey('sarcolemma')).folds[0]
+    const wall = layout.rects.get('sarcolemma').x + at - half
+    expect(right(cleft)).toBe(wall - INNER_INSET)
+    for (const { id } of zones) expect(right(layout.rects.get(id))).toBeLessThan(wall - INNER_INSET)
+  })
+
+  it('moves a fold on for the process zones in a cleft too narrow for them, its wall clear of them', () => {
+    const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces.map((piece) =>
+      piece.id === 'sr-membrane' ? { ...piece, frame: { ...piece.frame, width: 330 } } : piece,
+    )
+    const before = laidOut(cardiomyocyte)
+    const layout = laidOut([...cardiomyocyte, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
+    const wallOf = ({ places, rects }) => {
+      const { at, half } = places.get(pieceKey('sarcolemma')).folds[0]
+      return rects.get('sarcolemma').x + at - half
+    }
+    expect(wallOf(layout)).toBeGreaterThan(wallOf(before))
+    const [cleft, zone] = ['cleft', 'zone'].map((id) => layout.rects.get(id))
+    expect(right(cleft)).toBe(wallOf(layout) - INNER_INSET)
+    expect(contains(cleft, zone)).toBe(true)
+    expect(zone.x).toBeGreaterThan(right(layout.rects.get('sr-membrane')))
   })
 
   it('pushes two cells apart for the process zones in the cleft between them', () => {

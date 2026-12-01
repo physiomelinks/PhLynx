@@ -751,7 +751,7 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
       "piece": "cleft",
       "rect": {
         "height": 82,
-        "width": 192,
+        "width": 182,
         "x": 280,
         "y": 330,
       },
@@ -1010,7 +1010,7 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
   "rects": {
     "cleft": {
       "height": 82,
-      "width": 192,
+      "width": 182,
       "x": 280,
       "y": 330,
     },

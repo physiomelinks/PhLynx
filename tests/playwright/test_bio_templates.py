@@ -848,11 +848,12 @@ class TestBioTemplates(unittest.TestCase):
         page.mouse.up()
         expect(page.locator(".bio-drop-label")).to_have_count(0)
 
-        # Drawn between the two: from the organelle's side to the fold's wall, with no reach grip of its own now.
+        # Drawn between the two: from the organelle's side to just short of the fold's wall, which is drawn whole
+        # beside it, with no reach grip of its own now.
         expect(reach).to_have_count(0)
         wait_until_still(page)
         inner, gap, wall = organelle.bounding_box(), cleft.bounding_box(), fold.bounding_box()
-        assert abs(gap["x"] + gap["width"] - wall["x"]) < 12, (gap, wall)
+        assert 0 < wall["x"] - (gap["x"] + gap["width"]) < 24, (gap, wall)
         assert gap["x"] < inner["x"] + inner["width"], (gap, inner)
 
         # Detach From takes the fold dock away again, as one undo step.
@@ -1662,6 +1663,44 @@ class TestBioTemplates(unittest.TestCase):
         }""")
         spans = [site for site in sites if site.startswith("pieces/plasma-membrane.")]
         self.assertEqual(spans, ["pieces/plasma-membrane.os-lower", "pieces/plasma-membrane.os-upper"])
+
+    def test_a_compartment_dropped_in_a_fold_fills_its_lumen_and_meets_the_proteins_on_its_walls(self):
+        page = self.page
+        self.open_physiology_with_template("Cardiomyocyte")
+        fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
+        fit.click()
+        wait_until_still(page)
+        fold = page.locator("[data-testid=bio-fold]")
+        expect(fold).to_have_count(1)
+
+        # A compartment dropped in the T-tubule fills its lumen, with a new module on it: drawn between the fold's
+        # walls, clear over the cell, which colours the fold for it.
+        page.locator("[data-testid=library-tab-build]").click()
+        self.drop_piece("compartment", centre(fold.bounding_box()))
+        lumen = piece(page, "lumen")
+        expect(lumen).to_be_visible()
+        expect(lumen).to_contain_text("Lumen")
+        expect(lumen.locator("[data-testid=bio-region]")).to_have_class(has_class("bio-region--lumen"))
+        wait_until_still(page)
+        walls, inside = fold.bounding_box(), lumen.bounding_box()
+        assert walls["x"] < inside["x"] and inside["x"] + inside["width"] < walls["x"] + walls["width"], (walls, inside)
+        assert inside["y"] + inside["height"] < walls["y"] + walls["height"], (walls, inside)
+        # A second has nowhere to go: the drop is refused, and nothing is added.
+        self.drop_piece("compartment", centre(lumen.bounding_box()))
+        expect(page.locator(f'{BIO_NODE}:has([data-site="pieces/lumen-2"])')).to_have_count(0)
+
+        # A protein dropped on the fold's wall, beside the lumen, meets the lumen's module.
+        page.locator("[data-testid=library-tab-modules]").click()
+        module = lumen.get_attribute("data-id")
+        count = bound(page, "bioProtein").count()
+        inside = lumen.bounding_box()
+        self.drop_module(0, (inside["x"] - 4, inside["y"] + inside["height"] / 2))
+        protein = bound(page, "bioProtein")
+        expect(protein).to_have_count(count + 1)
+        p = protein.last.get_attribute("data-id")
+        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        joined = page.locator(f'.vue-flow__edge[data-id="{module}--{p}"], .vue-flow__edge[data-id="{p}--{module}"]')
+        expect(joined).to_have_count(1)
 
     def test_draw_a_cell_with_a_skin_and_take_it_away(self):
         page = self.page

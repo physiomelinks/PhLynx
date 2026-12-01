@@ -11,6 +11,9 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  *
  * Updated on purpose on 2026-11-30: a compartment docked inside a cell takes over that part of it whether it holds
  * anything or not, so what stands in the cell is kept clear of an empty one too (review finding B-11).
+ *
+ * Updated on purpose on 2026-12-01: a cleft between a fold's wall and an organelle stops INNER_INSET short of the
+ * wall, so the fold's membrane is drawn whole beside it; the cardiomyocyte's dyadic cleft is 10 px narrower.
  */
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

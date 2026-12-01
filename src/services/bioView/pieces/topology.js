@@ -9,7 +9,7 @@
  * encloses that is docked to none of its sides.
  */
 
-import { SIDES } from './constants.js'
+import { DEFAULT_FOLD_AT, SIDES } from './constants.js'
 
 /** A topology per validated list of pieces, which is frozen and so known by its identity. */
 const known = new WeakMap()
@@ -92,9 +92,11 @@ function buildTopology(pieces) {
       if (dock.face === 'inside' && !isWithin(compartment.id, membrane.id)) {
         problems.push(`Compartment "${compartment.id}" docks to the inside of ${onWhat} but is not within it.`)
       }
+      // Out from a fold, in its lumen, it may stand in what is docked out from the side the fold dips in from too.
+      const beside = byId.get(dock.on).kind === 'fold' ? lumenParents(pieces, dock.on) : [membrane.parent ?? null]
       if (
         dock.face === 'outside' &&
-        (enclosedBy.get(compartment.id) === membrane.id || compartment.parent !== membrane.parent)
+        (enclosedBy.get(compartment.id) === membrane.id || !beside.includes(compartment.parent ?? null))
       ) {
         problems.push(`Compartment "${compartment.id}" docks to the outside of ${onWhat} but does not stand beside it.`)
       }
@@ -463,4 +465,41 @@ export function dockShapeOf(compartment, byId) {
       (dock) => dock.on === docks[0].on && kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside',
     )
   return isRing ? 'ring' : null
+}
+
+/**
+ * Whether a compartment is a fold's lumen: its only dock is to the outside of a fold.
+ *
+ * @param {Object} compartment
+ * @param {Map<string, Object>} byId - The pieces, by id.
+ * @returns {boolean}
+ */
+export function isLumen(compartment, byId) {
+  const docks = compartment?.docks ?? []
+  return docks.length === 1 && docks[0].face === 'outside' && byId.get(docks[0].on)?.kind === 'fold'
+}
+
+/**
+ * What a compartment docked out from a fold, in its lumen, may stand in: what the fold's membrane stands in, or a
+ * compartment docked out from the side the fold dips in from, where it does. Reads pieces raw or validated.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {string} foldId
+ * @returns {Array<string|null>} The compartments' ids, the membrane's first; null for the view.
+ */
+export function lumenParents(pieces, foldId) {
+  const fold = pieces.find((piece) => piece.id === foldId)
+  const membrane = fold && pieces.find((piece) => piece.id === fold.membrane)
+  if (!membrane) return []
+  const at = fold.at ?? DEFAULT_FOLD_AT
+  const outside = pieces.filter((piece) =>
+    (piece.docks ?? []).some(
+      (dock) =>
+        dock.on === membrane.id &&
+        dock.side === fold.side &&
+        dock.face === 'outside' &&
+        covers({ from: dock.from ?? 0, to: dock.to ?? 1 }, at),
+    ),
+  )
+  return [membrane.parent ?? null, ...outside.map((piece) => piece.id)]
 }

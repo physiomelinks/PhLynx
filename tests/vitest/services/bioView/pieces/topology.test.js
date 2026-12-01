@@ -286,6 +286,26 @@ describe('relative sides', () => {
     expect(t.outsideOf('myocyte-membrane.sarcolemma')).toEqual(['extracellular'])
   })
 
+  it('lets a fold’s lumen stand in the fluid out from the side it dips in from, or where its membrane stands', () => {
+    const lumen = (parent) => ({
+      id: 'tt-lumen',
+      kind: 'compartment',
+      label: 'T-tubule lumen',
+      ...(parent && { parent }),
+      docks: [{ on: 't-tubule', face: 'outside' }],
+    })
+    expect(topology([...CARDIOMYOCYTE, lumen('extracellular')]).foldLumen('t-tubule')).toEqual(['tt-lumen'])
+    expect(topology([...CARDIOMYOCYTE, lumen()]).foldLumen('t-tubule')).toEqual(['tt-lumen'])
+    expect(validatePieces([...CARDIOMYOCYTE, lumen('myocyte')]).errors).toEqual([
+      'Compartment "tt-lumen" docks to the outside of fold "t-tubule" but does not stand beside it.',
+    ])
+    // A fluid out from another side of the cell is not out from the fold.
+    const aside = CARDIOMYOCYTE.map((piece) =>
+      piece.id === 'extracellular' ? { ...piece, docks: [{ ...piece.docks[0], side: 'bottom' }] } : piece,
+    )
+    expect(validatePieces([...aside, lumen('extracellular')]).errors).toHaveLength(1)
+  })
+
   it('gives a stretch of membrane with no compartment docked inside the membrane’s bulk', () => {
     const t = topology(CARDIOMYOCYTE)
     expect(t.bulkOf('myocyte-membrane')).toBe('myocyte')

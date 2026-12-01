@@ -16,6 +16,7 @@ import {
   standingIn,
 } from '../../../../../src/services/bioView/pieces/relocate.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { dockInLumen } from '../../../../../src/services/bioView/pieces/edits.js'
 
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)
@@ -137,6 +138,24 @@ describe('standPiece', () => {
     const moved = valid(standPiece(cardiomyocyte, 'mitochondria', { parent: 'sr' }, rects).pieces)
     expect(byId(moved, 'mitochondria').compartment).toBe('sr')
     expect(standPiece(cardiomyocyte, 'mitochondria', {}, rects).error).toBe('A process zone goes in a compartment.')
+  })
+
+  it('leaves a fold’s lumen in its fold when the fluid it stands in is lifted, standing where the cell does', () => {
+    const filled = valid(dockInLumen(cardiomyocyte, { fold: 't-tubule' }).pieces)
+    const lumen = filled.at(-1).id
+    expect(byId(filled, lumen).parent).toBe('extracellular')
+    expect(liftedWith(filled, 'extracellular').ids.has(lumen)).toBe(false)
+    expect(liftedWith(filled, 'myocyte').ids.has(lumen)).toBe(true)
+    const rects = rectsOf(filled)
+    const moved = valid(standPiece(filled, 'extracellular', { shift: { x: 0, y: -400 } }, rects).pieces)
+    expect(byId(moved, 'extracellular').docks).toBeUndefined()
+    expect(byId(moved, lumen)).toMatchObject({ docks: [{ on: 't-tubule', face: 'outside' }] })
+    expect(byId(moved, lumen).parent).toBeUndefined()
+    // Docked out from the cell's top again, the lumen stays where it now stands.
+    const back = dockPiece(filled, 'extracellular', { on: 'sarcolemma', side: 'top', face: 'outside' }, rects)
+    expect(byId(valid(back.pieces), lumen).parent).toBe('extracellular')
+    const elsewhere = dockPiece(filled, 'extracellular', { on: 'sarcolemma', side: 'bottom', face: 'outside' }, rects)
+    expect(byId(valid(elsewhere.pieces), lumen).parent).toBeUndefined()
   })
 
   it('refuses to put a piece inside itself', () => {
@@ -384,9 +403,7 @@ describe('whyHoldsNothing', () => {
       ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
       { id: 'lumen', kind: 'compartment', label: 'Lumen', docks: [{ on: 't-tubule', face: 'outside' }] },
     ])
-    expect(whyHoldsNothing(lumen, 'lumen', undefined, 'zone')).toBe(
-      'Lumen lies between what it is against, and can’t hold other pieces.',
-    )
+    expect(whyHoldsNothing(lumen, 'lumen', undefined, 'zone')).toBe('Lumen fills a fold, and can’t hold other pieces.')
     const sides = valid([
       { id: 'cell', kind: 'compartment', label: 'Cell' },
       { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'] },

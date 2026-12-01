@@ -122,6 +122,34 @@ describe('dropping a compartment', () => {
   })
 })
 
+describe('dropping a compartment in a fold', () => {
+  const cardiomyocyte = () => valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+  const inLumen = (scene) => {
+    const lumen = scene.folds.get('t-tubule')
+    return { x: lumen.x + lumen.width / 2, y: lumen.y + lumen.height / 2 }
+  }
+
+  it('fills its lumen, standing in the fluid out from the cell’s top, the fold’s walls meeting it', () => {
+    const scene = dropScene(cardiomyocyte())
+    const { pieces, id, drop } = dropped(cardiomyocyte(), 'compartment', inLumen(scene))
+    expect(drop.label).toBe('In T-tubule’s lumen')
+    expect(drop.highlights).toEqual([{ type: 'rect', rect: scene.folds.get('t-tubule') }])
+    expect(pieces.find((piece) => piece.id === id)).toMatchObject({
+      label: 'Lumen',
+      parent: 'extracellular',
+      docks: [{ on: 't-tubule', face: 'outside' }],
+    })
+    expect(topologyOf(pieces).outsideOf('t-tubule')).toEqual([id])
+  })
+
+  it('refuses a second in the same lumen', () => {
+    const { pieces } = dropped(cardiomyocyte(), 'compartment', inLumen(dropScene(cardiomyocyte())))
+    const scene = dropScene(pieces)
+    const drop = resolveDrop('compartment', inLumen(scene), scene)
+    expect(drop.invalid).toBe('T-tubule’s lumen is filled already.')
+  })
+})
+
 describe('dropping a membrane', () => {
   it('goes nowhere but on a compartment', () => {
     expect(resolveDrop('membrane', { x: 200, y: 200 }, dropScene([])).invalid).toMatch(/Drop it on a compartment/)

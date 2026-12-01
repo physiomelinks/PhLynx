@@ -220,6 +220,15 @@ describe('physiological view nodes', () => {
     const bio = bioFlowNodes(moved, roles, layOut(moved, roles))
     expect(bio.find((n) => n.id === 'plain').position).toEqual({ x: 900, y: 50 })
   })
+
+  it('draws a fold’s lumen over its cell, as a lumen, with the side its fold dips in from', () => {
+    const lumen = { id: 'lumen', kind: 'compartment', label: 'Lumen', docks: [{ on: 't-tubule', face: 'outside' }] }
+    const { pieces } = validatePieces([...getBuiltInPieceTemplate('cardiomyocyte').pieces, lumen])
+    const bio = bioFlowNodes([], new Map(), layOut([], new Map(), pieces))
+    const node = bio.find((n) => n.id === pieceKey('lumen'))
+    expect(node).toMatchObject({ type: 'bioRegion', data: { form: 'lumen', lumen: { edge: 'top', radius: 28 } } })
+    expect(node.zIndex).toBeGreaterThan(bio.find((n) => n.id === pieceKey('sarcolemma')).zIndex)
+  })
 })
 
 describe('shareEqual', () => {

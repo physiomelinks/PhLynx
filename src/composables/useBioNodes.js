@@ -82,6 +82,7 @@ function pieceData(place) {
     ...(place.shape && place.kind === 'region' && { shape: place.shape }),
   }
   if (place.kind === 'region') {
+    if (place.form === 'lumen') return { ...data, form: 'lumen', lumen: place.lumen }
     return place.form === 'inner'
       ? {
           ...data,
