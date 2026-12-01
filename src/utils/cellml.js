@@ -286,7 +286,7 @@ function isStandardUnit(name) {
 }
 
 function isAffineUnit(name) {
-  return name in AFFINE_UNIT_CONVERSIONS
+  return Object.hasOwn(AFFINE_UNIT_CONVERSIONS, name)
 }
 
 function nextAvailableVarName(component, baseName) {
@@ -798,7 +798,7 @@ function extractUnitsFromMath(multiBlockMathString) {
   // Check for parsing errors (optional safety)
   if (!doc) {
     console.error('XML Parse Error:', error)
-    throw new Error('XML Parse Error:', error)
+    throw new Error(`XML Parse Error: ${error?.message ?? error}`)
   }
 
   // Find all <cn> elements
