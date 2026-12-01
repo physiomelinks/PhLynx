@@ -790,6 +790,7 @@ import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
 import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
 import {
+  DEFAULT_CELLML_FILE_NAME,
   DEFAULT_PROJECT_NAME,
   edgeLineOptions,
   FLOW_IDS,
