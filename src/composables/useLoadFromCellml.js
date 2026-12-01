@@ -52,11 +52,17 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
   const { prepareLayout } = useWorkflowLayout({ fitViewParams })
 
   /**
-   * Replaces the workspace with the modules and connections parsed from a CellML file.
+   * Replaces the workspace with the modules and connections parsed from a CellML file, or adds them beside it.
    *
+   * @param {Object} parsedCellmlPayload
+   * @param {string} componentFile
+   * @param {Object|null} [parameterData]
+   * @param {Object} [options]
+   * @param {boolean} [options.clear=true] - False adds the new modules to the workspace as it is, keeping its
+   *   nodes, settings, constants and Bio pieces, and lays out only the new nodes.
    * @returns {Promise<boolean>} False when the file has no modules to place; the workspace is left as is.
    */
-  const loadFromCellML = async (parsedCellmlPayload, componentFile, parameterData = null) => {
+  const loadFromCellML = async (parsedCellmlPayload, componentFile, parameterData = null, { clear = true } = {}) => {
     try {
       const { components = [], modules = [], edges = [], cellmlModuleSubtype } = parsedCellmlPayload
       const parameterComponents = new Set(parsedCellmlPayload.parameterComponents ?? PARAMETER_COMPONENT_NAMES)
@@ -79,7 +85,7 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
         return false
       }
 
-      await clearWorkspace({ recordHistory: false })
+      if (clear) await clearWorkspace({ recordHistory: false })
 
       if (parameterData) {
         prunedModules.forEach((mod) => applyParameterTypes(mod, parameterData))
@@ -125,7 +131,8 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
       const layoutPromise = prepareLayout(
         appearanceStore.withConnectionDefaults(result.pendingEdges),
         null,
-        result.pendingInstances.length
+        result.pendingInstances.length,
+        clear ? null : new Set(result.pendingInstances.map((node) => node.id))
       )
       const history = useFlowHistoryStore()
       history.startBatch()

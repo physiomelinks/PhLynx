@@ -13,7 +13,7 @@ import { offsetEdgeData } from '../utils/edgeRoute'
 import { readFileAsText } from '../utils/misc'
 import { notify } from '../utils/notify'
 
-/** How far right a dropped file's restored workspace is placed, beside the new import. */
+/** How far right the workspace moves when a dropped file is added to it, clear of the new import. */
 const RESTORE_OFFSET_X = 1500
 
 /**
@@ -48,7 +48,7 @@ export function useCellmlDrop({
   planImport = async () => AS_IS,
   flowId = FLOW_IDS.MAIN,
 }) {
-  const { addEdges, addNodes, nodes, toObject } = useVueFlow(flowId)
+  const { edges, nodes } = useVueFlow(flowId)
   const { filesFromDataTransfer } = useFileDrop()
 
   /**
@@ -120,7 +120,13 @@ export function useCellmlDrop({
     // Single-file fast path: check for connections and load as a graph if present
     if (entries.length === 1) {
       const entry = entries[0]
-      const text = await readEntry(entry)
+      let text
+      try {
+        text = await readEntry(entry)
+      } catch {
+        notify.error({ title: 'Import Failed', message: `Could not read ${entry.name}.` })
+        return [{ ok: false, moduleCount: 0, unitsCount: 0 }]
+      }
       const [resolved] = await resolveCellmlImports([{ name: entry.name, path: entry.path, content: text }])
       const content = await prepareCellmlImport(resolved, entry.name)
       const plan = await planImport([{ key: keyOf(entry), cellml: content }])
@@ -129,66 +135,31 @@ export function useCellmlDrop({
       const parsedCellmlPayload = parseCellMLConnections(content, key)
 
       if (parsedCellmlPayload.edges.length > 0) {
-        if (nodes.value.length > 0) {
-          const overwrite = await confirmOverwrite({
+        const addToWorkspace =
+          nodes.value.length > 0 &&
+          !(await confirmOverwrite({
             header: 'Workspace Not Empty',
             message: 'The workspace already contains nodes. What would you like to do?',
             severity: 'warning',
             acceptLabel: 'Overwrite',
             rejectLabel: 'Add to Workspace',
-          })
-
-          if (!overwrite) {
-            // Snapshot current workspace before wiping it
-            const snapshot = toObject()
-
-            // Load new graph into clean workspace using the normal path
-            const result = await loadCellMLData(content, key, { notify: false })
-            const parameters = await loadParametersFromCellMLInBackground(content)
-            // Nothing placed means nothing was cleared, so there is nothing to restore.
-            if (!(await loadFromCellML(parsedCellmlPayload, key, parameters))) return [result]
-
-            // Remap snapshotted node IDs to avoid clashes with newly loaded nodes
-            const existingIds = new Set(nodes.value.map((n) => n.id))
-            const idRemap = new Map()
-
-            const restoredNodes = snapshot.nodes.map((n) => {
-              let newId = n.id
-              let counter = 1
-              while (existingIds.has(newId)) {
-                newId = `${n.id}_${counter++}`
-              }
-              existingIds.add(newId)
-              idRemap.set(n.id, newId)
-
-              return {
-                ...n,
-                id: newId,
-                position: { x: n.position.x + RESTORE_OFFSET_X, y: n.position.y },
-                data: { ...n.data },
-              }
-            })
-
-            // Remap edge source/target to use new IDs
-            const restoredEdges = snapshot.edges.map((e) => ({
-              ...e,
-              id: `${e.id}_restored_${crypto.randomUUID()}`,
-              source: idRemap.get(e.source) ?? e.source,
-              target: idRemap.get(e.target) ?? e.target,
-              ...(e.data && { data: offsetEdgeData(e.data, RESTORE_OFFSET_X, 0) }),
-            }))
-
-            addNodes(restoredNodes)
-            addEdges(restoredEdges)
-
-            return [result]
-          }
-        }
+          }))
+        const earlierNodes = addToWorkspace ? [...nodes.value] : []
+        const earlierEdges = addToWorkspace ? [...edges.value] : []
 
         // Register modules/units in the store first, then build the graph.
         const result = await loadCellMLData(content, key, { notify: false })
         const parameters = await loadParametersFromCellMLInBackground(content)
-        await loadFromCellML(parsedCellmlPayload, key, parameters)
+        // Added without clearing, so the workspace keeps its settings, constants and Bio pieces.
+        const placed = await loadFromCellML(parsedCellmlPayload, key, parameters, { clear: !addToWorkspace })
+        if (placed && addToWorkspace) {
+          for (const node of earlierNodes) {
+            node.position = { x: node.position.x + RESTORE_OFFSET_X, y: node.position.y }
+          }
+          for (const edge of earlierEdges) {
+            if (edge.data) edge.data = offsetEdgeData(edge.data, RESTORE_OFFSET_X, 0)
+          }
+        }
 
         rebuildNodeEdgeIndex()
 

@@ -345,6 +345,25 @@ class TestWorkspaceCanvas(unittest.TestCase):
         expect(node_by_name(page, SOURCE)).to_have_count(1)
         expect(page.locator(NODE).filter(has_text="chain.cellml")).to_have_count(FIXTURE_NODE_COUNT)
 
+    def test_add_to_workspace_keeps_the_workspace_state(self):
+        page = self.page
+        self.open_workspace()
+
+        session_name = page.locator(".session-name")
+        session_name.dblclick()
+        session_name.locator("input").fill("Kept session")
+        session_name.locator("input").press("Enter")
+        expect(session_name).to_contain_text("Kept session")
+
+        self.drop_cellml("chain.cellml")
+        dialog = page.get_by_role("alertdialog")
+        dialog.get_by_role("button", name="Add to Workspace").click()
+        expect(dialog).to_be_hidden()
+
+        # Added beside the workspace rather than over a cleared one, so what the workspace held stays.
+        expect(page.locator(NODE)).to_have_count(2 * FIXTURE_NODE_COUNT)
+        expect(session_name).to_contain_text("Kept session")
+
     # ---------- connecting handles -----------
 
     def test_connecting_handles_on_different_instances_adds_edge(self):

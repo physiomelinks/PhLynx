@@ -123,7 +123,7 @@ describe('useLoadFromCellML', () => {
       null,
       'defaults'
     )
-    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1)
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, null)
     expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
     expect(mocks.order).toEqual(['layout-start', 'start', 'addNodes', 'end'])
     expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
@@ -140,7 +140,7 @@ describe('useLoadFromCellML', () => {
 
     await loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'f')
 
-    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: { appearance: { width: 'thick' } } }], null, 1)
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: { appearance: { width: 'thick' } } }], null, 1, null)
   })
 
   it('awaits the layout before tracking the load event', async () => {
@@ -294,6 +294,22 @@ describe('useLoadFromCellML', () => {
 
     expect(a.variables).toEqual([{ name: 'k', value: '1' }])
     expect(mocks.store.assignGlobalConstant).not.toHaveBeenCalled()
+  })
+
+  it('adds beside the workspace without clearing it when clear is false, laying out only the new nodes', async () => {
+    const { loadFromCellML } = useLoadFromCellML()
+
+    const placed = await loadFromCellML(
+      { components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] },
+      'f',
+      null,
+      { clear: false }
+    )
+
+    expect(placed).toBe(true)
+    expect(mocks.clearWorkspace).not.toHaveBeenCalled()
+    expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
   })
 
   it('ends the history batch even when addNodes throws, then notifies and rethrows', async () => {
