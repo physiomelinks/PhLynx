@@ -19,7 +19,7 @@ import { migrateWorkspaceInBackground } from '../services/workspaceMigrator'
 import { JSON_FILE_TYPES } from '../utils/constants'
 import { notify } from '../utils/notify'
 import { isAnnotatedPort } from '../utils/portIdentity'
-import { ensureExtension, legacyDownload, saveFileHandle, writeFileHandle } from '../utils/save'
+import { ensureExtension, legacyDownload, saveFileHandle, stripExtension, writeFileHandle } from '../utils/save'
 
 /**
  * Saves the workspace to a JSON file and restores it from a loaded one.
@@ -80,7 +80,7 @@ export function useWorkspaceSaveLoad({
         const blob = createSaveBlob()
         try {
           await writeFileHandle(result.handle, blob)
-          sessionMetadataStore.setLastSaveName(result.handle.name)
+          sessionMetadataStore.setLastSaveName(stripExtension(result.handle.name))
           trackEvent('save_action', {
             category: 'Save',
             action: 'save_workflow',
@@ -144,7 +144,7 @@ export function useWorkspaceSaveLoad({
 
     legacyDownload(finalName, blob)
 
-    sessionMetadataStore.setLastSaveName(fileName)
+    sessionMetadataStore.setLastSaveName(stripExtension(finalName))
     historyStore.markSaved()
     notify.success({ title: 'Workflow saved!' })
   }

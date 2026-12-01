@@ -107,13 +107,20 @@ describe('onSaveConfirm', () => {
     expect(useSessionMetadataStore().lastSaveName).toBe('my-model')
   })
 
-  it('falls back to the last save name for the file but stores the empty name given', async () => {
+  it('falls back to the last save name, and keeps it', async () => {
     const session = useSessionMetadataStore()
     session.setLastSaveName('earlier')
     await view.onSaveConfirm('')
 
     expect(save.legacyDownload.mock.calls[0][0]).toBe('earlier.json')
-    expect(session.lastSaveName).toBe('')
+    expect(session.lastSaveName).toBe('earlier')
+  })
+
+  it('remembers the name without its extension', async () => {
+    await view.onSaveConfirm('my-model.json')
+
+    expect(save.legacyDownload.mock.calls[0][0]).toBe('my-model.json')
+    expect(useSessionMetadataStore().lastSaveName).toBe('my-model')
   })
 })
 
@@ -126,7 +133,7 @@ describe('handleSaveWorkspace', () => {
     expect(save.saveFileHandle).toHaveBeenCalledWith('earlier.json', expect.any(Array))
   })
 
-  it('writes the workspace to the picked file and records its name', async () => {
+  it('writes the workspace to the picked file and records its name without the extension', async () => {
     fillStores()
     const handle = { name: 'picked.json' }
     save.saveFileHandle.mockResolvedValue({ status: true, handle })
@@ -138,7 +145,7 @@ describe('handleSaveWorkspace', () => {
     const saved = await readBlob(blob)
     expect(saved.id).toBe(PHLYNX_PROJECT_IDENTIFIER)
     expect(saved.store.availableCollections).toEqual(COLLECTIONS)
-    expect(useSessionMetadataStore().lastSaveName).toBe('picked.json')
+    expect(useSessionMetadataStore().lastSaveName).toBe('picked')
     expect(notify.success).toHaveBeenCalledWith({ title: 'Workflow saved!' })
     expect(trackEvent).toHaveBeenCalledWith('save_action', {
       category: 'Save',
@@ -177,7 +184,7 @@ describe('handleSaveWorkspace', () => {
 
     expect(notify.error).toHaveBeenCalledWith({ title: 'Error Saving Workflow', message: 'disk full' })
     expect(notify.success).not.toHaveBeenCalled()
-    expect(useSessionMetadataStore().lastSaveName).not.toBe('picked.json')
+    expect(useSessionMetadataStore().lastSaveName).not.toMatch(/^picked/)
     expect(trackEvent).toHaveBeenCalledWith('save_action', {
       category: 'Save',
       action: 'save_workflow',
