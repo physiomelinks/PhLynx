@@ -53,7 +53,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     )
     const skipped = unmatched.map(({ name, reason }) => `${name} ${reason}`)
     if (!matched.length) {
-      notify.warning({ title: 'No Modules Annotated', message: lines(skipped) || 'No side-car files given.' })
+      notify.warning({ title: 'No Modules Annotated', message: lines(skipped) || 'No side-car files given.', html: true })
       return 0
     }
 
@@ -113,8 +113,8 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     const names = matched.map(({ mathRef }) => mathRef.split(':').pop()).join(', ')
     const notes = [...skipped, ...unresolved, ...badIds]
     const message = lines([`Annotated ${names}.`, ...notes])
-    if (notes.length) notify.warning({ title: 'Annotations Imported', message })
-    else notify.success({ title: 'Annotations Imported', message })
+    if (notes.length) notify.warning({ title: 'Annotations Imported', message, html: true })
+    else notify.success({ title: 'Annotations Imported', message, html: true })
     warnOfUnknownTerms(terms, cited)
     warnOfMisplacedTerms(parsed.map((sidecar) => sidecarPlaceTerms(sidecar)), cited)
     return matched.length
@@ -130,7 +130,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
     const unknown = await Promise.all(
       terms.map(async (fileTerms, i) => cited(await findUnknownTerms(fileTerms, lookup), i))
     )
-    if (unknown.flat().length) notify.warning({ title: 'Unknown Ontology Terms', message: lines(unknown.flat()) })
+    if (unknown.flat().length) notify.warning({ title: 'Unknown Ontology Terms', message: lines(unknown.flat()), html: true })
   }
 
   /**
@@ -142,7 +142,7 @@ export function useSidecarImport(flowId = FLOW_IDS.MAIN, { lookup = lookupTerm, 
    */
   async function warnOfMisplacedTerms(places, cited) {
     const wrong = await Promise.all(places.map(async (filePlaces, i) => cited(await findMisplacedTerms(filePlaces, lookupNamespace), i)))
-    if (wrong.flat().length) notify.warning({ title: 'Places That Are Not Cellular Components', message: lines(wrong.flat()) })
+    if (wrong.flat().length) notify.warning({ title: 'Places That Are Not Cellular Components', message: lines(wrong.flat()), html: true })
   }
 
   return { importSidecars }

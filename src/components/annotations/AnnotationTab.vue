@@ -1289,7 +1289,7 @@ async function importFile(file) {
   const sidecar = await parseSidecar(text, { mathRef: props.mathRef, cellml: props.cellml || undefined })
   const problems = sidecar.warnings.map((warning) => warning.message)
   if (sidecar.unreadable) {
-    notify.error({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+    notify.error({ title: 'Import', message: problems.map(escapeHtml).join('<br>'), html: true })
     return
   }
   const unresolved = sidecar.unresolved?.length ?? 0
@@ -1298,7 +1298,7 @@ async function importFile(file) {
   touched.value = new Set()
   selected.value = new Set()
   emit('update:draft', importDraftSidecar(text, sidecar))
-  if (problems.length) notify.warning({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+  if (problems.length) notify.warning({ title: 'Import', message: problems.map(escapeHtml).join('<br>'), html: true })
 }
 
 /**
@@ -1329,10 +1329,10 @@ async function exportSidecar() {
     if (leftOut) {
       const count = plural(leftOut, 'new annotation')
       const message = `${count} left out: save the instance first to give the variables ids.`
-      notify.warning({ title: 'Export', message: escapeHtml(message) })
+      notify.warning({ title: 'Export', message: escapeHtml(message), html: true })
     }
   } catch (error) {
-    notify.error({ title: 'Export', message: escapeHtml(`Could not export the annotations: ${error.message}`) })
+    notify.error({ title: 'Export', message: escapeHtml(`Could not export the annotations: ${error.message}`), html: true })
   }
 }
 

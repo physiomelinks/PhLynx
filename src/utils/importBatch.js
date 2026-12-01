@@ -3,6 +3,7 @@ import { processCellMLDataInBackground } from '../services/libcellml/cellmlImpor
 import { fileKeyFromPath } from './namespaces'
 import { normaliseConfig, parseMathRef } from './config'
 import { extensionOf } from './import'
+import { escapeHtml } from './html'
 
 const MAX_LISTED = 5
 
@@ -153,19 +154,7 @@ export function providesMissingModule(configs, status) {
   return configs.some((config) => status.missingResources.modules.has(`${config.module_type}:${config.module_subtype}`))
 }
 
-/**
- * Escapes text for the toast detail, which is rendered as HTML.
- * @param {string} text
- * @returns {string}
- */
-export function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+export { escapeHtml }
 
 function pluralise(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`
@@ -198,7 +187,7 @@ function formatReasonLines(prefix, items) {
  * @param {{ count: number, folderName: string }|null} [result.autoFill] - Files added from the connected folder.
  * @param {{ name: string, issues: string[] }[]} [result.importIssues] - Added CellML files with imports that
  *   could not be resolved.
- * @returns {{ type: string, title: string, message: string, duration: number }}
+ * @returns {{ type: string, title: string, message: string, html: true, duration: number }}
  */
 export function buildBatchSummary({
   placed = [],
@@ -260,6 +249,7 @@ export function buildBatchSummary({
     type,
     title,
     message: lines.join('<br>'),
+    html: true,
     duration: type === 'success' ? 3000 : 6000,
   }
 }

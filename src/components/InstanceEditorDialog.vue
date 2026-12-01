@@ -3265,7 +3265,7 @@ async function saveInstance(options) {
   if (!(await confirmDroppedCouplings(save))) return
   emit('confirm', save)
   if (annotationWarnings.length) {
-    notify.warning({ title: 'Annotations', message: annotationWarnings.map(escapeHtml).join('<br>') })
+    notify.warning({ title: 'Annotations', message: annotationWarnings.map(escapeHtml).join('<br>'), html: true })
   }
 
   // The editor keeps the diagram as saved, so the dialog reloading after Apply doesn't open it again, unless it shows

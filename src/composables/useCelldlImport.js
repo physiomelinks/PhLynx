@@ -48,17 +48,18 @@ export function useCelldlImport({ confirm }) {
           confirmWarnings: (warnings) => confirmWarnings(name, warnings),
         })
         if (result.ok) {
-          notify.success({ title: 'CellDL Diagram Loaded', message: escapeHtml(`Added ${result.componentName} from ${name}.`) })
+          notify.success({ title: 'CellDL Diagram Loaded', message: escapeHtml(`Added ${result.componentName} from ${name}.`), html: true })
         } else if (!result.cancelled) {
           notify.error({
             title: 'CellDL Import Error',
             message: [`${name} can't be imported:`, ...issueLines(result.errors)].map(escapeHtml).join('<br>'),
+            html: true,
           })
         }
         results.push({ ok: result.ok, name, mathRef: result.ok ? result.mathRef : undefined })
       } catch (error) {
         console.error('CellDL import failed:', error)
-        notify.error({ title: 'CellDL Import Error', message: escapeHtml(`${name} can't be converted: ${error.message}`) })
+        notify.error({ title: 'CellDL Import Error', message: escapeHtml(`${name} can't be converted: ${error.message}`), html: true })
         results.push({ ok: false, name })
       }
     }

@@ -65,7 +65,8 @@ describe('useCelldlImport messages', () => {
     expect(notify.error).toHaveBeenCalledWith({
       title: 'CellDL Import Error',
       message: 'a.celldl can&#39;t be converted: no &lt;wasm&gt;',
+      html: true,
     })
-    expect(notify.success).toHaveBeenCalledWith({ title: 'CellDL Diagram Loaded', message: 'Added b from b.celldl.' })
+    expect(notify.success).toHaveBeenCalledWith({ title: 'CellDL Diagram Loaded', message: 'Added b from b.celldl.', html: true })
   })
 })

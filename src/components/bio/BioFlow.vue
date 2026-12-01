@@ -1609,7 +1609,7 @@ async function keepEdit(raw, type, failed = 'Could not change it') {
   if (!raw) return false
   const { pieces, errors } = validatePieces(raw)
   if (!pieces) {
-    notify.error({ title: failed, message: summariseProblems(errors) })
+    notify.error({ title: failed, message: summariseProblems(errors), html: true })
     return false
   }
   return editPieces(pieces, type)
@@ -1737,8 +1737,8 @@ async function onSkinFile(event) {
   // It is offered for what the piece it was loaded for is.
   const context = target && contextOfPiece(topologyOf(piecesStore.pieces), target)
   const { skin, errors, warnings } = skinStore.addSvg(file.name, await file.text(), { appliesTo: [context?.target] })
-  if (!skin) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
-  if (warnings.length) notify.warning({ title: `Loaded ${file.name}`, message: summariseProblems(warnings) })
+  if (!skin) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
+  if (warnings.length) notify.warning({ title: `Loaded ${file.name}`, message: summariseProblems(warnings), html: true })
   if (target) setSkin(target, { ref: skin.id })
 }
 
@@ -1902,7 +1902,7 @@ async function placePiecesAt(templateId, point, { inCompartment = false } = {}) 
     errors = await placePiecesTemplate(template, point, { into })
     return !errors.length
   })
-  if (errors.length) notify.error({ title: 'Could not add the template', message: summariseProblems(errors) })
+  if (errors.length) notify.error({ title: 'Could not add the template', message: summariseProblems(errors), html: true })
 }
 
 // ── Moving and resizing the pieces ─────────────────────────────────────
@@ -2888,7 +2888,7 @@ async function placePieceAt(kind, point, { picture } = {}) {
     choice = { flux }
   }
   const { pieces, errors } = previewDrop(scene, drop, choice)
-  if (!pieces) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors) })
+  if (!pieces) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
   await editPieces(pieces, `bio-pieces-${kind}`)
 }
 
@@ -3008,9 +3008,9 @@ async function onTemplateFile(event) {
   const { template, errors, warnings } = parseErrors.length
     ? { template: null, errors: parseErrors, warnings: [] }
     : templateLibrary.addLocalTemplate(raw)
-  if (!template) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
+  if (!template) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
   await placeTile({ kind: 'template', template: template.id }, at)
-  if (warnings.length) notify.warning({ title: `Loaded ${template.name}`, message: summariseProblems(warnings) })
+  if (warnings.length) notify.warning({ title: `Loaded ${template.name}`, message: summariseProblems(warnings), html: true })
 }
 
 /** Downloads every piece of the view as a template file anyone can load. */
@@ -3086,11 +3086,11 @@ async function onSkinLibraryFile(event) {
     ? { library: null, errors: parseErrors, warnings: [] }
     : skinStore.addLocalLibrary(raw)
   if (!library) {
-    notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
+    notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
     return
   }
   const count = `${library.skins.length} skin${library.skins.length === 1 ? '' : 's'}`
-  if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings) })
+  if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings), html: true })
   else notify.success({ title: `Loaded ${library.name}`, message: `${count} added to the Skin menus.` })
 }
 
@@ -3295,7 +3295,7 @@ async function deleteWithPieces(ids, pieceIds = [], { header = 'Delete selection
     pieces: [...ids.flatMap(piecesDrawnBy), ...pieceIds],
   })
   if (plan.errors.length) {
-    notify.error({ title: `Could not delete ${plan.pieces.map(pieceName).join(', ')}`, message: summariseProblems(plan.errors) })
+    notify.error({ title: `Could not delete ${plan.pieces.map(pieceName).join(', ')}`, message: summariseProblems(plan.errors), html: true })
     return false
   }
   if (!plan.next) return deleteNodes(plan.going)
@@ -3596,7 +3596,7 @@ async function placeModuleAt(module, point) {
 async function placePieceWith(module, { kind, scene, drop }) {
   if (drop.invalid) return notify.info({ title: 'It can’t go there', message: drop.invalid })
   const { pieces, id, errors } = previewDrop(scene, drop)
-  if (!pieces || !id) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors) })
+  if (!pieces || !id) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
   const type = `bio-pieces-${kind}`
   await withOwedModules(type, async () => {
     if (!(await editPiecesOnly(pieces, type))) return false

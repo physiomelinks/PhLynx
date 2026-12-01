@@ -257,7 +257,7 @@ function waitingLine(refs) {
  * @param {Array<{mathRef: string, ref: string, warnings: string[]}>} [links] - Sets linked as configs arrived.
  * @param {{count?: number, uses?: SetUse[], defaultOnly?: string[], kept?: string[]}|null} [applied] - What applying
  *   the linked sets to their instances did.
- * @returns {{type: string, title: string, message: string, duration: number}|null} Null for no files.
+ * @returns {{type: string, title: string, message: string, html: true, duration: number}|null} Null for no files.
  */
 export function buildParametersReport(results, links = [], applied = null) {
   const lines = []
@@ -291,7 +291,7 @@ export function buildParametersReport(results, links = [], applied = null) {
   if (warnings.length > MAX_LISTED * 2) lines.push(`…and ${warnings.length - MAX_LISTED * 2} more warnings`)
   if (!lines.length) {
     const names = listed(results.map((result) => result.fileName))
-    return names ? { type: 'info', title: 'Parameters Not Loaded', message: escapeHtml(`No new parameters were added from ${names}.`), duration: 3000 } : null
+    return names ? { type: 'info', title: 'Parameters Not Loaded', message: escapeHtml(`No new parameters were added from ${names}.`), html: true, duration: 3000 } : null
   }
 
   const anyOk = results.some((result) => result.ok)
@@ -309,5 +309,5 @@ export function buildParametersReport(results, links = [], applied = null) {
       : type === 'warning'
         ? `${done} with Warnings`
         : done
-  return { type, title, message: lines.map(escapeHtml).join('<br>'), duration: type === 'success' ? 3000 : 8000 }
+  return { type, title, message: lines.map(escapeHtml).join('<br>'), html: true, duration: type === 'success' ? 3000 : 8000 }
 }

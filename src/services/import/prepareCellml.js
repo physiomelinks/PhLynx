@@ -37,6 +37,7 @@ export async function resolveCellmlImports(files) {
     notify.warning({
       title: 'Some Units Not Resolved',
       message: [...unresolvedUnits, 'These units are looked up by name in the other loaded units files.'].join('<br>'),
+      html: true,
     })
   }
   if (componentImports.length) {
@@ -47,6 +48,7 @@ export async function resolveCellmlImports(files) {
     notify.info({
       title: 'Component Imports Not Supported Yet',
       message: [...lines, 'Load the files they import to use those components.'].join('<br>'),
+      html: true,
       duration: 6000,
     })
   }

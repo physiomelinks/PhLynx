@@ -181,6 +181,7 @@ describe('useCelldlImport', () => {
     expect(notify.error).toHaveBeenCalledWith({
       title: 'CellDL Import Error',
       message: "rc.celldl can&#39;t be imported:<br>• The diagram has no drawing of R_0, V_in, q_1, V_C and I_R, so the CellDL editor can&#39;t open it",
+      html: true,
     })
   }, 120000)
 

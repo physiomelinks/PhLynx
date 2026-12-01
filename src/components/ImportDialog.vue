@@ -993,6 +993,7 @@ function importBatch(entries, options = {}) {
           type: 'error',
           title: 'Import Error',
           message: escapeHtml(`Something went wrong while sorting the files: ${error.message}`),
+          html: true,
         })
       }
     })
@@ -1116,6 +1117,7 @@ async function runAutoFillFromFolder() {
     notify.error({
       title: 'Folder Import',
       message: escapeHtml(error.message || 'Failed to read files from the connected folder.'),
+      html: true,
     })
     return null
   } finally {
