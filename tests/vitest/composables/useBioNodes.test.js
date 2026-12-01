@@ -182,7 +182,7 @@ describe('physiological view nodes', () => {
     expect(z[band]).toBeGreaterThan(z[deeper])
   })
 
-  it('draws a rod’s neck as notches in its cell and membrane, its segments clear of them, its cilium in the waist', () => {
+  it('draws a rod’s neck as flat pockets in its cell and membrane, its segments clear of them, its cilium in the channel', () => {
     const pieces = getBuiltInPieceTemplate('rod-photoreceptor').pieces
     const nodes = [
       { id: 'wall', data: { name: 'wall', bioView: { site: 'pieces/plasma-membrane' } } },
@@ -195,11 +195,20 @@ describe('physiological view nodes', () => {
     const { places } = layoutPieces(pieces, { nodes })
     const byId = Object.fromEntries(bioFlowNodes(nodes, roles, places).map((n) => [n.id, n]))
     const cell = byId[pieceKey('plasma-membrane')]
-    expect(cell.data.necks.map((neck) => neck.edge)).toEqual(['top', 'bottom'])
+    expect(cell.data.necks.map((neck) => [neck.edge, neck.flat])).toEqual([
+      ['top', true],
+      ['bottom', true],
+    ])
     expect(cell.data.folds).toBeUndefined()
-    // The membrane's band dips in round the notches as round folds.
+    // The membrane's band dips in round the pockets as round folds.
     expect(byId.wall.data.folds).toEqual(cell.data.necks)
-    for (const id of ['outer-segment', 'inner-segment']) expect(byId[pieceKey(id)].data.cutouts).toHaveLength(2)
+    for (const id of ['outer-segment', 'inner-segment']) {
+      const segment = byId[pieceKey(id)].data
+      expect(segment.cutouts).toHaveLength(2)
+      for (const hole of segment.cutouts) expect(hole.d).toMatch(/^M /)
+      // Its skin is drawn in its body, clear of the channel.
+      expect(segment.body.width).toBeLessThan(segment.width)
+    }
     expect(byId.cilium).toMatchObject({ type: 'bioJoint', data: { joint: 'bridge', vertical: false } })
   })
 

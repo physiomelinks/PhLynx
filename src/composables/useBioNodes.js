@@ -89,6 +89,7 @@ function pieceData(place) {
           form: 'inner',
           ...(place.cutouts && { cutouts: place.cutouts }),
           ...(place.clip && { clip: place.clip }),
+          ...(place.body && { body: place.body }),
         }
       : data
   }
@@ -227,7 +228,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
           width: GRIP,
           height: GRIP,
           zIndex: Z.grip,
-          selectable: false,
+          // A fold is no node of its own: its grip is what is selected for it, to be deleted from the keyboard.
+          selectable: place.grip === 'fold',
           draggable: true,
           data: {
             name: '',
@@ -267,7 +269,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
                   joint: place.joint,
                   jointSkin: place.jointSkin,
                   tone: place.tone,
-                  // Through a neck's waist, it runs down where the cell's parts are one above the other.
+                  // Along a neck's channel, it runs down where the cell's bodies are one above the other.
                   ...(place.vertical && { vertical: true }),
                   ...(place.channel && {
                     channel: { ...place.channel, from: shift(place.channel.from), to: shift(place.channel.to) },
@@ -471,7 +473,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
             ...own.data,
             width: cell.width,
             height: cell.height,
-            // Its band follows the outline in round the notches of a neck as round its folds.
+            // Its band follows the outline in round a neck's pockets as round its folds.
             ...((layout.get(place.cell).folds || layout.get(place.cell).necks) && {
               folds: [...(layout.get(place.cell).folds ?? []), ...(layout.get(place.cell).necks ?? [])],
             }),

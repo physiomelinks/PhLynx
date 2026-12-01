@@ -1,8 +1,9 @@
+import os
 import re
 import sys
 import unittest
 
-from playwright.sync_api import sync_playwright, expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright, expect
 
 try:
     from .config import BASE_URL, HEADLESS_MODE
@@ -17,6 +18,8 @@ except ImportError:
 BIO = ".bio-flow"
 BIO_NODE = f"{BIO} .vue-flow__node"
 LIBRARY_CARD = ".mlc__card--draggable"
+# Where some tests leave screenshots of what they drew, to look at: none unless it is set.
+SHOTS = os.environ.get("PHLYNX_SHOTS")
 
 # Drag a library card onto the screen point the way the browser would: dragstart on the card, then dragover and
 # drop on whatever is under the point, sharing one DataTransfer so the drop sees what the card put in it.
@@ -158,6 +161,11 @@ class TestBioTemplates(unittest.TestCase):
         self.playwright.stop()
 
     # ---------- helpers -----------
+
+    def shot(self, name):
+        """A screenshot of the page, in PHLYNX_SHOTS where that is set."""
+        if SHOTS:
+            self.page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
 
     def open_physiology(self):
         """Open the app on the physiological view, with the library's first group open to drag from."""
@@ -764,6 +772,29 @@ class TestBioTemplates(unittest.TestCase):
         self.drop_module(2, centre(inner))
         expect(name).not_to_have_text("Compartment_2")
         expect(cell.locator("[data-testid=bio-piece-name]").first).to_have_text("Compartment")
+
+    def test_a_fold_selected_by_its_grip_is_deleted_with_the_delete_key(self):
+        page = self.page
+        self.open_physiology()
+        page.locator("[data-testid=library-tab-build]").click()
+        cell = self.drop_cell(self.pane_point(0.5, 0.4), "compartment")
+        outer = cell.bounding_box()
+        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.6, outer["y"] + 10))
+        fold = page.locator("[data-testid=bio-fold]")
+        expect(fold).to_have_count(1)
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+
+        # A fold is no node of its own: clicking its grip selects it, and Delete removes it, as its menu's Remove does.
+        grip = page.locator('[data-testid=bio-grip][data-grip="fold"]')
+        grip.click()
+        expect(grip).to_have_class(re.compile(r"bio-grip--selected"))
+        page.keyboard.press("Delete")
+        expect(fold).to_have_count(0)
+        expect(cell).to_have_count(1)
+        # One step, which one undo takes back.
+        undo(page)
+        expect(fold).to_have_count(1)
 
     def test_a_process_zone_in_a_cell_runs_along_the_wider_side_of_its_fold(self):
         page = self.page
@@ -1445,6 +1476,310 @@ class TestBioTemplates(unittest.TestCase):
         joined = f'.vue-flow__edge[data-id="{cytoplasm}--{p}"], .vue-flow__edge[data-id="{p}--{cytoplasm}"]'
         expect(page.locator(joined)).to_have_count(1)
 
+    def test_a_microdomains_end_dragged_along_its_side_follows_the_pointer_and_leaves_the_cell_its_size(self):
+        page = self.page
+        self.open_physiology_with_template("Cell")
+        fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
+        fit.click()
+        wait_until_still(page)
+        cell = piece(page, "cell")
+
+        # A microdomain along the cell's top, shortened to about two fifths of it.
+        page.locator("[data-testid=library-tab-build]").click()
+        box = cell.bounding_box()
+        self.drop_piece("compartment", (box["x"] + box["width"] / 2, box["y"] + 12))
+        microdomain = piece(page, "microdomain")
+        expect(microdomain).to_be_visible()
+        fit.click()
+        wait_until_still(page)
+        grip = page.locator('[data-testid=bio-grip][data-piece="microdomain"][data-grip="to"]')
+        self.drag(centre(grip.bounding_box()), (-microdomain.bounding_box()["width"] * 0.6, 0))
+        wait_until_still(page)
+
+        # Two proteins on the rest of the top, and two on its stretch of the membrane.
+        page.locator("[data-testid=library-tab-modules]").click()
+        for index in range(4):
+            box, end = cell.bounding_box(), centre(grip.bounding_box())[0]
+            # Each on its stretch's spare slot, as the prompts show it while a module is held over the cell.
+            self.drag_over(index % 2, centre(box))
+            spares = [x for (x, _), spare, _ in self.apical_prompts(box["y"]) if spare]
+            page.mouse.move(0, 0)
+            # The rest of the top first, then the microdomain's stretch, which the cell grows for.
+            along = max(spares) if index < 2 else min(spares)
+            self.assertGreater(along, end) if index < 2 else self.assertLess(along, end)
+            self.drop_module(index % 2, (along, box["y"]))
+            expect(bound(page, "bioProtein")).to_have_count(index + 1)
+            wait_until_still(page)
+        # Wider than they need, so its end has room to move either way.
+        for _ in range(2):
+            page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
+            wait_until_still(page)
+            box = cell.bounding_box()
+            page.mouse.move(box["x"] + 30, box["y"] + box["height"] - 30)
+            corner = centre(cell.locator("[data-testid=bio-piece-resize]").first.bounding_box())
+            pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
+            page.mouse.move(*corner)
+            page.mouse.down()
+            page.mouse.move(max(corner[0] + 40, pane["x"] + pane["width"] - 60), corner[1], steps=8)
+            page.mouse.up()
+            fit.click()
+            wait_until_still(page)
+
+        # Its end dragged along the side in small steps, as far as it goes each way and on past that.
+        step = 5
+        outer = cell.bounding_box()
+        start = centre(grip.bounding_box())
+        page.mouse.move(*start)
+        page.mouse.down()
+        pointer, ends, unsettled = start[0], [], []
+        # Past each end of the cell, but not so near the pane's edge that the view pans.
+        pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
+        left = max(outer["x"] - 20, pane["x"] + 60)
+        right = min(outer["x"] + outer["width"] + 20, pane["x"] + pane["width"] - 60)
+        sweep = [-step] * int((start[0] - left) / step) + [step] * int((right - left) / step)
+        for move in sweep:
+            pointer += move
+            page.mouse.move(pointer, start[1])
+            try:
+                wait_until_still(page)
+            except PlaywrightTimeoutError:
+                unsettled.append(pointer)
+            ends.append((move, pointer, centre(grip.bounding_box())[0], cell.bounding_box()))
+            if SHOTS and len(ends) == 8:
+                self.shot("stretch-drag-mid")
+            if SHOTS and len(ends) > 2 and abs(ends[-1][2] - ends[-2][2]) < 0.5 and abs(ends[-2][2] - ends[-3][2]) > 0.5:
+                self.shot(f"stretch-drag-limit-{'low' if move < 0 else 'high'}")
+        page.mouse.up()
+        wait_until_still(page)
+
+        if SHOTS:
+            with open(os.path.join(SHOTS, "stretch-drag.txt"), "w") as out:
+                for move, pointer, end, box in ends:
+                    out.write(f"{move:+d} pointer {pointer:7.1f} end {end:7.1f} cell {box['x']:.0f} {box['width']:.0f}\n")
+        problems = [f"pointer {pointer:.0f}: the view never settled" for pointer in unsettled]
+        # The end follows the pointer from where the drag started, a few pixels on from where it was pressed.
+        following = sorted(end - pointer for move, pointer, end, _ in ends if abs(end - pointer) < 20)
+        offset = following[len(following) // 2] if following else 0
+        self.assertLess(abs(offset), 8)
+        snaps = 0
+        last = start[0]
+        for index, (move, pointer, end, box) in enumerate(ends):
+            # At a limit, it goes no further as the pointer goes on.
+            after = ends[index + 1] if index + 1 < len(ends) else None
+            at_limit = after and after[0] == move and abs(after[2] - end) < 0.5
+            for key in ("x", "y", "width", "height"):
+                # A cell grown past its frame has its frame written as wide, to the next whole unit, as it moves.
+                if abs(box[key] - outer[key]) > 2:
+                    problems.append(f"pointer {pointer:.0f}: the cell's {key} is {box[key]:.0f}, was {outer[key]:.0f}")
+            moved = end - last
+            if moved * move < -0.5:
+                problems.append(f"pointer {pointer:.0f}: the end went back {moved:.1f}")
+            elif abs(moved) > step + 1.5:
+                snaps += 1
+                if snaps > 1 or move < 0:
+                    problems.append(f"pointer {pointer:.0f}: the end jumped {moved:.1f} from {last:.0f} to {end:.0f}")
+            elif abs(end - pointer - offset) > 3 and abs(moved) > 0.5 and not at_limit:
+                problems.append(f"pointer {pointer:.0f}: the end moved to {end:.0f}, away from the pointer")
+            last = end
+        self.assertEqual(problems, [], "\n".join(problems[:20]))
+        # It went both ways, and back to the pointer after each limit.
+        self.assertLess(min(end for _, _, end, _ in ends), start[0] - 20)
+        self.assertGreater(max(end for _, _, end, _ in ends), start[0] + 20)
+
+    def test_a_protein_on_the_junctional_sr_stays_in_the_dyadic_cleft_as_the_sr_moves(self):
+        page = self.page
+        self.open_physiology_with_template("Cardiomyocyte")
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+        sr, cleft = piece(page, "sr"), piece(page, "cleft")
+
+        # Dropped on the SR's side beside the cleft, a module is a protein on the junctional SR, in the cleft.
+        box, gap = sr.bounding_box(), cleft.bounding_box()
+        self.drop_module(0, (box["x"] + box["width"], gap["y"] + gap["height"] / 2))
+        protein = bound(page, "bioProtein")
+        expect(protein).to_have_count(1)
+        wait_until_still(page)
+
+        def assert_in_cleft(when):
+            box, gap = sr.bounding_box(), cleft.bounding_box()
+            x, y = centre(protein.bounding_box())
+            self.assertAlmostEqual(x, box["x"] + box["width"], delta=4, msg=f"{when}: off the SR's side")
+            assert gap["y"] - 1 <= y <= gap["y"] + gap["height"] + 1, (when, y, gap)
+            return gap
+
+        dropped = assert_in_cleft("as dropped")
+        self.shot("cleft-protein-dropped")
+        # The SR dragged up beside the fold, and down until it overlaps only the fold's end: the protein stays in the
+        # cleft, which is shorter each time.
+        for when, dy in (("up", -80), ("down", 160)):
+            self.drag(inside_of(page, "sr"), (0, dy))
+            wait_until_still(page)
+            gap = assert_in_cleft(f"dragged {when}")
+            self.shot(f"cleft-protein-{when}")
+        self.assertLess(gap["height"], dropped["height"])
+
+    def joined_in_diagram(self, a, b):
+        """Whether the diagram has an edge between two instances, either way round; back on Physiology after."""
+        page = self.page
+        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        count = page.locator(f'.vue-flow__edge[data-id="{a}--{b}"], .vue-flow__edge[data-id="{b}--{a}"]').count()
+        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
+        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        return count > 0
+
+    def test_the_dyadic_cleft_covers_the_stretch_of_the_sr_its_grips_set(self):
+        page = self.page
+        self.open_physiology_with_template("Cardiomyocyte")
+        fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
+        fit.click()
+        wait_until_still(page)
+        sr, cleft = piece(page, "sr"), piece(page, "cleft")
+        grips = page.locator('[data-testid=bio-grip][data-piece="cleft"]')
+        start, end = grips.and_(page.locator('[data-grip="from"]')), grips.and_(page.locator('[data-grip="to"]'))
+        expect(start).to_have_count(1)
+        expect(end).to_have_count(1)
+        # Its grips sit at the ends of the SR's side, across the middle of the cleft.
+        box, gap = sr.bounding_box(), cleft.bounding_box()
+        for grip, y in ((start, box["y"]), (end, box["y"] + box["height"])):
+            x, gy = centre(grip.bounding_box())
+            self.assertAlmostEqual(gy, y, delta=3)
+            self.assertAlmostEqual(x, gap["x"] + gap["width"] / 2, delta=3)
+        self.shot("cleft-stretch-shipped")
+
+        # As shipped, the SR is too short for two stretches: the end grip doesn't move, nor does anything else.
+        self.drag(centre(end.bounding_box()), (0, -box["height"] * 0.5))
+        wait_until_still(page)
+        self.assertAlmostEqual(cleft.bounding_box()["height"], gap["height"], delta=1)
+        self.assertAlmostEqual(sr.bounding_box()["height"], box["height"], delta=1)
+        self.assertAlmostEqual(centre(end.bounding_box())[1], box["y"] + box["height"], delta=3)
+
+        # Made three times as tall by its handle, its end grip shortens the junction to about half the side (the drag
+        # starts on its first step, a tenth of the way).
+        self.grow_taller(sr, box["height"] * 2)
+        fit.click()
+        wait_until_still(page)
+        box, gap = sr.bounding_box(), cleft.bounding_box()
+        self.drag(centre(end.bounding_box()), (0, -box["height"] * 0.5))
+        wait_until_still(page)
+        self.assertAlmostEqual(centre(end.bounding_box())[1], box["y"] + box["height"] * 0.5, delta=box["height"] * 0.05 + 4)
+        self.assertAlmostEqual(sr.bounding_box()["height"], box["height"], delta=1)
+
+        # A module dropped on each stretch of that side: the one by the cleft joins the cleft's module, the one
+        # below it the cytoplasm's.
+        cleft_module, myocyte = cleft.get_attribute("data-id"), piece(page, "myocyte").get_attribute("data-id")
+        gap = cleft.bounding_box()
+        self.drop_module(0, (box["x"] + box["width"], gap["y"] + gap["height"] / 2))
+        proteins = bound(page, "bioProtein")
+        expect(proteins).to_have_count(1)
+        junction = proteins.first.get_attribute("data-id")
+        box = sr.bounding_box()
+        # On the free stretch's slot, half way along it.
+        below = (centre(end.bounding_box())[1] + box["y"] + box["height"]) / 2
+        self.drop_module(0, (box["x"] + box["width"], below))
+        expect(proteins).to_have_count(2)
+        free = next(
+            each for each in (proteins.nth(i).get_attribute("data-id") for i in range(2)) if each != junction
+        )
+        wait_until_still(page)
+        self.shot("cleft-stretch-shortened")
+        self.assertTrue(self.joined_in_diagram(junction, cleft_module))
+        self.assertFalse(self.joined_in_diagram(junction, myocyte))
+        self.assertTrue(self.joined_in_diagram(free, myocyte))
+        self.assertFalse(self.joined_in_diagram(free, cleft_module))
+
+        # The T-tubule dipping in past the SR's bottom, the cleft is drawn down its wall as far as the junction goes:
+        # no further than the grip, and the proteins keep their places.
+        fold = page.locator('[data-testid=bio-grip][data-piece="t-tubule"]')
+        box = sr.bounding_box()
+        self.drag(centre(fold.bounding_box()), (0, box["y"] + box["height"] - centre(fold.bounding_box())[1] + 40))
+        wait_until_still(page)
+        gap = cleft.bounding_box()
+        self.assertAlmostEqual(gap["y"] + gap["height"], centre(end.bounding_box())[1], delta=3)
+        self.shot("cleft-stretch-deep-fold")
+        self.assertTrue(self.joined_in_diagram(junction, cleft_module))
+        self.assertTrue(self.joined_in_diagram(free, myocyte))
+
+    def outline_menu(self, point, label, submenu=None):
+        """Right-click a cell's outline at a screen point and choose an item, through a submenu where given."""
+        page = self.page
+        expect(page.locator(".p-dialog-mask")).to_have_count(0)
+        page.mouse.click(*point, button="right")
+        menu = page.locator(".p-contextmenu")
+        expect(menu).to_be_visible()
+        if submenu:
+            menu.get_by_text(submenu, exact=True).hover()
+        item = menu.get_by_text(label, exact=True)
+        expect(item).to_be_visible()
+        # Faded in, for a screenshot.
+        expect(menu).not_to_have_class(re.compile(r"enter-active"))
+        return menu, item
+
+    def test_a_stretch_of_membrane_switched_off_takes_no_proteins_until_switched_on(self):
+        page = self.page
+        self.open_physiology_with_template("Cell")
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+        cell = piece(page, "cell")
+        names = cell.locator("[data-testid=bio-facet-label]")
+        top = names.filter(has_text=re.compile(r"^\s*Membrane \(top\)\s*$"))
+        expect(top).to_have_count(1)
+        box = cell.bounding_box()
+        on_top = (box["x"] + box["width"] * 0.3, box["y"] + 2)
+        on_left = (box["x"] + 2, box["y"] + box["height"] * 0.6)
+
+        # The outline's menu names the stretch under the pointer.
+        menu, item = self.outline_menu(on_top, 'Take No Proteins on "Membrane (top)"')
+        self.shot("site-switch-menu")
+        item.click()
+        expect(menu).to_be_hidden()
+        expect(top).to_have_count(0)
+        expect(names).to_have_count(3)
+        wait_until_still(page)
+        self.shot("site-switch-off")
+
+        # Dragged over it, a module finds no slot there: no stretch is named.
+        label = page.locator("[data-testid=bio-drop-label]")
+        middle = (box["x"] + box["width"] / 2, box["y"])
+        self.drag_over(0, middle)
+        expect(label).not_to_contain_text("Membrane (top)")
+        page.keyboard.press("Escape")
+
+        # Found again from elsewhere on the outline, and switched back on, as one step each way.
+        menu, item = self.outline_menu(on_left, 'Take Proteins on "Membrane (top)"', "Stretches Taking No Proteins")
+        item.click()
+        expect(menu).to_be_hidden()
+        expect(top).to_have_count(1)
+        undo(page)
+        expect(top).to_have_count(0)
+        redo = page.locator("button:has(.pi-refresh)").first
+        expect(redo).to_be_enabled()
+        redo.click()
+        expect(top).to_have_count(1)
+        undo(page)
+        expect(top).to_have_count(0)
+        # On the stretch itself, its menu switches it back on too.
+        menu, item = self.outline_menu(on_top, 'Take Proteins on "Membrane (top)"')
+        item.click()
+        expect(top).to_have_count(1)
+        undo(page)
+        expect(top).to_have_count(0)
+
+        # A module dropped there, switched off, isn't a protein on it.
+        self.drop_module(0, middle)
+        wait_until_still(page)
+        expect(bound(page, "bioProtein")).to_have_count(0)
+
+        # One with a protein on it can't be switched off: a message says why.
+        box = cell.bounding_box()
+        self.drop_module(1, (box["x"] + box["width"], box["y"] + box["height"] / 2))
+        expect(bound(page, "bioProtein")).to_have_count(1)
+        right = (box["x"] + box["width"] - 2, box["y"] + box["height"] * 0.8)
+        menu, item = self.outline_menu(right, 'Take No Proteins on "Membrane (right)"')
+        item.click()
+        expect(page.locator(".p-toast")).to_contain_text("has proteins on it")
+        expect(bound(page, "bioProtein")).to_have_count(1)
+        expect(names.filter(has_text="Membrane (right)")).to_have_count(1)
+
     def alt_drag(self, start, offset, release=True):
         """Drag with Alt held, which lifts a piece out of where it is; held at the end, Alt is still down."""
         self.page.keyboard.down("Alt")
@@ -1702,6 +2037,29 @@ class TestBioTemplates(unittest.TestCase):
         menu.get_by_text(labels[-1], exact=True).click()
         expect(menu).to_be_hidden()
 
+    def test_a_rod_dragged_by_a_segment_moves_as_a_whole(self):
+        page = self.page
+        self.open_physiology_with_template("Rod photoreceptor")
+        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(page)
+        names = ("outer-segment", "inner-segment", "extracellular")
+        boxes = lambda: [piece(page, name).bounding_box() for name in names]
+        # It has no one inside to drag it by: a segment, held to its sides, moves the whole cell instead.
+        before = boxes()
+        outer = before[0]
+        self.drag((outer["x"] + outer["width"] / 2, outer["y"] + outer["height"] / 2), (60, 40))
+        wait_until_still(page)
+        offset = self.moved(before[0], boxes()[0])
+        self.assertGreater(offset[0], 30)
+        self.assertGreater(offset[1], 20)
+        for old, new in zip(before, boxes()):
+            self.assert_moved(old, new, offset)
+        # One step, which one undo takes back.
+        undo(page)
+        wait_until_still(page)
+        for old, new in zip(before, boxes()):
+            self.assert_moved(old, new, (0, 0))
+
     def test_a_rod_is_a_cell_with_its_segments_drawn_in_and_proteins_along_it(self):
         page = self.page
         self.open_physiology_with_template("Rod photoreceptor")
@@ -1716,21 +2074,29 @@ class TestBioTemplates(unittest.TestCase):
             expect(piece(page, segment).locator("[data-testid=bio-skin]")).to_have_count(1)
         box = rod.bounding_box()
         assert box["width"] > 2 * box["height"], box
-        # Pinched at its connecting cilium to a waist: a notch in from the top and one from the bottom, half way along,
-        # each in the colour of the space outside, and the cilium's joint in the waist between them.
-        notches = rod.locator("[data-testid=bio-neck]")
-        expect(notches).to_have_count(2)
-        expect(notches.first).to_have_class(has_class("bio-cell__lumen--sky"))
-        top, under = notches.nth(0).bounding_box(), notches.nth(1).bounding_box()
+        # Pinched at its connecting cilium to two bodies joined by a channel: a gap in from the top and one from the
+        # bottom, half way along, each in the colour of the space outside, and the cilium's joint in the channel between
+        # them, its name readable in the gap below it.
+        gaps = rod.locator("[data-testid=bio-neck]")
+        expect(gaps).to_have_count(2)
+        expect(gaps.first).to_have_class(has_class("bio-cell__lumen--sky"))
+        top, under = gaps.nth(0).bounding_box(), gaps.nth(1).bounding_box()
         middle = box["x"] + box["width"] / 2
-        for notch in (top, under):
-            assert abs(centre(notch)[0] - middle) < 2, (notch, box)
+        for gap in (top, under):
+            assert abs(centre(gap)[0] - middle) < 2, (gap, box)
         assert abs(top["y"] - box["y"]) < 2 and abs(under["y"] + under["height"] - box["y"] - box["height"]) < 2
-        waist = (top["y"] + top["height"], under["y"])
-        assert waist[0] < box["y"] + box["height"] / 2 < waist[1], (waist, box)
-        joint = page.locator(f'{BIO_NODE}[data-id="pc:cilium"]').bounding_box()
-        assert abs(centre(joint)[0] - middle) < 2, (joint, box)
-        assert waist[0] - 1 <= joint["y"] and joint["y"] + joint["height"] <= waist[1] + 1, (joint, waist)
+        channel = (top["y"] + top["height"], under["y"])
+        assert channel[0] < box["y"] + box["height"] / 2 < channel[1], (channel, box)
+        joint = page.locator(f'{BIO_NODE}[data-id="pc:cilium"]')
+        room = joint.bounding_box()
+        assert abs(centre(room)[0] - middle) < 2, (room, box)
+        assert abs(centre(room)[1] - (channel[0] + channel[1]) / 2) < 2, (room, channel)
+        expect(bound(page, "bioJoint")).to_have_count(1)
+        name = bound(page, "bioJoint").locator(".bio-joint__name").bounding_box()
+        assert name["y"] > channel[1] and name["y"] + name["height"] < under["y"] + under["height"], (name, under)
+        # Between the two bodies' ends, which are a corner's rounding in from each end of the gap's mouth.
+        ends = (under["x"] + under["width"] * 0.21, under["x"] + under["width"] * 0.79)
+        assert ends[0] < name["x"] and name["x"] + name["width"] < ends[1], (name, under)
         # Its segments are spaces of their own, the outer left of the inner, and the space outside lies round it on
         # every side.
         outer, inner = piece(page, "outer-segment").bounding_box(), piece(page, "inner-segment").bounding_box()
@@ -1738,12 +2104,12 @@ class TestBioTemplates(unittest.TestCase):
         around = piece(page, "extracellular").bounding_box()
         assert around["x"] < box["x"] and around["y"] < box["y"], (around, box)
         assert around["x"] + around["width"] > box["x"] + box["width"] and around["y"] + around["height"] > box["y"] + box["height"], (around, box)
-        # Proteins dropped on the membrane above and below the outer segment go on its stretches there.
+        # Proteins dropped on the membrane above and below the outer segment's body go on its stretches there.
         for edge in ("os-upper", "os-lower"):
             count = bound(page, "bioProtein").count()
             outer = piece(page, "outer-segment").bounding_box()
             y = outer["y"] if edge == "os-upper" else outer["y"] + outer["height"]
-            self.drop_module(0, (outer["x"] + outer["width"] / 2, y))
+            self.drop_module(0, ((outer["x"] + gaps.first.bounding_box()["x"]) / 2, y))
             expect(bound(page, "bioProtein")).to_have_count(count + 1)
             fit.click()
             wait_until_still(page)
@@ -1755,6 +2121,16 @@ class TestBioTemplates(unittest.TestCase):
         }""")
         spans = [site for site in sites if site.startswith("pieces/plasma-membrane.")]
         self.assertEqual(spans, ["pieces/plasma-membrane.os-lower", "pieces/plasma-membrane.os-upper"])
+        # The grip at the boundary between the segments moves the neck, its gaps and channel and all, with it.
+        grip = page.locator(f'{BIO_NODE}[data-id="grip:to:outer-segment"]')
+        before = centre(grip.bounding_box())[0]
+        self.drag(centre(grip.bounding_box()), (-80, 0))
+        wait_until_still(page)
+        moved = centre(grip.bounding_box())[0]
+        assert moved < before - 40, (moved, before)
+        for gap in (gaps.nth(0).bounding_box(), gaps.nth(1).bounding_box()):
+            assert abs(centre(gap)[0] - moved) < 2, (gap, moved)
+        assert abs(centre(joint.bounding_box())[0] - moved) < 2
 
     def test_a_compartment_dropped_in_a_fold_fills_its_lumen_and_meets_the_proteins_on_its_walls(self):
         page = self.page

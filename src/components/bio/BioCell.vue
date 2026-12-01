@@ -45,12 +45,13 @@
         :d="lumenPath(fold)"
         data-testid="bio-fold"
       />
-      <!-- So is each notch of a neck: a pocket as a fold's is, in from one side to the waist -->
+      <!-- So is each pocket of a neck, in from one side round its mouth's corners to the channel's wall: the gap
+           between the two bodies a bridge joins -->
       <path
         v-for="neck in necks"
         :key="`neck-${neck.edge}`"
         :class="['bio-cell__lumen', neck.tone && `bio-cell__lumen--${neck.tone}`]"
-        :d="lumenPath(neck)"
+        :d="notchPath(box, neck)"
         data-testid="bio-neck"
       />
       <!-- The membrane, drawn by its skin (a lipid bilayer unless chosen otherwise) -->
@@ -100,7 +101,7 @@ import BioMembraneLine from './BioMembraneLine.vue'
 import BioHandles from './BioHandles.vue'
 import BioPieceName from './BioPieceName.vue'
 import BioPieceResize from './BioPieceResize.vue'
-import { HEAD_OFFSET, foldPoint, leafletPath } from '../../services/bioView/geometry'
+import { HEAD_OFFSET, foldPoint, leafletPath, notchPath } from '../../services/bioView/geometry'
 import { tintColour } from '../../services/bioView/speciesLayout'
 
 const props = defineProps({
@@ -165,13 +166,13 @@ const skinClipId = `bio-skin-${useId()}`
 /** The cell's folds, each where it is in the cell (see foldPocket). */
 const folds = computed(() => props.data.folds ?? [])
 
-/** The notches of a neck it is pinched to, each where it is in the cell (see neckPocket): unnamed folds, as drawn. */
+/** The two flat pockets of a neck it is pinched to, each where it is in the cell (see neckPocket). */
 const necks = computed(() => props.data.necks ?? [])
 
-/** Every pocket its outline dips in round: its folds' and its neck's notches. */
+/** Every pocket its outline dips in round: its folds' and its neck's. */
 const pockets = computed(() => [...folds.value, ...necks.value])
 
-/** The cell's outline grown by an offset, outward when positive; it dips in round each fold and notch. */
+/** The cell's outline grown by an offset, outward when positive; it dips in round each fold and a neck's pockets. */
 const leaflet = (offset) => leafletPath(props.width, props.height, offset, pockets.value)
 
 const box = computed(() => ({ x: 0, y: 0, width: props.width, height: props.height }))

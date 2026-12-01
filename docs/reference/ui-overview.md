@@ -20,7 +20,7 @@ The add-handle, macro builder and Send buttons are hidden by default; [Settings 
 | **Save workspace** | Floppy disk | Saves to `.json`, including simulation settings (Ctrl/Cmd+S). PhLynx doesn't autosave. |
 | **Clean up workspace** | Dustpan | Auto-arranges the instances and clears [arrow routes](#routing). |
 | **Clear workspace** | Eraser | Removes everything from the canvas (undoable). |
-| **Undo** / **Redo** | Arrows | Edit history. A notice names the step undone or redone, e.g. **Undid: Connect**. |
+| **Undo** / **Redo** | Arrows | Edit history. |
 | **Add left / top / right / bottom handle** | Box with a dot on that side | Adds a handle (where arrows attach) on that side of the selected instances. |
 | **Open macro builder** | Hammer | Opens the [Macro Builder](../guides/macro-build-guide.md). |
 | **Configure simulation settings** | Chart with cog | Opens [Simulation Settings](./simulation-ui-overview.md#simulation-settings). |

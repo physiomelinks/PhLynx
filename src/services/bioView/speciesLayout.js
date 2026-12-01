@@ -653,7 +653,8 @@ export function facetLabelBoxes(cellId, layout, labelOf = () => undefined) {
       const y = { top: -FACET_LABEL_OFFSET - h, bottom: rect.height + FACET_LABEL_OFFSET }[facet.edge] ?? along
       return box(rect.x + x, rect.y + y, w, h)
     }
-    const middle = (run - length) / 2
+    // From the middle of its edge, or of the stretch of it the layout names it by (`along`), as one facing a gap is.
+    const middle = (Number.isFinite(facet.along) ? 2 * facet.along - length : run - length) / 2
     // Past the rounded corners if need be: the outline curves away from it there.
     const [low, high] = [Math.min(-CELL_RADIUS, middle), Math.max(run - length + CELL_RADIUS, middle)]
     const spots = [middle]
@@ -711,9 +712,10 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
     const named = cellNameBox(nodeId, layout, labelOf)
     if (named) boxes.push(named)
     for (const zone of place.zones ?? []) boxes.push(zone.rect)
-    // What lies within it and is not its inside: its organelles, its microdomains, its folds and a neck's notches.
+    // What lies within it and is not its inside: its organelles, its microdomains, its folds and a neck's pockets,
+    // which reach along as far as their mouths' rounded corners.
     for (const fold of [...(place.folds ?? []), ...(place.necks ?? [])]) {
-      const reach = fold.half + HEAD_OFFSET + 4
+      const reach = fold.half + (fold.flat ? CELL_RADIUS : 0) + HEAD_OFFSET + 4
       const a = foldPoint(place.rect, fold.edge, fold.at - reach, 0)
       const b = foldPoint(place.rect, fold.edge, fold.at + reach, fold.depth + HEAD_OFFSET + 4)
       boxes.push(box(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)))

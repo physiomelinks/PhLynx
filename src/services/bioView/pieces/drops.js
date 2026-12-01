@@ -238,6 +238,41 @@ function membraneSideAt(scene, point, band, allows = () => true) {
   return best
 }
 
+/**
+ * The stretch of a membrane's outline at a point, as a right-click on the outline finds it, whether it takes proteins
+ * or not: a fold of the membrane whose walls the point is by, else the span of the side of the membrane nearest it.
+ *
+ * @param {Object} scene - From dropScene.
+ * @param {string} membraneId
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ * @returns {{path: string, label: string, site: boolean}|null} Its site's path, its name, and whether it takes
+ *   proteins; null for no such membrane.
+ */
+export function stretchAt(scene, membraneId, point) {
+  const rect = scene.rects.get(membraneId)
+  if (!rect) return null
+  const of = (piece, path) => ({ path, label: piece.label, site: piece.site !== false })
+  // A fold's walls lie along its lumen's sides, inside the cell.
+  for (const [id, lumen] of scene.folds ?? []) {
+    const fold = scene.byId.get(id)
+    if (fold?.membrane === membraneId && contains(rect, point) && edgeDistance(lumen, point) <= DOCK_BAND / 2)
+      return of(fold, id)
+  }
+  let best = null
+  for (const side of SIDES) {
+    const across = side === 'top' || side === 'bottom'
+    const line = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+    const at = across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height
+    const distance = Math.abs((across ? point.y : point.x) - line) + Math.max(0, -at, at - 1) * 1e6
+    if (!best || distance < best.distance) best = { side, at: Math.min(1, Math.max(0, at)), distance }
+  }
+  const spans = topologyOf(scene.pieces)
+    .spansOf(membraneId)
+    .filter((span) => span.side === best.side)
+  const span = spans.find((each) => best.at < each.to) ?? spans.at(-1)
+  return span ? of(span, span.path) : null
+}
+
 /** How far down a compartment dropped into another starts at least: below the other's name, in its corner. */
 const NAME_ROOM = 56
 

@@ -12,9 +12,13 @@ import {
   relabelPiece,
   removePieces,
   removedWith,
+  setSpanSite,
   setTone,
   skinPiece,
+  splitSpans,
 } from '../../../../../src/services/bioView/pieces/edits.js'
+import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
+import { slideDock, stretchDock } from '../../../../../src/services/bioView/pieces/moves.js'
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
@@ -235,6 +239,186 @@ describe('mergeFreeSpans', () => {
       { id: 'x', kind: 'compartment', label: 'X', docks: [{ on: 'pm', side: 'top', face: 'outside', from: 0.3, to: 0.6 }] },
     ])
     expect(mergeFreeSpans(docked, new Set())).toBeNull()
+  })
+})
+
+describe('setSpanSite', () => {
+  /** A plain cell, its membrane's spans as validation fills them in, and more where asked. */
+  const plain = (extra = [], sides = undefined) =>
+    valid([
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      {
+        id: 'pm',
+        kind: 'membrane',
+        label: 'PM',
+        encloses: ['cell'],
+        frame: { x: 0, y: 0, width: 800, height: 300 },
+        ...(sides && { sides }),
+      },
+      ...extra,
+    ])
+  const span = (pieces, id) => topologyOf(pieces).span(`pm.${id}`)
+  const paths = (pieces) => topologyOf(pieces).sites.map((site) => site.path)
+  /** A side's spans: id, where they run, and whether each takes proteins. */
+  const sideOf = (pieces, side) =>
+    topologyOf(pieces)
+      .spansOf('pm')
+      .filter((each) => each.side === side)
+      .map(({ id, from, to, site }) => [id, from, to, site !== false])
+
+  it('switches a stretch off and on again, which round-trips through a file', () => {
+    const pieces = plain()
+    const off = valid(setSpanSite(pieces, 'pm.top', false).pieces)
+    expect(span(off, 'top').site).toBe(false)
+    expect(paths(off)).not.toContain('pm.top')
+    expect(paths(off)).toContain('pm.bottom')
+    // Written and read back, as a save or a template file does, it is the same.
+    expect(valid(writtenPieces(off))).toEqual(off)
+    const on = valid(setSpanSite(off, 'pm.top', true).pieces)
+    expect(span(on, 'top').site).toBeUndefined()
+    expect(on).toEqual(pieces)
+    // Nothing to do: as it is already, or no such stretch.
+    expect(setSpanSite(pieces, 'pm.top', true).pieces).toBeNull()
+    expect(setSpanSite(off, 'pm.top', false).pieces).toBeNull()
+    expect(setSpanSite(pieces, 'pm.nowhere', false).pieces).toBeNull()
+    expect(setSpanSite(pieces, 'cell', false).pieces).toBeNull()
+  })
+
+  it('switches a template’s stretch, and a fold’s walls, as the model lets them be', () => {
+    const on = valid(setSpanSite(cardiomyocyte, 'sarcolemma.right', true).pieces)
+    expect(topologyOf(on).sites.map((site) => site.path)).toContain('sarcolemma.right')
+    const fold = valid(setSpanSite(cardiomyocyte, 't-tubule', false).pieces)
+    expect(byId(fold, 't-tubule').site).toBe(false)
+    expect(topologyOf(fold).sites.map((site) => site.path)).not.toContain('t-tubule')
+    expect(valid(setSpanSite(fold, 't-tubule', true).pieces)).toEqual(cardiomyocyte)
+  })
+
+  it('refuses to switch off a stretch with proteins on it, saying why', () => {
+    const result = setSpanSite(plain(), 'pm.top', false, new Set(['pm.top']))
+    expect(result.pieces).toBeNull()
+    expect(result.error).toMatch(/PM \(top\) has proteins on it/)
+    // Switching one on is never refused.
+    const off = valid(setSpanSite(plain(), 'pm.top', false).pieces)
+    expect(setSpanSite(off, 'pm.top', true, new Set(['pm.top'])).pieces).not.toBeNull()
+  })
+
+  it('offers no drop site or slot on a stretch switched off, and does once it is on again', () => {
+    const pieces = plain()
+    const offered = (each) => layoutPieces(each).sites.map((site) => site.path)
+    const labelled = (each) =>
+      layoutPieces(each)
+        .places.get('pc:pm')
+        ?.facetLabels.map((label) => label.facetId)
+    expect(offered(pieces)).toContain('pm.top')
+    const off = valid(setSpanSite(pieces, 'pm.top', false).pieces)
+    expect(offered(off)).not.toContain('pm.top')
+    expect(offered(off)).toContain('pm.left')
+    if (labelled(pieces)) expect(labelled(off)).not.toContain('top')
+    expect(offered(valid(setSpanSite(off, 'pm.top', true).pieces))).toContain('pm.top')
+    // Nothing else is drawn differently.
+    expect(layoutPieces(off).rects).toEqual(layoutPieces(pieces).rects)
+  })
+
+  it('keeps the flag through cutting a side round a stretch', () => {
+    const spans = [
+      { id: 'a', label: 'A', from: 0, to: 0.5, site: false },
+      { id: 'b', label: 'B', from: 0.5, to: 1 },
+    ]
+    const cut = splitSpans(spans, 0.2, 0.7, { id: 'x', label: 'X' }, new Set(['a', 'b']))
+    expect(cut.map(({ id, from, to, site }) => [id, from, to, site !== false])).toEqual([
+      ['a', 0, 0.2, false],
+      ['x', 0.2, 0.7, true],
+      ['b', 0.7, 1, true],
+    ])
+    // A stretch the cut is exactly stays as it is, switched off still.
+    expect(splitSpans(spans, 0, 0.5, { id: 'x', label: 'X' }, new Set(['a', 'b']))).toBe(spans)
+  })
+
+  it('never joins a stretch switched off with one switched on, but joins two switched off', () => {
+    const sides = {
+      top: [
+        { id: 'top', label: 'Membrane (top)', to: 0.3 },
+        { id: 'x', label: 'PM (X)', to: 0.6, site: false },
+        { id: 'top-2', label: 'Membrane (top)', site: false },
+      ],
+    }
+    const joined = valid(mergeFreeSpans(plain([], sides), new Set()))
+    expect(sideOf(joined, 'top')).toEqual([
+      ['top', 0, 0.3, true],
+      ['top-2', 0.3, 1, false],
+    ])
+    const apart = plain([], {
+      top: [
+        { id: 'top', label: 'Membrane (top)', to: 0.5, site: false },
+        { id: 'top-2', label: 'Membrane (top)' },
+      ],
+    })
+    expect(mergeFreeSpans(apart, new Set())).toBeNull()
+  })
+
+  describe('next to a microdomain resized or slid', () => {
+    /** A cell 800 wide with a microdomain along 0.3-0.6 of its top, inside; the top's stretches either side off. */
+    const domain = () =>
+      plain(
+        [
+          {
+            id: 'md',
+            kind: 'compartment',
+            label: 'MD',
+            parent: 'cell',
+            docks: [{ on: 'pm', side: 'top', face: 'inside', from: 0.3, to: 0.6 }],
+          },
+        ],
+        {
+          top: [
+            { id: 'top', label: 'PM (top)', to: 0.3, site: false },
+            { id: 'md', label: 'PM (MD)', to: 0.6 },
+            { id: 'top-2', label: 'PM (top)', site: false },
+          ],
+        },
+      )
+    const at = (pieces, value) => {
+      const rect = layoutPieces(pieces).rects.get('pm')
+      return { x: rect.x + value * rect.width, y: 40 }
+    }
+    const rects = (pieces) => layoutPieces(pieces).rects
+
+    it('keeps each stretch’s flag as the microdomain shortens, lengthens or slides', () => {
+      const pieces = domain()
+      const shorter = valid(stretchDock(pieces, 'md', 'to', at(pieces, 0.5), rects(pieces)))
+      expect(sideOf(shorter, 'top')).toEqual([
+        ['top', 0, 0.3, false],
+        ['md', 0.3, 0.5, true],
+        ['top-2', 0.5, 1, false],
+      ])
+      const longer = valid(stretchDock(pieces, 'md', 'from', at(pieces, 0.2), rects(pieces)))
+      expect(sideOf(longer, 'top')).toEqual([
+        ['top', 0, 0.2, false],
+        ['md', 0.2, 0.6, true],
+        ['top-2', 0.6, 1, false],
+      ])
+      const slid = valid(slideDock(pieces, 'md', { x: 80, y: 0 }, rects(pieces)))
+      expect(sideOf(slid, 'top')).toEqual([
+        ['top', 0, 0.4, false],
+        ['md', 0.4, 0.7, true],
+        ['top-2', 0.7, 1, false],
+      ])
+      // Joined up after, as every edit is, the stretches switched off stay apart from the microdomain's.
+      for (const each of [shorter, longer, slid]) expect(mergeFreeSpans(each, new Set())).toBeNull()
+    })
+
+    it('keeps its own stretch switched off as it shortens and lengthens', () => {
+      const pieces = valid(setSpanSite(domain(), 'pm.md', false).pieces)
+      const shorter = valid(stretchDock(pieces, 'md', 'to', at(pieces, 0.5), rects(pieces)))
+      expect(sideOf(shorter, 'top').map(([, , , site]) => site)).toEqual([false, false, false])
+      const both = valid(setSpanSite(pieces, 'pm.top', true).pieces)
+      const longer = valid(stretchDock(both, 'md', 'from', at(both, 0.2), rects(both)))
+      expect(sideOf(longer, 'top')).toEqual([
+        ['top', 0, 0.2, true],
+        ['md', 0.2, 0.6, false],
+        ['top-2', 0.6, 1, false],
+      ])
+    })
   })
 })
 

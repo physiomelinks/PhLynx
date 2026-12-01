@@ -7,6 +7,7 @@ import {
   resolveCarry,
   resolveDrop,
   resolveTubeEnd,
+  stretchAt,
 } from '../../../../../src/services/bioView/pieces/drops.js'
 import { encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
@@ -646,5 +647,32 @@ describe('previewing what a drop pushes', () => {
     const moved = ghosts.find((ghost) => ghost.type === 'moves')
     expect(moved).toMatchObject({ kind: 'region', label: 'D', was: scene.rects.get('d') })
     expect(moved.rect.y).toBeGreaterThan(260)
+  })
+})
+
+describe('stretchAt', () => {
+  it('finds the stretch of a membrane’s outline at a point, switched off or not', () => {
+    const pieces = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const scene = dropScene(pieces)
+    const cell = scene.rects.get('sarcolemma')
+    // Its top, on either face, and its right side, which takes no proteins.
+    expect(stretchAt(scene, 'sarcolemma', { x: cell.x + 100, y: cell.y + 4 })).toEqual({
+      path: 'sarcolemma.surface',
+      label: 'Surface sarcolemma',
+      site: true,
+    })
+    expect(stretchAt(scene, 'sarcolemma', { x: cell.x + 100, y: cell.y - 4 })?.path).toBe('sarcolemma.surface')
+    expect(stretchAt(scene, 'sarcolemma', { x: cell.x + cell.width - 3, y: cell.y + 300 })).toEqual({
+      path: 'sarcolemma.right',
+      label: 'Sarcolemma (right)',
+      site: false,
+    })
+    // By a fold's wall, the fold.
+    const [, lumen] = [...scene.folds].find(([id]) => id === 't-tubule')
+    expect(stretchAt(scene, 'sarcolemma', { x: lumen.x, y: lumen.y + 200 })?.path).toBe('t-tubule')
+    // Along a side cut into stretches, the one the point is on.
+    const sr = scene.rects.get('sr-membrane')
+    expect(stretchAt(scene, 'sr-membrane', { x: sr.x + sr.width, y: sr.y + 40 })?.path).toBe('sr-membrane.junctional')
+    expect(stretchAt(scene, 'nowhere', { x: 0, y: 0 })).toBeNull()
   })
 })

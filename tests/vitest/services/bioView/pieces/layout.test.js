@@ -10,12 +10,16 @@ import {
   CELL_RADIUS,
   MEMBRANE_BAND_HALF,
   NECK,
+  SLOT_PITCH,
   SYMBOL_WIDTH,
   MIN_CELL,
+  neckPocket,
+  notchPath,
 } from '../../../../../src/services/bioView/geometry.js'
 import { encloseCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { LABEL_GAP } from '../../../../../src/services/bioView/metrics.js'
+import { CARD } from '../../../../../src/services/bioView/layout.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
 import { cellNameBox } from '../../../../../src/services/bioView/speciesLayout.js'
 
@@ -778,10 +782,11 @@ describe('a bridge that pinches its membrane to a neck', () => {
   const cell = rectOf(layout, 'plasma-membrane')
   const membrane = layout.places.get(pieceKey('plasma-membrane'))
 
-  it('notches the rod’s top and bottom half way along, each as deep as leaves the waist open', () => {
+  it('pinches the rod’s top and bottom half way along with flat pockets, each in to the channel’s wall', () => {
+    const pocket = { at: cell.width / 2, half: NECK.half, depth: 130 - NECK.open, flat: true, tone: 'sky' }
     expect(membrane.necks).toEqual([
-      { edge: 'top', at: cell.width / 2, half: NECK.half, depth: 130 - NECK.open, tone: 'sky' },
-      { edge: 'bottom', at: cell.width / 2, half: NECK.half, depth: 130 - NECK.open, tone: 'sky' },
+      { edge: 'top', ...pocket },
+      { edge: 'bottom', ...pocket },
     ])
     // Not as folds: they have no names, grips or proteins of their own.
     expect(membrane.folds).toBeUndefined()
@@ -791,32 +796,64 @@ describe('a bridge that pinches its membrane to a neck', () => {
     ])
   })
 
-  it('cuts both notches, and INNER_INSET round them, out of each segment', () => {
+  it('cuts both pockets, grown by INNER_INSET, out of each segment, which meet in the channel', () => {
+    const middle = cell.x + cell.width / 2
     for (const id of ['outer-segment', 'inner-segment']) {
       const rect = rectOf(layout, id)
       const { cutouts } = layout.places.get(pieceKey(id))
       expect(cutouts).toHaveLength(2)
       for (const hole of cutouts) {
+        // As far along as the pocket's mouth's rounded corners reach, and its outline drawn as the pocket's is.
         expect(hole).toMatchObject({
-          x: cell.x + cell.width / 2 - NECK.half - INNER_INSET - rect.x,
-          width: 2 * (NECK.half + INNER_INSET),
-          radius: NECK.half + INNER_INSET,
+          x: middle - NECK.half - CELL_RADIUS - rect.x,
+          width: 2 * (NECK.half + CELL_RADIUS),
         })
+        expect(hole.radius).toBeUndefined()
+        const shifted = { ...cell, x: cell.x - rect.x, y: cell.y - rect.y }
+        expect(hole.d).toBe(
+          notchPath(shifted, neckPocket(cell, membrane.shape.necks[cutouts.indexOf(hole)]), INNER_INSET),
+        )
       }
       const [top, under] = cutouts
       expect(top.y + top.height + rect.y).toBe(cell.y + 130 - NECK.open + INNER_INSET)
       expect(under.y + rect.y).toBe(bottom(cell) - (130 - NECK.open + INNER_INSET))
     }
+    // Each covers its half of the channel: they meet half way along it.
+    expect(rectOf(layout, 'outer-segment').x + rectOf(layout, 'outer-segment').width).toBe(middle)
+    expect(rectOf(layout, 'inner-segment').x).toBe(middle)
   })
 
-  it('puts the cilium’s room in the waist, across it', () => {
+  it('draws each segment’s skin in its body, clear of the channel', () => {
+    const middle = cell.x + cell.width / 2
+    const outer = rectOf(layout, 'outer-segment')
+    const inner = rectOf(layout, 'inner-segment')
+    expect(layout.places.get(pieceKey('outer-segment')).body).toEqual({
+      x: 0,
+      y: 0,
+      width: middle - NECK.half - INNER_INSET - outer.x,
+      height: outer.height,
+    })
+    const body = middle + NECK.half + INNER_INSET - inner.x
+    expect(layout.places.get(pieceKey('inner-segment')).body).toEqual({
+      x: body,
+      y: 0,
+      width: inner.width - body,
+      height: inner.height,
+    })
+  })
+
+  it('puts the cilium’s room in the channel, across it, as big as a bridge’s between two cells', () => {
     const cilium = layout.places.get(pieceKey('cilium'))
     expect(cilium).toMatchObject({
       joint: 'bridge',
-      zone: { width: 2 * (NECK.half + MEMBRANE_BAND_HALF), height: 2 * NECK.open },
+      zone: { width: 2 * (NECK.half + MEMBRANE_BAND_HALF), height: CARD.height + 16 },
     })
     expect(cilium.zone.x + cilium.zone.width / 2).toBe(cell.x + cell.width / 2)
     expect(cilium.zone.y + cilium.zone.height / 2).toBe(cell.y + cell.height / 2)
+    // Its name, below its room, is in the gap below the channel's wall.
+    expect(cilium.zone.y + cilium.zone.height).toBeGreaterThan(
+      cell.y + cell.height / 2 + NECK.open + MEMBRANE_BAND_HALF,
+    )
     expect(cilium.vertical).toBeUndefined()
   })
 
@@ -871,7 +908,7 @@ describe('a bridge that pinches its membrane to a neck', () => {
     expect(built.places.get(pieceKey('m')).necks.map(({ edge }) => edge)).toEqual(['left', 'right'])
     const tube = built.places.get(pieceKey('t'))
     expect(tube.vertical).toBe(true)
-    expect(tube.zone).toMatchObject({ width: 2 * NECK.open, height: 2 * (NECK.half + MEMBRANE_BAND_HALF) })
+    expect(tube.zone).toMatchObject({ width: CARD.height + 16, height: 2 * (NECK.half + MEMBRANE_BAND_HALF) })
     expect(tube.zone.x + tube.zone.width / 2).toBe(m.x + m.width / 2)
     expect(tube.zone.y + tube.zone.height / 2).toBe(m.y + m.height / 2)
   })
@@ -1225,6 +1262,97 @@ describe('a docked compartment with something standing in it', () => {
     const wall = layout.rects.get('sarcolemma').x + at - half
     expect(right(cleft)).toBe(wall - INNER_INSET)
     for (const { id } of zones) expect(right(layout.rects.get(id))).toBeLessThan(wall - INNER_INSET)
+  })
+
+  describe('proteins facing a cleft', () => {
+    /** The cardiomyocyte with its SR's frame moved down by `dy`, and `count` proteins on its junctional side. */
+    const moved = (dy, count = 1, extra = {}) => {
+      const pieces = getBuiltInPieceTemplate('cardiomyocyte').pieces.map((piece) =>
+        piece.id === 'sr-membrane' ? { ...piece, frame: { ...piece.frame, y: piece.frame.y + dy, ...extra } } : piece,
+      )
+      const nodes = Array.from({ length: count }, (_, n) => ({
+        id: `p${n}`,
+        data: { name: `p${n}`, bioView: { site: 'pieces/sr-membrane.junctional' } },
+      }))
+      return laidOut(pieces, { nodes })
+    }
+    /** Whether a protein lies on the SR's right side and, along it, within the cleft, its symbol and all. */
+    const besideCleft = (layout, id) => {
+      const [sr, cleft] = [layout.rects.get('sr-membrane'), layout.rects.get('cleft')]
+      const { x, y } = layout.places.get(id)
+      return x === right(sr) && y - SYMBOL_WIDTH / 2 >= cleft.y - 0.5 && y + SYMBOL_WIDTH / 2 <= bottom(cleft) + 0.5
+    }
+
+    it('stands within the cleft as the SR is laid out, and beside its middle', () => {
+      const layout = moved(0)
+      const cleft = layout.rects.get('cleft')
+      expect(besideCleft(layout, 'p0')).toBe(true)
+      expect(layout.places.get('p0').y).toBeCloseTo(cleft.y + cleft.height / 2)
+    })
+
+    it('stays within the cleft as the SR moves up beside the fold, or down past its end', () => {
+      for (const dy of [-200, -100, 40, 70]) {
+        const layout = moved(dy)
+        expect(layout.rects.get('cleft').height).toBeLessThan(layout.rects.get('sr-membrane').height)
+        expect(besideCleft(layout, 'p0'), `moved ${dy}`).toBe(true)
+      }
+      // Down past the fold's end, the protein, all along the SR's side before, is centred on the cleft.
+      const layout = moved(40)
+      const cleft = layout.rects.get('cleft')
+      expect(layout.places.get('p0').y).toBeCloseTo(cleft.y + cleft.height / 2)
+    })
+
+    it('has the fold dip in deeper where the cleft is too short for them', () => {
+      const depthOf = (layout) => layout.places.get(pieceKey('sarcolemma')).folds[0].depth
+      const [none, one, three] = [0, 1, 3].map((count) => moved(70, count))
+      expect(depthOf(none)).toBe(450)
+      expect(depthOf(one)).toBeGreaterThan(450)
+      expect(depthOf(three)).toBeGreaterThan(depthOf(one))
+      expect(besideCleft(one, 'p0')).toBe(true)
+      for (const id of ['p0', 'p1', 'p2']) expect(besideCleft(three, id), id).toBe(true)
+      // Spaced as along any side.
+      const ys = ['p0', 'p1', 'p2'].map((id) => three.places.get(id).y)
+      expect(ys[1] - ys[0]).toBeCloseTo(SLOT_PITCH)
+      // The SR itself is where it was put: only the fold makes room.
+      expect(three.rects.get('sr-membrane')).toMatchObject({ x: 80, y: 380 })
+    })
+
+    it('stands along the whole side as any do where the SR is clear of the fold', () => {
+      // Below the fold's end, the cleft is drawn whole.
+      const layout = moved(85, 1)
+      expect(layout.rects.get('cleft').height).toBeGreaterThan(layout.rects.get('sr-membrane').height)
+      expect(layout.places.get(pieceKey('cleft')).rect).toBeDefined()
+      const sr = layout.rects.get('sr-membrane')
+      expect(layout.places.get('p0')).toMatchObject({ x: right(sr), y: sr.y + sr.height / 2 })
+    })
+
+    it('puts the proteins on the fold down the wall facing the cleft, within it', () => {
+      const pieces = getBuiltInPieceTemplate('cardiomyocyte').pieces
+      const nodes = ['a', 'b'].map((id) => ({ id, data: { name: id, bioView: { site: 'pieces/t-tubule' } } }))
+      const layout = laidOut(pieces, { nodes })
+      const cleft = layout.rects.get('cleft')
+      const { at, half } = layout.places.get(pieceKey('sarcolemma')).folds[0]
+      for (const id of ['a', 'b']) {
+        const { x, y } = layout.places.get(id)
+        expect(x).toBe(layout.rects.get('sarcolemma').x + at - half)
+        expect(y).toBeGreaterThanOrEqual(cleft.y)
+        expect(y).toBeLessThanOrEqual(bottom(cleft))
+      }
+      // The drop slots are where they are drawn, with the next past them.
+      const site = layout.sites.find((each) => each.path === 't-tubule')
+      expect(site.slots.slice(0, 2).map(({ x, y }) => ({ x, y }))).toEqual(
+        ['a', 'b'].map((id) => ({ x: layout.places.get(id).x, y: layout.places.get(id).y })),
+      )
+    })
+
+    it('offers its empty side’s drop slot, and names it, beside the cleft', () => {
+      const layout = moved(70, 0)
+      const cleft = layout.rects.get('cleft')
+      const site = layout.sites.find((each) => each.path === 'sr-membrane.junctional')
+      expect(site.slots[0].y).toBeCloseTo(cleft.y + cleft.height / 2)
+      const label = layout.places.get(pieceKey('sr-membrane')).facetLabels.find((each) => each.facetId === 'junctional')
+      expect(label.along + layout.rects.get('sr-membrane').y).toBeCloseTo(cleft.y + cleft.height / 2)
+    })
   })
 
   it('moves a fold on for the process zones in a cleft too narrow for them, its wall clear of them', () => {

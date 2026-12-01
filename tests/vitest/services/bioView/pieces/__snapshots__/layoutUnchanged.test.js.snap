@@ -794,6 +794,14 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
       "x": 510,
       "y": 450,
     },
+    "grip:from:cleft": {
+      "grip": "from",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "cleft",
+      "x": 371,
+      "y": 310,
+    },
     "grip:reach:extracellular": {
       "grip": "reach",
       "instance": "pieces",
@@ -801,6 +809,14 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
       "piece": "extracellular",
       "x": 340,
       "y": -140,
+    },
+    "grip:to:cleft": {
+      "grip": "to",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "cleft",
+      "x": 371,
+      "y": 460,
     },
     "pc:cleft": {
       "adjacent": null,
@@ -966,9 +982,14 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
           {
             "at": 0.75,
             "depth": 450,
+            "facing": "low",
             "fold": "top",
             "id": "t-tubule",
             "label": "T-tubule",
+            "window": [
+              366,
+              376,
+            ],
           },
         ],
         "processes": [],
@@ -1000,6 +1021,7 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
       "empty": true,
       "facetLabels": [
         {
+          "along": 61,
           "edge": "right",
           "facetId": "junctional",
           "label": "Junctional SR",
@@ -1048,6 +1070,10 @@ exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte 
             "id": "junctional",
             "label": "Junctional SR",
             "to": 1,
+            "window": [
+              56,
+              66,
+            ],
           },
           {
             "edge": "bottom",
@@ -1318,6 +1344,7 @@ exports[`layouts with nothing in a docked compartment > draws the chemical-synap
       "empty": true,
       "facetLabels": [
         {
+          "along": 180,
           "edge": "top",
           "facetId": "psd",
           "label": "Postsynaptic density",
@@ -1353,6 +1380,10 @@ exports[`layouts with nothing in a docked compartment > draws the chemical-synap
             "id": "psd",
             "label": "Postsynaptic density",
             "to": 1,
+            "window": [
+              56,
+              304,
+            ],
           },
           {
             "edge": "right",
@@ -1402,6 +1433,7 @@ exports[`layouts with nothing in a docked compartment > draws the chemical-synap
           "label": "Perisynaptic membrane",
         },
         {
+          "along": 180,
           "edge": "bottom",
           "facetId": "active-zone",
           "label": "Active zone",
@@ -1451,6 +1483,10 @@ exports[`layouts with nothing in a docked compartment > draws the chemical-synap
             "id": "active-zone",
             "label": "Active zone",
             "to": 1,
+            "window": [
+              56,
+              304,
+            ],
           },
           {
             "edge": "left",
@@ -1845,18 +1881,18 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       "path": "cilium",
       "piece": "cilium",
       "rect": {
-        "height": 56,
-        "width": 100,
-        "x": 400,
-        "y": 102,
+        "height": 88,
+        "width": 174,
+        "x": 363,
+        "y": 86,
       },
       "site": "pieces/cilium",
       "tone": "violet",
       "zone": {
-        "height": 56,
-        "width": 100,
-        "x": 400,
-        "y": 102,
+        "height": 88,
+        "width": 174,
+        "x": 363,
+        "y": 86,
       },
     },
     "pc:extracellular": {
@@ -1880,6 +1916,12 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
     },
     "pc:inner-segment": {
       "adjacent": null,
+      "body": {
+        "height": 240,
+        "width": 355,
+        "x": 85,
+        "y": 0,
+      },
       "clip": {
         "height": 240,
         "radius": 30,
@@ -1889,17 +1931,17 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       },
       "cutouts": [
         {
-          "height": 150,
-          "radius": 48,
-          "width": 96,
-          "x": -48,
-          "y": -48,
+          "d": "M -115 -20 L -115 0 A 30 30 0 0 1 -85 30 L -85 85 A 17 17 0 0 0 -68 102 L 68 102 A 17 17 0 0 0 85 85 L 85 30 A 30 30 0 0 1 115 0 L 115 -20 Z",
+          "height": 122,
+          "width": 230,
+          "x": -115,
+          "y": -20,
         },
         {
-          "height": 150,
-          "radius": 48,
-          "width": 96,
-          "x": -48,
+          "d": "M -115 260 L -115 240 A 30 30 0 0 0 -85 210 L -85 155 A 17 17 0 0 1 -68 138 L 68 138 A 17 17 0 0 1 85 155 L 85 210 A 30 30 0 0 0 115 240 L 115 260 Z",
+          "height": 122,
+          "width": 230,
+          "x": -115,
           "y": 138,
         },
       ],
@@ -1928,6 +1970,12 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
     },
     "pc:outer-segment": {
       "adjacent": null,
+      "body": {
+        "height": 240,
+        "width": 355,
+        "x": 0,
+        "y": 0,
+      },
       "clip": {
         "height": 240,
         "radius": 30,
@@ -1937,17 +1985,17 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       },
       "cutouts": [
         {
-          "height": 150,
-          "radius": 48,
-          "width": 96,
-          "x": 392,
-          "y": -48,
+          "d": "M 325 -20 L 325 0 A 30 30 0 0 1 355 30 L 355 85 A 17 17 0 0 0 372 102 L 508 102 A 17 17 0 0 0 525 85 L 525 30 A 30 30 0 0 1 555 0 L 555 -20 Z",
+          "height": 122,
+          "width": 230,
+          "x": 325,
+          "y": -20,
         },
         {
-          "height": 150,
-          "radius": 48,
-          "width": 96,
-          "x": 392,
+          "d": "M 325 260 L 325 240 A 30 30 0 0 0 355 210 L 355 155 A 17 17 0 0 1 372 138 L 508 138 A 17 17 0 0 1 525 155 L 525 210 A 30 30 0 0 0 555 240 L 555 260 Z",
+          "height": 122,
+          "width": 230,
+          "x": 325,
           "y": 138,
         },
       ],
@@ -1981,7 +2029,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
       "facetLabels": [
         {
           "at": {
-            "x": 212,
+            "x": 187.5,
             "y": 0,
           },
           "edge": "top",
@@ -1990,7 +2038,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 688,
+            "x": 712.5,
             "y": 0,
           },
           "edge": "top",
@@ -2004,7 +2052,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 212,
+            "x": 187.5,
             "y": 260,
           },
           "edge": "bottom",
@@ -2013,7 +2061,7 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
         },
         {
           "at": {
-            "x": 688,
+            "x": 712.5,
             "y": 260,
           },
           "edge": "bottom",
@@ -2041,14 +2089,16 @@ exports[`layouts with nothing in a docked compartment > draws the rod-photorecep
           "at": 450,
           "depth": 102,
           "edge": "top",
-          "half": 38,
+          "flat": true,
+          "half": 75,
           "tone": "sky",
         },
         {
           "at": 450,
           "depth": 102,
           "edge": "bottom",
-          "half": 38,
+          "flat": true,
+          "half": 75,
           "tone": "sky",
         },
       ],
@@ -2195,6 +2245,7 @@ exports[`layouts with nothing in a docked compartment > draws the two-cell-epith
           "label": "Apical membrane (A)",
         },
         {
+          "along": 130,
           "edge": "right",
           "facetId": "lateral-right",
           "label": "Lateral membrane (A, right)",
@@ -2255,6 +2306,10 @@ exports[`layouts with nothing in a docked compartment > draws the two-cell-epith
             "id": "lateral-right",
             "label": "Lateral membrane (A, right)",
             "to": 1,
+            "window": [
+              56,
+              204,
+            ],
           },
           {
             "annotation": {
@@ -2326,6 +2381,7 @@ exports[`layouts with nothing in a docked compartment > draws the two-cell-epith
           "label": "Basolateral membrane (B)",
         },
         {
+          "along": 130,
           "edge": "left",
           "facetId": "lateral-left",
           "label": "Lateral membrane (B, left)",
@@ -2398,6 +2454,10 @@ exports[`layouts with nothing in a docked compartment > draws the two-cell-epith
             "id": "lateral-left",
             "label": "Lateral membrane (B, left)",
             "to": 1,
+            "window": [
+              56,
+              204,
+            ],
           },
         ],
         "processes": [],

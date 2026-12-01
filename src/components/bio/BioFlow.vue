@@ -377,7 +377,7 @@
         <BioImage :id="props.id" :data="props.data" :selected="props.selected" />
       </template>
       <template #node-bioGrip="props">
-        <BioGrip :data="props.data" />
+        <BioGrip :data="props.data" :selected="props.selected" />
       </template>
     </VueFlow>
     <!-- Species mode after a run: play its flows through the run, or scrub to a point of it -->
@@ -553,7 +553,7 @@ import {
 import { connectionsMenu } from '../../services/bioView/connections'
 import { primeMenuItems } from '../../services/bioView/menus'
 import { SKIN_ASPECT, SKIN_LIMITS, SKIN_MODES, skinHref } from '../../services/bioView/skins'
-import { layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { boundToPieces, layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
@@ -564,12 +564,14 @@ import {
   resolveDrop,
   resolveExtraDock,
   resolveTubeEnd,
+  stretchAt,
 } from '../../services/bioView/pieces/drops'
 import {
   relabelPiece,
   removeDock,
   replaceImage,
   setImageOpacity,
+  setSpanSite,
   setTone,
   skinPiece,
 } from '../../services/bioView/pieces/edits'
@@ -1051,14 +1053,37 @@ function pointerAt(event) {
 /** Where the pointer was when a drag began, for which end of a tube an Alt-drag takes (see startTubeRetarget). */
 let dragStartPointer = null
 
+/**
+ * The cell a node's compartment is a part of and moves as a whole with: one a membrane encloses with no bulk, docked
+ * inside it with no drag of its own (see dragModeOf), as a rod's segments are. Null for any other node.
+ */
+function wholeCellOf(node) {
+  const place = layout.value.get(node.id)
+  if (place?.kind !== 'region' || !place.piece || place.drag) return null
+  const topology = topologyOf(piecesStore.pieces)
+  const membrane = topology.enclosureOf(place.piece)
+  if (!membrane || topology.bulkOf(membrane)) return null
+  for (const [key, each] of layout.value) {
+    if (each.kind === 'cell' && each.piece === membrane) return findNode(key) ?? null
+  }
+  return null
+}
+
 function onNodeDragStart({ event, node, nodes }) {
   dragStartPointer = pointerAt(event)
   dragStarts.clear()
   for (const moved of nodes) dragStarts.set(moved.id, { ...moved.position })
   // A cell's outline moves the cell, as its inside does.
-  const cell = node.type === 'bioMembrane' && main.findNode(layout.value.get(node.id)?.cell)
+  // Its node in this view: a cell with no one inside has no module of its own to be found by.
+  const cell = node.type === 'bioMembrane' && findNode(layout.value.get(node.id)?.cell)
   if (cell) {
     startPieceMove(cell, event)
+    return
+  }
+  // So does a part of a cell with no one inside (a rod's segment), held to its sides with no way to move of its own.
+  const whole = !event?.altKey && wholeCellOf(node)
+  if (whole) {
+    startPieceMove(whole, event)
     return
   }
   // A piece, or a grip on one, moves as its own drag says; a tube or its module with Alt down moves one of its ends
@@ -2044,11 +2069,14 @@ function moveDraft(pointer) {
   const { mode, piece, base, rects, below } = pieceMove
   const delta = { x: pointer.x - pieceMove.pointer.x, y: pointer.y - pieceMove.pointer.y }
   const grip = pieceMove.grip && { x: pieceMove.grip.x + delta.x, y: pieceMove.grip.y + delta.y }
+  // Along a side, it goes no further than keeps the cell its size, as the view lays it out: each try kept for the drag.
+  pieceMove.memo ??= new Map()
+  const along = { drawnOf: (raw, id) => drawnSizeOf(id)(raw), memo: pieceMove.memo }
   const raw =
     mode === 'frame'
       ? moveFrame(base, piece, delta, rects)
       : mode === 'slide'
-      ? slideDock(base, piece, delta, rects)
+      ? slideDock(base, piece, delta, rects, along)
       : mode === 'grip:fold'
       ? moveFold(base, piece, grip, rects)
       : mode === 'grip:bend'
@@ -2058,7 +2086,7 @@ function moveDraft(pointer) {
       : mode === 'grip:gap'
       ? widenGap(base, piece, delta, rects)
       : mode === 'grip:from' || mode === 'grip:to'
-      ? stretchDock(base, piece, mode.slice('grip:'.length), grip, rects)
+      ? stretchDock(base, piece, mode.slice('grip:'.length), grip, rects, along)
       : null
   return raw && validatePieces(raw).pieces
 }
@@ -2466,16 +2494,70 @@ function imageMenu(piece) {
  * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
  * it (folds, process zones, tubes), each with what goes with it.
  */
-/** What a cell's membrane's own menu offers of its piece: its skin, and Remove as its cell's menu has it. */
-function membraneMenu(cellPlace) {
+/**
+ * What a cell's membrane's own menu offers of its piece: whether the stretch of it under the pointer takes proteins
+ * (see stretchSiteMenu), its skin, and Remove as its cell's menu has it.
+ *
+ * @param {Object} cellPlace
+ * @param {{x: number, y: number}|null} [point] - Where it was right-clicked, in flow coordinates.
+ */
+function membraneMenu(cellPlace, point = null) {
   const piece = cellPlace?.piece && piecesStore.pieces.find((each) => each.id === cellPlace.piece)
   if (piece?.kind !== 'membrane') return []
   const skin = skinMenu(piece.id)
   return [
     { separator: true },
+    ...stretchSiteMenu(piece.id, point),
     ...(skin.length ? [{ label: 'Skin', icon: 'pi pi-circle', items: skin }] : []),
     ...removeMenu(cellPlace, piece),
   ]
+}
+
+/**
+ * The items that let a stretch of a membrane, or a fold of it, take proteins or not (see setSpanSite): the one under
+ * the pointer, found by where it is on the outline whether it takes proteins or not; and each that takes none, which
+ * shows no slot, so it can be found again from anywhere on the outline.
+ *
+ * @param {string} membraneId
+ * @param {{x: number, y: number}|null} point
+ */
+function stretchSiteMenu(membraneId, point) {
+  const here = point && stretchAt(dropScene(piecesStore.pieces, sceneOptions()), membraneId, point)
+  const item = (stretch) => ({
+    label: stretch.site ? `Take No Proteins on "${stretch.label}"` : `Take Proteins on "${stretch.label}"`,
+    icon: stretch.site ? 'pi pi-ban' : 'pi pi-check-circle',
+    command: () => setStretchSite(stretch.path, !stretch.site),
+  })
+  const off = [
+    ...topologyOf(piecesStore.pieces).spansOf(membraneId),
+    ...piecesStore.pieces.filter((piece) => piece.kind === 'fold' && piece.membrane === membraneId),
+  ]
+    .filter((each) => each.site === false)
+    .map((each) => ({ path: each.path ?? each.id, label: each.label, site: false }))
+    .filter((each) => each.path !== here?.path)
+  return [
+    ...(here ? [item(here)] : []),
+    ...(off.length ? [{ label: 'Stretches Taking No Proteins', icon: 'pi pi-eye-slash', items: off.map(item) }] : []),
+  ]
+}
+
+/**
+ * Lets a stretch of a membrane, or a fold, take proteins or not, as one step; one with proteins on it keeps taking
+ * them, and a message says why.
+ *
+ * @param {string} path - '<membrane>.<span>', or a fold's id.
+ * @param {boolean} on
+ * @returns {Promise<boolean>}
+ */
+function setStretchSite(path, on) {
+  const { occupants } = boundToPieces(piecesStore.pieces, main.nodes.value)
+  const occupied = new Set([...occupants].filter(([, ids]) => ids.length).map(([each]) => each))
+  const result = setSpanSite(piecesStore.pieces, path, on, occupied)
+  if (result.error) {
+    notify.info({ title: 'It still has proteins on it', message: result.error })
+    return Promise.resolve(false)
+  }
+  return keepEdit(result.pieces, 'bio-pieces-site', 'Could not change what it takes')
 }
 
 function removeMenu(place, piece) {
@@ -3107,7 +3189,10 @@ function onNodeContextMenu({ event, node }) {
   // On a piece of the pieces: what can be done to the piece itself.
   if (place?.piece) items.push(...pieceMenu(place, node.id))
   // A cell's membrane, which is a piece of its own: its skin, and what its cell's Remove offers.
-  else if (place?.kind === 'membrane') items.push(...membraneMenu(layout.value.get(place.cell)))
+  else if (place?.kind === 'membrane') {
+    const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+    items.push(...membraneMenu(layout.value.get(place.cell), point))
+  }
   // A tube's module, drawn on it as a card, its joint or its vessel: the tube's own menu too.
   else if (place?.kind === 'card' && layout.value.get(place.link)?.piece) {
     items.push(...pieceMenu(layout.value.get(place.link), node.id))
@@ -3233,14 +3318,20 @@ async function deleteWithPieces(ids, pieceIds = [], { header = 'Delete selection
 
 /**
  * Deletes the selection, for the workspace's Delete and Backspace keys, in one press: each selected module, each
- * piece a selected node draws, and everything on those pieces (see deleteWithPieces).
+ * piece a selected node draws, each fold whose grip is selected, and everything on those pieces (see
+ * deleteWithPieces).
  *
  * @returns {Promise<boolean>}
  */
 function deleteSelection() {
   const chosen = new Set(selectedForDeletion().map((node) => node.id))
   for (const node of main.nodes.value) if (node.selected) chosen.add(node.id)
-  return deleteWithPieces([...chosen])
+  // A fold is selected by its grip, being no node of its own.
+  const folds = getSelectedNodes.value
+    .map((node) => layout.value.get(node.id))
+    .filter((place) => place?.kind === 'grip' && place.grip === 'fold')
+    .map((place) => place.piece)
+  return deleteWithPieces([...chosen], folds)
 }
 
 /** A shown connection's menu: delete it, as the diagram would. */

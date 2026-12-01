@@ -27,6 +27,23 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  * point pinches it to a neck there, two notches drawn as fold pockets (rod only). The membrane's place and shape gain
  * `necks`; each segment gains `cutouts` (formerly a single `cutout`, which no template had) for the notches; the
  * cilium's room shrinks to the waist; the segments' span labels beside the neck move clear of it. `rects` unchanged.
+ *
+ * Updated on purpose on 2026-12-01: the neck is drawn as a bridge, two rounded bodies joined by a straight channel
+ * walled by the one membrane (rod only). Each neck gains `flat: true` and is longer (`half` 75); each segment's
+ * `cutouts` are the flat pockets' outlines (`d`, no `radius`), reaching as far along as the pockets' rounded mouths;
+ * each segment gains `body`, where its skin is drawn; the cilium's room is centred in the channel, as big as a
+ * bridge's between two cells; the segments' span labels move clear of the pockets' wider mouths. `rects` unchanged.
+ *
+ * Updated on purpose on 2026-12-01, additions only: the proteins on a span or fold facing a gap compartment (a cleft,
+ * the paracellular space) stand within the gap's stretch of their side, which the drawn shape's facets carry as
+ * `window` (and a fold facing one, `facing`, the wall its proteins go down); a whole side's span facing one is named
+ * beside it (`along`). In the synapse and the two-cell epithelium the gap covers the whole side and nothing moves; in
+ * the cardiomyocyte the junctional SR's name and spare slot move up 14 px to the dyadic cleft's middle (the slot was
+ * 5 px past the cleft's end), and the T-tubule's spare slot moves from its mouth, outside the cleft, into it.
+ *
+ * Updated on purpose on 2026-12-01, additions only: a cleft between a fold's wall and an organelle's side gets grips at
+ * the ends of its stretch of that side (grip:from, grip:to), to set how much of the wall faces it (cardiomyocyte only:
+ * grip:from:cleft and grip:to:cleft, at the SR's right side's ends, across the cleft's middle). Nothing else moves.
  */
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

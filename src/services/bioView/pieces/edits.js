@@ -110,7 +110,8 @@ export function splitSpans(spans, from, to, stretch, ids) {
  * Joins back up the stretches of a membrane's side that nothing keeps apart any more: two side by side where no dock
  * on that side, on either face, starts or ends between them, neither has a module on it, and both still have a name
  * made for them (as a dock or a membrane drawn round compartments makes, or "<membrane> (<side>)"), not one a template
- * or the user gave. The one named for its side is kept, else the first.
+ * or the user gave, and both take proteins or neither does (see setSpanSite). The one named for its side is kept, else
+ * the first.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {Set<string>} occupied - The span paths ('<membrane>.<span>') with a module on them.
@@ -136,7 +137,8 @@ export function mergeFreeSpans(pieces, occupied) {
       const out = [spans[0]]
       for (const span of spans.slice(1)) {
         const last = out.at(-1)
-        if (edges.has(span.from) || !free(last) || !free(span)) {
+        const isSameSite = (last.site === false) === (span.site === false)
+        if (edges.has(span.from) || !free(last) || !free(span) || !isSameSite) {
           out.push(span)
           continue
         }
@@ -721,6 +723,38 @@ export function relabelPiece(pieces, path, label) {
     return raw
   }
   return null
+}
+
+/**
+ * Lets a stretch of a membrane's side, or a fold's walls, take proteins, or not: one that doesn't offers no drop site
+ * and shows no slot (`site: false`). One with proteins on it is left taking them: they would be left on no site.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {string} path - '<membrane>.<span>', or a fold's id.
+ * @param {boolean} on - Whether it takes proteins.
+ * @param {Set<string>} [occupied] - The site paths with a module on them.
+ * @returns {{pieces: Array<Object>|null, error?: string}} Raw, for validatePieces; no pieces where there is no such
+ *   stretch or fold, it is so already, or it has proteins on it (with why).
+ */
+export function setSpanSite(pieces, path, on, occupied = new Set()) {
+  const [id, spanId] = path.split('.')
+  const raw = copy(pieces)
+  const piece = raw.find((each) => each.id === id)
+  const target =
+    spanId === undefined
+      ? piece?.kind === 'fold' && piece
+      : piece?.kind === 'membrane' &&
+        SIDES.flatMap((side) => piece.sides?.[side] ?? []).find((span) => span.id === spanId)
+  if (!target || (target.site !== false) === on) return { pieces: null }
+  if (!on && occupied.has(path)) {
+    return {
+      pieces: null,
+      error: `${target.label} has proteins on it. Move them off it, or remove them, first.`,
+    }
+  }
+  if (on) delete target.site
+  else target.site = false
+  return { pieces: raw }
 }
 
 /**

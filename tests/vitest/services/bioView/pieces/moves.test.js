@@ -18,9 +18,10 @@ import {
   stretchDock,
   widenGap,
 } from '../../../../../src/services/bioView/pieces/moves.js'
-import { FOLD, NECK } from '../../../../../src/services/bioView/geometry.js'
+import { NECK_MOUTH_HALF } from '../../../../../src/services/bioView/geometry.js'
 import { foldMouths, leastStretch } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { piecePlaces } from '../../../../../src/services/bioView/pieces/placement.js'
 
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)
@@ -494,22 +495,25 @@ describe('stretchDock', () => {
       .map(({ id, from, to }) => [id, from, to])
   const least = (pieces) => leastStretch(rectsOf(pieces).get('pm'), 'top')
 
-  it('shortens it, the membrane it leaves a span of its own that meets the cytoplasm', () => {
+  it('shortens it, the membrane it leaves going to the span beyond it that meets the cytoplasm', () => {
     const pieces = domain()
     const short = valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.5), rectsOf(pieces)))
     expect(byId(short, 'md').docks[0]).toMatchObject({ from: 0.2, to: 0.5 })
     expect(spansOf(short)).toEqual([
       ['top', 0, 0.2],
       ['md', 0.2, 0.5],
-      ['top-3', 0.5, 0.6],
-      ['top-2', 0.6, 1],
+      ['top-2', 0.5, 1],
     ])
-    expect(topologyOf(short).insideOf('pm.top-3')).toBe('cell')
+    expect(topologyOf(short).insideOf('pm.top-2')).toBe('cell')
     expect(topologyOf(short).insideOf('pm.md')).toBe('md')
     // From its start, likewise.
     const later = valid(stretchDock(pieces, 'md', 'from', along(pieces, 0.3), rectsOf(pieces)))
     expect(byId(later, 'md').docks[0]).toMatchObject({ from: 0.3, to: 0.6 })
-    expect(topologyOf(later).insideOf(`pm.${spansOf(later)[1][0]}`)).toBe('cell')
+    expect(spansOf(later)).toEqual([
+      ['top', 0, 0.3],
+      ['md', 0.3, 0.6],
+      ['top-2', 0.6, 1],
+    ])
   })
 
   it('lengthens it, its own span taking what it runs over', () => {
@@ -531,7 +535,7 @@ describe('stretchDock', () => {
     expect(still).toEqual(pieces)
   })
 
-  it('stops at the next compartment along on that face, snapping shut within half the least stretch of it', () => {
+  it('stops at the next compartment along on that face, snapping shut within the least stretch of it', () => {
     const pieces = domain([
       {
         id: 'next',
@@ -543,9 +547,9 @@ describe('stretchDock', () => {
     ])
     const rects = rectsOf(pieces)
     expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, 0.95), rects)), 'md').docks[0].to).toBe(0.85)
-    const near = 0.85 - least(pieces) / 2 + 0.01
+    const near = 0.85 - least(pieces) + 0.01
     expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, near), rects)), 'md').docks[0].to).toBe(0.85)
-    const far = 0.85 - least(pieces) / 2 - 0.02
+    const far = 0.85 - least(pieces) - 0.02
     expect(byId(valid(stretchDock(pieces, 'md', 'to', along(pieces, far), rects)), 'md').docks[0].to).toBeCloseTo(
       far,
       3,
@@ -595,11 +599,11 @@ describe('stretchDock', () => {
     }
   })
 
-  it('keeps room either side of a rod’s neck for its notch as well as the least stretch, the neck going along', () => {
+  it('keeps room either side of a rod’s neck for its pocket’s mouth as well as the least stretch, the neck going along', () => {
     const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
     const rects = rectsOf(rod)
     const cell = rects.get('plasma-membrane')
-    const least = leastStretch(cell, 'top') + (NECK.half + FOLD.clearance) / cell.width
+    const least = leastStretch(cell, 'top') + NECK_MOUTH_HALF / cell.width
     const ends = [
       [cell.x, Math.round(least * 1000) / 1000],
       [right(cell), Math.round((1 - least) * 1000) / 1000],
@@ -632,15 +636,325 @@ describe('stretchDock', () => {
     expect(places.has('grip:to:md') && places.has('grip:from:next')).toBe(true)
   })
 
+  describe('keeping the cell its size', () => {
+    /** Proteins on spans of the cell's membrane, by span id. */
+    const proteins = (counts) =>
+      Object.entries(counts).flatMap(([span, count]) =>
+        Array.from({ length: count }, (_, n) => ({
+          id: `${span}-${n}`,
+          data: { name: `${span}-${n}`, bioView: { site: `pieces/pm.${span}` } },
+        })),
+      )
+    /** The view's way of measuring a piece: laid out with the modules on it. */
+    const drawing = (nodes) => ({
+      drawnOf: (raw, id) => layoutPieces(valid(raw), { nodes }).rects.get(id),
+      memo: new Map(),
+    })
+    /** Sweeps a drag of an end across its side, as the view does: from where it starts, each step from there. */
+    const sweep = (pieces, nodes, id, end, steps) => {
+      const rects = layoutPieces(pieces, { nodes }).rects
+      const rect = rects.get('pm')
+      const options = drawing(nodes)
+      return steps.map((at) => {
+        const raw = stretchDock(pieces, id, end, { x: rect.x + at * rect.width, y: 40 }, rects, options)
+        const moved = valid(raw)
+        const dock = byId(moved, id).docks[0]
+        return {
+          at,
+          value: end === 'to' ? (dock.to ?? 1) : (dock.from ?? 0),
+          rect: layoutPieces(moved, { nodes }).rects.get('pm'),
+          was: rect,
+        }
+      })
+    }
+    const steps = Array.from({ length: 201 }, (_, n) => n / 200)
+
+    it('leaves the cell as big as it is wherever its end is dragged, with proteins either side of it', () => {
+      for (const counts of [{}, { md: 2 }, { 'top-2': 2 }, { md: 2, 'top-2': 2, top: 1 }]) {
+        const nodes = proteins(counts)
+        for (const end of ['to', 'from']) {
+          for (const { at, rect, was } of sweep(domain(), nodes, 'md', end, steps)) {
+            const where = `${JSON.stringify(counts)} ${end} at ${at}`
+            expect(rect.height, where).toBe(was.height)
+            // As wide: where it was grown past its frame at the start for a stretch too short then, its frame is
+            // written that wide, to the pixel.
+            expect(rect.width, where).toBeGreaterThanOrEqual(was.width)
+            expect(rect.width, where).toBeLessThanOrEqual(Math.ceil(was.width))
+          }
+        }
+      }
+    })
+
+    it('keeps the end under the pointer up to where it stops, and stops there, snapping shut only an empty sliver', () => {
+      const nodes = proteins({ md: 1, 'top-2': 1 })
+      const swept = sweep(domain(), nodes, 'md', 'to', steps)
+      const values = swept.map(({ value }) => value)
+      // Never back, as the pointer goes on.
+      values.slice(1).forEach((value, n) => expect(value).toBeGreaterThanOrEqual(values[n]))
+      const [low, high] = [Math.min(...values), Math.max(...values)]
+      expect(low).toBeGreaterThan(0.2 + least(domain()))
+      expect(high).toBeLessThan(1)
+      for (const { at, value } of swept) {
+        if (at > low && at < high) expect(value).toBeCloseTo(at, 2)
+      }
+      // With nothing on the stretch beyond it, it goes on to the side's end, where it snaps shut short of it.
+      const bare = sweep(domain(), proteins({ md: 1 }), 'md', 'to', steps)
+      const open = bare.filter(({ value }) => value < 1).map(({ value }) => value)
+      expect(bare.at(-1).value).toBe(1)
+      expect(1 - Math.max(...open)).toBeCloseTo(least(domain()), 2)
+    })
+
+    it('moves nothing for a drag that hasn’t moved, where the cell is already tighter than its needs', () => {
+      // A span already too short for its proteins grows the cell; the drag keeps it so.
+      const pieces = domain()
+      const nodes = proteins({ md: 3 })
+      const rects = layoutPieces(pieces, { nodes }).rects
+      const rect = rects.get('pm')
+      const still = stretchDock(pieces, 'md', 'to', { x: rect.x + 0.6 * rect.width, y: 40 }, rects, drawing(nodes))
+      expect(valid(still)).toEqual(pieces)
+    })
+
+    it('moves a rod’s boundary only as far as keeps the cell its size', () => {
+      const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+      const nodes = ['os-upper', 'is-upper'].map((span, n) => ({
+        id: `p${n}`,
+        data: { name: `p${n}`, bioView: { site: `pieces/plasma-membrane.${span}` } },
+      }))
+      const rects = layoutPieces(rod, { nodes }).rects
+      const cell = rects.get('plasma-membrane')
+      expect(cell.width).toBe(900)
+      const options = { drawnOf: (raw, id) => layoutPieces(valid(raw), { nodes }).rects.get(id), memo: new Map() }
+      for (const at of steps.filter((_, n) => n % 5 === 0)) {
+        const moved = valid(
+          stretchDock(rod, 'outer-segment', 'to', { x: cell.x + at * cell.width, y: 0 }, rects, options),
+        )
+        const drawn = layoutPieces(moved, { nodes }).rects.get('plasma-membrane')
+        expect({ ...drawn, at }).toEqual({ ...cell, at })
+      }
+    })
+
+    it('slides a compartment along its side only as far as keeps the cell its size', () => {
+      const pieces = domain()
+      const nodes = proteins({ md: 1, 'top-2': 1 })
+      const rects = layoutPieces(pieces, { nodes }).rects
+      const rect = rects.get('pm')
+      expect(rect.width).toBe(800)
+      const options = drawing(nodes)
+      const froms = []
+      for (const shift of steps.map((at) => at - 0.5)) {
+        const slid = valid(slideDock(pieces, 'md', { x: shift * rect.width, y: 0 }, rects, options))
+        expect(layoutPieces(slid, { nodes }).rects.get('pm')).toEqual(rect)
+        froms.push(byId(slid, 'md').docks[0].from ?? 0)
+      }
+      froms.slice(1).forEach((from, n) => expect(from).toBeGreaterThanOrEqual(froms[n]))
+      expect(Math.min(...froms)).toBeLessThan(0.2)
+      expect(Math.max(...froms)).toBeGreaterThan(0.2)
+    })
+  })
+
   it('gives grips only to what it can stretch', () => {
     const { places } = layoutPieces(cardiomyocyte)
-    expect([...places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual([])
+    // The dyadic cleft, along the SR's side; not the band over the cell.
+    expect([...places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual([
+      'grip:from:cleft',
+      'grip:to:cleft',
+    ])
     expect(stretchDock(cardiomyocyte, 'extracellular', 'to', { x: 0, y: 0 }, rectsOf(cardiomyocyte))).toBeNull()
+    // Nor a gap between two cells.
+    const synapse = valid(getBuiltInPieceTemplate('chemical-synapse').pieces)
+    expect([...layoutPieces(synapse).places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual([])
     const pieces = domain()
     const { places: grips, rects } = layoutPieces(pieces)
     const rect = rects.get('pm')
     expect(grips.get('grip:from:md')).toMatchObject({ grip: 'from', x: rect.x + 0.2 * rect.width })
     expect(grips.get('grip:to:md')).toMatchObject({ grip: 'to', x: rect.x + 0.6 * rect.width })
+  })
+})
+
+describe('stretchDock on a cleft between a fold’s wall and an organelle’s side', () => {
+  /** The view's way of measuring a piece, with no modules on the pieces. */
+  const drawing = () => ({ drawnOf: (raw, id) => layoutPieces(valid(raw)).rects.get(id), memo: new Map() })
+  /**
+   * The cardiomyocyte with its SR made taller, by its resize handle, as the user must before the junction can be cut,
+   * and its T-tubule as deep as given.
+   */
+  const enlarged = (height, depth = 450) => {
+    const rects = rectsOf(cardiomyocyte)
+    const sr = rects.get('sr-membrane')
+    const raw = resizeFrame(cardiomyocyte, 'sr-membrane', { ...sr, height }, rects, { rectsOf })
+    return valid(raw.map((piece) => (piece.id === 't-tubule' ? { ...piece, depth } : piece)))
+  }
+  const rightSpans = (pieces) =>
+    topologyOf(pieces)
+      .spansOf('sr-membrane')
+      .filter((span) => span.side === 'right')
+      .map(({ id, from, to }) => [id, from, to])
+  /** Sweeps a drag of the cleft's end along the SR's side, as the view does: each step from where it started. */
+  const sweep = (pieces, end, steps) => {
+    const rects = rectsOf(pieces)
+    const sr = rects.get('sr-membrane')
+    const options = drawing()
+    return steps.map((at) => {
+      const moved = valid(stretchDock(pieces, 'cleft', end, { x: 0, y: sr.y + at * sr.height }, rects, options))
+      const dock = byId(moved, 'cleft').docks.find((each) => each.side)
+      const after = rectsOf(moved)
+      return { at, value: dock[end] ?? (end === 'to' ? 1 : 0), sr: after.get('sr-membrane'), after, rects }
+    })
+  }
+  const steps = Array.from({ length: 101 }, (_, n) => n / 100)
+  /** The same rect, to a float's rounding. */
+  const expectSame = (rect, was) => {
+    for (const key of ['x', 'y', 'width', 'height']) expect(rect[key]).toBeCloseTo(was[key], 6)
+  }
+  const sideDock = (pieces) => byId(pieces, 'cleft').docks.find((dock) => dock.side)
+
+  it('has grips at the ends of its stretch of the SR’s side, across the middle of the cleft', () => {
+    const { places, rects } = layoutPieces(cardiomyocyte)
+    const [sr, cleft] = [rects.get('sr-membrane'), rects.get('cleft')]
+    expect(places.get('grip:from:cleft')).toMatchObject({ x: cleft.x + cleft.width / 2, y: sr.y })
+    expect(places.get('grip:to:cleft')).toMatchObject({ x: cleft.x + cleft.width / 2, y: sr.y + sr.height })
+    // The gap's other grips are untouched: a cleft by a fold has no reach grip.
+    expect(places.has('grip:reach:cleft')).toBe(false)
+  })
+
+  it('moves nowhere on the SR as shipped, too short for two stretches, and changes no size', () => {
+    for (const end of ['to', 'from']) {
+      for (const { value, sr, after, rects } of sweep(cardiomyocyte, end, steps)) {
+        expect(value).toBe(end === 'to' ? 1 : 0)
+        expect(sr).toEqual(rects.get('sr-membrane'))
+        expect(after.get('sarcolemma')).toEqual(rects.get('sarcolemma'))
+        expect(after.get('cleft')).toEqual(rects.get('cleft'))
+      }
+    }
+  })
+
+  it('shortens once the SR is taller, never changing the SR’s or the cell’s size, the end never going back', () => {
+    for (const [pieces, ends] of [
+      // The fold's wall stops short of where a free stretch could open at the SR's top: only its bottom end moves.
+      [enlarged(450), ['to']],
+      [enlarged(450, 700), ['to', 'from']],
+    ]) {
+      for (const end of ['to', 'from']) {
+        const swept = sweep(pieces, end, end === 'to' ? [...steps].reverse() : steps)
+        for (const { sr, after, rects } of swept) {
+          expectSame(sr, rects.get('sr-membrane'))
+          expectSame(after.get('sarcolemma'), rects.get('sarcolemma'))
+        }
+        const values = swept.map(({ value }) => value)
+        // As the pointer goes on in, the end follows, never back.
+        values
+          .slice(1)
+          .forEach((value, n) => expect((value - values[n]) * (end === 'to' ? 1 : -1)).toBeLessThanOrEqual(0))
+        const moves = values.some((value) => value !== (end === 'to' ? 1 : 0))
+        expect(moves).toBe(ends.includes(end))
+        // Once it has opened, it is under the pointer, until the junction is as short as it may be.
+        const opened = swept.filter(({ value }) => value !== (end === 'to' ? 1 : 0))
+        const last = end === 'to' ? Math.min(...values) : Math.max(...values)
+        for (const { at, value } of opened) if (value !== last) expect(value).toBeCloseTo(at, 2)
+      }
+    }
+  })
+
+  it('splits the SR’s side into the junction and a free stretch, whose proteins meet the cytoplasm', () => {
+    const pieces = enlarged(450)
+    const rects = rectsOf(pieces)
+    const sr = rects.get('sr-membrane')
+    const short = valid(stretchDock(pieces, 'cleft', 'to', { x: 0, y: sr.y + 0.4 * sr.height }, rects, drawing()))
+    expect(sideDock(short)).toMatchObject({ from: 0, to: 0.4 })
+    expect(rightSpans(short)).toEqual([
+      ['junctional', 0, 0.4],
+      ['right', 0.4, 1],
+    ])
+    const topology = topologyOf(short)
+    expect(topology.outsideOf('sr-membrane.junctional')).toEqual(['cleft'])
+    expect(topology.outsideOf('sr-membrane.right')).toEqual(['myocyte'])
+    const keys = (path) => piecePlaces(short, path).map((place) => place.key)
+    expect(keys('sr-membrane.junctional')).toEqual(
+      expect.arrayContaining(['site:pieces/sr', 'site:pieces/cleft', 'site:pieces/sr-membrane']),
+    )
+    expect(keys('sr-membrane.junctional')).not.toContain('site:pieces/myocyte')
+    expect(keys('sr-membrane.right')).toEqual(expect.arrayContaining(['site:pieces/sr', 'site:pieces/myocyte']))
+    expect(keys('sr-membrane.right')).not.toContain('site:pieces/cleft')
+    // Each stretch is its own drop zone.
+    const paths = layoutPieces(short).sites.map((site) => site.path)
+    expect(paths).toEqual(expect.arrayContaining(['sr-membrane.junctional', 'sr-membrane.right']))
+    // The fold's wall ends above where the junction does now: the cleft is drawn as it was.
+    expect(rectsOf(short).get('cleft')).toEqual(rects.get('cleft'))
+    // Lengthened again over all of it, as a microdomain is, the free stretch keeps its proteins, meeting the cleft.
+    const back = valid(stretchDock(short, 'cleft', 'to', { x: 0, y: sr.y + sr.height }, rectsOf(short), drawing()))
+    expect(sideDock(back)).toMatchObject({ from: 0, to: 1 })
+    expect(rightSpans(back)).toEqual([
+      ['junctional', 0, 0.4],
+      ['right', 0.4, 1],
+    ])
+    expect(topologyOf(back).outsideOf('sr-membrane.right')).toEqual(['cleft'])
+  })
+
+  it('draws the cleft over its stretch only, where the fold’s wall reaches', () => {
+    const pieces = enlarged(450, 700)
+    const rects = rectsOf(pieces)
+    const [sr, whole] = [rects.get('sr-membrane'), rects.get('cleft')]
+    const foldEnd = whole.y + whole.height
+    expect(foldEnd).toBeLessThan(sr.y + sr.height)
+    for (const [end, at] of [
+      ['to', 0.4],
+      ['from', 0.35],
+      ['from', 0.6],
+    ]) {
+      const moved = valid(stretchDock(pieces, 'cleft', end, { x: 0, y: sr.y + at * sr.height }, rects, drawing()))
+      expect(sideDock(moved)[end]).toBe(at)
+      const cleft = rectsOf(moved).get('cleft')
+      // Its stretch's end within the side is where it ends; at the side's corner, in under its rounding as before.
+      expect(cleft.y).toBeCloseTo(end === 'from' ? sr.y + at * sr.height : whole.y, 6)
+      expect(cleft.y + cleft.height).toBeCloseTo(end === 'to' ? sr.y + at * sr.height : foldEnd, 6)
+      expect([cleft.x, cleft.width]).toEqual([whole.x, whole.width])
+      // The junction's proteins stand within it, by the window it gives their span.
+      const facet = layoutPieces(moved)
+        .places.get(pieceKey('sr-membrane'))
+        .shape.facets.find((each) => each.id === 'junctional')
+      expect(facet.window[0]).toBeGreaterThanOrEqual(cleft.y - sr.y)
+      expect(facet.window[1]).toBeLessThanOrEqual(cleft.y + cleft.height - sr.y)
+    }
+    // It keeps facing the fold's wall: its start stops short of the wall's end.
+    const far = valid(stretchDock(pieces, 'cleft', 'from', { x: 0, y: foldEnd + 100 }, rects))
+    expect(sr.y + sideDock(far).from * sr.height).toBeLessThan(foldEnd)
+    expect(rectsOf(far).get('cleft').height).toBeGreaterThan(0)
+  })
+
+  it('gives the grips to a cleft docked by hand, its far edge dropped on the fold', () => {
+    const pieces = valid([
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], frame: { x: 0, y: 0, width: 700, height: 700 } },
+      { id: 'tt', kind: 'fold', label: 'TT', membrane: 'pm', side: 'top', at: 0.75, depth: 600 },
+      { id: 'lumen', kind: 'compartment', label: 'Lumen', parent: 'cell' },
+      {
+        id: 'om',
+        kind: 'membrane',
+        label: 'OM',
+        parent: 'cell',
+        encloses: ['lumen'],
+        frame: { x: 80, y: 100, width: 220, height: 500 },
+      },
+      {
+        id: 'gap',
+        kind: 'compartment',
+        label: 'Gap',
+        parent: 'cell',
+        docks: [
+          { on: 'om', side: 'right', face: 'outside', from: 0.1, to: 0.5 },
+          { on: 'tt', face: 'inside' },
+        ],
+      },
+    ])
+    const { places, rects } = layoutPieces(pieces)
+    const om = rects.get('om')
+    expect(places.get('grip:from:gap')).toMatchObject({ y: om.y + 0.1 * om.height })
+    expect(places.get('grip:to:gap')).toMatchObject({ y: om.y + 0.5 * om.height })
+    const longer = valid(stretchDock(pieces, 'gap', 'to', { x: 0, y: om.y + 0.6 * om.height }, rects, drawing()))
+    expect(byId(longer, 'gap').docks[0]).toMatchObject({ from: 0.1, to: 0.6 })
+    expect(byId(longer, 'gap').docks[1]).toMatchObject({ on: 'tt', face: 'inside' })
+    expect(rectsOf(longer).get('om')).toEqual(om)
+    expect(rectsOf(longer).get('pm')).toEqual(rects.get('pm'))
   })
 })
 

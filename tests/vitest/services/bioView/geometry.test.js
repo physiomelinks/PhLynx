@@ -11,8 +11,13 @@ import {
   cornerLipids,
   leafletCorners,
   leafletDistance,
+  leafletFoldEnds,
   leafletPath,
   leafletSides,
+  NECK,
+  CHANNEL_CORNER,
+  neckPocket,
+  notchPath,
   partOf,
   pitchBetween,
   proteinLabelWidth,
@@ -41,6 +46,27 @@ describe('physiological view geometry', () => {
     expect(partOf('apical')).toBe('apical')
     expect(facetOfPart('lateral-right')).toEqual({ facet: 'lateral', at: 'right' })
     expect(facetOfPart('basolateral')).toEqual({ facet: 'basolateral', at: undefined })
+  })
+
+  it('keeps the slots of a span facing a gap within the gap’s stretch of its side, centred on it', () => {
+    const window = (from, to) => ({
+      facets: [{ id: 'right', label: 'Right', edge: 'right', from: 0, to: 1, window: [from, to] }],
+      processes: [],
+    })
+    // Within the side's own stretch: centred on the gap's.
+    expect(slotPositions(cell, 'right', 2, window(100, 200))).toEqual([
+      { x: 400, y: 150 - SLOT_PITCH / 2 },
+      { x: 400, y: 150 + SLOT_PITCH / 2 },
+    ])
+    expect(slotPositions(cell, 'right', 1, window(0, 100))).toEqual([{ x: 400, y: (FACET_INSET + 100) / 2 }])
+    // Too short for them, they run past its ends evenly.
+    expect(slotPositions(cell, 'right', 3, window(180, 200)).map((slot) => slot.y)).toEqual([
+      190 - SLOT_PITCH,
+      190,
+      190 + SLOT_PITCH,
+    ])
+    // A window as long as the side changes nothing.
+    expect(slotPositions(cell, 'right', 2, window(0, 300))).toEqual(slotPositions(cell, 'lateral-right', 2))
   })
 
   it('turns each protein so its outside faces out of the cell', () => {
@@ -178,6 +204,16 @@ describe('a fold', () => {
     expect([a.y, b.y]).toEqual([50 + 120 + 32, 50 + 120 + 32 + 88])
   })
 
+  it('has them down the wall a gap lies along, centred on the gap’s stretch of it, the next slot past them', async () => {
+    const { proteinPlacement, facetSlots } = await import('../../../../src/services/bioView/geometry.js')
+    const high = { facets: [{ ...shape.facets[1], window: [200, 260], facing: 'high' }], processes: [] }
+    const [a, b] = [0, 1].map((order) => proteinPlacement(rect, 'tubule', order, 2, high))
+    expect([a.x, b.x]).toEqual([100 + 498 + 38, 100 + 498 + 38])
+    expect([a.y, b.y]).toEqual([50 + 230 - 44, 50 + 230 + 44])
+    expect(a.rotation).toBe(-90)
+    expect(facetSlots(rect, 'tubule', 0, high)).toEqual([{ x: a.x, y: 50 + 230, order: 0, spare: true }])
+  })
+
   it('takes the far end of its side from the side’s own proteins, and makes the cell big enough to hold it', async () => {
     const { slotPositions, fitCellRect } = await import('../../../../src/services/bioView/geometry.js')
     const plain = { facets: [shape.facets[0]], processes: [] }
@@ -219,41 +255,172 @@ describe('a neck', () => {
     processes: [],
   }
 
-  it('notches each side in to the waist, clear of the corners', async () => {
+  it('pinches each side in to the channel’s wall with a flat pocket, its mouth clear of the corners', async () => {
     const { NECK, neckPocket } = await import('../../../../src/services/bioView/geometry.js')
-    expect(neckPocket(rect, shape.necks[0])).toEqual({ edge: 'top', at: 450, half: NECK.half, depth: 130 - NECK.open })
-    expect(neckPocket(rect, { edge: 'top', at: 0.01 }).at).toBe(40 + NECK.half)
+    expect(neckPocket(rect, shape.necks[0])).toEqual({
+      edge: 'top',
+      at: 450,
+      half: NECK.half,
+      depth: 130 - NECK.open,
+      flat: true,
+    })
+    // Clear of the cell's corner, and of its own mouth's rounded corner.
+    expect(neckPocket(rect, { edge: 'top', at: 0.01 }).at).toBe(2 * 40 + NECK.half)
     expect(neckPocket({ width: 300, height: 600 }, { edge: 'left', at: 0.5 })).toMatchObject({ at: 300, depth: 122 })
   })
 
-  it('keeps the proteins either side of it clear of its notch', async () => {
-    const { NECK, FOLD } = await import('../../../../src/services/bioView/geometry.js')
-    const clear = NECK.half + FOLD.clearance
+  it('keeps the proteins either side of it as far from each body’s end as from a cell’s corners', async () => {
+    const { NECK, NECK_MOUTH_HALF } = await import('../../../../src/services/bioView/geometry.js')
+    expect(NECK_MOUTH_HALF).toBe(NECK.half + FACET_INSET)
     for (const count of [1, 3]) {
       const before = slotPositions(rect, 'os', count, shape)
       const after = slotPositions(rect, 'is', count, shape)
-      expect(Math.max(...before.map((slot) => slot.x))).toBeLessThanOrEqual(450 - clear)
-      expect(Math.min(...after.map((slot) => slot.x))).toBeGreaterThanOrEqual(450 + clear)
+      expect(Math.max(...before.map((slot) => slot.x))).toBeLessThanOrEqual(450 - NECK_MOUTH_HALF)
+      expect(Math.min(...after.map((slot) => slot.x))).toBeGreaterThanOrEqual(450 + NECK_MOUTH_HALF)
     }
-    // A side it doesn't notch is spread as it was.
+    // A side it doesn't pinch is spread as it was.
     const plain = { ...shape, necks: undefined }
     expect(slotPositions(rect, 'tip', 2, shape)).toEqual(slotPositions(rect, 'tip', 2, plain))
   })
 
-  it('makes the cell long enough for the notches and the proteins beside them, and wide enough for the waist', async () => {
-    const { NECK } = await import('../../../../src/services/bioView/geometry.js')
+  it('makes the cell long enough for the pockets and the proteins beside them, and wide enough for the channel', async () => {
+    const { NECK, NECK_MOUTH_HALF, MEMBRANE_BAND_HALF } = await import('../../../../src/services/bioView/geometry.js')
     const fitted = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, shape)
-    expect(fitted.height).toBeGreaterThanOrEqual(2 * (NECK.open + NECK.half))
     const plain = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, { ...shape, necks: undefined })
     expect(fitted.width).toBeGreaterThan(plain.width)
-    // Four proteins fit their stretch, beside the notch.
+    // Four proteins fit their stretch, beside the pocket's mouth.
     const slots = slotPositions(fitted, 'os', 4, shape)
     expect(Math.min(...slots.map((slot) => slot.x))).toBeGreaterThanOrEqual(FACET_INSET)
-    expect(Math.max(...slots.map((slot) => slot.x))).toBeLessThanOrEqual(fitted.width / 2 - NECK.half)
-    // Across the necked sides it needs the waist, however short it is otherwise.
+    expect(Math.max(...slots.map((slot) => slot.x))).toBeLessThanOrEqual(fitted.width / 2 - NECK_MOUTH_HALF)
+    // Across the necked sides it needs the channel and both bodies' straight ends, however short it is otherwise; along
+    // them, the pocket, its mouth's corners and the cell's own.
     const tiny = { facets: [], necks: shape.necks, processes: [] }
-    expect(fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, {}, tiny, {}, { width: 0, height: 0 }).height).toBe(
-      2 * (NECK.open + NECK.half),
+    const least = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, {}, tiny, {}, { width: 0, height: 0 })
+    expect(least.height).toBe(2 * (NECK.open + 40 + MEMBRANE_BAND_HALF))
+    expect(least.width).toBe(4 * 40 + 2 * 24 + 2 * NECK.half)
+    expect(neckPocket(least, tiny.necks[0]).depth).toBeGreaterThan(40 + CHANNEL_CORNER)
+  })
+
+  it('is followed by the outline: in round a rounded corner, down a body’s end, along the channel’s wall', () => {
+    const pockets = shape.necks.map((neck) => neckPocket(rect, neck))
+    const [low, high] = [450 - NECK.half, 450 + NECK.half]
+    const top = leafletPath(900, 260, 0, pockets)
+    expect(top).toContain(
+      `L ${low - 40} 0 A 40 40 0 0 1 ${low} 40 L ${low} 95 A 7 7 0 0 0 ${low + 7} 102 L ${high - 7} 102 ` +
+        `A 7 7 0 0 0 ${high} 95 L ${high} 40 A 40 40 0 0 1 ${high + 40} 0 H 860`,
+    )
+    // The bottom one the other way, as the outline runs back along the bottom.
+    expect(top).toContain(
+      `L ${high + 40} 260 A 40 40 0 0 1 ${high} 220 L ${high} 165 A 7 7 0 0 0 ${high - 7} 158 L ${low + 7} 158 ` +
+        `A 7 7 0 0 0 ${low} 165 L ${low} 220 A 40 40 0 0 1 ${low - 40} 260 H 40`,
+    )
+    // Grown outward, it narrows, its mouth's corners as much more rounded as a cell's are and its inner ones square;
+    // grown inward, the other way.
+    expect(leafletPath(900, 260, 7, pockets)).toContain(
+      `L ${low - 40} -7 A 47 47 0 0 1 ${low + 7} 40 L ${low + 7} 95 L ${high - 7} 95 L ${high - 7} 40 ` +
+        `A 47 47 0 0 1 ${high + 40} -7`,
+    )
+    expect(leafletPath(900, 260, -7, pockets)).toContain(
+      `A 33 33 0 0 1 ${low - 7} 40 L ${low - 7} 95 A 14 14 0 0 0 ${low + 7} 109 L ${high - 7} 109 ` +
+        `A 14 14 0 0 0 ${high + 7} 95`,
+    )
+    // A fold beside it is drawn as it was.
+    const fold = { edge: 'left', at: 130, half: 38, depth: 100 }
+    expect(leafletPath(900, 260, 0, [fold])).toContain('V 168 H 62 A 38 38 0 0 0 62 92 H 0')
+    expect(leafletPath(900, 260, 0, [...pockets, fold])).toContain('V 168 H 62 A 38 38 0 0 0 62 92 H 0')
+  })
+
+  it('lays the bilayer’s strips along the sides to its mouth, down the bodies’ ends and along the channel’s wall', () => {
+    const pockets = shape.necks.map((neck) => neckPocket(rect, neck))
+    const top = leafletSides(900, 260, pockets).filter((strip) => strip.edge === 'top')
+    // In the side's own terms, from past the cell's corner: the side either side of the mouth's corners, each body's
+    // end from past its corner to the inner corner, and the channel's wall between the inner corners.
+    const [low, high] = [450 - NECK.half - 40, 450 + NECK.half - 40]
+    expect(top.map((strip) => strip.transform)).toEqual([
+      `translate(40 0) rotate(0) scale(${(low - 40) / 295} 1)`,
+      `translate(40 0) rotate(0) translate(${high + 40} 0) scale(${(820 - high - 40) / 295} 1)`,
+      `translate(40 0) rotate(0) translate(${low} 40) rotate(90) scale(1 1)`,
+      `translate(40 0) rotate(0) translate(${high} 40) rotate(90) scale(1 1)`,
+      `translate(40 0) rotate(0) translate(${low + 7} 102) scale(${(high - low - 14) / 135} 1)`,
+    ])
+    expect(top.map((strip) => strip.length)).toEqual([295, 295, 55, 55, 135])
+    // Each straight piece of the outline is drawn once, and no more: the rest is the corners' (see leafletFoldEnds).
+    const ends = leafletFoldEnds(900, 260, pockets)
+    const stripLength = leafletSides(900, 260, pockets).reduce((total, strip) => {
+      const scale = Number(strip.transform.match(/scale\(([\d.]+) 1\)/)[1])
+      return total + strip.length * scale
+    }, 0)
+    const sides = 2 * (900 - 80) + 2 * (260 - 80) - 2 * (2 * 40 + 2 * NECK.half)
+    expect(stripLength).toBeCloseTo(sides + 4 * (102 - 40 - 7) + 2 * (2 * NECK.half - 14), 6)
+    expect(ends).toHaveLength(8)
+  })
+
+  it('rounds its mouth’s corners as a cell’s, and its inner corners the other way, each with its lipids', () => {
+    const pockets = shape.necks.map((neck) => neckPocket(rect, neck))
+    const [low, high] = [450 - NECK.half - 40, 450 + NECK.half - 40]
+    const ends = leafletFoldEnds(900, 260, pockets)
+    expect(ends.map((end) => end.key)).toEqual([
+      'top-low',
+      'top-low-inner',
+      'top-high-inner',
+      'top-high',
+      'bottom-low',
+      'bottom-low-inner',
+      'bottom-high-inner',
+      'bottom-high',
+    ])
+    expect(ends.slice(0, 4)).toEqual([
+      {
+        key: 'top-low',
+        edge: 'top',
+        d: `M ${low - 40} 0 A 40 40 0 0 1 ${low} 40`,
+        transform: 'translate(40 0)',
+        lipids: cornerLipids(900, 260),
+      },
+      {
+        key: 'top-low-inner',
+        edge: 'top',
+        d: `M ${low} 95 A 7 7 0 0 0 ${low + 7} 102`,
+        transform: 'translate(40 0)',
+        lipids: 4,
+      },
+      {
+        key: 'top-high-inner',
+        edge: 'top',
+        d: `M ${high - 7} 102 A 7 7 0 0 0 ${high} 95`,
+        transform: 'translate(40 0)',
+        lipids: 4,
+      },
+      {
+        key: 'top-high',
+        edge: 'top',
+        d: `M ${high} 40 A 40 40 0 0 1 ${high + 40} 0`,
+        transform: 'translate(40 0)',
+        lipids: cornerLipids(900, 260),
+      },
+    ])
+    expect(ends[4].transform).toBe('translate(860 260) rotate(180)')
+    // Its outer heads: the mouth's corners further round, the inner corners' all in one point, so none are drawn.
+    const outer = leafletFoldEnds(900, 260, pockets, 7)
+    expect(outer[0].d).toBe(`M ${low - 40} -7 A 47 47 0 0 1 ${low + 7} 40`)
+    expect(outer[1].d).toBe('')
+    expect(leafletFoldEnds(900, 260, pockets, -7)[1].d).toBe(`M ${low - 7} 95 A 14 14 0 0 0 ${low + 7} 109`)
+  })
+
+  it('outlines the gap a pocket leaves, and the hole a compartment over it leaves', () => {
+    const [top, bottom] = shape.necks.map((neck) => neckPocket(rect, neck))
+    const [low, high] = [450 - NECK.half, 450 + NECK.half]
+    expect(notchPath(rect, top)).toBe(
+      `M ${low - 40} 0 L ${low - 40} 0 A 40 40 0 0 1 ${low} 40 L ${low} 95 A 7 7 0 0 0 ${low + 7} 102 ` +
+        `L ${high - 7} 102 A 7 7 0 0 0 ${high} 95 L ${high} 40 A 40 40 0 0 1 ${high + 40} 0 L ${high + 40} 0 Z`,
+    )
+    // The bottom one is a mirror image of the top one, rounded the other way in its own terms.
+    expect(notchPath(rect, bottom)).toContain(`A 40 40 0 0 0 ${low} 220 L ${low} 165 A 7 7 0 0 1 ${low + 7} 158`)
+    // Grown into the cell, and as far out: its mouth's corners less rounded, its inner ones more.
+    expect(notchPath({ ...rect, x: 10, y: 20 }, top, 10)).toBe(
+      `M ${low - 30} 10 L ${low - 30} 30 A 30 30 0 0 1 ${low} 60 L ${low} 115 A 17 17 0 0 0 ${low + 17} 132 ` +
+        `L ${high + 3} 132 A 17 17 0 0 0 ${high + 20} 115 L ${high + 20} 60 A 30 30 0 0 1 ${high + 50} 30 ` +
+        `L ${high + 50} 10 Z`,
     )
   })
 })

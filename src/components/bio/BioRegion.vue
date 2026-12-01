@@ -19,14 +19,15 @@
     data-testid="bio-region"
     :data-site="data.site ?? undefined"
   >
-    <!-- Its skin: artwork of the user's, filling it under its name -->
+    <!-- Its skin: artwork of the user's, filling it under its name; a rod's segment's, its body, clear of the neck's
+         channel -->
     <svg v-if="skin" class="bio-region__skin" :width="data.width" :height="data.height" data-testid="bio-skin">
       <image
         :href="skin.href"
-        x="0"
-        y="0"
-        :width="data.width"
-        :height="data.height"
+        :x="skinBox.x"
+        :y="skinBox.y"
+        :width="skinBox.width"
+        :height="skinBox.height"
         :preserveAspectRatio="skin.aspect"
         :opacity="skin.opacity"
       />
@@ -69,14 +70,15 @@ const skin = computed(() => skinOf(props.data.skin))
 
 /**
  * Clipped to the inside of the membrane it lies within, so neither its colour nor its skin runs over the membrane's
- * rounded corners; and a microdomain round a fold leaves the fold clear, as a rod's segment leaves its neck's notches:
- * the fold or notch is the cell's, drawn under it.
+ * rounded corners; and a microdomain round a fold leaves the fold clear, as a rod's segment leaves its neck's pockets,
+ * stopping at its body's rounded end and along the channel's wall: the fold or pocket is the cell's, drawn under it.
  */
 const clipStyle = computed(() => {
   const { clip, cutouts = [] } = props.data
   if (!clip && !cutouts.length) return undefined
   const keep = clip ? roundedRectPath(clip, clip.radius) : 'M -4 -4 H 100000 V 100000 H -4 Z'
-  const cut = cutouts.map((hole) => ` ${roundedRectPath(hole, hole.radius)}`).join('')
+  // A neck's flat pocket's hole comes as its own outline (see notchPath); a fold's is a rect rounded at its end.
+  const cut = cutouts.map((hole) => ` ${hole.d ?? roundedRectPath(hole, hole.radius)}`).join('')
   const style = { clipPath: `path(evenodd, "${keep}${cut}")` }
   if (!clip) return style
   // Its corners where they are the membrane's inside's too are rounded as those are, so its outline follows the clip.
@@ -91,6 +93,9 @@ const clipStyle = computed(() => {
   ].join(' ')
   return style
 })
+
+/** Where its skin is drawn: all of it, or its body where it is an end of a neck's bridge (see the layout's bodyOf). */
+const skinBox = computed(() => props.data.body ?? { x: 0, y: 0, width: props.data.width, height: props.data.height })
 
 /** A fold's lumen: open at the fold's mouth, rounded at its end, as the fold is. */
 const lumen = computed(() => (props.data.form === 'lumen' && props.data.lumen) || null)

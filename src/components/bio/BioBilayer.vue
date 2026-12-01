@@ -9,8 +9,8 @@
     <path v-if="tails" class="bio-bilayer__tails" :d="leafletCorners(width, height)" :pathLength="cornerLength" />
     <path class="bio-bilayer__heads" :d="leafletCorners(width, height, HEAD_OFFSET)" :pathLength="cornerLength" />
     <path class="bio-bilayer__heads" :d="leafletCorners(width, height, -HEAD_OFFSET)" :pathLength="cornerLength" />
-    <!-- Round the end of each fold, the same way -->
-    <g v-for="end in foldEnds" :key="`fold-${end.edge}`" :transform="end.transform">
+    <!-- Round the end of each fold, and the corners of a neck's pockets, the same way -->
+    <g v-for="end in foldEnds" :key="`fold-${end.key}`" :transform="end.transform">
       <path v-if="tails" class="bio-bilayer__tails" :d="end.d" :pathLength="end.lipids" />
       <path class="bio-bilayer__heads" :d="end.outer" :pathLength="end.lipids" />
       <path class="bio-bilayer__heads" :d="end.inner" :pathLength="end.lipids" />

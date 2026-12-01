@@ -2,7 +2,7 @@
   <!-- A grip on a piece that is no node of its own: a fold's far end, a tube's end or its bend, the far edge of a
        docked compartment or either end of its stretch of a side, or the far cell's side of a gap between two cells -->
   <div
-    :class="['bio-grip', `bio-grip--${data.grip}`]"
+    :class="['bio-grip', `bio-grip--${data.grip}`, { 'bio-grip--selected': selected }]"
     :title="TITLES[data.grip]"
     data-testid="bio-grip"
     :data-grip="data.grip"
@@ -13,10 +13,12 @@
 <script setup>
 defineProps({
   data: { type: Object, required: true },
+  // A fold's grip can be selected, to delete the fold with the keyboard.
+  selected: { type: Boolean, default: false },
 })
 
 const TITLES = {
-  fold: 'Drag to move the fold along its side, or change how deep it is',
+  fold: 'Drag to move the fold along its side, or change how deep it is; click to select it, and Delete removes it',
   bend: 'Drag to bend the tube through here',
   start: 'Upstream end: drag onto another compartment to join this end of the tube to it',
   end: 'Downstream end: drag onto another compartment to join this end of the tube to it',
@@ -41,6 +43,11 @@ const TITLES = {
 
 .bio-grip:hover {
   opacity: 1;
+}
+
+.bio-grip--selected {
+  opacity: 1;
+  background: var(--p-primary-color);
 }
 
 /* A compartment's far edge: a bar along it. */
