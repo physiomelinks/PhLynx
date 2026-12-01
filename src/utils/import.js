@@ -612,17 +612,6 @@ const configs = {
       },
     ],
   },
-  [IMPORT_KEYS.UNITS]: {
-    title: 'Import Units Configuration',
-    fields: [
-      {
-        key: IMPORT_KEYS.UNITS,
-        label: IMPORT_LABELS.UNITS,
-        accept: '.cellml, .xml',
-        parser: parseCellML,
-      },
-    ],
-  },
   [IMPORT_KEYS.TURTLE]: {
     title: 'Import Module Annotations',
     fields: [
