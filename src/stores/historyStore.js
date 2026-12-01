@@ -259,15 +259,19 @@ export function createHistory() {
     if (batch.length === 1 && !type) {
       _pushToStack(batch[0])
     } else {
+      // Each command finishes before the next starts. Only one that is async is waited for, so a batch of plain
+      // commands still runs all at once, with nothing seeing it half done.
+      const runAll = async (commands, step) => {
+        for (const cmd of commands) {
+          const done = cmd[step]()
+          if (done?.then) await done
+        }
+      }
       const superCommand = {
         type: type ?? 'super',
         types: batch.flatMap((cmd) => cmd.types ?? [cmd.type]),
-        redo: () => {
-          batch.forEach((cmd) => cmd.redo())
-        },
-        undo: () => {
-          ;[...batch].reverse().forEach((cmd) => cmd.undo())
-        },
+        redo: () => runAll(batch, 'redo'),
+        undo: () => runAll([...batch].reverse(), 'undo'),
       }
       _pushToStack(superCommand)
     }
