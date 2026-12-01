@@ -50,6 +50,9 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
         defaultParameters.getSet,
         preferredNamespace
       )
+      if (result.problems.length) {
+        notify.warning({ title: 'Instances Left Out', message: result.problems.join('\n') })
+      }
 
       // A parameter set's globals seed the constants not yet set.
       for (const node of result.pendingInstances.filter((instance) => instance.data.parameterisation)) {

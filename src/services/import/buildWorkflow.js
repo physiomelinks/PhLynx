@@ -65,6 +65,8 @@ export function buildInstance(
 /**
  * Builds an instance node for each instance array row, seeded with its parameter set: the row's `parameterisation`,
  * else its module's default.
+ *
+ * @returns {{pendingInstances: Array, problems: string[]}}
  */
 function buildInstances(
   instanceRefs,
@@ -77,6 +79,7 @@ function buildInstances(
   preferredNamespace
 ) {
   const pendingInstances = []
+  const problems = []
   let nodeId = getNextNodeId(currentNodes.map((n) => n.id))
 
   instanceRefs.forEach((instanceRef, index) => {
@@ -90,16 +93,16 @@ function buildInstances(
       instanceRef.module_subtype,
       preferredNamespace
     )
+    // A row the library has no one module for is left out: the dialog checks every row before an import, but a
+    // namespace cancelled while it loads leaves out the configs it brought.
+    const moduleRef = `${instanceRef.module_type}:${instanceRef.module_subtype}`
     if (ambiguous.length) {
-      console.warn(
-        `Module "${instanceRef.name}" (${instanceRef.module_type}:${instanceRef.module_subtype}) ` +
-          `is defined in several namespaces: ${ambiguous.join(', ')}`
-      )
-    } else if (!module) {
-      console.warn(
-        `No config found for module "${instanceRef.name}" ` +
-          `(module_type: ${instanceRef.module_type}, module_subtype: ${instanceRef.module_subtype})`
-      )
+      problems.push(`${instanceRef.name}: ${moduleRef} is defined in several namespaces (${ambiguous.join(', ')}).`)
+      return
+    }
+    if (!module) {
+      problems.push(`${instanceRef.name}: no module ${moduleRef} is loaded.`)
+      return
     }
 
     if (progressCallback && index === instanceRefs.length) {
@@ -124,7 +127,7 @@ function buildInstances(
     nodeId = getNextNodeId([nodeId])
   })
 
-  return pendingInstances
+  return { pendingInstances, problems }
 }
 
 function buildEdges(instanceRefs, pendingInstances) {
@@ -237,7 +240,8 @@ function buildEdges(instanceRefs, pendingInstances) {
  * @param {(mathRef: string, ref: string) => Object|null} [getParameterSet] - Gives the set an instance is seeded with.
  * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
  *   preferred where several namespaces define a row's type and subtype (see findModule).
- * @returns {{pendingInstances: Array, pendingEdges: Array}}
+ * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[]}} `problems` names the rows left out
+ *   because the library has no one module for them.
  */
 export function buildWorkflowGraph(
   instanceRefs,
@@ -249,7 +253,7 @@ export function buildWorkflowGraph(
   getParameterSet = null,
   preferredNamespace = null
 ) {
-  const pendingInstances = buildInstances(
+  const { pendingInstances, problems } = buildInstances(
     instanceRefs,
     availableModules,
     getMathAnalysis,
@@ -260,5 +264,5 @@ export function buildWorkflowGraph(
     preferredNamespace
   )
   const pendingEdges = buildEdges(instanceRefs, pendingInstances)
-  return { pendingInstances, pendingEdges }
+  return { pendingInstances, pendingEdges, problems }
 }
