@@ -324,6 +324,33 @@ describe('ImportDialog repeat drops', () => {
   })
 })
 
+describe('ImportDialog field readiness', () => {
+  it('shows no field as ready before the instance array says what it needs', async () => {
+    mountDialog()
+    await drop(dropEvent(fileEntry('config.json', CONFIG_JSON), fileEntry('heart.cellml', HEART_CELLML)))
+
+    expect(fileNames(IMPORT_KEYS.MODULE_CONFIG)).toEqual(['config.json'])
+    expect(fileNames(IMPORT_KEYS.CELLML_FILE)).toEqual(['heart.cellml'])
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(false)
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.CELLML_FILE)).toBe(false)
+  })
+
+  it('shows the fields ready once the instance array needs nothing more', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(true)
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.CELLML_FILE)).toBe(true)
+  })
+
+  it('shows a field ready in a dialog for one kind of file', async () => {
+    mountDialog(IMPORT_KEYS.MODULE_CONFIG)
+    await drop(dropEvent(fileEntry('config.json', CONFIG_JSON)))
+
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(true)
+  })
+})
+
 describe('ImportDialog connected-folder auto-fill', () => {
   it('adds only the missing files and reports them in the drop summary', async () => {
     folder.status.value = 'connected'

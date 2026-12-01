@@ -719,12 +719,14 @@ const isFieldReady = (fieldKey) => {
     return true
   }
 
+  // Not ready until checked; a check that lists nothing missing, as for a dialog of one kind of file, finds it ready.
+  const missing = importReadiness.value?.missingResources
   if (fieldKey === IMPORT_KEYS.MODULE_CONFIG) {
-    return !(importReadiness.value?.missingResources?.modules.size > 0 ?? true)
+    return Boolean(importReadiness.value) && (missing?.modules.size ?? 0) === 0
   }
 
   if (fieldKey === IMPORT_KEYS.CELLML_FILE) {
-    return !(importReadiness.value?.missingResources?.math.size > 0 ?? true)
+    return Boolean(importReadiness.value) && (missing?.math.size ?? 0) === 0
   }
 
   return true
