@@ -67,23 +67,40 @@ function convertPorts(oldData) {
 // Legacy port uids are only unique within a node: a copied node keeps its original's.
 const portKey = (nodeId, uid) => `${nodeId}:${uid}`
 
-function convertHandles(oldNodeId, oldData, uidMap) {
+// The port keys an edge uses, as `nodeId:uid`.
+function connectedPortKeys(edges) {
+  const keys = new Set()
+  const add = (nodeId, handle) => {
+    if (handle) keys.add(portKey(nodeId, handle.startsWith('port_') ? handle.slice(5) : handle))
+  }
+  for (const edge of edges) {
+    add(edge.source, edge.sourceHandle)
+    add(edge.target, edge.targetHandle)
+  }
+  return keys
+}
+
+// Ports an edge uses take the slots first. When a side runs out, a connected port still gets a handle of its own,
+// so its edge is not left pointing at nothing; an unconnected port is dropped.
+function convertHandles(oldNodeId, oldData, uidMap, connectedKeys) {
   const migratedHandles = buildGhostHandles()
-  for (const port of oldData.ports) {
-    const oldUid = port.uid
-    const centralGhost = findMostCentralGhostHandle(port.side, migratedHandles)
-    if (!centralGhost) continue
-    uidMap[portKey(oldNodeId, oldUid)] = centralGhost.uid
-    const handle = migratedHandles.find((h) => h.uid === centralGhost.uid)
-    if (handle) {
-      handle.variant = HANDLE_VARIANT.DEFAULT
-      handle.type = port.type
+  const isConnected = (port) => connectedKeys.has(portKey(oldNodeId, port.uid))
+  const ports = [...(oldData.ports ?? [])].sort((a, b) => isConnected(b) - isConnected(a))
+  for (const port of ports) {
+    let handle = findMostCentralGhostHandle(port.side, migratedHandles)
+    if (!handle) {
+      if (!isConnected(port)) continue
+      handle = { uid: crypto.randomUUID(), side: port.side, name: '' }
+      migratedHandles.push(handle)
     }
+    uidMap[portKey(oldNodeId, port.uid)] = handle.uid
+    handle.variant = HANDLE_VARIANT.DEFAULT
+    handle.type = port.type
   }
   return migratedHandles
 }
 
-function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, moduleRefByConfig) {
+function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, moduleRefByConfig, connectedKeys) {
   const oldData = node.data || {}
   const nodeName = oldData.name
 
@@ -100,7 +117,7 @@ function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, modu
       moduleRefByConfig.get(legacyConfigKey(sourceFile, componentName, oldData.configIndex)) ?? `${moduleType}:${bcType}`,
     variables: mergeVariables(oldData, nodeName, globalConstantNames, paramLookup),
     ports: convertPorts(oldData),
-    handles: convertHandles(node.id, oldData, uidMap),
+    handles: convertHandles(node.id, oldData, uidMap, connectedKeys),
   }
   // The MVP's node colour category; the colour theme now maps it to a colour.
   if (oldData.domainType) newData.domainType = oldData.domainType
@@ -653,8 +670,9 @@ function migrateLegacyTo1_0_0(doc) {
   const uidMap = {}
 
   const { modules, moduleRefByConfig } = extractModulesToModuleRefs(oldStore.availableModules)
+  const connectedKeys = connectedPortKeys(oldEdges)
   const newNodes = oldNodes.map((n) =>
-    convertNode(n, idMap[n.id], globalConstantNames, paramLookup, uidMap, moduleRefByConfig)
+    convertNode(n, idMap[n.id], globalConstantNames, paramLookup, uidMap, moduleRefByConfig, connectedKeys)
   )
 
   const newEdges = oldEdges.map((e) => convertEdge(e, idMap, uidMap))
