@@ -2343,7 +2343,7 @@ function resizeDraft(params) {
   // resized.
   const rectsOf = (resized) => {
     const valid = validatePieces(resized).pieces
-    return valid && layoutPieces(valid).rects
+    return valid && layoutPieces(valid, sceneOptions()).rects
   }
   const raw = resizeFrame(base, piece, params, rects, { rectsOf, pushed })
   return raw && validatePieces(raw).pieces
