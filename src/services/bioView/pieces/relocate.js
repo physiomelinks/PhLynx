@@ -6,10 +6,10 @@
  */
 
 import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
-import { cutStretch, refluxTubes } from './edits.js'
+import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
-import { dockShapeOf, topologyOf } from './topology.js'
+import { dockShapeOf, isLumen, topologyOf } from './topology.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
 const ZONE_INSET = 8
@@ -28,7 +28,8 @@ const containerOf = (piece) => containerIdOf(piece) ?? null
  * What is lifted with a piece: a compartment or process zone itself, or a cell whole (its membrane, taken for a
  * compartment that fills one) with every cell joined to it by gap junctions, which are never pulled apart; and with
  * each, all that stands in it, is a fold of it, or is docked to it and to nothing left behind. A compartment docked
- * to something left behind as well stays against that. Tubes are not lifted: they keep their ends.
+ * to something left behind as well stays against that, even where it stands in what is lifted, as a fold's lumen
+ * does in the fluid out from its cell. Tubes are not lifted: they keep their ends.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id
@@ -60,8 +61,9 @@ export function liftedWith(pieces, id, nameOf) {
   const tops = piece.kind === 'membrane' ? topology.junctionGroupOf(piece.id) : [piece.id]
   const ids = new Set(tops)
   for (const top of tops) for (const enclosed of byId.get(top).encloses ?? []) ids.add(enclosed)
+  const isDockedBehind = (each) => (each.docks ?? []).some((dock) => !ids.has(dock.on))
   const goesWith = (each) =>
-    ids.has(each.parent) ||
+    (ids.has(each.parent) && !isDockedBehind(each)) ||
     (isWithinPiece(each) && ids.has(each.compartment)) ||
     (each.kind === 'fold' && ids.has(each.membrane)) ||
     (!!each.docks?.length && each.docks.every((dock) => ids.has(dock.on)))
@@ -183,6 +185,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
     }
   }
   refluxTubes(raw, lifted.ids)
+  rehomeLumens(raw)
   return { pieces: raw, id: lifted.root }
 }
 
@@ -236,6 +239,7 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   if (face === 'inside' && !bulk) membrane.encloses.push(id)
   cutStretch(membrane, validated, side, from, to, id, root.label)
   refluxTubes(raw, lifted.ids)
+  rehomeLumens(raw)
   return { pieces: raw, id }
 }
 
@@ -281,6 +285,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const sides = new Set(docks.map((dock) => dock.side))
   const hosts = new Set(docks.map((dock) => dock.on))
   const between = `${name} lies between what it is against, and ${holds}.`
+  if (isLumen(compartment, byId)) return `${name} fills a fold, and can’t hold other pieces.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
   if (!isOutside && docks.some((dock) => dock.face === 'outside')) return between
   // Along the same side of several cells it is a band over them, which reaches as far out as it needs to.

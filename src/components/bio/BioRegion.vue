@@ -8,11 +8,13 @@
         'bio-region--selected': selected,
         'bio-region--template': data.instance,
         'bio-region--inner': data.form === 'inner',
+        'bio-region--lumen': !!lumen,
+        'bio-region--lumen-across': lumen && (lumen.edge === 'top' || lumen.edge === 'bottom'),
         'bio-region--tube': data.shape === 'tube',
         'bio-region--tinting': !!tintOf,
       },
     ]"
-    :style="[clipStyle, tintStyle]"
+    :style="[clipStyle, lumenStyle, tintStyle]"
     :data-tint="tintStyle ? data.tint : undefined"
     data-testid="bio-region"
     :data-site="data.site ?? undefined"
@@ -87,6 +89,22 @@ const clipStyle = computed(() => {
     round(clip.x, clip.y + clip.height - height),
   ].join(' ')
   return style
+})
+
+/** A fold's lumen: open at the fold's mouth, rounded at its end, as the fold is. */
+const lumen = computed(() => (props.data.form === 'lumen' && props.data.lumen) || null)
+const lumenStyle = computed(() => {
+  if (!lumen.value) return undefined
+  const { edge, radius } = lumen.value
+  const end = `${Math.max(0, radius)}px`
+  // Corners clockwise from the top left; the end is across from the side the fold dips in from.
+  const corners = {
+    top: ['0', '0', end, end],
+    bottom: [end, end, '0', '0'],
+    left: ['0', end, end, '0'],
+    right: [end, '0', '0', end],
+  }[edge]
+  return corners ? { borderRadius: corners.join(' ') } : undefined
 })
 
 /** Where the layout found room for its name, clear of the compartments nested in it (see regionNameAt). */
@@ -197,6 +215,27 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
   z-index: -1;
   border-radius: inherit;
   background: var(--p-content-background);
+}
+
+/*
+ * A fold's lumen: its colour is the fold's own, which its cell fills in, so it is drawn clear over that. Its name runs
+ * along the fold, down one dipping in from a top or bottom side.
+ */
+.bio-region.bio-region--lumen {
+  background: transparent;
+}
+
+.bio-region--lumen .bio-region__label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+}
+
+.bio-region--lumen-across .bio-region__label {
+  writing-mode: vertical-rl;
 }
 
 /* While a species tints the compartments holding it, none keeps its own colour, so a tint means the same everywhere */

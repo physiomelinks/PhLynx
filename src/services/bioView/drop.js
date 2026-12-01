@@ -152,7 +152,11 @@ export function dropSites(sites, dragged = null) {
       targets.push({ ...base, type: 'area', area: 'membrane', rect: site.rect })
       continue
     }
-    const inner = { ...(site.inner && { inner: true }), ...(site.joint && { joint: true }) }
+    const inner = {
+      ...(site.inner && { inner: true }),
+      ...(site.lumen && { lumen: true }),
+      ...(site.joint && { joint: true }),
+    }
     targets.push({ ...base, type: 'area', area: role === 'cytosol' ? 'cell' : 'compartment', rect: site.rect, ...inner })
   }
   return targets
@@ -257,6 +261,9 @@ export function nearestSite(targets, point, snap = 60, { areas = true, membrane 
   if (best && best.distance <= AREA_SNAP) return best
   const covering = targets.find((target) => target.type === 'slot' && onSlot(target, point))
   if (covering) return { ...covering, distance: Math.hypot(covering.x - point.x, covering.y - point.y) }
+  // In a compartment that fills a fold's lumen, that compartment, once the slots down its walls have had their chance.
+  const lumen = targets.find((target) => target.type === 'area' && target.lumen && contains(target.rect, point))
+  if (lumen) return lumen
   // On a fold, lumen or walls, the nearest place down its walls: a fold is membrane, though inside its cell's rect.
   const folded = targets
     .filter((target) => target.type === 'slot' && target.foldRect && contains(target.foldRect, point))

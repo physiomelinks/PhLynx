@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import {
   addCompartment,
+  addDock,
+  dockInLumen,
   mergeFreeSpans,
+  rehomeLumens,
+  removeDock,
   relabelPiece,
   removePieces,
   removedWith,
@@ -54,6 +58,69 @@ describe('relabelPiece and skinPiece', () => {
     expect(byId(skinned, 'sarcolemma').skin).toMatchObject({ ref: 'myocyte', mode: 'cover' })
     expect(byId(valid(skinPiece(skinned, 'sarcolemma', null)), 'sarcolemma').skin).toBeUndefined()
     expect(skinPiece(cardiomyocyte, 't-tubule', { ref: 'x' })).toBeNull()
+  })
+})
+
+describe('dockInLumen', () => {
+  it('fills a fold’s lumen, standing in the fluid out from its side, in its colour, and meets the fold’s walls', () => {
+    const amber = valid(
+      writtenPieces(cardiomyocyte).map((piece) => (piece.id === 'extracellular' ? { ...piece, tone: 'amber' } : piece)),
+    )
+    const { pieces: raw, id } = dockInLumen(amber, { fold: 't-tubule' })
+    const pieces = valid(raw)
+    expect(byId(pieces, id)).toMatchObject({
+      label: 'Lumen',
+      parent: 'extracellular',
+      tone: 'amber',
+      docks: [{ on: 't-tubule', face: 'outside' }],
+    })
+    expect(topologyOf(pieces).outsideOf('t-tubule')).toEqual([id])
+    expect(topologyOf(pieces).insideOf('t-tubule')).toBe('cleft')
+  })
+
+  it('stands where the fold’s membrane does, in no colour of its own, with nothing out from its side', () => {
+    const bare = valid(writtenPieces(cardiomyocyte).filter((piece) => piece.id !== 'extracellular'))
+    const { pieces: raw, id } = dockInLumen(bare, { fold: 't-tubule' })
+    expect(byId(raw, id).parent).toBeUndefined()
+    expect(byId(raw, id).tone).toBeUndefined()
+    expect(valid(raw)).toBeTruthy()
+  })
+
+  it('refuses a fold whose lumen is filled, and what is no fold', () => {
+    const filled = valid(dockInLumen(cardiomyocyte, { fold: 't-tubule' }).pieces)
+    expect(dockInLumen(filled, { fold: 't-tubule' })).toMatchObject({
+      pieces: null,
+      error: 'T-tubule’s lumen is filled already.',
+    })
+    expect(dockInLumen(cardiomyocyte, { fold: 'sarcolemma' }).pieces).toBeNull()
+  })
+})
+
+describe('rehomeLumens', () => {
+  const lumen = { id: 'lumen', kind: 'compartment', label: 'Lumen', docks: [{ on: 't-tubule', face: 'outside' }] }
+
+  it('moves a lumen out of a fluid no longer out from its fold’s side, to where the membrane stands', () => {
+    // The fluid is out from the cell's top and right; it loses its top, which the fold dips in from.
+    const dock = { on: 'sarcolemma', side: 'right', face: 'outside' }
+    const two = valid(addDock(cardiomyocyte, 'extracellular', dock).pieces)
+    const filled = valid([...writtenPieces(two), { ...lumen, parent: 'extracellular' }])
+    const left = removeDock(filled, 'extracellular', 0)
+    expect(byId(left, 'lumen').parent).toBeUndefined()
+    expect(valid(left)).toBeTruthy()
+  })
+
+  it('leaves a lumen that may stand where it does', () => {
+    const raw = [...writtenPieces(cardiomyocyte), { ...lumen, parent: 'extracellular' }]
+    expect(byId(rehomeLumens(raw), 'lumen').parent).toBe('extracellular')
+    const free = [...writtenPieces(cardiomyocyte), { ...lumen }]
+    expect(byId(rehomeLumens(free), 'lumen').parent).toBeUndefined()
+  })
+
+  it('keeps a lumen when the fluid it stands in is removed, standing where the membrane does', () => {
+    const filled = valid([...writtenPieces(cardiomyocyte), { ...lumen, parent: 'extracellular' }])
+    const { pieces: raw, removed } = removePieces(filled, ['extracellular'])
+    expect([...removed]).toEqual(['extracellular'])
+    expect(byId(valid(raw), 'lumen').parent).toBeUndefined()
   })
 })
 

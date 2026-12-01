@@ -185,6 +185,14 @@ describe('docking a compartment to a second membrane side or fold', () => {
     expect(resolveExtraDock(scene, id, { x: -5000, y: -5000 })).toBeNull()
   })
 
+  it('offers no fold’s lumen: a compartment of its own fills that (see dropping a compartment)', () => {
+    const { pieces, id } = cleftAgainstSr()
+    const scene = dropScene(pieces)
+    const lumen = scene.folds.get('t-tubule')
+    expect(resolveExtraDock(scene, id, { x: lumen.x + lumen.width / 2, y: lumen.y + lumen.height / 2 })).toBeNull()
+    expect(resolveExtraDock(scene, id, { x: lumen.x + 4, y: lumen.y + lumen.height / 2 })).toBeNull()
+  })
+
   it('refuses another cell’s side that doesn’t face the one it is against, and takes one that does', () => {
     const cell = (id, x, y) => [
       { id, kind: 'compartment', label: id.toUpperCase() },

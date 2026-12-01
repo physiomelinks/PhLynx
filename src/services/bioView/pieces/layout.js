@@ -36,7 +36,7 @@ import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
 import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
 import { dragModeOf } from './moves.js'
-import { dockShapeOf, spanPath, topologyOf } from './topology.js'
+import { dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
 /** The key a piece's place has in the view's layout. */
@@ -1457,6 +1457,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   // Docked compartments, drawn from their docks: inside ones in from the stretches they are docked to, outside ones
   // out from them.
   const cutouts = new Map()
+  /** By a fold's lumen's id (see isLumen): the side its fold dips in from, and how rounded its end is. */
+  const lumens = new Map()
   /** By compartment id: the inside of the membrane it is docked within, as a rounded rect in its own coordinates. */
   const clips = new Map()
   /**
@@ -1573,8 +1575,10 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         const { rect, pocket } = found
         const { edge, at, half, depth } = pocket
         if (dock.face === 'outside') {
-          // Its lumen: the fold itself.
-          parts.push(foldBox(rect, edge, [at - half, -INNER_INSET], [at + half, depth]))
+          // Its lumen: the fold from its mouth, INNER_INSET in from its walls and its rounded end, so they are drawn
+          // whole round it.
+          parts.push(foldBox(rect, edge, [at - half + INNER_INSET, 0], [at + half - INNER_INSET, depth - INNER_INSET]))
+          if (compartment.docks.length === 1) lumens.set(compartment.id, { edge, radius: half - INNER_INSET })
         } else {
           const reach = compartment.depth ?? FOLD_REACH
           const box = foldBox(
@@ -1987,6 +1991,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const inner = !!innerDock
     const host = inner && byId.get(innerDock.on)
     const hostMembrane = host && (host.kind === 'fold' ? host.membrane : host.id)
+    // A fold's lumen is drawn over its cell, between the fold's walls, under its membrane and proteins.
+    const lumen = isLumen(compartment, byId) && lumens.get(compartment.id)
     const key = keyOfCompartment(compartment.id)
     places.set(key, {
       kind: 'region',
@@ -2000,13 +2006,17 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       site: sitePath(compartment),
       empty: !occupantOf(compartment.id),
       tone: compartment.tone,
-      form: inner ? 'inner' : isDocked(compartment) ? 'band' : 'free',
-      // What it is drawn within: the cell it is docked inside, else the compartment it stands in.
+      form: inner ? 'inner' : lumen ? 'lumen' : isDocked(compartment) ? 'band' : 'free',
+      // What it is drawn within: the cell it is docked inside, or whose fold it fills, else the compartment it stands
+      // in.
       ...(inner
         ? { parent: cellKeyOf(hostMembrane) }
-        : compartment.parent && { parent: keyOfCompartment(compartment.parent) }),
+        : lumen
+          ? { parent: cellKeyOf(byId.get(compartment.docks[0].on).membrane), lumen }
+          : compartment.parent && { parent: keyOfCompartment(compartment.parent) }),
       // Named along the side it lies against; one round a membrane, or on more than two sides, in its own corner.
       ...(isDocked(compartment) &&
+        !lumen &&
         new Set(compartment.docks.map((dock) => dock.side)).size <= 2 && {
           edge: compartment.docks.find((dock) => dock.side)?.side ?? 'top',
         }),
@@ -2018,7 +2028,12 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     })
     // One within a membrane is told from the cell round it by being the smaller (see nearestSite).
     if (compartment.site !== false) {
-      offer(compartment.id, 'region', 'single', compartment.label, key, { key, rect, ...(inner && { inner: true }) })
+      offer(compartment.id, 'region', 'single', compartment.label, key, {
+        key,
+        rect,
+        ...(inner && { inner: true }),
+        ...(lumen && { lumen: true }),
+      })
     }
   }
 

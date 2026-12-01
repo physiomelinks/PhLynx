@@ -10,7 +10,7 @@ import { IMAGE_LABEL, LIMITS, SIDES, ZONE_LABEL, isWithinPiece } from './constan
 const NO_SKIN_REF = 'none'
 import { writtenPieces } from './model.js'
 import { freeId } from './stamp.js'
-import { topologyOf } from './topology.js'
+import { isLumen, lumenParents, topologyOf } from './topology.js'
 
 /** How near a compartment's edge must be to its enclosure's to count as meeting it. */
 const MEETS = 2
@@ -312,6 +312,56 @@ export function removeDock(pieces, compartmentId, index) {
   const compartment = raw.find((piece) => piece.id === compartmentId)
   if (!compartment?.docks || compartment.docks.length < 2 || !compartment.docks[index]) return null
   compartment.docks.splice(index, 1)
+  rehomeLumens(raw)
+  return raw
+}
+
+/**
+ * Docks a new compartment in a fold's lumen, out from its walls, as a T-tubule's lumen is: standing in the compartment
+ * docked out from the side the fold dips in from, in its colour, where there is one; else where the fold's membrane
+ * stands. The fold's walls are its site already.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {{fold: string, label?: string}} options
+ * @returns {{pieces: Array<Object>|null, id: string|null, error?: string}} Raw, for validatePieces.
+ */
+export function dockInLumen(pieces, { fold: foldId, label }) {
+  const fold = pieces.find((piece) => piece.id === foldId)
+  if (fold?.kind !== 'fold') return { pieces: null, id: null, error: 'Only a fold has a lumen to fill.' }
+  if (pieces.some((piece) => (piece.docks ?? []).some((dock) => dock.on === foldId && dock.face === 'outside'))) {
+    return { pieces: null, id: null, error: `${fold.label}’s lumen is filled already.` }
+  }
+  const [beside, outside] = lumenParents(pieces, foldId)
+  const parent = outside ?? beside
+  const tone = outside && pieces.find((piece) => piece.id === outside).tone
+  const id = freeId('lumen', taken(pieces))
+  const piece = {
+    id,
+    kind: 'compartment',
+    label: label ?? numbered(pieces, 'compartment', 'Lumen'),
+    ...(parent && { parent }),
+    ...(tone && { tone }),
+    docks: [{ on: foldId, face: 'outside' }],
+  }
+  return { pieces: [...copy(pieces), piece], id }
+}
+
+/**
+ * Gives each fold's lumen (see isLumen) that stands where it no longer may, as one in a compartment no longer docked
+ * out from the side its fold dips in from does, the place its fold's membrane stands in (see lumenParents).
+ *
+ * @param {Array<Object>} raw - Changed in place.
+ * @returns {Array<Object>} The same.
+ */
+export function rehomeLumens(raw) {
+  const byId = new Map(raw.map((piece) => [piece.id, piece]))
+  for (const piece of raw) {
+    if (piece.kind !== 'compartment' || !isLumen(piece, byId)) continue
+    const parents = lumenParents(raw, piece.docks[0].on)
+    if (!parents.length || parents.includes(piece.parent ?? null)) continue
+    if (parents[0]) piece.parent = parents[0]
+    else delete piece.parent
+  }
   return raw
 }
 
@@ -688,8 +738,9 @@ export function removedWith(pieces, ids) {
   // A compartment a membrane encloses, docked inside it (a segment of a cell with no single inside), stays when the
   // membrane goes, as the compartment it encloses does.
   const enclosedBy = (on, id) => byId.get(on)?.kind === 'membrane' && byId.get(on).encloses.includes(id)
+  // A fold's lumen stays while its fold does, though what it stands in goes: it stands where the fold's membrane does.
   const dependsOnGoing = (piece) =>
-    going.has(piece.parent) ||
+    (going.has(piece.parent) && !isLumen(piece, byId)) ||
     (piece.kind === 'tube' && piece.ends.some((end) => going.has(end))) ||
     (isWithinPiece(piece) && going.has(piece.compartment)) ||
     (piece.kind === 'fold' && going.has(piece.membrane)) ||
@@ -756,6 +807,7 @@ export function removePieces(pieces, ids, { rects } = {}) {
     if (docks.length) inside.docks = docks
     else delete inside.docks
   }
+  rehomeLumens(raw)
 
   return { pieces: raw, removed }
 }

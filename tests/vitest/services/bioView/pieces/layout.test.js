@@ -950,6 +950,50 @@ describe('a compartment docked to a membrane side and a fold', () => {
   })
 })
 
+describe('a compartment in a fold’s lumen', () => {
+  const filled = [
+    ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+    {
+      id: 'lumen',
+      kind: 'compartment',
+      label: 'Lumen',
+      parent: 'extracellular',
+      tone: 'rose',
+      docks: [{ on: 't-tubule', face: 'outside' }],
+    },
+  ]
+
+  it('is drawn between the fold’s walls, INNER_INSET in from them and its end, over the cell', () => {
+    const layout = laidOut(filled)
+    const cell = layout.places.get(pieceKey('sarcolemma'))
+    const { at, half, depth } = cell.folds[0]
+    expect(rectOf(layout, 'lumen')).toEqual({
+      x: cell.rect.x + at - half + INNER_INSET,
+      y: cell.rect.y,
+      width: 2 * (half - INNER_INSET),
+      height: depth - INNER_INSET,
+    })
+    expect(layout.places.get(pieceKey('lumen'))).toMatchObject({
+      kind: 'region',
+      form: 'lumen',
+      parent: pieceKey('sarcolemma'),
+      lumen: { edge: 'top', radius: half - INNER_INSET },
+      tone: 'rose',
+    })
+    expect(layout.places.get(pieceKey('lumen')).edge).toBeUndefined()
+    // The cell fills its fold in the lumen's colour.
+    expect(cell.folds[0].tone).toBe('rose')
+    // A drop in it is told from its cell's by its being a lumen.
+    expect(layout.sites.find((site) => site.path === 'lumen')).toMatchObject({ lumen: true })
+  })
+
+  it('moves nothing else', () => {
+    const without = laidOut(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const layout = laidOut(filled)
+    for (const [id, rect] of without.rects) expect(layout.rects.get(id), id).toEqual(rect)
+  })
+})
+
 describe('a docked compartment with something standing in it', () => {
   const frame = { x: 100, y: 100, width: 420, height: 300 }
   const cell = (extra) => [

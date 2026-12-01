@@ -17,6 +17,7 @@ import {
   addTube,
   addZone,
   dockCompartment,
+  dockInLumen,
   encloseCompartment,
   freeStretch,
   joinsTwoCells,
@@ -287,6 +288,23 @@ function frameBeside(point, size, within, scene, hostId) {
 }
 
 function resolveCompartment(scene, point) {
+  // In a fold, between its walls: its lumen, which one compartment fills.
+  for (const [id, rect] of scene.folds ?? []) {
+    if (!contains(rect, point)) continue
+    const fold = scene.byId.get(id)
+    const isFilled = scene.pieces.some((piece) =>
+      (piece.docks ?? []).some((dock) => dock.on === id && dock.face === 'outside'),
+    )
+    if (isFilled) {
+      return { key: `compartment|lumen-full|${id}`, invalid: `${shown(scene, fold)}’s lumen is filled already.` }
+    }
+    return {
+      key: `compartment|lumen|${id}`,
+      label: `In ${shown(scene, fold)}’s lumen`,
+      highlights: [{ type: 'rect', rect }],
+      apply: (pieces) => dockInLumen(pieces, { fold: id }),
+    }
+  }
   const by = membraneSideAt(scene, point, DOCK_BAND)
   if (by) {
     const { membrane, side, face, at, rect } = by
@@ -550,26 +568,23 @@ export function resolveExtraDock(scene, compartmentId, point) {
   const compartment = scene.byId.get(compartmentId)
   if (!compartment?.docks?.length) return null
   const has = (on, side) => compartment.docks.some((dock) => dock.on === on && (dock.side ?? null) === (side ?? null))
-  // The nearest fold wall: in its lumen, its outer face; beside it, in the cell, its inner face.
+  // The nearest fold wall, beside it in the cell: its inner face. A fold's lumen is filled by a compartment of its
+  // own, dropped there (see resolveCompartment).
   let fold = null
   for (const [id, rect] of scene.folds ?? []) {
-    if (has(id)) continue
+    if (has(id) || contains(rect, point)) continue
     const distance = edgeDistance(rect, point)
-    const inLumen = contains(rect, point)
     // Beside its walls means in its cell, not out past its mouth.
     const cell = scene.rects.get(scene.byId.get(id)?.membrane)
-    if (distance > DOCK_BAND || (!inLumen && !(cell && contains(cell, point)))) continue
-    if (!fold || distance < fold.distance) fold = { id, rect, distance, face: inLumen ? 'outside' : 'inside' }
+    if (distance > DOCK_BAND || !(cell && contains(cell, point))) continue
+    if (!fold || distance < fold.distance) fold = { id, rect, distance, face: 'inside' }
   }
   const by = membraneSideAt(scene, point, DOCK_BAND, (membrane, side) => !has(membrane.id, side))
   if (fold && (!by || fold.distance <= by.score)) {
     const target = scene.byId.get(fold.id)
     return {
       key: `dock|${compartmentId}|${fold.id}|${fold.face}`,
-      label:
-        fold.face === 'inside'
-          ? `Also against ${shown(scene, target)}, round its walls`
-          : `Also against ${shown(scene, target)}, in its lumen`,
+      label: `Also against ${shown(scene, target)}, round its walls`,
       highlights: [{ type: 'rect', rect: fold.rect }],
       apply: (pieces) => addDock(pieces, compartmentId, { on: fold.id, face: fold.face }),
     }
