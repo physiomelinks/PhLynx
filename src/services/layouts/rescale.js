@@ -17,7 +17,7 @@ export async function runRescaleLayout(nodes, aspectRatio = RESCALE_ASPECT_RATIO
 
         // Scale x and y independently due to typical wide aspect ratio
         const xCentre = (xMax + xMin) / 2
-        const yCentre = (yMax - yMin) / 2
+        const yCentre = (yMax + yMin) / 2
 
         const xRange = xMax - xMin || 1
         const yRange = yMax - yMin || 1
