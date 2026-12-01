@@ -484,7 +484,13 @@ import { editSidecar, listOtherTriples } from '../../services/annotations/sideca
 import { propertyUnitsProblem } from '../../services/annotations/propertyUnits'
 import { parseSpeciesTerm, searchSpecies } from '../../services/annotations/species'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { createDebouncedSearch, lookupTerm, searchCellularComponents, searchChebi } from '../../services/ontology/ols'
+import {
+  createDebouncedSearch,
+  isAbortError,
+  lookupTerm,
+  searchCellularComponents,
+  searchChebi,
+} from '../../services/ontology/ols'
 import { ensureCachedLabelSource, isObsoleteTerm } from '../../services/ontology/termCache'
 import { searchUniprot } from '../../services/ontology/uniprot'
 import {
