@@ -4,6 +4,7 @@ import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pie
 import {
   addCompartment,
   addDock,
+  addFold,
   dockInLumen,
   freeStretch,
   mergeFreeSpans,
@@ -453,5 +454,15 @@ describe('a new piece’s label', () => {
     expect(label([])).toBe('Compartment')
     // A renamed one that only starts like it does not count.
     expect(label([box('a', 'Compartments of the gut')])).toBe('Compartment')
+  })
+})
+
+describe('addFold', () => {
+  it('refuses a membrane that is not there, as addDock does', () => {
+    expect(addFold(cardiomyocyte, { membrane: 'no-such-membrane', side: 'top', at: 0.5 })).toEqual({
+      pieces: null,
+      id: null,
+      error: expect.any(String),
+    })
   })
 })

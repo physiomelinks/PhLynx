@@ -591,8 +591,9 @@ export const hasFoldOn = (pieces, membrane, side) =>
  */
 export function addFold(pieces, { membrane, side, at }) {
   const membranePiece = pieces.find((piece) => piece.id === membrane)
+  if (!membranePiece?.sides) return { pieces: null, id: null, error: 'Only a membrane can take a fold.' }
   if (hasFoldOn(pieces, membrane, side)) {
-    return { pieces: null, id: null, error: `${membranePiece?.label ?? 'It'} has a fold on that side already.` }
+    return { pieces: null, id: null, error: `${membranePiece.label ?? 'It'} has a fold on that side already.` }
   }
   const ids = taken(pieces)
   for (const span of Object.values(membranePiece.sides).flat()) ids.add(span.id)

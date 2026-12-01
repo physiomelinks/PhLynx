@@ -134,7 +134,8 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
     const copy = JSON.parse(JSON.stringify(library))
     copy.id = libraryId
     copy.skins.forEach((skin, i) => (skin.id = skinIds[i]))
-    const { library: local } = validateSkinLibrary(copy, { allowLocalId: true })
+    const { library: local, errors: invalid } = validateSkinLibrary(copy, { allowLocalId: true })
+    if (!local) return { library: null, errors: invalid, warnings }
     localLibraries.value = [...localLibraries.value, local]
     return { library: local, errors, warnings: keep(warnings) }
   }
