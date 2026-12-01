@@ -1793,6 +1793,23 @@ const onImportConfirm = (importPayload, updateProgress) =>
   holdLinkReports(() => runImportConfirm(importPayload, updateProgress))
 
 async function runImportConfirm(importPayload, updateProgress) {
+  // The dialog stays locked until it is told the import has ended, however it ends.
+  try {
+    await importFromDialog(importPayload, updateProgress)
+  } catch (error) {
+    notify.error({ title: 'Import Failed', message: error.message })
+  } finally {
+    importDialogRef.value?.finishLoading()
+  }
+}
+
+/**
+ * Imports the dialog's files, as its import mode says.
+ *
+ * @param {Map<string, Map<string, Object>>} importPayload - Files by field.
+ * @param {(text: string) => void} updateProgress
+ */
+async function importFromDialog(importPayload, updateProgress) {
   // The built-in library loads in the libCellML worker: imports land after it, and CellDL converts against its units.
   await builtInLibraryReady
   if (currentImportMode.value.key === IMPORT_KEYS.INSTANCE_ARRAY) {
@@ -1933,10 +1950,6 @@ async function runImportConfirm(importPayload, updateProgress) {
         message: error.message,
       })
     }
-  }
-
-  if (importDialogRef.value) {
-    importDialogRef.value.finishLoading()
   }
 }
 

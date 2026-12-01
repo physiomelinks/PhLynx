@@ -1205,7 +1205,14 @@ const handleConfirm = async () => {
 
   await new Promise((resolve) => setTimeout(resolve, 50))
 
-  await commitStagedFiles()
+  try {
+    await commitStagedFiles()
+  } catch (error) {
+    // Nothing has been sent to import yet, so the dialog stays open with the files still staged.
+    isLoading.value = false
+    notify.error({ title: 'Import Failed', message: error.message })
+    return
+  }
 
   const importPayload = new Map()
   displayFields.value.forEach((field) => {

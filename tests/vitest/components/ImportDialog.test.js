@@ -198,6 +198,22 @@ describe('ImportDialog instance-array folder drop', () => {
     expect(wrapper.vm.stagedFiles.mathFiles.map((f) => f.filename)).toEqual(['b/heart.cellml'])
   })
 
+  it('unlocks and says why when staging the files for import throws', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+    const { useLibraryStore } = await import('../../../src/stores/libraryStore')
+    vi.spyOn(useLibraryStore(), 'addMathFile').mockImplementation(() => {
+      throw new Error('bad math')
+    })
+
+    await wrapper.vm.handleConfirm()
+    await flushPromises()
+
+    expect(wrapper.vm.isBusy).toBe(false)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(toasts()).toContainEqual(expect.objectContaining({ type: 'error', title: 'Import Failed', message: 'bad math' }))
+  })
+
   it('locks the dialog while a drop is being read', async () => {
     mountDialog()
     let release
