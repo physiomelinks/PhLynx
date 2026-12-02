@@ -747,23 +747,6 @@ defineExpose({ flushPendingRenames })
   gap: 8px;
 }
 
-.managed-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background-color: color-mix(in srgb, var(--p-primary-color, #3b82f6) 10%, transparent);
-  font-size: var(--dlg-fs-tiny);
-  color: var(--p-text-muted-color);
-}
-
-.managed-hint .pi {
-  font-size: 0.85em;
-  color: var(--p-primary-color, #3b82f6);
-}
-
 .name-cell {
   display: flex;
   align-items: center;

@@ -50,7 +50,7 @@ import { notify } from '../utils/notify'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
-import Select from 'primevue/select' // Use 'primevue/dropdown' if using PrimeVue v3
+import Select from 'primevue/select'
 
 const { getNodes } = useVueFlow(FLOW_IDS.MACRO)
 const selectedId = ref('')

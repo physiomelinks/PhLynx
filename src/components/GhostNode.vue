@@ -1,6 +1,6 @@
 <template>
   <div class="ghost-node" :style="nodeStyle">
-    <Card class="ghost-card" shadow="hover" style="height: 100%; box-sizing: border-box">
+    <Card class="ghost-card" style="height: 100%; box-sizing: border-box">
       <template #title>
         <div class="module-name">
           <span class="ghost-icon">👻</span>

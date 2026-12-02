@@ -23,7 +23,6 @@
 
       <TabPanel header="Ports">
         <DataTable
-          ref="portTable"
           :value="moduleData?.ports"
           :scrollable="true"
           scrollHeight="400px"
@@ -94,7 +93,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue'])
 
-const portTable = ref(null)
 const activeTabIndex = ref(0)
 
 const visible = computed({
@@ -105,9 +103,6 @@ const visible = computed({
 watch(visible, (newVal) => {
   if (newVal) {
     activeTabIndex.value = 0
-    if (portTable.value?.resetSort) {
-      portTable.value.resetSort()
-    }
   }
 })
 </script>

@@ -62,7 +62,6 @@
                 :id="props.id"
                 :data="props.data"
                 :selected="props.selected"
-                :ref="(el) => (nodeRefs[props.id] = el)"
               />
             </template>
             <template #node-ghostNode="props">
@@ -87,8 +86,6 @@
   </Dialog>
 
   <GhostSetupModal v-if="isGhostSetupOpen" @confirm="finalizeGhostNode" @cancel="cancelGhostNode" />
-
-  <ConfirmDialog />
 </template>
 
 <script setup>
@@ -97,7 +94,6 @@ import { VueFlow, useVueFlow } from '@vue-flow/core'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputNumber from 'primevue/inputnumber'
-import ConfirmDialog from 'primevue/confirmdialog'
 import Menubar from 'primevue/menubar'
 
 import AddHandleBottom from './icons/AddHandles/AddHandleBottom.vue'
@@ -119,9 +115,7 @@ import { useConfirmDialog } from '../composables/useConfirmDialog'
 import {
   edgeLineOptions,
   FLOW_IDS,
-  GHOST_MATH_REF,
   GHOST_MODULE_DEFINITION,
-  GHOST_MODULE_FILENAME,
   GHOST_MODULE_REF,
   GHOST_NODE_TYPE,
   MACRO_BUILDER_ARROW,
@@ -166,7 +160,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'generate'])
 
 const multiplier = ref(1)
-const nodeRefs = ref({})
 const isFlowReady = ref(false)
 const canvasEl = ref(null)
 

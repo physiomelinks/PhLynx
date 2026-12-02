@@ -358,7 +358,6 @@
         class="workbench-main"
         :style="{
           '--library-panel-width': libraryPanelWidth + 'px',
-          '--context-sidebar-width': contextSidebarWidth + 'px',
           '--context-panel-cover': contextPanelCover + 'px',
         }"
       >
@@ -530,7 +529,6 @@
                 :selected="props.selected"
                 @open-instance-editor="onOpenInstanceEditorDialog"
                 @open-context-menu="onNodeContextMenu"
-                :ref="(el) => (nodeRefs[props.id] = el)"
               />
             </template>
             <Workbench>
@@ -572,9 +570,6 @@
       />
     </div>
   </div>
-
-  <!-- PrimeVue Confirmation Dialog Service component -->
-  <ConfirmDialog />
 
   <InstanceEditorDialog
     v-model="instanceEditorDialogVisible"
@@ -659,7 +654,6 @@ import JSZip from 'jszip'
 import Divider from 'primevue/divider'
 import SearchField from '../components/SearchField.vue'
 import Tag from 'primevue/tag'
-import ConfirmDialog from 'primevue/confirmdialog'
 import BioFlow from '../components/bio/BioFlow.vue'
 import ViewModeToggle from '../components/bio/ViewModeToggle.vue'
 import { useViewModeStore } from '../stores/viewModeStore'
@@ -769,7 +763,6 @@ import { buildInstance } from '../services/import/buildWorkflow'
 
 import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
-import { getPurgedUrlForResource, getUrlForResource, loadManifest } from '../utils/resources'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
 import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
 import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
@@ -803,7 +796,6 @@ import {
 } from '../utils/constants'
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
-import { parseParameters } from '../utils/import'
 import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
@@ -1996,7 +1988,6 @@ async function onInstanceEditConfirm(save) {
   })
 }
 
-const nodeRefs = ref({})
 
 async function onMacroBuilderGenerate(data) {
   handleMacroGeneration(data)
@@ -2773,35 +2764,6 @@ const handleKeyDown = (event) => {
   }
 }
 
-async function fetchAndLoadResource(entry, resourceType) {
-  try {
-    const url = getUrlForResource(entry.path)
-
-    // Fetch resource content
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Failed to fetch ${entry.name}`)
-
-    // Process the response
-    const content = await response.text()
-
-    // Load the content
-    if (resourceType === 'cellml module' || resourceType === 'cellml units') {
-      await loadCellMLData(content, entry.file ?? entry.name, { notify: false, replaceUnits: false })
-    } else if (resourceType === 'module config') {
-      await loadConfigData(content, entry.name, false)
-      // const jsonContent = JSON.parse(content)
-      // libraryStore.addConfigFile(jsonContent, entry.name, false)
-    } else if (resourceType === 'parameter file') {
-      const parsed = await parseParameters(content, entry.name)
-      await loadParametersData(parsed, entry.name, { notify: false, record: false })
-    }
-
-    return true
-  } catch (err) {
-    return false
-  }
-}
-
 const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {
   query: 'raw',
   eager: true,
@@ -2854,57 +2816,6 @@ const registerBuiltInLibrary = async () => {
   }
 }
 
-const hydrateCellmlAndDependents = async () => {
-  // Waits on the built-in library too, so manifest entries would land after it.
-  const [manifest] = await Promise.all([loadManifest(), builtInLibraryReady])
-
-  // const printPurgeUrl = false
-  // if (printPurgeUrl) {
-  //   console.log(getPurgedUrlForResource())
-  // }
-
-  // const promises = []
-  // if (manifest?.modules) {
-  //   for (const entry of manifest.modules) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml module'))
-  //   }
-  // }
-
-  // if (manifest?.units) {
-  //   for (const entry of manifest.units) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml units'))
-  //   }
-  // }
-
-  // if (manifest?.parameters) {
-  //   for (const entry of manifest.parameters) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'parameter file'))
-  //   }
-  // }
-
-  // if (manifest?.configs) {
-  //   for (const entry of manifest.configs) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'module config'))
-  //   }
-  // }
-
-  // await Promise.all(promises)
-
-  return manifest
-}
-
 onMounted(async () => {
   setWorkspaceMounted(true)
 
@@ -2917,10 +2828,6 @@ onMounted(async () => {
       // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
       document.documentElement.dataset.libraryReady = 'true'
     })
-
-  void hydrateCellmlAndDependents().catch((error) => {
-    console.error('Failed to load the resource manifest:', error)
-  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })
@@ -3033,14 +2940,6 @@ watch(
     if (path !== '/') {
       toast.removeAllGroups()
     }
-  },
-  { immediate: true }
-)
-
-watch(
-  contextSidebarWidth,
-  (newWidth) => {
-    document.documentElement.style.setProperty('--context-sidebar-width', `${newWidth}px`)
   },
   { immediate: true }
 )
@@ -3402,10 +3301,6 @@ watch(
 .search-nav-buttons {
   display: flex;
   gap: 2px;
-}
-
-.cursor-pointer {
-  cursor: pointer;
 }
 
 /* While exporting an image: never the edit controls, and warnings only when Settings asks. */

@@ -354,14 +354,6 @@ function collapse() {
 
 defineExpose({ showTab, collapse })
 
-// Leaving this for future settings configuration to enable auto-popout / switch to instance parameters
-// watch(selectedNode, (node) => {
-//   if (node && !isCollapsed) {
-//     activeTabId.value = 'params'
-//     // if (isCollapsed.value) toggleCollapsed()
-//   }
-// })
-
 // ── Global constants (top subsection) ───────────────────────────────────────
 const globalConstantRows = ref([])
 const globalConstantSearch = ref('')
@@ -659,29 +651,6 @@ function handleParameterTypeChange(row) {
   flex-shrink: 0;
 }
 
-.new-system-module-btn {
-  width: 100%;
-  padding: 3%;
-  margin-bottom: 0.85rem;
-}
-
-.new-system-module-btn :deep(.p-button-label) {
-  transform: translateY(1px); 
-}
-
-.context-subheading {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--p-text-muted-color);
-  margin-bottom: 0.4rem;
-}
-
-.global-constants {
-  min-height: 0;
-  overflow-y: auto;
-}
-
 :deep(.global-constant-row--new > td) {
   animation: global-constant-row-highlight 2.2s ease;
 }
@@ -795,24 +764,6 @@ function handleParameterTypeChange(row) {
   min-width: 0;
 }
 
-.module-card-icon {
-  color: var(--p-primary-color);
-  flex-shrink: 0;
-  font-size: 0.85rem;
-}
-
-.module-card-icon-button {
-  cursor: pointer;
-  border-radius: 50%;
-  padding: 3px;
-  margin: -3px;
-  transition: background-color 0.15s ease;
-}
-
-.module-card-icon-button:hover {
-  background-color: color-mix(in srgb, var(--p-primary-color) 18%, transparent);
-}
-
 .module-card-name {
   font-size: 0.85rem;
   font-weight: 600;
@@ -835,16 +786,6 @@ function handleParameterTypeChange(row) {
   border-radius: 12px;
   background: color-mix(in srgb, var(--p-primary-color) 18%, var(--p-content-background));
   color: var(--p-primary-color);
-}
-
-.module-card-advanced-badge {
-  font-size: 0.65rem;
-  font-weight: 700;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  padding: 2px 6px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--p-text-color) 12%, var(--p-content-background));
-  color: var(--p-text-muted-color);
 }
 
 .module-card-variable-list {

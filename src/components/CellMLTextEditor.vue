@@ -1065,33 +1065,28 @@ onUnmounted(() => {
    CodeMirror Dark Mode Overrides (Selection, Gutters, Tokens)
    ========================================================================== */
 
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
+:root.p-dark :deep(.cm-editor) {
   background-color: #1e1e2e !important;
   color: #cdd6f4 !important;
 }
 
 :root.p-dark :deep(.cm-focused .cm-selectionBackground),
-:root.p-dark :deep(.cm-selectionBackground),
-:root.dark :deep(.cm-selectionBackground) {
+:root.p-dark :deep(.cm-selectionBackground) {
   background-color: rgba(69, 71, 90, 0.7) !important;
 }
 
-:root.p-dark :deep(.cm-gutters),
-:root.dark :deep(.cm-gutters) {
+:root.p-dark :deep(.cm-gutters) {
   background-color: #181825 !important;
   color: #6c7086 !important;
   border-right: 1px solid #313244 !important;
 }
 
-:root.p-dark :deep(.cm-cursor),
-:root.dark :deep(.cm-cursor) {
+:root.p-dark :deep(.cm-cursor) {
   border-left-color: #f5e0dc !important;
 }
 
 /* Syntax Highlighting Token Overrides */
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
+:root.p-dark :deep(.cm-editor) {
   .tok-keyword, .cm-keyword { color: #f38ba8 !important; font-weight: 600; }
   .tok-string, .cm-string { color: #a6e3a1 !important; }
   .tok-number, .cm-number, .tok-atom, .cm-atom { color: #fab387 !important; }

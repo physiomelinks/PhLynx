@@ -194,7 +194,6 @@ import InputIcon from 'primevue/inputicon'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
-import { vTooltip } from '../directives/tooltip'
 
 import { useLibraryProxyStore } from '../stores/libraryProxyStore'
 import { useLibraryStore } from '../stores/libraryStore'

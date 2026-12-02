@@ -2,7 +2,6 @@
   <div
     class="instance-node"
     :id="id"
-    ref="instanceNode"
     :class="{ selected: selected, 'instance-node--simulated': isSimulated }"
     @contextmenu.stop.prevent="openContextMenu"
     @mousedown.capture="StopDrag"
@@ -75,7 +74,6 @@
     <template v-for="handle in data.handles" :key="handle.uid">
       <Handle
         :id="getHandleId(handle)"
-        :ref="'handle_' + handle.side + '_' + handle.uid"
         :position="handlePosition(handle.side)"
         :class="['handle',
         `handle--${handle.variant|| 'default'}`,
@@ -258,12 +256,6 @@ const warnings = computed(() => {
   }
   return list
 })
-
-const portMenuRef = ref(null)
-
-function togglePortMenu(event) {
-  portMenuRef.value?.toggle(event)
-}
 
 const applyHandles = async (handlesToSet) => {
   updateNodeData(props.id, { handles: handlesToSet })

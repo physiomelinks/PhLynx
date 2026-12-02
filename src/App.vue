@@ -1,9 +1,6 @@
 <template>
   <div class="app-layout">
     <header class="global-nav">
-      <!-- <div class="image-container">
-        
-      </div> -->
       <div class="brand">
         <img src="/phlynxlogo.svg" alt="PhLynx Logo" class="centred-image" />
         <strong data-testid="app-version">PhLynx v{{ appVersion }}</strong>
