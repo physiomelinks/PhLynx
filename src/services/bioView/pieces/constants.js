@@ -114,3 +114,22 @@ export const PIECE_KEYS = Object.freeze({
   point: ['x', 'y'],
   skin: ['ref', 'mode', 'opacity'],
 })
+
+/** The size of what a drop adds standing freely. */
+export const SIZES = Object.freeze({
+  compartment: { width: 320, height: 140 },
+  subcompartment: { width: 200, height: 120 },
+})
+
+/**
+ * An id free among `taken`: the id itself, else it with the first number after it that is free. Ids stay within 32
+ * characters.
+ */
+export function freeId(id, taken) {
+  if (!taken.has(id)) return id
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const candidate = `${id.slice(0, 32 - suffix.length).replace(/-+$/, '')}${suffix}`
+    if (!taken.has(candidate)) return candidate
+  }
+}

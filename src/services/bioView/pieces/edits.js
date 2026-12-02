@@ -4,15 +4,12 @@
  * pieces does (see drops.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, isWithinPiece } from './constants.js'
-
-/** The choice of no skin, as skinRegistry's NO_SKIN (not imported: the registry reads bundled assets). */
-const NO_SKIN_REF = 'none'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, freeId, isWithinPiece } from './constants.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
-import { freeId } from './stamp.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, topologyOf } from './topology.js'
 import { isAcross } from '../rects.js'
+import { NO_SKIN } from '../skinContext.js'
 import { escapeRegExp } from '../../../utils/escape.js'
 import { clamp } from '../../../utils/misc.js'
 
@@ -767,7 +764,7 @@ export function skinPiece(pieces, id, skin) {
   if (skin) piece.skin = { ...skin }
   else delete piece.skin
   // An image shows a skin in place of its picture, never both.
-  if (piece.kind === 'image' && skin && skin.ref !== NO_SKIN_REF) {
+  if (piece.kind === 'image' && skin && skin.ref !== NO_SKIN) {
     delete piece.image
     delete piece.opacity
   }

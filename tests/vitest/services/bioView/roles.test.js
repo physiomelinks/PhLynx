@@ -6,7 +6,8 @@ import { GO } from '../../../../src/services/annotations/iris.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
 import { resolveBioRole } from '../../../../src/services/bioView/roles.js'
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
-import { NO_SKIN, resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
+import { NO_SKIN } from '../../../../src/services/bioView/skinContext.js'
+import { resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
 
 /** The skin a module with a role and terms is drawn with, chosen or not. */
 const skinOf = (role, terms, chosen) => resolveSkin(contextOfModule(role, terms), chosen)?.id ?? null

@@ -553,7 +553,7 @@ import {
 import { connectionsMenu } from '../../services/bioView/connections'
 import { primeMenuItems } from '../../services/bioView/menus'
 import { SKIN_ASPECT, SKIN_LIMITS, SKIN_MODES, skinHref } from '../../services/bioView/skins'
-import { boundToPieces, layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { boundToPieces, layoutPieces, pieceKey, pieceNames, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
@@ -594,20 +594,15 @@ import { useBioPiecesStore } from '../../stores/bioPiecesStore'
 import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
 import { isLocalTemplateId } from '../../services/bioView/localIds'
 import { parseSiteRef } from '../../services/bioView/siteRefs'
-import { contextOfPiece } from '../../services/bioView/skinContext'
-import { NO_SKIN, allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../services/bioView/skinRegistry'
+import { NO_SKIN, contextOfPiece } from '../../services/bioView/skinContext'
+import { allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../services/bioView/skinRegistry'
 import { skinLibraryFile } from '../../services/bioView/skinLibrary'
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
 import { middleOf } from '../../services/bioView/rects'
 import { problemLabel, readTemplateFile, summariseProblems, templateFile } from '../../services/bioView/templateFiles'
 import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/bioView/links'
 import { isPlaceholder } from '../../services/bioView/placeholders'
-import {
-  isPieceModule,
-  pieceNameOf,
-  pieceNames,
-  piecesByModuleName,
-} from '../../services/bioView/pieces/pairing'
+import { isPieceModule, pieceNameOf, piecesByModuleName } from '../../services/bioView/pieces/pairing'
 import { CARD, GAP, processSize } from '../../services/bioView/layout'
 import { CELL_RADIUS } from '../../services/bioView/metrics'
 import useDragAndDrop from '../../composables/useDnD'

@@ -112,3 +112,6 @@ export function contextOfPiece(topology, id) {
       return null
   }
 }
+
+/** The choice of no skin, where a target allows it. */
+export const NO_SKIN = 'none'

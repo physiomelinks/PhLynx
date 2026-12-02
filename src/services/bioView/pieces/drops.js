@@ -7,7 +7,7 @@
 
 import { EMPTY_SPAN } from '../geometry.js'
 import { IMAGE_NEW_SIDE, imageFrameSize } from '../images.js'
-import { ROOM_INSIDE, SIDES } from './constants.js'
+import { ROOM_INSIDE, SIDES, SIZES } from './constants.js'
 import {
   addCompartment,
   addDock,
@@ -86,11 +86,6 @@ const FOLD_BAND = 44
 const EDGE_BAND = 24
 /** How far from the compartment it is dropped on, or nearest, a tube's other end may be. */
 const TUBE_REACH = 480
-/** The size of what a drop adds standing freely. */
-export const SIZES = Object.freeze({
-  compartment: { width: 320, height: 140 },
-  subcompartment: { width: 200, height: 120 },
-})
 
 const area = (rect) => rect.width * rect.height
 /** How far a point is from a rect: 0 inside it. */

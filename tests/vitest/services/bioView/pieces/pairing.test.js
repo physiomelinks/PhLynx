@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
+import { layoutPieces, pieceNames } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import {
   compartmentsFor,
@@ -9,7 +9,6 @@ import {
   modulesOf,
   owedSites,
   pieceNameOf,
-  pieceNames,
   piecesByModuleName,
   piecesOrphanedBy,
   piecesOwed,

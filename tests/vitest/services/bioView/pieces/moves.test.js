@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
+import { dragModeOf } from '../../../../../src/services/bioView/pieces/docks.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import {
   bendTube,
-  dragModeOf,
   fitToContents,
   moveFold,
   moveFrame,

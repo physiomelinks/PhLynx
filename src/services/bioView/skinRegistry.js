@@ -17,10 +17,7 @@ import { shallowRef } from 'vue'
 import builtInLibrary from '../../assets/bio_skins/builtin.skins.json'
 import manifest from '../../assets/bio_skins/manifest.json'
 import { rendererOf, validateAreaSkin, validateSkinLibrary } from './skinLibrary.js'
-import { FAMILY_OF } from './skinContext.js'
-
-/** The choice of no skin, where a target allows it. */
-export const NO_SKIN = 'none'
+import { FAMILY_OF, NO_SKIN } from './skinContext.js'
 
 const lineSkin = (id, name, appliesTo) =>
   Object.freeze({ id, name, appliesTo: Object.freeze(appliesTo), renderer: 'line', isBuiltIn: true })

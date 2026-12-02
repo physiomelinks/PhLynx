@@ -10,7 +10,8 @@ import {
 } from '../../../../../src/services/bioView/pieces/edits.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces, validatePiecesTemplate } from '../../../../../src/services/bioView/pieces/model.js'
-import { dragModeOf, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
+import { dragModeOf } from '../../../../../src/services/bioView/pieces/docks.js'
+import { moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { liftedWith } from '../../../../../src/services/bioView/pieces/relocate.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 

@@ -6,13 +6,10 @@
  * which may be empty.
  */
 
-import { SIZES } from './drops.js'
 import { addCompartment } from './edits.js'
 import { boundToPieces, layoutPieces, pieceNames, pieceSiteRef } from './layout.js'
-
-export { pieceNames }
 import { topologyOf } from './topology.js'
-import { LIMITS } from './constants.js'
+import { LIMITS, SIZES } from './constants.js'
 import { isPlaceholderNameFor } from '../placeholders.js'
 import { GAP } from '../layout.js'
 
