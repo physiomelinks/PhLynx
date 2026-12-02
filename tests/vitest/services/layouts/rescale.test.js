@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { invertRescaleLayout, runRescaleLayout } from '../../../../src/services/layouts/rescale.js'
+import { runRescaleLayout } from '../../../../src/services/layouts/rescale.js'
 import { attachNewNodeToFrame } from '../../../../src/utils/nodes.js'
 
 const nodesAt = (...points) => points.map(([x, y], i) => ({ id: `n${i}`, position: { x, y }, data: { name: `n${i}` } }))
@@ -27,17 +27,5 @@ describe('runRescaleLayout', () => {
     const nodes = nodesAt([100, 200], [300, 600])
     await runRescaleLayout(nodes, 2, 100)
     expect(attachNewNodeToFrame({ x: 100, y: 50 }, nodes[0].data).layoutRef).toEqual({ refX: 300, refY: 600 })
-  })
-})
-
-describe('invertRescaleLayout', () => {
-  it('puts each node back where it was prescribed', async () => {
-    const nodes = nodesAt([100, 200], [300, 600])
-    await runRescaleLayout(nodes, 2, 100)
-    invertRescaleLayout(nodes)
-    expect(nodes.map((node) => node.position)).toEqual([
-      { x: 100, y: 200 },
-      { x: 300, y: 600 },
-    ])
   })
 })

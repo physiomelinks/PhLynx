@@ -56,16 +56,3 @@ export async function runRescaleLayout(nodes, aspectRatio = RESCALE_ASPECT_RATIO
         return false
     }
 }
-
-export function invertRescaleLayout(nodes) {
-    nodes.forEach(node => {
-        const frame = node.data?.layoutFrame
-        const ref = node.data?.layoutRef
-        if (!frame || !ref) return
-
-        node.position = {
-            x: ref.refX,
-            y: ref.refY
-        }
-    })
-}
