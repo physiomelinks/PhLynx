@@ -66,56 +66,6 @@ export function getLibCellML() {
 
 export { loggerMessages } from './libcellmlLogger.js'
 
-export function extractParametersFromCellML(cellmlString, filename) {
-  const model = parseXml(cellmlString)?.getElementsByTagName('model')[0]
-  if (!model) return []
-
-  const params = []
-  for (const node of childElements(model, 'component')) {
-    for (const variable of node.getElementsByTagName('variable')) {
-      const initialValue = variable.getAttribute('initial_value')
-      if (!initialValue || isNaN(parseFloat(initialValue))) continue
-      params.push({
-        variable_name: variable.getAttribute('name'),
-        units: variable.getAttribute('units'),
-        value: initialValue,
-        data_reference: filename,
-      })
-    }
-  }
-  return params
-}
-
-export function inferPrimaryComponentName(cellmlString) {
-  const model = parseXml(cellmlString)?.getElementsByTagName('model')[0]
-  if (!model) return null
-  const [component] = childElements(model, 'component')
-  return component ? component.getAttribute('name') : null
-}
-
-export function inferComponentNameFromConnections(cellmlString, paramsComponentName) {
-  const doc = parseXml(cellmlString)
-  if (!doc) return null
-
-  // CellML 2.0: component names on <map_components> child of <connection>
-  for (const mapComponents of doc.getElementsByTagName('map_components')) {
-    const c1 = mapComponents.getAttribute('component_1')
-    const c2 = mapComponents.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  // CellML 1.x: component names directly on <connection>
-  for (const connection of doc.getElementsByTagName('connection')) {
-    const c1 = connection.getAttribute('component_1')
-    const c2 = connection.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  return null
-}
-
 const ENCAPSULATION_OR_GROUP_PATTERN = /<(?:\w+:)?(?:encapsulation|relationship_ref)\b/
 const ENCAPSULATION_PATTERN = /<(?:\w+:)?encapsulation\b|<(?:\w+:)?relationship_ref\b[^>]*\brelationship\s*=\s*["']encapsulation["']/
 const CONTAINMENT_PATTERN = /<(?:\w+:)?relationship_ref\b[^>]*\brelationship\s*=\s*["']containment["']/
@@ -521,16 +471,6 @@ function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) 
     _libcellml.Variable.addEquivalence(freshOutLocal, freshOutVar)
   } finally {
     garbageCollector.forEach((obj) => obj?.delete())
-  }
-
-  return true
-}
-
-/**
- * Creates (or appends to) a shared 'generated_multiplications' component that
- * scales a source variable by a constant factor.
-    outLocalVar.delete()
-    convComp.delete()
   }
 
   return true
@@ -1286,7 +1226,6 @@ export function generateFlattenedModel(
   let parameterComponent = null
 
   // --- Helper State ---
-  const modelCache = new Map() // Key: mathRef,        Value: libcellml.Model
   const nodeComponentMap = new Map() // Key: NodeID,         Value: libcellml.Component
   const unitsLibraryCache = new Map() // Key: componentFile,  Value: libcellml.Model
   const unitsImportSourceMap = new Map() // Key: componentFile,  Value: libcellml.ImportSource
@@ -1493,13 +1432,14 @@ export function generateFlattenedModel(
           } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
             missingValues.push(`${node.data.name}.${variable.name()}`)
           } else if (isSetAsConstant(node.id, nodeVariable)) {
-            const v = node.data.variables.find((cv) => cv.name === nodeVariable.name)
-            if (!isEmpty(v?.value)) {
-              const isShared = (constantNameRefCount.get(v.name) ?? 0) > 1
-              if (v.units !== unitsName) ensureUnitImported(v.units, `${node.data.name}.${v.name}'s parameter row`)
+            if (!isEmpty(nodeVariable.value)) {
+              const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
+              if (nodeVariable.units !== unitsName) {
+                ensureUnitImported(nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
+              }
               addVariableToParameterComponent(model, variable, parameterComponent, {
-                ...v,
-                name: isShared ? `${node.data.name}_${v.name}` : v.name,
+                ...nodeVariable,
+                name: isShared ? `${node.data.name}_${nodeVariable.name}` : nodeVariable.name,
               })
             } else {
               missingValues.push(`${node.data.name}.${variable.name()}`)
@@ -1531,7 +1471,6 @@ export function generateFlattenedModel(
     // Process Edges (Create Connections)
     // ----------------------------------
 
-    const componentTrashCan = new Set()
     // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
     // node contributes its terms here, so this is one equation per Sum variable, however many ports.
     const multiPortSums = new Map()
@@ -1624,10 +1563,6 @@ export function generateFlattenedModel(
       createSummationComponent(model, component, varName, terms)
     }
 
-    for (const comp of componentTrashCan) {
-      comp && comp.delete()
-    }
-
     // ------------------------------------------
     // Process Inspection Modules (Create Components)
     // ------------------------------------------
@@ -1699,7 +1634,6 @@ export function generateFlattenedModel(
 
     // Delete Component/Module Caches.
     mulComp?.delete()
-    for (const cachedModel of modelCache.values()) cachedModel.delete()
     for (const component of nodeComponentMap.values()) component.delete()
 
     // Delete Unit Caches.
@@ -1852,10 +1786,11 @@ export function extractComponentsFromCellmlString(cellmlString) {
       const compClone = component.clone()
       newModel.addComponent(compClone)
 
+      const math = printer.printModel(newModel, false)
       extractedComponents.push({
         name: component.name(),
-        math: printer.printModel(newModel, false),
-        variables: extractVariablesFromMath(printer.printModel(newModel, false)),
+        math,
+        variables: extractVariablesFromMath(math),
       })
 
       component.delete()
@@ -1873,20 +1808,6 @@ export function extractComponentsFromCellmlString(cellmlString) {
   }
 
   return { xml: extractedComponents, errors: [] }
-}
-
-export function doesComponentExistInModel(cellmlString, componentName) {
-  if (cellmlString) {
-    const parser = new _libcellml.Parser(false)
-    const model = parser.parseModel(cellmlString)
-    const component = model.componentByName(componentName, true)
-    const hasComponent = component !== null
-    if (component) component.delete()
-    model.delete()
-    parser.delete()
-    return hasComponent
-  }
-  return false
 }
 
 /**

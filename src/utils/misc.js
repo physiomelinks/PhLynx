@@ -1,4 +1,3 @@
-import { sanitiseName } from '../utils/identifiers'
 
 /**
  * Read a File object as text.
@@ -20,15 +19,6 @@ export function takeInputFile(event) {
   const file = target?.files?.[0]
   if (target && 'value' in target) target.value = ''
   return file
-}
-
-export function sanitiseNameOnBlur(name) {
-  if (name && name?.trim()) {
-    const sanitised = sanitiseName(name)
-    if (sanitised) {
-      name = sanitised
-    }
-  }
 }
 
 /**

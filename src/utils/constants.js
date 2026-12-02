@@ -23,7 +23,6 @@ export const CELLDL_USER_MODULES_FILE = 'User_Modules.celldl'
 export const NEW_INSTANCE_MODULE_REF = 'new_module:phlynx'
 export const DEFAULT_CELLML_FILE_NAME = 'model.cellml'
 
-export const TOOLTIP_AUTO_CLOSE = 1200
 // How long the math editors wait after typing stops before reporting the edit.
 export const MATH_EDIT_DEBOUNCE_MS = 500
 export const RESCALE_ASPECT_RATIO = 3
@@ -100,10 +99,8 @@ export const TABLE_VIRTUAL_SCROLL_MIN_ROWS = 40
 export const TABLE_ROW_HEIGHT_PX = 43
 
 // Edge connection dialog parameters
-export const OUTER_MARGIN = 24
 export const ROW_H    = 52          // px per port row
 export const NODE_W   = 540         // px per column
-export const MID_GAP  = 75          // px between columns
 export const PAD      = 10          // top/bottom canvas padding
 export const AUTOSCROLL_ZONE = 60   // px from canvas edge that triggers autoscroll
 export const AUTOSCROLL_SPEED = 10  // max px per frame
@@ -115,7 +112,6 @@ export const TARGET_COMPATIBLE = {
 }
 export const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'
-export const BQBIOL_NS = 'http://biomodels.net/biology-qualifiers/'
 
 /** The reserved units file that holds units made from typed expressions, e.g. `mV/ms`. */
 export const GENERATED_UNITS_FILE = 'generated_units.cellml'
@@ -179,14 +175,6 @@ export const GHOST_MODULE_DEFINITION = {
   mathRef: GHOST_MATH_REF,
   ports: [],
   variables: [],
-}
-
-export const DEFAULT_INSTANCE_REF = {
-  name: 'new_instance',
-  module_type: 'new_module',
-  module_subtype: 'phlynx',
-  inp_instances: '',
-  out_instances: '',
 }
 
 export const MACRO_BUILDER_ARROW = 'macro-builder-arrow'

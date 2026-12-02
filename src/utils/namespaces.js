@@ -120,18 +120,6 @@ export function namespaceOfModuleRef(moduleRef) {
 }
 
 /**
- * The namespace of a file key, mathRef (`file:component`) or module ref.
- *
- * @param {string} key
- * @returns {string|null}
- */
-export function namespaceOfKey(key) {
-  if (!key) return null
-  if (key.includes('/')) return namespaceOfFileKey(key)
-  return namespaceOfModuleRef(key)
-}
-
-/**
  * Finds the file a config's `component_file` names: the file of that name in the config's
  * namespace. CA configs give a bare file name; a path's folders are dropped, as an import drops
  * them.

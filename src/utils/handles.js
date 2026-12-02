@@ -12,10 +12,6 @@ import {
 } from './constants'
 import { sidesByPreference } from './edgeGeometry'
 
-export function randomHandleSide() {
-  return HANDLE_SIDES[Math.floor(Math.random() * HANDLE_SIDES.length)]
-}
-
 export function getHandleId(handle) {
   return `handle_${handle.uid}`
 }
@@ -233,14 +229,6 @@ export function getHandleLayout(allHandles) {
     })
   }
   return layout
-}
-
-export function isCornerHandle(handle, allHandles) {
-  const handlesOfSameType = allHandles.filter((h) => h.side === handle.side)
-  const n = handlesOfSameType.length
-  const positionIndex = handlesOfSameType.findIndex((h) => h.uid === handle.uid)
-
-  return positionIndex === 0 || positionIndex === n - 1
 }
 
 export function reorganiseHandles(nodes, edges) {

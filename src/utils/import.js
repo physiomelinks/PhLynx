@@ -140,78 +140,6 @@ export const checkResourcesAreLoaded = (requestedModules, store, { preferredName
   }
 }
 
-/**
- * Groups collection file issues by file AND issue type.
- * This ensures different issues (e.g., 'missing_file' vs 'component_not_in_file')
- * for the same file are reported separately.
- * @param {Array} componentFileIssues - Array of issue objects
- * @returns {Array} Grouped issues with consolidated messages
- */
-export function groupCollectionFileIssues(componentFileIssues) {
-  if (!componentFileIssues || componentFileIssues.length === 0) {
-    return []
-  }
-
-  // key: "file:issueType"
-  const issuesGrouped = new Map()
-  
-  componentFileIssues.forEach(issue => {
-    const file = issue.expectedFile
-    // Create a composite key to separate different issues for the same file
-    const groupKey = `${file}:${issue.issue}`
-    
-    if (!issuesGrouped.has(groupKey)) {
-      issuesGrouped.set(groupKey, {
-        file,
-        issue: issue.issue,
-        configs: [],
-        componentTypes: new Set(),
-        // Generate a unique ID for UI loops
-        uniqueKey: groupKey
-      })
-    }
-    
-    const group = issuesGrouped.get(groupKey)
-    group.configs.push(issue.config)
-    if (issue.componentType) {
-      group.componentTypes.add(issue.componentType)
-    }
-  })
-  
-  // Convert to array and format messages
-  return Array.from(issuesGrouped.values()).map(group => {
-    let message = ''
-    
-    switch (group.issue) {
-      case 'missing_file':
-        message = `Component file "${group.file}" not found.`
-        break
-      case 'stub_file':
-        message = `Component file "${group.file}" needs to be uploaded.`
-        break
-      case 'component_not_in_file':
-        message = `Component file "${group.file}" missing components: ${[...group.componentTypes].join(', ')}.`
-        break
-      case 'no_file_specified':
-        message = `Module config doesn't specify a component file.`
-        break
-      default:
-        message = `Issue with "${group.file}"`
-    }
-    
-    message += ` (needed for: ${group.configs.join(', ')})`
-    
-    return {
-      file: group.file,
-      issue: group.issue,
-      message,
-      configs: group.configs,
-      componentTypes: [...group.componentTypes],
-      uniqueKey: group.uniqueKey
-    }
-  })
-}
-
 const parseInstanceArray = (file, libraryStore = null) => {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
@@ -524,7 +452,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.cellml, .xml',
       parser: parseCellML,
-      helpText: `Required components: ${(completionStatus.missingResources.math)}`,
       processUpload: 'cellml',
     })
   }
@@ -536,7 +463,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.json',
       parser: parseConfigJson,
-      helpText: `Required Configurations: ${(completionStatus.missingResources.modules)}`,
       processUpload: 'config',
     })
   }
