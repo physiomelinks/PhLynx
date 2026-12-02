@@ -6,7 +6,6 @@
       edge && `bio-region--edge-${edge}`,
       {
         'bio-region--selected': selected,
-        'bio-region--template': data.instance,
         'bio-region--inner': data.form === 'inner',
         'bio-region--lumen': !!lumen,
         'bio-region--lumen-across': lumen && (lumen.edge === 'top' || lumen.edge === 'bottom'),
@@ -176,49 +175,29 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
   background: color-mix(in srgb, var(--p-slate-200) 40%, transparent);
 }
 
-/* Its top runs under the cells, so its name goes at the bottom, clear of their corners */
-.bio-region--edge-bottom .bio-region__label {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-}
-
-/* Narrow, down a cell's side, so its name runs down it, on the outer side away from the cell */
-.bio-region--edge-left .bio-region__label,
-.bio-region--edge-right .bio-region__label {
-  writing-mode: vertical-rl;
-  padding: 12px 8px;
-}
-
-.bio-region--edge-right .bio-region__label {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-
 .bio-region--selected {
   border-color: var(--p-primary-color);
 }
 
 /*
- * A template's compartment runs under its cells' rounded corners on one side, or on both for the gap between
- * two cells, so its name goes midway across it, where no cell covers it.
+ * A compartment runs under its cells' rounded corners on one side, or on both for the gap between two cells, so its
+ * name goes midway across it, where no cell covers it; down a cell's side, its name runs down it. The leading
+ * .bio-region keeps these over the lumen's label rules.
  */
-.bio-region--template.bio-region--edge-top .bio-region__label,
-.bio-region--template.bio-region--edge-bottom .bio-region__label {
+.bio-region.bio-region--edge-top .bio-region__label,
+.bio-region.bio-region--edge-bottom .bio-region__label {
   position: absolute;
   left: 0;
   top: 50%;
-  bottom: auto;
   transform: translateY(-50%);
 }
 
-.bio-region--template.bio-region--edge-left .bio-region__label,
-.bio-region--template.bio-region--edge-right .bio-region__label {
+.bio-region.bio-region--edge-left .bio-region__label,
+.bio-region.bio-region--edge-right .bio-region__label {
+  writing-mode: vertical-rl;
   position: absolute;
   top: 50%;
   left: 50%;
-  right: auto;
   padding: 0;
   transform: translate(-50%, -50%);
   white-space: nowrap;

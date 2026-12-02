@@ -153,7 +153,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
       const place = layout.get(id)
       const data = { name: place.label ?? id, domainType: null, empty: true }
       // An empty piece is selected to be deleted, its module gone first (see BioFlow's deletionLayers).
-      return { ...UNSET, id, selectable: true, draggable: !place.piece, data }
+      return { ...UNSET, id, selectable: true, draggable: false, data }
     }
     return {
       ...UNSET,
@@ -252,8 +252,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
           position: { x, y },
           width,
           height,
-          // A tube of the pieces is selected by its empty room or joint, the rest of it taking no pointer.
-          selectable: !!place.piece,
+          // A tube is selected by its empty room or joint, the rest of it taking no pointer.
+          selectable: true,
           draggable: false,
           zIndex: Z.link,
           style: { pointerEvents: 'none' },
@@ -275,16 +275,10 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
                     channel: { ...place.channel, from: shift(place.channel.from), to: shift(place.channel.to) },
                   }),
                 }
-              : place.points
-                ? {
-                    points: place.points.map(shift),
-                    ...(place.conduit && { conduit: place.conduit, tone: place.tone }),
-                  }
-                : {
-                    from: shift(place.line.from),
-                    to: shift(place.line.to),
-                    ...(place.line.via && { via: shift(place.line.via) }),
-                  }),
+              : {
+                  points: place.points.map(shift),
+                  ...(place.conduit && { conduit: place.conduit, tone: place.tone }),
+                }),
             zone: { ...place.zone, ...shift(place.zone) },
             width,
             height,
@@ -295,8 +289,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
       case 'cell': {
         const { x, y, width, height } = place.rect
         const own = base(id)
-        // A membrane of the pieces filled by docked compartments alone has no inside of its own to name.
-        if (place.piece && !place.bulk) own.data = { ...own.data, name: '' }
+        // A membrane filled by docked compartments alone has no inside of its own to name.
+        if (!place.bulk) own.data = { ...own.data, name: '' }
         const named = !own.data.empty && cellNameBox(id, layout, labelOf)
         // An empty cell's name and hint keep clear of its proteins' names.
         const hint = own.data.empty && cellHintAt(id, layout, labelOf)
@@ -304,7 +298,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
           ...own,
           // A piece moves as its own drag says (see BioFlow), with or without a module on it; one with no way to
           // move is held still, to be lifted out with Alt.
-          ...(place.piece && { draggable: true }),
+          draggable: true,
           type: 'bioCell',
           position: { x, y },
           width,
@@ -331,7 +325,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
         const named = regionNameAt(id, layout, labelOf)
         parents.push({
           ...own,
-          ...(place.piece && { draggable: true }),
+          draggable: true,
           type: 'bioRegion',
           position: { x, y },
           width,
