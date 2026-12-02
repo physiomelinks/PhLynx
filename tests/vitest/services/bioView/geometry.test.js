@@ -2,9 +2,6 @@ import { Position } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 
 import {
-  FACET_INSET,
-  MIN_CELL,
-  SLOT_PITCH,
   facetSlots,
   fitCellRect,
   cornerLipids,
@@ -18,11 +15,11 @@ import {
   neckPocket,
   notchPath,
   pitchBetween,
-  proteinLabelWidth,
   proteinPlacement,
   roundedRectPath,
   slotPositions,
 } from '../../../../src/services/bioView/geometry.js'
+import { FACET_INSET, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from '../../../../src/services/bioView/metrics.js'
 
 const cell = { x: 0, y: 0, width: 400, height: 300 }
 

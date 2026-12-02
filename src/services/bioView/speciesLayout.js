@@ -11,10 +11,10 @@
  */
 
 import { facePoint } from './faces.js'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, HEAD_OFFSET, foldPoint, proteinLabelWidth } from './geometry.js'
+import { HEAD_OFFSET, foldPoint } from './geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth, CELL_RADIUS, FACET_BAND } from './metrics.js'
 import { DEFAULT_ARROW_ROOM } from './skinLibrary.js'
 import { processSize } from './layout.js'
-import { CELL_RADIUS, FACET_BAND } from './metrics.js'
 import { OUTWARD, between, grownBy, inwardFrom, isAcross, middleOf, overlapArea } from './rects.js'
 import { clamp } from '../../utils/misc.js'
 
@@ -1015,7 +1015,7 @@ const CARD_LEG_GAP = 20
  * @returns {Map<string, {point: {x: number, y: number}, direction: {x: number, y: number}}>} Leg id -> its face.
  */
 function cardFaces(legs) {
-  const sideOf = ({ place, token }) => {
+  const cardSideOf = ({ place, token }) => {
     const { width, height } = processSize(place)
     const dx = token.x - (place.x + width / 2)
     const dy = token.y - (place.y + height / 2)
@@ -1024,7 +1024,7 @@ function cardFaces(legs) {
   }
   const groups = new Map()
   for (const entry of legs) {
-    const side = sideOf(entry)
+    const side = cardSideOf(entry)
     const key = `${entry.place.x},${entry.place.y},${side}`
     groups.set(key, [...(groups.get(key) ?? []), { ...entry, side }])
   }

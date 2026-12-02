@@ -12,8 +12,6 @@ import { CELL_RADIUS, FACET_INSET, SYMBOL_WIDTH, LABEL_GAP, MIN_CELL, SLOT_PITCH
 import { EPITHELIAL_SHAPE, facetById } from './shape.js'
 import { LEAST_SHARE } from './pieces/constants.js'
 
-export { CELL_RADIUS, FACET_INSET, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
-
 /** How rounded a cell's corners are drawn: CELL_RADIUS, or less where the cell is too small for it. */
 export const cornerRadius = (width, height) => Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
 

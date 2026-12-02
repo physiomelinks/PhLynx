@@ -34,7 +34,7 @@ function numbered(pieces, kind, base) {
 }
 
 /** A frame rounded to whole pixels. */
-const whole = ({ x, y, width, height }) => ({
+const wholeFrame = ({ x, y, width, height }) => ({
   x: Math.round(x),
   y: Math.round(y),
   width: Math.round(width),
@@ -184,7 +184,7 @@ export function addCompartment(pieces, { parent = null, frame, label }) {
     kind: 'compartment',
     label: label ?? numbered(pieces, 'compartment', 'Compartment'),
     ...(parent && { parent }),
-    frame: whole(frame),
+    frame: wholeFrame(frame),
   }
   return { pieces: [...writtenPieces(pieces), piece], id }
 }
@@ -422,7 +422,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     label: 'Membrane',
     ...(first.parent && { parent: first.parent }),
     encloses: group,
-    frame: whole(box),
+    frame: wholeFrame(box),
   }
   if (group.length > 1) {
     // Each docked along the stretches of the box's sides it meets.
@@ -639,7 +639,7 @@ export function addImage(pieces, { image, frame, label }) {
     height: clamp(frame.height, LIMITS.size.min, LIMITS.size.max),
   }
   return {
-    pieces: [...writtenPieces(pieces), { id, kind: 'image', label: name, frame: whole(clamped), ...(image && { image }) }],
+    pieces: [...writtenPieces(pieces), { id, kind: 'image', label: name, frame: wholeFrame(clamped), ...(image && { image }) }],
     id,
   }
 }
@@ -850,7 +850,7 @@ export function removePieces(pieces, ids, { rects } = {}) {
     const membrane = pieces.find((each) => each.id === piece.docks[0].on)
     delete piece.docks
     const rect = rects?.get(piece.id)
-    if (rect) piece.frame = whole(rect)
+    if (rect) piece.frame = wholeFrame(rect)
     if (membrane?.parent) piece.parent = membrane.parent
     freed.add(piece.id)
   }

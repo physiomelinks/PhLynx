@@ -15,14 +15,8 @@
 
 import { cellHint, CARD, GAP, REGION_HEIGHT, SIDE_REGION_WIDTH, SURROUND_DEPTH, TUBE } from '../layout.js'
 import {
-  CELL_RADIUS,
-  FACET_INSET,
   FOLD,
-  SLOT_PITCH,
-  SYMBOL_HEIGHT,
-  SYMBOL_WIDTH,
   MEMBRANE_BAND_HALF,
-  MIN_CELL,
   NECK,
   fitCellRect,
   foldDepthFor,
@@ -34,7 +28,7 @@ import {
   pitchBetween,
   proteinPlacement,
 } from '../geometry.js'
-import { LABEL_GAP } from '../metrics.js'
+import { CELL_RADIUS, FACET_INSET, SLOT_PITCH, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, LABEL_GAP } from '../metrics.js'
 import { byName, inSlotOrder } from '../slotOrder.js'
 import { parseSiteRef, siteRef } from '../siteRefs.js'
 import {

@@ -13,7 +13,8 @@ import {
   freeId,
   leastCornerOf,
 } from './constants.js'
-import { CELL_RADIUS, FOLD_MOUTH_HALF, NECK_MOUTH_HALF, foldPocket, foldPoint } from '../geometry.js'
+import { FOLD_MOUTH_HALF, NECK_MOUTH_HALF, foldPocket, foldPoint } from '../geometry.js'
+import { CELL_RADIUS } from '../metrics.js'
 import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockFormOf, topologyOf } from './topology.js'
@@ -148,7 +149,7 @@ export function moveFrame(pieces, id, delta, rects) {
 }
 
 /** Which side of a rect another lies on: the axis they overlap least along, the way its middle is. */
-function sideOf(rect, other) {
+function sideTowards(rect, other) {
   const apartX = Math.max(other.x - (rect.x + rect.width), rect.x - (other.x + other.width))
   const apartY = Math.max(other.y - (rect.y + rect.height), rect.y - (other.y + other.height))
   if (apartX >= apartY) return other.x + other.width / 2 >= rect.x + rect.width / 2 ? 'right' : 'left'
@@ -182,7 +183,7 @@ function keepJunctionsTouching(raw, pieces, id, before, after) {
   for (const other of topology.junctionNeighbours(id)) {
     const rect = before.get(other)
     if (!rect) continue
-    shifts.set(other, edges[sideOf(was, rect)])
+    shifts.set(other, edges[sideTowards(was, rect)])
     queue.push(other)
   }
   while (queue.length) {
@@ -208,7 +209,7 @@ function keepJunctionsTouching(raw, pieces, id, before, after) {
 }
 
 /** What a piece stands in: a zone's or image's compartment, another's parent; '' for the view. */
-const containerOf = (piece) => containerIdOf(piece) ?? ''
+const containerKeyOf = (piece) => containerIdOf(piece) ?? ''
 
 /**
  * Gives what stands by its frame beside a piece the frame it is drawn at, so a piece pushed out of the way of one
@@ -219,7 +220,7 @@ const containerOf = (piece) => containerIdOf(piece) ?? ''
 function pinBeside(raw, piece, rects) {
   // An image is drawn under what overlaps it, so nothing pushes it.
   const beside = raw.filter(
-    (other) => other !== piece && other.kind !== 'image' && other.frame && containerOf(other) === containerOf(piece),
+    (other) => other !== piece && other.kind !== 'image' && other.frame && containerKeyOf(other) === containerKeyOf(piece),
   )
   for (const other of beside) {
     const drawn = frameOf(other, rects)
@@ -557,7 +558,7 @@ export function widenGap(pieces, id, delta, rects) {
  * Moves one end of a compartment's stretch of its side (see stretchingOf) to where its grip is dragged: along the
  * side, shortening or lengthening it. It stops short of its other end by the least stretch (see leastStretch), and at
  * the next dock on that side and face, a fold's mouth inside, or the side's end (and a cleft by a fold, short of no
- * longer facing the fold's wall by LEAST_FACING, see foldReach), snapping to that within the least
+ * longer facing the fold's wall by LEAST_FACING, see foldWallStretch), snapping to that within the least
  * stretch where nothing is on the membrane between, so no sliver is left. It never changes the cell's size: it stops
  * where the stretch either side of it has only the room it needs, as the layout reckons it at the cell's size now (see
  * sizeKeeper), and a cell grown past its frame keeps that size (see holdSize). On a membrane with no bulk, a
@@ -615,7 +616,7 @@ export function stretchDock(pieces, id, end, point, rects, options = {}) {
   }
   let inner = other + growth * least
   // A cleft by a fold keeps facing the fold's wall, so it is drawn where it faces it.
-  const facing = foldReach(pieces, piece, first, rects)
+  const facing = foldWallStretch(pieces, piece, first, rects)
   if (facing) {
     const keep = LEAST_FACING / length
     inner = end === 'to' ? Math.max(inner, facing.from + keep) : Math.min(inner, facing.to - keep)
@@ -661,7 +662,7 @@ const LEAST_FACING = CELL_RADIUS
  * @returns {{from: number, to: number}|null} Null for a compartment not docked into a fold, or a fold that doesn't run
  *   along the side.
  */
-function foldReach(pieces, compartment, dock, rects) {
+function foldWallStretch(pieces, compartment, dock, rects) {
   const onFold = compartment.docks.find(
     (each) => each.face === 'inside' && pieces.find((piece) => piece.id === each.on)?.kind === 'fold',
   )

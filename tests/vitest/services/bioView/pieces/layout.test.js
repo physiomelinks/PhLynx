@@ -6,19 +6,16 @@ import {
 } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceKey, routeTube, runAt } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { MEMBRANE_BAND_HALF, NECK, neckPocket, notchPath } from '../../../../../src/services/bioView/geometry.js'
 import {
   CELL_RADIUS,
-  MEMBRANE_BAND_HALF,
-  NECK,
   SLOT_PITCH,
   SYMBOL_WIDTH,
   MIN_CELL,
-  neckPocket,
-  notchPath,
-} from '../../../../../src/services/bioView/geometry.js'
+  LABEL_GAP,
+} from '../../../../../src/services/bioView/metrics.js'
 import { encloseCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
-import { LABEL_GAP } from '../../../../../src/services/bioView/metrics.js'
 import { CARD } from '../../../../../src/services/bioView/layout.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
 import { cellNameBox } from '../../../../../src/services/bioView/speciesLayout.js'

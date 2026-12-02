@@ -20,7 +20,7 @@ import {
   routeSpecies,
 } from '../services/bioView/speciesLayout'
 import { getHandleId } from '../utils/handles'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth } from '../services/bioView/geometry'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth } from '../services/bioView/metrics'
 import { whole } from '../services/bioView/drop'
 import { CARD, layoutPhysiology, processSize } from '../services/bioView/layout'
 import { resolveBioRole } from '../services/bioView/roles'

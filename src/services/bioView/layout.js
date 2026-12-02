@@ -4,8 +4,7 @@
  * one (data.bioView.position) is kept; only the rest is worked out, the same way every time.
  */
 
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL } from './geometry.js'
-import { FACET_BAND } from './metrics.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, FACET_BAND } from './metrics.js'
 import { byName } from './slotOrder.js'
 
 /** Size of a card for an instance with no physiological shape. */

@@ -1,15 +1,8 @@
 import { Position } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 
-import {
-  FACET_INSET,
-  SYMBOL_WIDTH,
-  MIN_CELL,
-  SLOT_PITCH,
-  fitCellRect,
-  proteinPlacement,
-  slotPositions,
-} from '../../../../src/services/bioView/geometry.js'
+import { fitCellRect, proteinPlacement, slotPositions } from '../../../../src/services/bioView/geometry.js'
+import { FACET_INSET, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH } from '../../../../src/services/bioView/metrics.js'
 import { EPITHELIAL_SHAPE, shapeOf } from '../../../../src/services/bioView/shape.js'
 
 /** A cell with membrane only along its top and bottom. */

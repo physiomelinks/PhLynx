@@ -3,17 +3,9 @@
  * writes: the caller applies the plan as one undo step.
  */
 
-import {
-  SYMBOL_HEIGHT,
-  SYMBOL_WIDTH,
-  MEMBRANE_BAND_HALF,
-  facetSlots,
-  foldPocket,
-  foldPoint,
-  leafletDistance,
-} from './geometry.js'
+import { MEMBRANE_BAND_HALF, facetSlots, foldPocket, foldPoint, leafletDistance } from './geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, FACET_BAND } from './metrics.js'
 import { processSize } from './layout.js'
-import { FACET_BAND } from './metrics.js'
 import { between, contains, inwardFrom } from './rects.js'
 import { facetById } from './shape.js'
 
@@ -28,8 +20,6 @@ const PLACEMENT_KEYS = ['position', ...RETIRED_KEYS]
 
 /** Fields binding to a site clears: the site places the node instead, and a slot gives its own order. */
 const BIND_CLEARS = ['position', 'order', ...RETIRED_KEYS]
-
-export { FACET_BAND } from './metrics.js'
 
 /** Which area wins where several hold the drop point: the most specific first. */
 const AREA_PRIORITY = ['process', 'membrane', 'cell', 'compartment']
@@ -129,7 +119,7 @@ export function dropSites(sites, dragged = null) {
       const own = site.process ? null : facetById(site.shape, site.facet)
       const facet = site.process
         ? { ...(site.symbol && { symbol: true }) }
-        : { edge: own?.edge, cellRect: site.cellRect, ...(own?.fold && { foldRect: foldReach(site.cellRect, own) }) }
+        : { edge: own?.edge, cellRect: site.cellRect, ...(own?.fold && { foldRect: foldBounds(site.cellRect, own) }) }
       slots.forEach((slot, order) =>
         targets.push({
           ...base,
@@ -170,7 +160,7 @@ export function dropSites(sites, dragged = null) {
  * @param {Object} facet - The fold, from the cell's shape.
  * @returns {{x: number, y: number, width: number, height: number}}
  */
-function foldReach(rect, facet) {
+function foldBounds(rect, facet) {
   const { edge, at, half, depth } = foldPocket(rect, facet)
   const reach = half + MEMBRANE_BAND_HALF
   const a = foldPoint(rect, edge, at - reach, 0)

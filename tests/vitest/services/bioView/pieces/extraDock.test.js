@@ -12,7 +12,7 @@ import { reachTo } from '../../../../../src/services/bioView/pieces/moves.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
-import { CELL_RADIUS } from '../../../../../src/services/bioView/geometry.js'
+import { CELL_RADIUS } from '../../../../../src/services/bioView/metrics.js'
 
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

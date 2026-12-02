@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { FACET_INSET } from '../../../../../src/services/bioView/metrics.js'
-import {
-  CELL_RADIUS,
-  FOLD,
-  fitCellRect,
-  foldPocket,
-  slotPositions,
-} from '../../../../../src/services/bioView/geometry.js'
+import { FACET_INSET, CELL_RADIUS } from '../../../../../src/services/bioView/metrics.js'
+import { FOLD, fitCellRect, foldPocket, slotPositions } from '../../../../../src/services/bioView/geometry.js'
 
 const rect = { x: 0, y: 0, width: 600, height: 300 }
 const shape = {
