@@ -132,6 +132,7 @@ import {
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
 import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const katexPromise = import('katex')
 
@@ -272,7 +273,7 @@ const PREVIEW_COLLAPSED_STORAGE_KEY = 'cellml-editor-preview-collapsed'
 function clampPreviewHeight(value) {
   const available = rootRef.value?.clientHeight
   const max = available ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(available * 0.6)) : MAX_PREVIEW_HEIGHT
-  return Math.min(max, Math.max(MIN_PREVIEW_HEIGHT, Math.round(value)))
+  return clamp(Math.round(value), MIN_PREVIEW_HEIGHT, max)
 }
 
 const previewHeight = ref(clampPreviewHeight(Number(readStored(PREVIEW_HEIGHT_STORAGE_KEY)) || DEFAULT_PREVIEW_HEIGHT))

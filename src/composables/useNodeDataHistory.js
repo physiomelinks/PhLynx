@@ -3,8 +3,8 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { FLOW_IDS } from '../utils/constants'
 import { detachReactivity } from '../utils/reactivity'
+import { isSame } from '../utils/misc'
 
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** The edge data fields that change along with an edge's couplings. */
 const COUPLING_COMPANIONS = ['manualCouplings', 'placement']

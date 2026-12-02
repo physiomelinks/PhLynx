@@ -41,3 +41,22 @@ export const cyrb53 = (str, seed = 0) => {
 
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
+
+/**
+ * Limits a number to a range.
+ *
+ * @param {number} value
+ * @param {number} low
+ * @param {number} high
+ * @returns {number} `low` below it, `high` above it, else `value`.
+ */
+export const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+
+/**
+ * Whether two values write the same JSON: plain data alike, though key order counts.
+ *
+ * @param {*} value
+ * @param {*} otherValue
+ * @returns {boolean}
+ */
+export const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)

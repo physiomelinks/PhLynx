@@ -162,7 +162,7 @@ const isSameParameter = (sweep, family) =>
 export function findSweepProblem(sweep) {
   if (!sweep?.parameterName) return 'Choose a parameter to sweep.'
   const { from, to, points } = sweep
-  if (![from, to].every((value) => typeof value === 'number' && Number.isFinite(value))) return 'The sweep needs a value to start and end at.'
+  if (![from, to].every(Number.isFinite)) return 'The sweep needs a value to start and end at.'
   if (from === to) return 'The sweep needs to end at a different value from the one it starts at.'
   if (!Number.isInteger(points) || points < 2 || points > MAX_SWEEP_POINTS) {
     return `The sweep needs from 2 to ${MAX_SWEEP_POINTS} points.`
@@ -171,7 +171,7 @@ export function findSweepProblem(sweep) {
   if (!family) return null
   if (!family.parameterName) return 'Choose a parameter for the curves.'
   if (isSameParameter(sweep, family)) return `The curves need a parameter other than the swept ${sweepLabel(sweep)}.`
-  if (!Array.isArray(family.values) || !family.values.length || !family.values.every((value) => typeof value === 'number' && Number.isFinite(value))) {
+  if (!Array.isArray(family.values) || !family.values.length || !family.values.every(Number.isFinite)) {
     return `The curves need a value of ${sweepLabel(family)} each.`
   }
   const curves = familyValues(family).length

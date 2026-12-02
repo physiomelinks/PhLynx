@@ -42,10 +42,10 @@ import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from '
 import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity } from './portIdentity'
 import { canKeepCoupling } from './ports'
 import { nextSequentialId } from './identifiers'
+import { isSame } from './misc'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
 const ANNOTATION_MEANING = ['property', 'species', 'location', 'role']
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** portTypes that may appear on the source (outgoing) side of a coupling. */
 const SOURCE_COMPATIBLE_TYPES = new Set(['exit_ports', 'general_ports'])

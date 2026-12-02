@@ -753,6 +753,7 @@ import {
 import { parameterSetOptions, pickedRef } from '../utils/parameters/sets'
 import { plural } from '../utils/text'
 import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -1272,17 +1273,13 @@ const leftPaneStyle = computed(() => {
   return { flex: `0 0 ${leftPercent.value}%` }
 })
 
-function clampPercent(value) {
-  return Math.min(MAX_LEFT_PERCENT, Math.max(MIN_LEFT_PERCENT, value))
-}
-
 function updateSplitFromClientX(clientX) {
   const grid = editorGridRef.value
   if (!grid) return
   const rect = grid.getBoundingClientRect()
   if (!rect.width) return
   const percent = ((clientX - rect.left) / rect.width) * 100
-  leftPercent.value = clampPercent(percent)
+  leftPercent.value = clamp(percent, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
 }
 
 function persistSplit() {
@@ -1310,7 +1307,7 @@ function startResize(event) {
 }
 
 function nudgeSplit(delta) {
-  leftPercent.value = clampPercent(leftPercent.value + delta)
+  leftPercent.value = clamp(leftPercent.value + delta, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
   persistSplit()
 }
 

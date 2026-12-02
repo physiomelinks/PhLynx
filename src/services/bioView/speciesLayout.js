@@ -15,6 +15,7 @@ import { SYMBOL_HEIGHT, SYMBOL_WIDTH, HEAD_OFFSET, foldPoint, proteinLabelWidth 
 import { DEFAULT_ARROW_ROOM } from './skinLibrary.js'
 import { processSize } from './layout.js'
 import { CELL_RADIUS, FACET_BAND } from './metrics.js'
+import { clamp } from '../../utils/misc.js'
 
 /** A token's height, and the space between two in a row. */
 export const TOKEN = { height: 22, gap: 8 }
@@ -134,14 +135,13 @@ export function concentrationTints(series, [first, last], { mode = 'linear', uni
     }
     return { low, high }
   }
-  const clamp = (share) => Math.min(1, Math.max(0, share))
   if (mode === 'compartment') {
     const extents = new Map(compared.map((entry) => [entry.nodeId, extentOf(entry.values)]))
     return (nodeId, index) => {
       const value = valuesOf.get(nodeId)?.[index]
       if (!Number.isFinite(value)) return null
       const { low, high } = extents.get(nodeId)
-      return high > low ? clamp((value - low) / (high - low)) : 0.5
+      return high > low ? clamp((value - low) / (high - low), 0, 1) : 0.5
     }
   }
   const isLog = mode === 'log'
@@ -155,9 +155,9 @@ export function concentrationTints(series, [first, last], { mode = 'linear', uni
   return (nodeId, index) => {
     const value = valuesOf.get(nodeId)?.[index]
     if (!Number.isFinite(value)) return null
-    if (!isLog) return high > 0 ? clamp(value / high) : 0
+    if (!isLog) return high > 0 ? clamp(value / high, 0, 1) : 0
     if (!(value > 0) || !(high > 0)) return 0
-    return high > low ? clamp(Math.log10(value / low) / Math.log10(high / low)) : 1
+    return high > low ? clamp(Math.log10(value / low) / Math.log10(high / low), 0, 1) : 1
   }
 }
 

@@ -14,6 +14,7 @@ import {
 import { notify } from '../utils/notify'
 import { isMultiport } from '../utils/multiport'
 import { mirrorAnnotation, mirroredPort } from '../services/annotations/couple'
+import { isSame } from '../utils/misc'
 
 /**
  * The edge dialog's local ports and couplings.
@@ -181,7 +182,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
       if (edgeId === activeEdgeId) continue
       const originalCouplings = props.subgraph?.get(edgeId)?.data?.couplings || []
       const localCouplingsArr = localEdge?.data?.couplings || []
-      if (JSON.stringify(originalCouplings) !== JSON.stringify(localCouplingsArr)) {
+      if (!isSame(originalCouplings, localCouplingsArr)) {
         foreignCouplings[edgeId] = localCouplingsArr
       }
     }

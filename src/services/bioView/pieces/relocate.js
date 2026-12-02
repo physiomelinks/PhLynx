@@ -11,6 +11,7 @@ import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
 import { dockShapeOf, isLumen, topologyOf } from './topology.js'
+import { clamp } from '../../../utils/misc.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
 const ZONE_INSET = 8
@@ -19,7 +20,6 @@ const OUT_GAP = 40
 
 const copy = writtenPieces
 const round = (value) => Math.round(value)
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const fail = (error) => ({ pieces: null, id: null, error })
 
 /** What a piece stands in, as it is written: a zone's compartment, another's parent; null for the view. */

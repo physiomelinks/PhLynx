@@ -11,6 +11,7 @@ import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
 import { freeId } from './stamp.js'
 import { writtenPieces } from './model.js'
+import { clamp } from '../../../utils/misc.js'
 
 /** How short a span another's slide may leave it, as a share of its side. */
 const LEAST_SPAN = 0.05
@@ -23,7 +24,6 @@ const PUSH_GAP = 40
 const copy = writtenPieces
 const round = (value) => Math.round(value)
 const fraction = (value) => Math.round(value * 1000) / 1000
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const isAcross = (side) => side === 'top' || side === 'bottom'
 /** Copies of a validated side's spans, which have their starts and ends filled in, to change. */
 const copySpans = (spans) => spans.map((span) => ({ ...span }))

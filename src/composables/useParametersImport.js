@@ -5,8 +5,8 @@ import { applyParametersToNodes, skippedParametersMessage } from '../utils/param
 import { csvToModuleFile } from '../utils/parameters/parse'
 import { chooseTargetNamespace } from '../services/import/namespaceImport'
 import { namespaceOfFileKey } from '../utils/namespaces'
+import { isSame } from '../utils/misc'
 
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** Whether two sets hold the same globals and values. */
 const sameValues = (set, other) =>
