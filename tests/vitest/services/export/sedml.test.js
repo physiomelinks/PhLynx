@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -52,5 +53,13 @@ describe('generateSedmlData', () => {
     expect(sedml).toContain('<algorithm kisaoID="KISAO:0000032">')
     expect(sedml.match(/<algorithmParameter /g)).toHaveLength(1)
     expect(sedml).toContain('<algorithmParameter kisaoID="KISAO:0000483" value="0.0001"/>')
+  })
+
+  it('escapes the model file name, so a name with markup characters still gives valid XML', () => {
+    const settings = { pointInterval: 0.01, startingPoint: 0, endingPoint: 10, initialPoint: 0 }
+    const sedml = generateSedmlData(settings, 'R&D "model".cellml')
+    const doc = new DOMParser().parseFromString(sedml, 'application/xml')
+    expect(doc.getElementsByTagName('parsererror')).toHaveLength(0)
+    expect(doc.getElementsByTagName('model')[0].getAttribute('source')).toBe('R&D "model".cellml')
   })
 })

@@ -1,4 +1,5 @@
 import { buildAlgorithm, buildUniformTimeCourse } from '../simulation/sedParameters'
+import { escapeXml } from './svg'
 
 /**
  * Writes the SED-ML simulation for a model without ODEs: a steady state, solved once, as libOpenCOR writes it.
@@ -41,7 +42,7 @@ export function generateSedmlData(simData, cellmlFileName = 'model.cellml', { is
   return `<?xml version="1.0" encoding="UTF-8"?>
 <sedML xmlns="http://sed-ml.org/sed-ml/level1/version4" level="1" version="4">
   <listOfModels>
-    <model id="model1" language="urn:sedml:language:cellml" source="${cellmlFileName}">
+    <model id="model1" language="urn:sedml:language:cellml" source="${escapeXml(cellmlFileName)}">
     </model>
   </listOfModels>
   <listOfSimulations>
