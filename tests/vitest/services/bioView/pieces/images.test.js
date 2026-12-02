@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dropScene, previewDrop, resolveDrop } from '../../../../../src/services/bioView/pieces/drops.js'
+import { dropScene, previewDrop, resolveDrop } from '../../../../../src/services/bioView/pieces/drop.js'
 import {
   addImage,
   removePieces,

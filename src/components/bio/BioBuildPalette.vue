@@ -95,7 +95,7 @@ import { computed, onBeforeUnmount } from 'vue'
 import useDragAndDrop from '../../composables/useDnD'
 
 import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
-import { PIECE_TILES } from '../../services/bioView/pieces/drops'
+import { PIECE_TILES } from '../../services/bioView/pieces/drop'
 import { useBioTemplateLibraryStore } from '../../stores/bioTemplateLibraryStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useViewModeStore } from '../../stores/viewModeStore'

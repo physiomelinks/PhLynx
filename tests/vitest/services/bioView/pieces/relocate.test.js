@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { dropScene, previewDrop, resolveCarry } from '../../../../../src/services/bioView/pieces/drops.js'
+import { dropScene, previewDrop, resolveCarry } from '../../../../../src/services/bioView/pieces/drop.js'
 import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
 import { EMPTY_SPAN } from '../../../../../src/services/bioView/geometry.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'

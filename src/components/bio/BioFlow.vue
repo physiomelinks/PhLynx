@@ -565,7 +565,7 @@ import {
   resolveExtraDock,
   resolveTubeEnd,
   stretchAt,
-} from '../../services/bioView/pieces/drops'
+} from '../../services/bioView/pieces/drop'
 import {
   relabelPiece,
   removeDock,
@@ -2672,7 +2672,7 @@ function onRenameConfirm() {
 
 // ── The five pieces ────────────────────────────────────────────────────
 // A piece carried from the palette, dragged or armed, shows what it would go on and where it would be drawn, worked
-// out again only when its target changes (see pieces/drops.js).
+// out again only when its target changes (see pieces/drop.js).
 const isPieceTile = (tile) => tile?.kind === 'piece'
 const isTemplateTile = (tile) => tile?.kind === 'template'
 /** A tile that previews where it would go: one of the five pieces, or a template's pieces. */

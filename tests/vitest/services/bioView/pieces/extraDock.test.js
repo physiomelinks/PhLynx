@@ -6,7 +6,7 @@ import {
   previewDrop,
   resolveDrop,
   resolveExtraDock,
-} from '../../../../../src/services/bioView/pieces/drops.js'
+} from '../../../../../src/services/bioView/pieces/drop.js'
 import { addDock, removeDock } from '../../../../../src/services/bioView/pieces/edits.js'
 import { reachTo } from '../../../../../src/services/bioView/pieces/moves.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'

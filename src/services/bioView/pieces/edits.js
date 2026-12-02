@@ -1,7 +1,7 @@
 /**
  * Edits to the pieces the physiology view is built from: each takes the validated pieces and gives a new raw list,
  * which validatePieces then checks, so an edit never leaves the pieces broken. Each is what a drop of one of the five
- * pieces does (see drops.js).
+ * pieces does (see drop.js).
  */
 
 import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fail, fraction, freeId, isWithinPiece } from './constants.js'

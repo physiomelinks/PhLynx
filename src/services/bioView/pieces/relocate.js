@@ -2,7 +2,7 @@
  * Taking a piece already on the view out of where it is and putting it somewhere else: standing in another
  * compartment or on the view, or docked against a membrane's side. Each takes the validated pieces and where each is
  * drawn (layoutPieces' rects) and gives { pieces, id } (raw, for validatePieces) or { pieces: null, error }, as a
- * drop's apply does (see drops.js). Modules stay on the pieces they are on, which keep their ids.
+ * drop's apply does (see drop.js). Modules stay on the pieces they are on, which keep their ids.
  */
 
 import { LIMITS, containerIdOf, fail, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
