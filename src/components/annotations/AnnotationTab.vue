@@ -1255,6 +1255,7 @@ async function resolvePastedSpecies(curie, query) {
 onBeforeUnmount(() => {
   remoteSpeciesSearch.cancel()
   remoteProteinSearch.cancel()
+  remotePlaceSearch.cancel()
 })
 
 // ── Import and export ───────────────────────────────────────────────────────
