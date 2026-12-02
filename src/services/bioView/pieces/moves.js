@@ -10,6 +10,7 @@ import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
 import { freeId } from './stamp.js'
+import { writtenPieces } from './model.js'
 
 /** How short a span another's slide may leave it, as a share of its side. */
 const LEAST_SPAN = 0.05
@@ -18,11 +19,14 @@ const INSET = 8
 /** How near a resized piece comes to what stood further from it before it pushes that out of its way. */
 const PUSH_GAP = 40
 
-const copy = (pieces) => JSON.parse(JSON.stringify(pieces))
+// Written as a template writes them, so they validate without warnings about the spans' filled-in starts.
+const copy = writtenPieces
 const round = (value) => Math.round(value)
 const fraction = (value) => Math.round(value * 1000) / 1000
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const isAcross = (side) => side === 'top' || side === 'bottom'
+/** Copies of a validated side's spans, which have their starts and ends filled in, to change. */
+const copySpans = (spans) => spans.map((span) => ({ ...span }))
 
 /**
  * How a drag along a membrane's side keeps the cell its size (see stretchDock, slideDock): whether the pieces a move
@@ -421,8 +425,8 @@ function slidBy(pieces, id, wanted, rect) {
     .concat(dock.face === 'inside' ? foldMouths(pieces, dock.on, dock.side, rect) : [])
   const before = Math.max(0, ...others.filter((each) => (each.to ?? 1) <= from).map((each) => each.to ?? 1))
   const after = Math.min(1, ...others.filter((each) => (each.from ?? 0) >= to).map((each) => each.from ?? 0))
-  // Nor so far that a span next to its own is left too short.
-  const spans = membrane.sides[dock.side]
+  // Nor so far that a span next to its own is left too short. The validated spans have their starts filled in.
+  const spans = copySpans(pieces.find((each) => each.id === dock.on).sides[dock.side])
   const own = spans.findIndex((span) => span.from === from && span.to === to)
   const room = (span) => (span ? span.to - span.from - LEAST_SPAN : Infinity)
   const back = Math.min(from - before, own >= 0 ? room(spans[own - 1]) : Infinity)
