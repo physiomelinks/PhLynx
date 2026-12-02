@@ -60,7 +60,7 @@ export const STEP_LABELS = {
 const NEVER_SAVED = Object.freeze({ type: 'never-saved' })
 
 /** Types that only go along with an edit, so never name a batch. */
-const INCIDENTAL_TYPES = new Set(['select', 'resize', 'update-name'])
+const INCIDENTAL_TYPES = new Set(['resize', 'update-name'])
 
 /**
  * Names an undo step: its own type's label, else, for a batch, the last labelled type in it that isn't incidental.
