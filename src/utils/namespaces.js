@@ -17,14 +17,27 @@ import { normalisePath } from '../services/import/cellmlImports'
 export const NO_NAMESPACE = ''
 
 /**
- * Makes a name safe to use as a namespace: no ':' (refs split on it) and no '/' (a namespace is
- * one path segment).
+ * Makes a name safe to use as a namespace: no ':' (refs split on it), no '/' (a namespace is
+ * one path segment), and none of the characters a CellML export can't write (see cellmlFileNameProblem).
  *
  * @param {string} name
  * @returns {string}
  */
 export function sanitiseNamespace(name) {
-  return String(name ?? '').replace(/[:/\\]/g, '_').trim()
+  return String(name ?? '').replace(/[:/\\&<"]/g, '_').trim()
+}
+
+/**
+ * Why a CellML file can't be imported under a key, if it can't: a CellML export imports from each file by its name,
+ * and libCellML can't write a name holding '&', '<' or '"' there.
+ *
+ * @param {string} key - The file's library key or path.
+ * @returns {string|null} The problem, or null when there is none.
+ */
+export function cellmlFileNameProblem(key) {
+  const name = baseNameOf(key)
+  if (!/[&<"]/.test(name)) return null
+  return `${name} can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
 }
 
 /**

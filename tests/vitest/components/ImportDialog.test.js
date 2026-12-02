@@ -198,6 +198,15 @@ describe('ImportDialog instance-array folder drop', () => {
     expect(wrapper.vm.stagedFiles.mathFiles.map((f) => f.filename)).toEqual(['b/heart.cellml'])
   })
 
+  it('refuses a CellML file whose name a CellML export could not write, saying why', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', { ...FOLDER_FILES, 'R&D.cellml': '<model name="rd"/>' })))
+
+    expect(wrapper.vm.stagedFiles.mathFiles.map((f) => f.filename)).toEqual(['model/heart.cellml'])
+    const notAdded = toasts().find((toast) => toast.title === 'Some Files Not Added')
+    expect(notAdded.message).toContain('R&amp;D.cellml can&#39;t be imported')
+  })
+
   it('unlocks and says why when staging the files for import throws', async () => {
     mountDialog()
     await drop(dropEvent(folderEntry('model', FOLDER_FILES)))

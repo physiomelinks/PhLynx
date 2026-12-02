@@ -66,7 +66,7 @@ describe('OMEX units files round trip', () => {
     expect(result.otherCellmls).toEqual(['units/user_units.cellml'])
 
     const { store } = setUpLibrary({ withUnits: false })
-    const added = await registerArchiveUnits(await JSZip.loadAsync(archivePayload), result.otherCellmls, store)
+    const { added } = await registerArchiveUnits(await JSZip.loadAsync(archivePayload), result.otherCellmls, store)
 
     expect(added).toEqual(['user_units.cellml'])
     expect(store.hasUnits('per_fortnight')).toBe(true)

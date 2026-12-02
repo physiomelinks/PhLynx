@@ -2,6 +2,7 @@ import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { isModuleConfigFile, isPhlynxFlowSnapshotFile, isSimulationJsonFile } from './omexClassifiers'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
+import { cellmlFileNameProblem } from '../../utils/namespaces'
 
 // Where exports made before libOpenCOR resolved imports kept a flattened copy of the modular model, which their SED-ML
 // runs. Read only, to load those archives.
@@ -93,13 +94,20 @@ export function readComponentImports(cellmlText, cellmlLocation) {
  * @param {JSZip} archive
  * @param {string[]} locations
  * @param {{ addUnitsFile: Function }} libraryStore
- * @returns {Promise<string[]>} The names of the units files added.
+ * @returns {Promise<{added: string[], refused: string[]}>} The names of the units files added, and why any whose
+ *   names a CellML export couldn't write were left out.
  */
 export async function registerArchiveUnits(archive, locations, libraryStore) {
   const added = []
+  const refused = []
   for (const location of locations ?? []) {
     const file = archive.file(location)
     if (!file) continue
+    const refusal = cellmlFileNameProblem(location)
+    if (refusal) {
+      refused.push(refusal)
+      continue
+    }
 
     const result = await processCellMLDataInBackground(await file.async('string'))
     if (result.type !== 'success' || !result.units.count) continue
@@ -108,7 +116,7 @@ export async function registerArchiveUnits(archive, locations, libraryStore) {
     libraryStore.addUnitsFile({ componentFile, model: result.units.model })
     added.push(componentFile)
   }
-  return added
+  return { added, refused }
 }
 
 export const extractOmexArchive = async (importPayload, updateProgress) => {

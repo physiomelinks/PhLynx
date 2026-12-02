@@ -19,6 +19,7 @@ import {
   renameModuleNamespace,
   resolveComponentFile,
   sanitiseNamespace,
+  cellmlFileNameProblem,
 } from '../../../src/utils/namespaces.js'
 
 describe('file keys', () => {
@@ -37,6 +38,18 @@ describe('file keys', () => {
     expect(namespaceOfFileKey('membrane.cellml')).toBeNull()
     expect(baseNameOf('cardiac_ap/membrane.cellml')).toBe('membrane.cellml')
     expect(sanitiseNamespace(' owner/repo:x ')).toBe('owner_repo_x')
+    // Nor what a CellML export can't write in the href that imports from it.
+    expect(sanitiseNamespace('R&D <"x">')).toBe('R_D __x_>')
+  })
+
+  it('refuse a CellML file name a CellML export could not write, naming the file', () => {
+    expect(cellmlFileNameProblem('cardiac_ap/membrane.cellml')).toBeNull()
+    expect(cellmlFileNameProblem("odd 'name' #2 é.cellml")).toBeNull()
+    for (const name of ['R&D.cellml', 'a<b.cellml', 'say "hi".cellml']) {
+      expect(cellmlFileNameProblem(`ns/${name}`)).toBe(
+        `${name} can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
+      )
+    }
   })
 })
 

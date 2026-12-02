@@ -4,7 +4,14 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
-import { extractOmexArchive, importOmexFile, readComponentImports, readSedmlModelSources, validateCellmlEntries } from '../../../../src/services/import/omex.js'
+import {
+  extractOmexArchive,
+  importOmexFile,
+  readComponentImports,
+  readSedmlModelSources,
+  registerArchiveUnits,
+  validateCellmlEntries,
+} from '../../../../src/services/import/omex.js'
 import { isSimulationJsonFile, isPhlynxFlowSnapshotFile } from '../../../../src/services/import/omexClassifiers.js'
 import { PHLYNX_PROJECT_VERSION } from '../../../../src/utils/constants.js'
 
@@ -210,3 +217,19 @@ describe('isPhlynxFlowSnapshotFile', () => {
     expect(files.flowSnapshot).toBe('phlynx_flow.json')
   })
 })
+
+describe('registerArchiveUnits', () => {
+  it('leaves out a units file whose name a CellML export could not write, saying why', async () => {
+    const store = { addUnitsFile: vi.fn() }
+    const archive = { file: () => ({ async: async () => '<model/>' }) }
+
+    const { added, refused } = await registerArchiveUnits(archive, ['units/R&D.cellml'], store)
+
+    expect(added).toEqual([])
+    expect(refused).toEqual([
+      `R&D.cellml can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`,
+    ])
+    expect(store.addUnitsFile).not.toHaveBeenCalled()
+  })
+})
+

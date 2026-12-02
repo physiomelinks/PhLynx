@@ -704,7 +704,7 @@ import { createUrlLoaders } from '../services/urlLoaders'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
 import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { configNamespace, incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
-import { namespaceOfFileKey } from '../utils/namespaces'
+import { cellmlFileNameProblem, namespaceOfFileKey } from '../utils/namespaces'
 import { useGtm } from '../composables/useGtm'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { installUnloadGuard, registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
@@ -1661,7 +1661,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
 
   const cellmlContent = await cellmlFile.async('string')
   // Before the workspace loads, so its units resolve from the archive's own units files.
-  await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
+  const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
+  if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
   let nodeNameToIdMap = new Map()
   if (result.files?.flowSnapshot) {
     // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
@@ -1685,6 +1686,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   } else {
     // Without a flow snapshot, the workspace is built from the CellML file alone. An archive's module configuration
     // could place the modules better, but it is not used yet.
+    const refusal = cellmlFileNameProblem(result.files.cellml)
+    if (refusal) throw new Error(refusal)
     const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
     const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
     await loadCellMLData(importedCellml, result.files.cellml, { notify: false })

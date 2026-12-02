@@ -254,6 +254,7 @@ import { createMapSource } from '../services/import/cellmlImports'
 import {
   NO_NAMESPACE,
   baseNameOf,
+  cellmlFileNameProblem,
   findModule,
   instanceArrayNamespaces,
   namespaceOfFileKey,
@@ -869,7 +870,10 @@ async function parseEntries(entries, candidates, sourceEntries = entries) {
   const source = createMapSource(sourceEntries.map(({ file, path }) => [path ?? file.name, file]))
   for (const { file, path } of entries) {
     const result = await parseForRole(file, candidates, libraryStore, { path: path ?? file.name, source })
-    if (!result.error) {
+    const refusal = !result.error && result.field?.processUpload === 'cellml' ? cellmlFileNameProblem(file.name) : null
+    if (refusal) {
+      failed.push({ name: file.name, reason: refusal })
+    } else if (!result.error) {
       parsed.push({ ...result, file, path: path ?? file.name, fileKey: formKeyOf({ file, path }) })
     } else if (result.skip) {
       skipped.push({ name: file.name, reason: result.error })

@@ -267,6 +267,31 @@ describe('useCellmlDrop', () => {
     })
   })
 
+  describe('loadCellMLFiles, a file name a CellML export could not write', () => {
+    const PROBLEM = `R&D.cellml can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
+
+    it('refuses a single file, saying why, and loads nothing', async () => {
+      const results = await drop.loadCellMLFiles([{ name: 'R&D.cellml', content: '<model/>' }])
+
+      expect(results).toEqual([{ ok: false, moduleCount: 0, unitsCount: 0 }])
+      expect(notify.error).toHaveBeenCalledWith({ title: 'Import Failed', message: PROBLEM })
+      expect(deps.loadCellMLData).not.toHaveBeenCalled()
+      expect(deps.loadFromCellML).not.toHaveBeenCalled()
+    })
+
+    it('leaves it out of several, saying why, and counts it as failed', async () => {
+      const results = await drop.loadCellMLFiles([
+        { name: 'ok.cellml', content: '<ok/>' },
+        { name: 'R&D.cellml', content: '<bad/>' },
+      ])
+
+      expect(deps.loadCellMLData).toHaveBeenCalledTimes(1)
+      expect(deps.loadCellMLData).toHaveBeenCalledWith('<ok/>', 'ok.cellml', { notify: false })
+      expect(results.map((result) => result.ok)).toEqual([true, false])
+      expect(notify.warning).toHaveBeenCalledWith({ title: 'Files Left Out', message: PROBLEM })
+    })
+  })
+
   describe('loadCellMLFiles, no connections', () => {
     beforeEach(() => {
       parseCellMLConnections.mockReturnValue({ edges: [] })

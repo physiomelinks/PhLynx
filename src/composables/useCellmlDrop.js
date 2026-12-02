@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 
 import { useFileDrop } from './useFileDrop'
 import { AS_IS } from '../services/import/namespaceImport'
-import { fileKeyFromPath } from '../utils/namespaces'
+import { cellmlFileNameProblem, fileKeyFromPath } from '../utils/namespaces'
 import { importOmexFile } from '../services/import/omex'
 import { prepareCellmlImport, prepareCellmlImports, resolveCellmlImports } from '../services/import/prepareCellml'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
@@ -120,6 +120,11 @@ export function useCellmlDrop({
     // Single-file fast path: check for connections and load as a graph if present
     if (entries.length === 1) {
       const entry = entries[0]
+      const refusal = cellmlFileNameProblem(keyOf(entry))
+      if (refusal) {
+        notify.error({ title: 'Import Failed', message: refusal })
+        return [{ ok: false, moduleCount: 0, unitsCount: 0 }]
+      }
       let text
       try {
         text = await readEntry(entry)
@@ -177,9 +182,17 @@ export function useCellmlDrop({
     // Multi-file path: always register as module/unit libraries
     const multiFile = entries.length > 1
     const failed = { ok: false, moduleCount: 0, unitsCount: 0 }
+    // Files that can't be read, or whose names a CellML export couldn't write, fail without loading.
     const unreadable = new Set()
+    const refusals = []
     const texts = await Promise.all(
       entries.map(async (entry, index) => {
+        const refusal = cellmlFileNameProblem(keyOf(entry))
+        if (refusal) {
+          unreadable.add(index)
+          refusals.push(refusal)
+          return null
+        }
         try {
           return await readEntry(entry)
         } catch {
@@ -188,6 +201,7 @@ export function useCellmlDrop({
         }
       })
     )
+    if (refusals.length) notify.warning({ title: 'Files Left Out', message: refusals.join('\n') })
     // Prepared together, so imports resolve against the other files and the batch gets one notice of each kind.
     const resolved = await resolveCellmlImports(
       entries.map((entry, index) => ({ name: entry.name, path: entry.path, content: texts[index] }))
