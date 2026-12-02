@@ -8,7 +8,7 @@ import { isBlank } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
 import { configSignature, librarySignatures, moduleConfigEntry } from '../moduleConfig'
 import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValues'
-import { buildCaCellmlFiles, isHeart, listNamed } from './caCellml'
+import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 
@@ -21,8 +21,6 @@ const RESERVED_PARAMETER_NAMES = new Set(['global', 'value', 'schema_version'])
 const MODULES_DIR = 'modules'
 // The folder the parameter sets the instances use are written to, each as `<ref>_parameters.json`.
 const PARAMETERS_DIR = 'parameters'
-// The module CA adds as a pulmonary artery and vein ('par', 'pvn') when the heart has one output.
-const PULMONARY_MODULE_REF = 'arterial_simple:vp'
 
 /**
  * Generates a zip blob for the Circulatory Autogen export. Components of one name in several groupings are renamed in
@@ -112,7 +110,6 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
 
     warnMissingBoundaryValues(nodes, edges, libraryStore)
     const module_config = assignSubtypes(configsByRef, libraryStore)
-    addPulmonaryModule(instance_array, module_config, libraryStore)
 
     // The config's CellML, edits included; may rename component files so CA finds them.
     const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
@@ -436,26 +433,4 @@ export function pythonStyleJson(value) {
 export function moduleArrayJson(records) {
   if (records.length === 0) return '[]\n'
   return `[\n${records.map((record) => ` ${pythonStyleJson(record)}`).join(',\n')}\n]\n`
-}
-
-/**
- * Adds the module CA uses for the pulmonary artery and vein it adds when the only heart has one output, unless a
- * config has it already, and warns that CA will ask for their values.
- *
- * @param {Array} instanceArray - The module array rows, with instance lists as arrays.
- * @param {Array<Object>} moduleConfig - The config entries, added to.
- * @param {Object} libraryStore - The library, for `availableModules` and the math's format.
- */
-function addPulmonaryModule(instanceArray, moduleConfig, libraryStore) {
-  const hearts = instanceArray.filter((row) => isHeart(row.module_type))
-  if (hearts.length !== 1 || hearts[0].out_instances.length >= 2) return
-
-  const { moduleType, moduleSubtype } = parseModuleRef(PULMONARY_MODULE_REF)
-  const module = libraryStore.availableModules.get(PULMONARY_MODULE_REF)
-  const present = moduleConfig.some((entry) => entry.module_type === moduleType && entry.module_subtype === moduleSubtype)
-  if (module && !present) moduleConfig.push(moduleConfigEntry(module, libraryStore))
-  notify.warning({
-    title: 'Pulmonary Circuit Added',
-    message: `"${hearts[0].name}" has one output, so CA adds a pulmonary artery and vein (par, pvn) and will ask for their values.`,
-  })
 }

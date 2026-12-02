@@ -654,13 +654,14 @@ describe('generateExportZip', () => {
     expect(notified.warning).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Missing Boundary Values' }))
   })
 
-  it('adds the module CA uses for the pulmonary circuit of a heart with one output, and warns', async () => {
+  it('exports a heart with one output as it is, as CA adds no pulmonary circuit', async () => {
     library.addModule({ moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] })
     const node = { id: 'h', data: { name: 'heart', moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] } }
     const files = await readZip(await generateExportZip('heart', [node], [], library))
     const entries = JSON.parse(files['modules/heart_module_config.json']).map((entry) => `${entry.module_type}:${entry.module_subtype}`)
-    expect(entries).toEqual(['heart:simple', 'arterial_simple:vp'])
-    expect(notified.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('par, pvn') }))
+    expect(entries).toEqual(['heart:simple'])
+    expect(JSON.parse(files['heart_module_array.json']).map((row) => row.name)).toEqual(['heart'])
+    expect(notified.warning).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Pulmonary Circuit Added' }))
   })
 
   describe('instances edited apart from their module', () => {
@@ -818,15 +819,6 @@ describe('generateExportZip', () => {
         expect(entry).toMatchObject({ module_subtype: 'vp_own', default_parameterisation: 'vp' })
         expect(files['parameters/vp_parameters.json']).toBeDefined()
       })
-    })
-
-    it("keeps the library's config for the pulmonary circuit, which CA builds from the module's subtype", async () => {
-      library.addModule({ moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] })
-      const heart = { id: 'h', data: { name: 'heart', moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] } }
-      const { config, subtypes } = await exportNodes([heart, nodeWith('A', [C('m3_per_J')])])
-      expect(config.map((entry) => `${entry.module_type}:${entry.module_subtype}`)).toEqual(['heart:simple', 'arterial_simple:vp_A', 'arterial_simple:vp'])
-      expect(config[2].variables_and_units).toEqual([])
-      expect(subtypes.A).toBe('vp_A')
     })
   })
 
