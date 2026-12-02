@@ -109,7 +109,7 @@
                     :is-placed="isPlaced(sourceNode)"
                     :is-hidden="isHidden(data.port)"
                     :style="rowStyle(data.port._uid, 'source')"
-                    @change="onPortConfigChange"
+                    @change="deriveCouplings()"
                     @start-drag="startDrag($event, data.port._uid, 'source')"
                     @delete="deletePort(data.port._uid, 'source')"
                   />
@@ -128,7 +128,7 @@
                     :is-placed="isPlaced(targetNode)"
                     :is-hidden="isHidden(data.port)"
                     :style="rowStyle(data.port._uid, 'target')"
-                    @change="onPortConfigChange"
+                    @change="deriveCouplings()"
                     @start-drag="startDrag($event, data.port._uid, 'target')"
                     @delete="deletePort(data.port._uid, 'target')"
                   />
@@ -346,8 +346,7 @@ const {
   localSubgraph,
   takenElsewhereUids,
   portLookup,
-  srcByUid,
-  tgtByUid,
+  portByUid,
   connectedSrcUids,
   connectedTgtUids,
   initLocalState,
@@ -358,7 +357,6 @@ const {
   canConnect,
   deletePort,
   activateGhost,
-  onPortConfigChange,
   buildPayload,
   isUnchanged,
   storedDiffers,
@@ -405,8 +403,8 @@ const libraryStore = useLibraryStore()
 const drawnCouplings = computed(() => {
   const cache = new Map()
   return localCouplings.value.flatMap(({ srcUid, tgtUid }) => {
-    const sp = srcByUid(srcUid)
-    const tp = tgtByUid(tgtUid)
+    const sp = portByUid(srcUid)
+    const tp = portByUid(tgtUid)
     // Every held coupling is drawn, kept ones included, so none is sent unseen.
     if (!sp || !tp) return []
     const unitConflicts = couplingConflicts(sp, tp).length
@@ -449,7 +447,7 @@ function editedCanvas(couplings) {
  * resolveBoundaryValues' `overdetermined`).
  */
 const overdetermined = computed(() => {
-  const drawn = drawnCouplings.value.map(({ srcUid, tgtUid }) => ({ sourcePort: srcByUid(srcUid), targetPort: tgtByUid(tgtUid) }))
+  const drawn = drawnCouplings.value.map(({ srcUid, tgtUid }) => ({ sourcePort: portByUid(srcUid), targetPort: portByUid(tgtUid) }))
   if (!drawn.length) return []
   // A coupling already set to drive a store keeps doing so.
   const couplings = carryDrivesState(props.activeEdge?.data?.couplings ?? [], drawn)
@@ -505,7 +503,7 @@ function isValidConnection(connection) {
   if (connection.source === 'ghost-src' || connection.target === 'ghost-tgt') return true
   const sUid = (connection.source || '').replace('src-', '')
   const tUid = (connection.target || '').replace('tgt-', '')
-  return canConnect(srcByUid(sUid), tgtByUid(tUid))
+  return canConnect(portByUid(sUid), portByUid(tUid))
 }
 
 async function onConnect(connection) {
@@ -515,7 +513,7 @@ async function onConnect(connection) {
   if (isGhostSrc || isGhostTgt) {
     if (isGhostSrc) {
       const tUid = connection.target.replace('tgt-', '')
-      const tp = tgtByUid(tUid)
+      const tp = portByUid(tUid)
       if (isSingleConnection(tp)) {
         let next = [...localCouplings.value]
         next = await evictHandle(tp, tUid, 'target', next)
@@ -528,7 +526,7 @@ async function onConnect(connection) {
     }
     if (isGhostTgt) {
       const sUid = connection.source.replace('src-', '')
-      const sp = srcByUid(sUid)
+      const sp = portByUid(sUid)
       if (isSingleConnection(sp)) {
         let next = [...localCouplings.value]
         next = await evictHandle(sp, sUid, 'source', next)
@@ -548,8 +546,8 @@ async function onConnect(connection) {
 
   if (localCouplings.value.some((c) => c.srcUid === srcUid && c.tgtUid === tgtUid)) return
 
-  const sp = srcByUid(srcUid)
-  const tp = tgtByUid(tgtUid)
+  const sp = portByUid(srcUid)
+  const tp = portByUid(tgtUid)
 
   let nextCouplings = [...localCouplings.value]
 
@@ -569,7 +567,7 @@ async function onEdgeUpdate({ edge, connection }) {
   if (connection.source === 'ghost-src' || connection.target === 'ghost-tgt') {
     if (connection.source === 'ghost-src') {
       const tUid = connection.target.replace('tgt-', '')
-      const tp = tgtByUid(tUid)
+      const tp = portByUid(tUid)
       if (isSingleConnection(tp)) {
         let next = localCouplings.value.filter(
           (c) => !(c.srcUid === edge.source.replace('src-', '') && c.tgtUid === edge.target.replace('tgt-', ''))
@@ -584,7 +582,7 @@ async function onEdgeUpdate({ edge, connection }) {
     }
     if (connection.target === 'ghost-tgt') {
       const sUid = connection.source.replace('src-', '')
-      const sp = srcByUid(sUid)
+      const sp = portByUid(sUid)
       if (isSingleConnection(sp)) {
         let next = localCouplings.value.filter(
           (c) => !(c.srcUid === edge.source.replace('src-', '') && c.tgtUid === edge.target.replace('tgt-', ''))
@@ -606,8 +604,8 @@ async function onEdgeUpdate({ edge, connection }) {
 
   if (newSrcUid === oldSrcUid && newTgtUid === oldTgtUid) return
 
-  const sp = srcByUid(newSrcUid)
-  const tp = tgtByUid(newTgtUid)
+  const sp = portByUid(newSrcUid)
+  const tp = portByUid(newTgtUid)
   if (!sp || !tp) return
 
   let nextCouplings = localCouplings.value.filter((c) => !(c.srcUid === oldSrcUid && c.tgtUid === oldTgtUid))

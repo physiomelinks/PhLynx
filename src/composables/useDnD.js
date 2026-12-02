@@ -8,8 +8,7 @@ import {
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   NUM_GHOST_HANDLES_TOP_BOT
 } from '../utils/constants'
-import { getId as getNextNodeId } from '../utils/nodes'
-import { attachNewNodeToFrame, findAnyNode, generateUniqueInstanceName } from '../utils/nodes'
+import { attachNewNodeToFrame, findAnyNode, generateUniqueInstanceName, getId as getNextNodeId } from '../utils/nodes'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { buildGhostHandles } from '../utils/handles'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -21,7 +20,7 @@ import { variableNamesOf } from '../services/annotations/nodeData'
 import { reconcileAnnotatedPorts } from '../services/annotations/ports'
 
 /**
- * In a real world scenario you'd want to avoid creating refs in a global scope like this as they might not be cleaned up properly.
+ * The drag state, shared by every caller, as only one drag happens at a time.
  * @type {{draggedType: Ref<string|null>, isDragOver: Ref<boolean>, isDragging: Ref<boolean>}}
  */
 const state = {

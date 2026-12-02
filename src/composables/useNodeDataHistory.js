@@ -15,7 +15,7 @@ const withCouplingCompanions = (keys) => (keys.includes('couplings') ? [...keys,
  * edges are found by id on every undo and redo, so a step still applies after they are re-created.
  *
  * @param {string} [flowId=FLOW_IDS.MAIN] - Only the main flow records history.
- * @returns {Object} Snapshot helpers and recordEdit.
+ * @returns {Object} findIncidentEdgeIds and recordEdit.
  */
 export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   const { nodes, edges, findNode, findEdge, updateNodeData } = useVueFlow(flowId)
@@ -255,11 +255,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   }
 
   return {
-    captureNodeFields,
-    restoreNodeFields,
     findIncidentEdgeIds,
-    captureEdgeFields,
-    restoreEdgeFields,
     recordEdit,
   }
 }

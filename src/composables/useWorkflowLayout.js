@@ -1,5 +1,5 @@
 import { useVueFlow } from '@vue-flow/core'
-import { nextTick, ref, toValue } from 'vue'
+import { nextTick, toValue } from 'vue'
 
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { runFcoseLayout } from '../services/layouts/cytoscape'
@@ -16,7 +16,7 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
   const { onNodesInitialized, addEdges, updateNodeInternals, fitView } = useVueFlow()
   const historyStore = useFlowHistoryStore()
   
-  const layoutPending = ref(false)
+  let layoutPending = false
   let pendingEdges = []
   let pendingProgressCallback = null
   let pendingNodeIds = null
@@ -39,7 +39,7 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
     pendingEdges = edges
     pendingProgressCallback = progressCallback
     pendingNodeIds = nodeIds
-    layoutPending.value = true
+    layoutPending = true
     
     return new Promise((resolve, reject) => {
       layoutCompleteResolve = resolve
@@ -49,7 +49,7 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
 
   onNodesInitialized(async (flowNodes) => {
     const initializedNodes = pendingNodeIds ? flowNodes.filter((node) => pendingNodeIds.has(node.id)) : flowNodes
-    if (!layoutPending.value || initializedNodes.length === 0) return
+    if (!layoutPending || initializedNodes.length === 0) return
 
     const callback = pendingProgressCallback
     const resolveFunc = layoutCompleteResolve
@@ -89,7 +89,7 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
       notify.error({ message: 'Error organizing graph layout' })
       if (rejectFunc) rejectFunc(error)
     } finally {
-      layoutPending.value = false
+      layoutPending = false
       pendingEdges = []
       pendingProgressCallback = null
       pendingNodeIds = null

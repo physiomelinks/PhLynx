@@ -16,10 +16,8 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = 
     uid: null,
     side: null,
     originIndex: -1,
-    fromIndex: -1,
     overIndex: -1,
     startContentY: 0,
-    startScrollTop: 0,
     clientY: 0,
   })
 
@@ -106,10 +104,8 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = 
       uid,
       side,
       originIndex: index,
-      fromIndex: index,
       overIndex: index,
       startContentY: contentY(event.clientY),
-      startScrollTop: canvasEl.value?.scrollTop ?? 0,
       clientY: event.clientY,
     }
     dragOffsetY.value = 0
