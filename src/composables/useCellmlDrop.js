@@ -13,6 +13,7 @@ import { offsetEdgeData } from '../utils/edgeRoute'
 import { readFileAsText } from '../utils/misc'
 import { notify } from '../utils/notify'
 import { plural } from '../utils/text'
+import { nextPaint } from '../utils/layout'
 
 /** How far right the workspace moves when a dropped file is added to it, clear of the new import. */
 const RESTORE_OFFSET_X = 1500
@@ -81,12 +82,6 @@ export function useCellmlDrop({
   const isAsking = ref(false)
   /** The indicator's message, hidden while the user is being asked something. */
   const dropLoadingMessage = computed(() => (isAsking.value ? '' : loadingMessage.value))
-
-  /**
-   * Resolves once the browser has painted, so the indicator is on screen before blocking work.
-   * rAF runs before the next paint; the timeout lands after it.
-   */
-  const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
 
   /**
    * Asks whether to overwrite the workspace, with the indicator hidden until it's answered.

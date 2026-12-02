@@ -46,3 +46,13 @@ export function waitUntilStable(el, maxTimeout = 500) {
     rafId = requestAnimationFrame(check)
   })
 }
+
+/**
+ * Resolves once the browser has painted, so what was just shown is on screen before blocking work: rAF runs before
+ * the next paint, and the timeout lands after it.
+ *
+ * @returns {Promise<void>}
+ */
+export function nextPaint() {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+}

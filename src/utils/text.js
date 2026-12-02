@@ -34,3 +34,24 @@ export function listWithMore(items, limit, { separator = ', ', more = ' and ' } 
 export function joinWithAnd(items) {
   return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]
 }
+
+/**
+ * Shows a time as a medium date and a short time, in the viewer's locale.
+ *
+ * @param {number|string|Date} time
+ * @returns {string}
+ */
+export function formatDateTime(time) {
+  return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+/**
+ * Orders strings by code unit, as `<` does, for a sort that doesn't depend on the locale.
+ *
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function compareText(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0
+}

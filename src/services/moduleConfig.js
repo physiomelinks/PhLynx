@@ -5,6 +5,7 @@ import { syncInitialiserUnits } from '../utils/variables'
 import { isSoleOwnConfig } from './configOwnership'
 import { buildInstance } from './import/buildWorkflow'
 import { getModuleFormat } from './moduleFormats'
+import { compareText } from '../utils/text'
 
 /**
  * Makes a module's CA config entry. Annotated ports are left out: each instance's side-car gives them, and CA pairs
@@ -48,7 +49,7 @@ export function moduleConfigEntry(module, libraryStore) {
  */
 export function configSignature(entry) {
   const { module_subtype, default_parameterisation, variables_and_units, ...rest } = entry
-  const variables = [...variables_and_units].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const variables = [...variables_and_units].sort(([a], [b]) => compareText(a, b))
   return JSON.stringify({ ...rest, variables_and_units: variables })
 }
 

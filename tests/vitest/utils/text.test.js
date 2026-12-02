@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinWithAnd, listWithMore, plural } from '../../../src/utils/text.js'
+import { compareText, formatDateTime, joinWithAnd, listWithMore, plural } from '../../../src/utils/text.js'
 
 describe('plural', () => {
   it('counts one in the singular and any other number in the plural', () => {
@@ -38,5 +38,21 @@ describe('joinWithAnd', () => {
 
   it('returns a single item as it is', () => {
     expect(joinWithAnd(['a'])).toBe('a')
+  })
+})
+
+describe('formatDateTime', () => {
+  it('shows a medium date and a short time', () => {
+    const time = Date.UTC(2026, 0, 2, 3, 4)
+    expect(formatDateTime(time)).toBe(
+      new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    )
+  })
+})
+
+describe('compareText', () => {
+  it('orders by code unit, capitals first', () => {
+    expect(['b', 'B', 'a'].sort(compareText)).toEqual(['B', 'a', 'b'])
+    expect(compareText('a', 'a')).toBe(0)
   })
 })

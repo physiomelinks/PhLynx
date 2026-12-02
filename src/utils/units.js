@@ -1,5 +1,6 @@
 import { AFFINE_UNIT_CONVERSIONS, STANDARD_UNITS } from './constants'
 import { childElements, parseXml } from './xmlDom'
+import { compareText } from './text'
 
 export function extractUnitNames(modelXml) {
   if (typeof modelXml !== 'string' || !modelXml.trim()) return []
@@ -155,7 +156,7 @@ function readPrefix(el) {
  */
 export function areUnitsModelsEquivalent(model, otherModel) {
   if ((model ?? null) === (otherModel ?? null)) return true
-  const serialise = (xml) => JSON.stringify([...extractUnitDefinitions(xml)].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  const serialise = (xml) => JSON.stringify([...extractUnitDefinitions(xml)].sort(([a], [b]) => compareText(a, b)))
   return serialise(model) === serialise(otherModel)
 }
 

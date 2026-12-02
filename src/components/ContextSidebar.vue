@@ -281,6 +281,7 @@ import { useLibraryStore } from '../stores/libraryStore'
 import EdgeAppearancePanel from './EdgeAppearancePanel.vue'
 import NodeColourPanel from './NodeColourPanel.vue'
 import BioPropertiesPanel from './bio/BioPropertiesPanel.vue'
+import { nextPaint } from '../utils/layout'
 
 const props = defineProps({
   initialWidth: {
@@ -485,8 +486,7 @@ watch(
       return
     }
 
-    // rAF runs before the next paint; the timeout lands after it.
-    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    await nextPaint()
     if (requestId !== pendingRowsRequestId) return
 
     parameterRows.value = buildParameterRows(node)

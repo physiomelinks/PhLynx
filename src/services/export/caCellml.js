@@ -10,7 +10,7 @@ import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey } from '../../utils/namespaces'
-import { listWithMore } from '../../utils/text'
+import { compareText, listWithMore } from '../../utils/text'
 import { uniqueName } from '../../utils/identifiers'
 
 // CA adds this component when a heart has one venous input; it comes from CA's built-in BG modules.
@@ -94,11 +94,11 @@ export function renameClashingComponents(typesByFile, tagOf = groupingTag) {
     for (const type of types) filesByType.set(type, [...(filesByType.get(type) ?? []), file])
   }
   const isCellml = (file) => /\.cellml$/i.test(file)
-  const order = (a, b) => isCellml(b) - isCellml(a) || (a < b ? -1 : a > b ? 1 : 0)
+  const order = (a, b) => isCellml(b) - isCellml(a) || compareText(a, b)
   const taken = new Set(filesByType.keys())
   const renames = []
   // By name, so the numbering doesn't follow the nodes' order.
-  for (const [type, files] of [...filesByType].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+  for (const [type, files] of [...filesByType].sort(([a], [b]) => compareText(a, b))) {
     if (files.length < 2) continue
     for (const file of [...files].sort(order).slice(1)) {
       const base = `${type}_${tagOf(file)}`

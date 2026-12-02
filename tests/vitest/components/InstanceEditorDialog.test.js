@@ -24,7 +24,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
     useVueFlow: () => ({ nodes: flowNodes, edges: flowEdges, getSelectedNodes: computed(() => []) }),
   }
 })
-vi.mock('../../../src/utils/layout', () => ({ waitUntilStable: () => Promise.resolve() }))
+vi.mock('../../../src/utils/layout', async (importOriginal) => ({ ...(await importOriginal()), waitUntilStable: () => Promise.resolve() }))
 const run = vi.hoisted(() => vi.fn())
 // The shown results' staleness, which a test sets.
 const simulation = vi.hoisted(() => ({ isStale: null }))

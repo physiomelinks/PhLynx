@@ -705,7 +705,7 @@ import {
 } from '../services/userModules'
 import { cleanName, sanitiseName } from '../utils/identifiers'
 import { detachReactivity } from '../utils/reactivity'
-import { waitUntilStable } from '../utils/layout'
+import { waitUntilStable, nextPaint } from '../utils/layout'
 import { notify } from '../utils/notify'
 import { renameLayoutComponent, renameModelComponent } from '../utils/cellml'
 import {
@@ -1950,8 +1950,8 @@ async function loadEditor({ keepTab = false } = {}) {
   savedEditorState.value = signEditorState()
   loading.value = false
   await nextTick()
-  // rAF runs before the next paint; the timeout lands after it, so the table is on screen first.
-  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  // The table is on screen first.
+  await nextPaint()
   // The editor measures its glyphs when it mounts, so it waits out the dialog's opening scale.
   await waitUntilStable(editorWrapperRef.value, 400)
   if (requestId === openRequestId && props.modelValue) isEditorReady.value = true

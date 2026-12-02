@@ -1,7 +1,7 @@
 <script setup>
 import Button from 'primevue/button'
 import { onMounted, useTemplateRef } from 'vue'
-import { plural } from '../utils/text'
+import { formatDateTime, plural } from '../utils/text'
 
 /**
  * Offers back the unsaved work of tabs that closed without saving it. Shown on the empty canvas.
@@ -26,7 +26,6 @@ onMounted(() => {
   restoreButtons.value?.[0]?.$el?.focus?.()
 })
 
-const savedAt = (time) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 </script>
 
 <template>
@@ -62,7 +61,7 @@ const savedAt = (time) => new Date(time).toLocaleString(undefined, { dateStyle: 
       <li v-for="draft in drafts" :key="draft.id" class="recovery-draft" data-testid="recovery-draft">
         <div class="draft-text">
           <span class="draft-name">{{ draft.name || 'Untitled workspace' }}</span>
-          <span class="draft-meta">{{ plural(draft.nodeCount, 'module') }} · {{ savedAt(draft.savedAt) }}</span>
+          <span class="draft-meta">{{ plural(draft.nodeCount, 'module') }} · {{ formatDateTime(draft.savedAt) }}</span>
         </div>
         <Button
           label="Discard"
