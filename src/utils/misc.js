@@ -1,14 +1,34 @@
 
 /**
- * Read a File object as text.
+ * Reads a file with a FileReader, rejecting when it can't be read rather than waiting for ever.
+ *
+ * @param {Blob} file
+ * @param {'readAsText'|'readAsArrayBuffer'} method
+ * @returns {Promise<string|ArrayBuffer>}
  */
-export const readFileAsText = (file) =>
+const readFile = (file, method) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = (e) => resolve(e.target.result)
     reader.onerror = () => reject(new Error(`Failed to read ${file.name}`))
-    reader.readAsText(file)
+    reader[method](file)
   })
+
+/**
+ * Read a File object as text.
+ *
+ * @param {Blob} file
+ * @returns {Promise<string>}
+ */
+export const readFileAsText = (file) => readFile(file, 'readAsText')
+
+/**
+ * Read a File object as bytes.
+ *
+ * @param {Blob} file
+ * @returns {Promise<ArrayBuffer>}
+ */
+export const readFileAsArrayBuffer = (file) => readFile(file, 'readAsArrayBuffer')
 
 /**
  * Takes the chosen file from a file input's `change` event and clears the input, so picking the

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { clamp, isSame } from '../../../src/utils/misc.js'
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clamp, isSame, readFileAsArrayBuffer, readFileAsText } from '../../../src/utils/misc.js'
 
 describe('clamp', () => {
   it('keeps a value inside the range and moves one outside to the nearer end', () => {
@@ -15,5 +16,32 @@ describe('isSame', () => {
     expect(isSame({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(false)
     expect(isSame(null, undefined)).toBe(false)
     expect(isSame(undefined, undefined)).toBe(true)
+  })
+})
+
+describe('reading files', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('reads a file as text and as bytes', async () => {
+    const file = new File(['abc'], 'a.txt')
+    expect(await readFileAsText(file)).toBe('abc')
+    expect(new Uint8Array(await readFileAsArrayBuffer(file))).toEqual(new Uint8Array([97, 98, 99]))
+  })
+
+  it('rejects when the file cannot be read, rather than waiting for ever', async () => {
+    vi.stubGlobal(
+      'FileReader',
+      class {
+        readAsText() {
+          queueMicrotask(() => this.onerror())
+        }
+        readAsArrayBuffer() {
+          queueMicrotask(() => this.onerror())
+        }
+      }
+    )
+    const file = new File(['abc'], 'a.txt')
+    await expect(readFileAsText(file)).rejects.toThrow('Failed to read a.txt')
+    await expect(readFileAsArrayBuffer(file)).rejects.toThrow('Failed to read a.txt')
   })
 })
