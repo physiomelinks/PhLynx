@@ -76,9 +76,18 @@ export const pieceNameOf = (pieces, nodes, id) => pieceNames(pieces, nodes)(id) 
  * @returns {Array<Object>} Copies of the pieces renamed, the rest as they are.
  */
 export function piecesByModuleName(pieces, nodes) {
+  if (!pieces.length) return []
+  // Each piece's modules, as modulesOf finds them, from one look at what is bound where.
+  const { occupants } = boundToPieces(pieces, nodes)
+  const modules = new Map()
+  for (const site of topologyOf(pieces).sites.filter(isPieceModule)) {
+    modules.set(site.piece, [...(modules.get(site.piece) ?? []), ...(occupants.get(site.path) ?? [])])
+  }
+  const nodeById = new Map()
+  for (const node of nodes) if (!nodeById.has(node.id)) nodeById.set(node.id, node)
   return pieces.map((piece) => {
-    const [module] = modulesOf(pieces, nodes, [piece.id])
-    const name = module && nodes.find((node) => node.id === module)?.data?.name
+    const [module] = modules.get(piece.id) ?? []
+    const name = module && nodeById.get(module)?.data?.name
     if (!name || isPlaceholderNameFor(name, piece.label)) return piece
     const label = name.replace(/_/g, ' ').trim().slice(0, LIMITS.label)
     return label ? { ...piece, label } : piece

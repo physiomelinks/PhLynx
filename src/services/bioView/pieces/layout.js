@@ -763,6 +763,11 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (skin?.renderer !== 'area') return null
     return compartment.skin?.ref === skin.id ? compartment.skin : { ref: skin.id }
   }
+  /** A place's `skin`, where the piece is drawn with an area skin (see areaSkinOf), to spread into the place. */
+  const areaSkinEntry = (piece) => {
+    const skin = areaSkinOf(piece)
+    return skin && { skin }
+  }
 
   // What stands in each compartment, or on the canvas (''), by its own frame or in a row: membranes, free
   // compartments and process zones. Images stand apart, on the canvas by their frames (see below).
@@ -2023,7 +2028,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       ...(membrane.parent && { parent: keyOfCompartment(membrane.parent) }),
       membraneSkin: membraneSkinOf(membrane),
       // Its inside's skin: a cell with no bulk, its inside all docked compartments, has none of its own.
-      ...(areaSkinOf(bulk) && { skin: areaSkinOf(bulk) }),
+      ...areaSkinEntry(bulk),
       hintAt: membrane.parent
         ? { x: rect.width / 2, y: rect.height / 2 + 10 }
         : cellHint(rect, [...zonesIn(bulkId), ...within]),
@@ -2129,7 +2134,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       ...(cutouts.has(compartment.id) && { cutouts: cutouts.get(compartment.id) }),
       ...(bodies.has(compartment.id) && { body: bodies.get(compartment.id) }),
       ...(clips.has(compartment.id) && { clip: clips.get(compartment.id) }),
-      ...(areaSkinOf(compartment) && { skin: areaSkinOf(compartment) }),
+      ...areaSkinEntry(compartment),
       ...(compartment.style === 'vessel' && { shape: 'tube' }),
       label: shown(compartment.id),
     })
@@ -2196,7 +2201,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       site: null,
       image: image.image ?? null,
       opacity: image.opacity ?? 1,
-      ...(areaSkinOf(image) && { skin: areaSkinOf(image) }),
+      ...areaSkinEntry(image),
       label: image.label,
     })
   }

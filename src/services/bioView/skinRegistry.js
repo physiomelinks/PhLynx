@@ -113,12 +113,29 @@ export function setLoadedSkins(skins) {
   loaded.value = Object.freeze(skins.map((skin) => record(skin, false)))
 }
 
-/** @returns {Array<Object>} Every skin, built-ins before loaded ones; where two share an id, the first wins. */
-export function allSkins() {
-  const all = [...BUILT_IN_SYMBOLS, ...builtInAreaSkins(), ...LINE_SKINS, ...JOINT_SKINS, ...loaded.value]
+/** Every skin and each by its id, kept until the loaded skins (or the built-in area skins) are another list. */
+let index = null
+
+/**
+ * Every skin, built-ins before loaded ones, where two share an id the first; made again only when the loaded skins
+ * change. Reading `loaded` each time keeps a computed that asks for skins following the loaded ones.
+ *
+ * @returns {{list: Array<Object>, byId: Map<string, Object>}}
+ */
+function skinIndex() {
+  const areas = builtInAreaSkins()
+  const now = loaded.value
+  if (index?.loaded === now && index.areas === areas) return index
   const seen = new Set()
-  return all.filter((skin) => !seen.has(skin.id) && seen.add(skin.id))
+  const list = [...BUILT_IN_SYMBOLS, ...areas, ...LINE_SKINS, ...JOINT_SKINS, ...now].filter(
+    (skin) => !seen.has(skin.id) && seen.add(skin.id),
+  )
+  index = { loaded: now, areas, list, byId: new Map(list.map((skin) => [skin.id, skin])) }
+  return index
 }
+
+/** @returns {Array<Object>} Every skin, built-ins before loaded ones; where two share an id, the first wins. */
+export const allSkins = () => [...skinIndex().list]
 
 /**
  * @param {string} id
@@ -126,7 +143,7 @@ export function allSkins() {
  */
 export function getSkin(id) {
   if (typeof id !== 'string') return null
-  return allSkins().find((skin) => skin.id === id) ?? null
+  return skinIndex().byId.get(id) ?? null
 }
 
 /** Whether a skin's terms meet a context's. */
@@ -141,7 +158,7 @@ const meets = (skin, context) => !!skin.terms?.some((term) => context.terms?.inc
  */
 export function skinsFor(context, stored) {
   if (!context) return []
-  const offered = allSkins().filter((skin) => skin.appliesTo.includes(context.target))
+  const offered = skinIndex().list.filter((skin) => skin.appliesTo.includes(context.target))
   // The one chosen for what the thing was, which it is drawn with still (see resolveSkin), after the rest.
   const kept = keptSkin(context, getSkin(storedId(stored)))
   return [
@@ -185,6 +202,6 @@ export function resolveSkin(context, stored) {
   if (chosen?.appliesTo.includes(context.target)) return chosen
   const kept = keptSkin(context, chosen)
   if (kept) return kept
-  const offered = allSkins().filter((skin) => skin.appliesTo.includes(context.target))
+  const offered = skinIndex().list.filter((skin) => skin.appliesTo.includes(context.target))
   return offered.find((skin) => meets(skin, context)) ?? getSkin(DEFAULT_SKINS[context.target]) ?? null
 }

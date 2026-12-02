@@ -73,8 +73,8 @@ function spread(start, end, count, widths) {
  * @param {string} part - A facet id.
  * @returns {Object} The EDGES entry of that facet's edge.
  */
-function edgeOf(shape, part) {
-  const name = facetById(shape, part)?.edge
+function edgeOf(shape, part, facet = facetById(shape, part)) {
+  const name = facet?.edge
   if (!EDGES[name]) throw new Error(`The cell has no facet "${part}".`)
   return { name, ...EDGES[name] }
 }
@@ -318,11 +318,10 @@ function foldedStretch(rect, shape, edge, span) {
  */
 export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, widths = []) {
   const { x, y, width, height } = rect
-  const fold = facetById(shape, part)
-  if (fold?.fold) return foldSlotPositions(rect, fold, count).map((slot) => ({ x: slot.x, y: slot.y }))
-  const edge = edgeOf(shape, part)
   const span = facetById(shape, part)
-  let [low, high] = stretchOf(rect, shape, part, edge)
+  if (span?.fold) return foldSlotPositions(rect, span, count).map((slot) => ({ x: slot.x, y: slot.y }))
+  const edge = edgeOf(shape, part, span)
+  let [low, high] = stretchOf(rect, shape, part, edge, span)
   // Facing a gap that covers only some of its side, as a cleft does, it holds them where the gap is (see the facet's
   // window), and where that leaves them too little room, centred on the gap.
   if (span?.window) [low, high] = [Math.max(low, span.window[0]), Math.min(high, span.window[1])]
@@ -339,13 +338,12 @@ export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, width
  *
  * @returns {[number, number]}
  */
-function stretchOf(rect, shape, part, edge) {
+function stretchOf(rect, shape, part, edge, span = facetById(shape, part)) {
   const length = edge.axis === 'x' ? rect.width : rect.height
   // A fold in from this side takes its far end.
   const reserve = foldReserve(shape, edge.name)
   // A span along only part of a folded side, as a compartment docked there cuts, takes the stretch the dock does; any
   // span on a side a neck pinches in from keeps its proteins clear of its pocket's mouth.
-  const span = facetById(shape, part)
   if ((reserve && isPartSpan(span)) || isNecked(shape, edge.name)) return foldedStretch(rect, shape, edge, span)
   // Facets that share a side take a stretch of it each, in the order the shape lists them.
   const [from, to] = [FACET_INSET, length - FACET_INSET - reserve]
