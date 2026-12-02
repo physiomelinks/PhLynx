@@ -4,7 +4,7 @@
  * one (data.bioView.position) is kept; only the rest is worked out, the same way every time.
  */
 
-import { CELL_RADIUS, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL } from './geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL } from './geometry.js'
 import { FACET_BAND } from './metrics.js'
 import { byName } from './slotOrder.js'
 
@@ -12,7 +12,7 @@ import { byName } from './slotOrder.js'
 export const CARD = { width: 180, height: 72 }
 
 /** Size of a process drawn as its symbol, named under it, as one in a process zone of the pieces is. */
-export const PROCESS_SYMBOL = Object.freeze({ width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT })
+const PROCESS_SYMBOL = Object.freeze({ width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT })
 
 /** How big a process's place is drawn: as its symbol where it says so (`symbol`), otherwise as a card. */
 export const processSize = (place) => (place?.symbol ? PROCESS_SYMBOL : CARD)
@@ -44,34 +44,6 @@ function spanOf(rects) {
     right: Math.max(...rects.map((r) => r.x + r.width)),
     top: Math.min(...rects.map((r) => r.y)),
   }
-}
-
-/**
- * Gives where the next card goes in one of a cell's process areas: a row inside the cell, below its
- * top facet's proteins, one row per area.
- *
- * @param {Object} rect - The cell.
- * @param {number} area - The area's index in the cell.
- * @param {number} order - The card's place in that area's row.
- * @returns {{x: number, y: number}} The card's top-left.
- */
-function processSlot(rect, area, order) {
-  return {
-    x: rect.x + CELL_RADIUS + order * (CARD.width + 16),
-    y: rect.y + SYMBOL_HEIGHT + 24 + area * (CARD.height + 16),
-  }
-}
-
-/**
- * Gives the area of one of a cell's process areas: the row its cards sit in, with room around them.
- *
- * @param {Object} rect - The cell.
- * @param {number} area - The area's index in the cell.
- * @returns {{x: number, y: number, width: number, height: number}}
- */
-export function processZone(rect, area) {
-  const { y } = processSlot(rect, area, 0)
-  return { x: rect.x + CELL_RADIUS / 2, y: y - 8, width: rect.width - CELL_RADIUS, height: CARD.height + 16 }
 }
 
 /** How big a tube's room is drawn unless it says. */

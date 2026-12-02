@@ -32,14 +32,7 @@ const WIDTH_STEPS = 14
  * left out: the few points above it, as a solver's first step or an upstroke are, are drawn as wide and no wider, so
  * they don't flatten the rest.
  */
-export const FLOW_SCALE_QUANTILE = 0.99
-
-/**
- * What a path's width is compared with, each telling something else: 'species', the flows of its own species, so
- * one with small flows isn't drawn thin beside one with large; 'path', its own flow alone, so every path shows its
- * own course; 'all', every flow, so the paths that carry most stand out.
- */
-export const FLOW_SCALE_GROUPS = Object.freeze(['species', 'path', 'all'])
+const FLOW_SCALE_QUANTILE = 0.99
 
 /**
  * Gives the size of flow drawn widest over a stretch of a run, for each group of flows compared with one another, so
@@ -49,7 +42,10 @@ export const FLOW_SCALE_GROUPS = Object.freeze(['species', 'path', 'all'])
  *   the run, and what it is known by.
  * @param {number[]} range - The stretch's first and last points.
  * @param {Object} [options]
- * @param {'species'|'path'|'all'} [options.group='species'] - See FLOW_SCALE_GROUPS.
+ * @param {'species'|'path'|'all'} [options.group='species'] - What a path's width is compared with, each telling
+ *   something else: 'species', the flows of its own species, so one with small flows isn't drawn thin beside one with
+ *   large; 'path', its own flow alone, so every path shows its own course; 'all', every flow, so the paths that carry
+ *   most stand out.
  * @param {boolean} [options.spikes=false] - Whether the largest size sets the scale, brief spikes and all, in place
  *   of FLOW_SCALE_QUANTILE of the sizes.
  * @returns {(flow: {key: *, species: string}) => number} The size drawn widest for a flow; 0 where nothing flows.
@@ -88,7 +84,7 @@ export function flowScales(flows, [first, last], { group = 'species', spikes = f
 export const TINT_MODES = Object.freeze(['linear', 'log', 'compartment'])
 
 /** How much of a compartment's colour its species' tint takes at full concentration, so names over it stay legible. */
-export const TINT_MAX = 0.55
+const TINT_MAX = 0.55
 
 /**
  * A compartment's tint, as a CSS colour: the species' colour, as strong as its concentration.
@@ -101,7 +97,7 @@ export const tintColour = (colour, intensity) =>
   `color-mix(in srgb, ${colour} ${Math.round(TINT_MAX * intensity * 1000) / 10}%, transparent)`
 
 /** How much of its species' colour a chip's fill takes, from the least to the most its compartment holds. */
-export const CHIP_TINT = Object.freeze({ min: 0.06, max: 0.6 })
+const CHIP_TINT = Object.freeze({ min: 0.06, max: 0.6 })
 
 /**
  * How much of its species' colour a chip's fill takes, as a CSS percentage: as strong as what its compartment holds.
@@ -264,7 +260,7 @@ export function spreadAlong(items, gap, [low, high]) {
 /** How far in from a cell's outline its tokens stay: past the bilayer's inner head groups, and a margin. */
 export const CELL_INSET = 32
 /** How far in from a region's edge its tokens stay. */
-export const REGION_INSET = 16
+const REGION_INSET = 16
 /** Space kept between a token and anything else drawn in its compartment. */
 const CLEARANCE = 6
 /** A row whose tokens, side by side, take more than this share of its space is centred in it. */
@@ -754,7 +750,7 @@ const rowLength = (row, gap) => sum(row.map((item) => item.size)) + gap * Math.m
  * @param {number} gap
  * @returns {Array<Array<Object>>} The rows, first to last, each in no particular order.
  */
-export function wrapRows(items, length, gap) {
+function wrapRows(items, length, gap) {
   if (rowLength(items, gap) <= length) return [items]
   const coupled = items
     .filter((item) => item.side !== null)
@@ -967,41 +963,6 @@ function spreadOffset(index, count, { left, right } = DEFAULT_ARROW_ROOM) {
   return x - SYMBOL_WIDTH / 2
 }
 
-/**
- * Places the network's tokens and paths.
- *
- * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {Object} [options]
- * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors.
- * @param {(id: string) => Object|undefined} [options.arrowsOf] - What a protein's symbol's arrows carry, and
- *   where (see arrowOffset), so each species' path attaches under its own arrow.
- * @param {(path: Object) => {direction: 'in'|'out'|null, size: number}|null} [options.flowOf] - Which way a path's
- *   species went in the last run, and how much.
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - A node's name, and for a
- *   protein what it carries, so tokens keep clear of them.
- * @param {(id: string) => string[]|undefined} [options.orderOf] - A compartment's own order of its tokens' species,
- *   as the user dragged them (bioView.speciesOrder).
- * @returns {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}} Tokens with their centre,
- *   size and label; paths with an SVG `d` for each of their outside and inside legs, the way they go, a width, and
- *   the size of the arrowheads that run along them (0 without a way); dependences with an SVG `d` from their
- *   token to the protein's face, and the open circle they end in there.
- */
-export function layoutSpecies(
-  network,
-  layout,
-  {
-    facesOf = () => undefined,
-    arrowsOf = () => undefined,
-    flowOf = () => null,
-    labelOf = () => undefined,
-    orderOf = () => undefined,
-  } = {},
-) {
-  const tokens = placeSpeciesTokens(network, layout, { labelOf, orderOf })
-  return { tokens, ...routeSpecies(network, layout, tokens, { facesOf, arrowsOf, flowOf }) }
-}
-
 /** A protein's place in the layout, if it is in a membrane. */
 const proteinPlaceIn = (layout) => (id) => {
   const place = layout.get(id)
@@ -1056,7 +1017,7 @@ const CARD_LEG_GAP = 20
  *   token.
  * @returns {Map<string, {point: {x: number, y: number}, direction: {x: number, y: number}}>} Leg id -> its face.
  */
-export function cardFaces(legs) {
+function cardFaces(legs) {
   const sideOf = ({ place, token }) => {
     const { width, height } = processSize(place)
     const dx = token.x - (place.x + width / 2)
@@ -1098,14 +1059,15 @@ export function cardFaces(legs) {
 }
 
 /**
- * Places the network's tokens: the part of layoutSpecies a run doesn't change.
+ * Places the network's tokens: the part of the species layout a run doesn't change.
  *
  * @param {Object} network - From speciesNetwork.
  * @param {Map<string, Object>} layout - From layoutPhysiology.
  * @param {Object} [options]
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - As for layoutSpecies.
- * @param {(id: string) => string[]|undefined} [options.orderOf] - As for layoutSpecies. Species it leaves out follow
- *   those it names, by label.
+ * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - A node's name, and for a
+ *   protein what it carries, so tokens keep clear of them.
+ * @param {(id: string) => string[]|undefined} [options.orderOf] - A compartment's own order of its tokens' species,
+ *   as the user dragged them (bioView.speciesOrder). Species it leaves out follow those it names, by label.
  * @param {string} [options.only] - The one compartment whose tokens are placed, as when previewing a new order.
  * @returns {Array<Object>} Tokens with their centre, size and label, and the `row` they can be dragged along: its
  *   axis ('x' or 'y') and the bounds their centres' row keeps within.
@@ -1213,13 +1175,18 @@ export function chipOrder(tokens, key, along) {
 
 /**
  * Draws the network's paths, exchanges and dependences between placed tokens, proteins and process cards (an
- * exchange is a path of one leg, `legs.process`, with its process as `protein`): the part of layoutSpecies that
- * follows a run.
+ * exchange is a path of one leg, `legs.process`, with its process as `protein`): the part of the species layout
+ * that follows a run.
  *
  * @param {Object} network - From speciesNetwork.
  * @param {Map<string, Object>} layout - From layoutPhysiology.
  * @param {Array<Object>} tokens - From placeSpeciesTokens.
- * @param {Object} [options] - facesOf, arrowsOf and flowOf, as for layoutSpecies.
+ * @param {Object} [options]
+ * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors.
+ * @param {(id: string) => Object|undefined} [options.arrowsOf] - What a protein's symbol's arrows carry, and
+ *   where (see arrowOffset), so each species' path attaches under its own arrow.
+ * @param {(path: Object) => {direction: 'in'|'out'|null, size: number}|null} [options.flowOf] - Which way a path's
+ *   species went in the last run, and how much.
  * @param {number|((source: Object) => number)|null} [options.largest] - The flow drawn widest, for every path or
  *   for each (asked of the network's own path or exchange); the largest of those drawn, unless given, as when one
  *   point of a run is drawn to compare with its others. A larger flow is drawn as wide.
@@ -1384,8 +1351,8 @@ export function routeSpecies(
  * again (a protein's face moves with its cell). Moved tokens keep their centre and gain an `offset`, so they can be
  * drawn where they were and translated, and slide there.
  *
- * @param {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}|null} species - From
- *   layoutSpecies.
+ * @param {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}|null} species - The tokens
+ *   from placeSpeciesTokens, with the paths and dependences routeSpecies drew between them.
  * @param {Map<string, Object>} layout - From layoutPhysiology, as the species were laid out over.
  * @param {Object} [drift]
  * @param {Map<string, {x: number, y: number}>} [drift.moved] - Cell or region id -> how far it has moved.

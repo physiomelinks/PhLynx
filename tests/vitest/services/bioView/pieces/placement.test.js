@@ -31,7 +31,7 @@ const comparable = (place) => ({
  */
 function compare(templateId, raw) {
   const pieces = valid(raw)
-  const prepared = preparePlacement([], { pieces })
+  const prepared = preparePlacement({ pieces })
   const paths = topologyOf(pieces).sites.map((site) => site.path)
   const recorded = Object.entries(PLACES[templateId])
   for (const [path, places] of recorded) {
@@ -58,7 +58,7 @@ describe('places of nodes on the pieces’ sites, as the old templates gave them
 
   it('match the rod’s, but for its membrane, which no longer meets an inside it has none of', () => {
     compare('rod-photoreceptor', ROD)
-    const prepared = preparePlacement([], { pieces: valid(ROD) })
+    const prepared = preparePlacement({ pieces: valid(ROD) })
     expect(locatePlace(boundTo('pieces/rod-membrane'), prepared)).toEqual([
       expect.objectContaining({ key: 'site:pieces/rod-membrane', kind: 'membrane', as: ['self'] }),
     ])
@@ -67,7 +67,7 @@ describe('places of nodes on the pieces’ sites, as the old templates gave them
 
 describe('relative sides on an organelle', () => {
   it('put a protein on the SR membrane between the SR lumen inside and the cytosol outside', () => {
-    const prepared = preparePlacement([], { pieces: valid(CARDIOMYOCYTE) })
+    const prepared = preparePlacement({ pieces: valid(CARDIOMYOCYTE) })
     const places = locatePlace(boundTo('pieces/sr-membrane.network'), prepared)
     expect(places.map(({ key, kind, as }) => [key, kind, as])).toEqual([
       ['site:pieces/sr-membrane.network', 'membraneProtein', []],
@@ -78,7 +78,7 @@ describe('relative sides on an organelle', () => {
   })
 
   it('leave a node bound to a site the pieces don’t offer unplaced by them', () => {
-    const prepared = preparePlacement([], { pieces: valid(CARDIOMYOCYTE) })
+    const prepared = preparePlacement({ pieces: valid(CARDIOMYOCYTE) })
     expect(locatePlace(boundTo('pieces/nowhere'), prepared)).toEqual([])
   })
 })

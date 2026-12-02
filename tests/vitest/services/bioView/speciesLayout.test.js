@@ -17,11 +17,11 @@ import {
   cellNameBox,
   facetLabelBoxes,
   proteinBoxes,
-  layoutSpecies,
   obstaclesOf,
   placeSpeciesTokens,
   placeTokens,
   regionNameAt,
+  routeSpecies,
   spreadAlong,
   tokenWidth,
 } from '../../../../src/services/bioView/speciesLayout.js'
@@ -40,6 +40,12 @@ function epithelialPieces(nodes, roles) {
   return { places }
 }
 import { layoutPhysiology } from '../../../../src/services/bioView/layout.js'
+
+/** Places the network's tokens, then routes its paths and dependences between them, as useBioNodes does. */
+function layoutSpecies(network, layout, { facesOf, arrowsOf, flowOf, labelOf, orderOf } = {}) {
+  const tokens = placeSpeciesTokens(network, layout, { labelOf, orderOf })
+  return { tokens, ...routeSpecies(network, layout, tokens, { facesOf, arrowsOf, flowOf }) }
+}
 
 // A cell with a lumen above it and a protein in its top membrane, carrying Na⁺ from the lumen into the cell.
 const layout = new Map([

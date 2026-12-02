@@ -63,7 +63,7 @@ export function contextOfModule(role, isVersionOf = []) {
  * @param {string} compartmentId
  * @returns {string|null} The membrane's id.
  */
-export function membraneAround(topology, compartmentId) {
+function membraneAround(topology, compartmentId) {
   const seen = new Set()
   for (let id = compartmentId; id && !seen.has(id); id = topology.piece(id)?.parent) {
     seen.add(id)

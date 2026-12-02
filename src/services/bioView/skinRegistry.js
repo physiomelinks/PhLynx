@@ -26,7 +26,7 @@ const lineSkin = (id, name, appliesTo) =>
   Object.freeze({ id, name, appliesTo: Object.freeze(appliesTo), renderer: 'line', isBuiltIn: true })
 
 /** The membrane skins the view draws (see BioMembraneLine), built in. */
-export const LINE_SKINS = Object.freeze([
+const LINE_SKINS = Object.freeze([
   lineSkin('bilayer', 'Lipid bilayer', ['plasmaMembrane', 'organelleMembrane']),
   lineSkin('double-membrane', 'Double membrane', ['organelleMembrane']),
   lineSkin('wall', 'Plain wall', ['plasmaMembrane', 'organelleMembrane']),
@@ -36,7 +36,7 @@ const jointSkin = (id, name, appliesTo) =>
   Object.freeze({ id, name, appliesTo: Object.freeze(appliesTo), renderer: 'joint', isBuiltIn: true })
 
 /** The joints the view draws (see BioJointSymbol), built in. */
-export const JOINT_SKINS = Object.freeze([
+const JOINT_SKINS = Object.freeze([
   jointSkin('narrowing', 'Narrowing vessel', ['conduit']),
   jointSkin('connexon-pair', 'Connexon pair', ['gapJunction']),
   jointSkin('open-way', 'Open way', ['bridge', 'diffusion']),
@@ -44,7 +44,7 @@ export const JOINT_SKINS = Object.freeze([
 ])
 
 /** What each target is drawn with when nothing is chosen and no skin's terms meet its own: none where absent. */
-export const DEFAULT_SKINS = Object.freeze({
+const DEFAULT_SKINS = Object.freeze({
   protein: 'generic',
   process: 'process',
   plasmaMembrane: 'bilayer',

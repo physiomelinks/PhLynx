@@ -18,22 +18,22 @@ import { sanitiseSkin } from './skins.js'
 export const SKIN_SCHEMA_VERSION = 1
 
 /** The one canvas a symbol is drawn on, in this version. */
-export const SYMBOL_VIEW_BOX = '0 0 64 48'
+const SYMBOL_VIEW_BOX = '0 0 64 48'
 
 /** The colour slots a symbol's shapes and arrows are painted with. */
-export const SYMBOL_SLOTS = ['body', 'outline', 'pore', 'accent', 'accentText', 'arrow']
+const SYMBOL_SLOTS = ['body', 'outline', 'pore', 'accent', 'accentText', 'arrow']
 
 /** The shapes a symbol can be made of. */
-export const SYMBOL_ELEMENT_TYPES = ['path', 'rect', 'circle', 'text']
+const SYMBOL_ELEMENT_TYPES = ['path', 'rect', 'circle', 'text']
 
 /** The faces a symbol can anchor couplings to. */
-export const SYMBOL_FACES = ['outside', 'inside', 'membrane']
+const SYMBOL_FACES = ['outside', 'inside', 'membrane']
 
 /** A skin's or library's own id; the user's own carry the 'local:' prefix, as templates do. */
 export const SKIN_LIBRARY_ID = TEMPLATE_ID
 
 /** What a symbol can be drawn for: a module, or the joint of a tube where its two ends touch. */
-export const SYMBOL_TARGETS = Object.freeze([...SKIN_TARGETS.module, ...SKIN_TARGETS.tube])
+const SYMBOL_TARGETS = Object.freeze([...SKIN_TARGETS.module, ...SKIN_TARGETS.tube])
 
 /** What an area skin can be for: a compartment's inside, or an image on the canvas. */
 export const AREA_SKIN_TARGETS = Object.freeze([...SKIN_TARGETS.area, ...SKIN_TARGETS.image])
@@ -484,7 +484,7 @@ function deepFreeze(value) {
 }
 
 /** The suffix skin library files are saved with. */
-export const SKIN_FILE_SUFFIX = '.skins.json'
+const SKIN_FILE_SUFFIX = '.skins.json'
 
 /**
  * Writes a skin library as a file anyone can load: its own ids, without the `local:` prefix.

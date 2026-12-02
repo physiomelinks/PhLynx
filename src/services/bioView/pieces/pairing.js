@@ -41,15 +41,6 @@ export function owedSites(pieces, nodes) {
 }
 
 /**
- * The paths of the sites of compartments, membranes and tubes that have no module on them (see owedSites).
- *
- * @param {ReadonlyArray<Object>} pieces - Validated.
- * @param {Array<{id: string, data?: Object}>} nodes
- * @returns {string[]}
- */
-export const modulesOwed = (pieces, nodes) => owedSites(pieces, nodes).map((site) => site.path)
-
-/**
  * The compartments, membranes and tubes whose module is among the nodes going, which go with it.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.

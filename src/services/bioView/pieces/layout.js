@@ -13,7 +13,7 @@
  * which piece it is (`piece`) and which site it offers (`site`, a pieceSiteRef, or null).
  */
 
-import { cellHint, CARD, GAP, processZone, REGION_HEIGHT, SIDE_REGION_WIDTH, SURROUND_DEPTH, TUBE } from '../layout.js'
+import { cellHint, CARD, GAP, REGION_HEIGHT, SIDE_REGION_WIDTH, SURROUND_DEPTH, TUBE } from '../layout.js'
 import {
   CELL_RADIUS,
   FACET_INSET,
@@ -84,7 +84,7 @@ const BAND_OVERRUN = GAP
 /** The room a tube leaves for its module, and a joint between two compartments that touch. */
 const TUBE_ZONE = Object.freeze({ width: CARD.width + 16, height: CARD.height + 16 })
 /** The least height a process zone is drawn: a row of symbols with their names, as one spanning its cell is. */
-const ZONE_HEIGHT = processZone({ x: 0, y: 0, width: 0 }, 0).height
+const ZONE_HEIGHT = CARD.height + 16
 /**
  * How far a process zone keeps from the edge of its compartment (past a membrane's band and the proteins on it) and
  * from anything else standing in it, the same on every side.
@@ -188,7 +188,7 @@ const between = (a, b) => ({
  * @param {Array<{box: Object}>} folds - What each fold keeps clear (see foldsIn).
  * @returns {Object} The band itself where no fold reaches it.
  */
-export function widestClear(band, folds) {
+function widestClear(band, folds) {
   let stretches = [[band.x, rightOf(band)]]
   for (const { box } of folds) {
     if (box.y >= bottomOf(band) || bottomOf(box) <= band.y) continue
@@ -259,7 +259,7 @@ export function seenRect(compartment, rect) {
  * @param {{x: number, y: number}} [least] - How far left and up it may go: a piece in a row stays in its place in it.
  * @returns {{rect: Object, need: {width: number, height: number}}} need: how big the cell must be for it.
  */
-export function clearOfFolds(rect, folds, size, least = { x: FOLD_INSET, y: FOLD_INSET }) {
+function clearOfFolds(rect, folds, size, least = { x: FOLD_INSET, y: FOLD_INSET }) {
   const need = { width: 0, height: 0 }
   let placed = rect
   // Moving clear of one fold can put it on another, so go round them again.
@@ -1384,26 +1384,26 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         // found afresh each time, as a fold that reached what stands in a cell not yet as big as it will be may not.
         // Where it comes back to a size it was, what stands in it goes one way round a fold at one size and the
         // other at the next: it takes the biggest of those.
-        const least = size
+        const before = size
         const tried = [size]
         for (let pass = 0; pass < FIT_PASSES; pass++) {
           const inside = arrange(bulk, size.width, size.height)
-          const grown = {
+          const fitted = {
             width: Math.max(
-              least.width,
+              before.width,
               inside.width ? inside.width + ROOM_INSIDE : 0,
               inside.zonesNeed,
               inside.need.width,
             ),
             height: Math.max(
-              least.height,
+              before.height,
               inside.height ? inside.height + ROOM_INSIDE : 0,
               inside.zonesHeight,
               inside.need.height,
             ),
           }
-          if (grown.width === size.width && grown.height === size.height) break
-          const back = tried.findIndex((each) => each.width === grown.width && each.height === grown.height)
+          if (fitted.width === size.width && fitted.height === size.height) break
+          const back = tried.findIndex((each) => each.width === fitted.width && each.height === fitted.height)
           if (back >= 0) {
             const cycle = tried.slice(back)
             size = {
@@ -1412,13 +1412,13 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
             }
             break
           }
-          tried.push(grown)
-          size = grown
+          tried.push(fitted)
+          size = fitted
         }
         // Taller where its name finds no clear corner, then the zones span the cell as it finally is.
         if (standing.has(bulk) || dockedInside.has(piece.id)) size = sizeForName(bulk, size)
         arrange(bulk, size.width, size.height)
-      } else if (bulk) arrange(bulk, size.width, size.height)
+      }
       sizes.set(piece.id, { width: size.width, height: size.height })
       return sizes.get(piece.id)
     }

@@ -5,7 +5,6 @@ import {
   FACET_INSET,
   MIN_CELL,
   SLOT_PITCH,
-  facetOfPart,
   facetSlots,
   fitCellRect,
   cornerLipids,
@@ -18,7 +17,6 @@ import {
   CHANNEL_CORNER,
   neckPocket,
   notchPath,
-  partOf,
   pitchBetween,
   proteinLabelWidth,
   proteinPlacement,
@@ -41,11 +39,6 @@ describe('physiological view geometry', () => {
   it('gives each side of the lateral facet its own row down the cell', () => {
     expect(slotPositions(cell, 'lateral-left', 2).map((s) => s.x)).toEqual([0, 0])
     expect(slotPositions(cell, 'lateral-right', 1)).toEqual([{ x: 400, y: 150 }])
-    expect(partOf('lateral', 'right')).toBe('lateral-right')
-    expect(partOf('lateral')).toBe('lateral-left')
-    expect(partOf('apical')).toBe('apical')
-    expect(facetOfPart('lateral-right')).toEqual({ facet: 'lateral', at: 'right' })
-    expect(facetOfPart('basolateral')).toEqual({ facet: 'basolateral', at: undefined })
   })
 
   it('keeps the slots of a span facing a gap within the gap’s stretch of its side, centred on it', () => {

@@ -9,14 +9,14 @@
 import { Position } from '@vue-flow/core'
 
 import { CELL_RADIUS, FACET_INSET, SYMBOL_WIDTH, LABEL_GAP, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
-import { EPITHELIAL_SHAPE, annotationOfFacet, facetById, facetOfAnnotation } from './shape.js'
+import { EPITHELIAL_SHAPE, facetById } from './shape.js'
 
 export { CELL_RADIUS, FACET_INSET, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
 
 /**
  * Where each edge of a cell points, which way a protein on it is turned, and the axis its slots run along.
  */
-export const EDGES = Object.freeze({
+const EDGES = Object.freeze({
   top: Object.freeze({ outward: Position.Top, rotation: 0, axis: 'x' }),
   bottom: Object.freeze({ outward: Position.Bottom, rotation: 180, axis: 'x' }),
   left: Object.freeze({ outward: Position.Left, rotation: -90, axis: 'y' }),
@@ -64,41 +64,6 @@ function spread(start, end, count, widths) {
   const pitches = rowPitches(count, widths)
   let at = (start + end) / 2 - pitches.reduce((total, pitch) => total + pitch, 0) / 2
   return Array.from({ length: count }, (_, i) => (i ? (at += pitches[i - 1]) : at))
-}
-
-/**
- * The parts of an epithelial cell's membrane that hold their own row of slots: the lateral facet has one
- * down each side. Each is a facet of EPITHELIAL_SHAPE.
- */
-export const FACET_PARTS = Object.freeze(EPITHELIAL_SHAPE.facets.map((facet) => facet.id))
-
-/**
- * Gives the part of the membrane a facet and side name. A lateral protein with no side goes on the first
- * lateral part.
- *
- * @param {'apical'|'basolateral'|'lateral'} facet
- * @param {'left'|'right'} [at] - Which side, for lateral.
- * @param {Object} [shape=EPITHELIAL_SHAPE]
- * @returns {string} One of the shape's facet ids.
- */
-export function partOf(facet, at, shape = EPITHELIAL_SHAPE) {
-  return (
-    facetOfAnnotation(shape, { facet, at }) ??
-    shape.facets.find(({ annotation }) => annotation?.facet === facet)?.id ??
-    facet
-  )
-}
-
-/**
- * Gives the facet and side a part of the membrane is.
- *
- * @param {string} part - One of the shape's facet ids.
- * @param {Object} [shape=EPITHELIAL_SHAPE]
- * @returns {{facet: string, at: 'left'|'right'|undefined}}
- */
-export function facetOfPart(part, shape = EPITHELIAL_SHAPE) {
-  const annotation = annotationOfFacet(shape, part)
-  return { facet: annotation?.facet ?? part, at: annotation?.at }
 }
 
 /**

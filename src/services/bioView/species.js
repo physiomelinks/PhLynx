@@ -72,7 +72,7 @@ export function ownSpecies(sidecar) {
  * @param {'inside'|'outside'} side
  * @returns {Object|null} The annotation.
  */
-export function proteinFlow(sidecar, species, side) {
+function proteinFlow(sidecar, species, side) {
   return (
     sidecar?.variables?.find(
       (annotation) =>

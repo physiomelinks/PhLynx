@@ -12,7 +12,7 @@ import { heldPorts, resolvePortCouplings } from '../../utils/edges.js'
 import { isAnnotatedPort } from '../../utils/portIdentity.js'
 
 /** The kinds of link. */
-export const LINK_KINDS = Object.freeze(['flow', 'across', 'exchange'])
+const LINK_KINDS = Object.freeze(['flow', 'across', 'exchange'])
 
 /** The port types each end of a link may couple through. */
 const DIRECTED = { from: new Set(['exit_ports', 'general_ports']), to: new Set(['entrance_ports', 'general_ports']) }

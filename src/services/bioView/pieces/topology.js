@@ -482,8 +482,6 @@ function buildTopology(pieces) {
       byId.get(membraneId)?.kind === 'membrane' ? outsideAt(byId.get(membraneId), side, at) : [],
     /** @type {ReadonlyArray<{tube: string, membrane: string, sides: string[], at: number}>} See neckOf. */
     necks: Object.freeze(necks),
-    /** @param {string} zoneId @returns {string|null} The compartment a process zone is within. */
-    withinOf: (zoneId) => (byId.get(zoneId)?.kind === 'zone' ? byId.get(zoneId).compartment : null),
     /** @param {string} tubeId @returns {[string, string]|null} The compartments it joins, upstream first. */
     endsOf: (tubeId) => (byId.get(tubeId)?.kind === 'tube' ? [...byId.get(tubeId).ends] : null),
     /** @param {string} foldId @returns {string[]} The lumen of a fold: what lies outside its walls. */
@@ -492,7 +490,6 @@ function buildTopology(pieces) {
     enclosureOf: (compartmentId) => enclosedBy.get(compartmentId) ?? null,
     /** @param {string} membraneId @returns {string|null} The compartment filling it that no side is docked to. */
     bulkOf: (membraneId) => bulks.get(membraneId) ?? null,
-    isWithin,
     depthOf,
     tubeGroupOf,
     junctionNeighbours,

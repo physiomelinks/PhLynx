@@ -310,7 +310,6 @@ describe('relative sides', () => {
     const t = topology(CARDIOMYOCYTE)
     expect(t.bulkOf('myocyte-membrane')).toBe('myocyte')
     expect(t.insideOf('myocyte-membrane.sarcolemma')).toBe('myocyte')
-    expect(t.withinOf('mitochondria')).toBe('myocyte')
     expect(t.enclosureOf('sr')).toBe('sr-membrane')
     expect(t.enclosureOf('cleft')).toBeNull()
   })
@@ -364,8 +363,6 @@ describe('relative sides', () => {
     expect(t.insideOf('outer.left')).toBe('ims')
     expect(t.outsideOf('outer.left')).toEqual(['cytosol'])
     expect(t.depthOf('matrix')).toBe(3)
-    expect(t.isWithin('matrix', 'plasma')).toBe(false)
-    expect(t.isWithin('ims', 'outer')).toBe(true)
   })
 })
 

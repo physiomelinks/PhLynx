@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import { CHEBI, GO, OPB } from '../../../../src/services/annotations/iris.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
-import { flowDirection, speciesLabel, transportedSpecies } from '../../../../src/services/bioView/transport.js'
+import { flowDirection, transportedSpecies } from '../../../../src/services/bioView/transport.js'
+import { displayLabel } from '../../../../src/services/annotations/labels.js'
 
 const TOY = resolve(__dirname, '../../fixtures/annotations/toy')
 const readToy = (name) => readFileSync(resolve(TOY, name), 'utf8')
@@ -45,9 +46,9 @@ describe('what a protein carries across its membrane', () => {
   })
 
   it('names species as the annotation chips do, and gives the CURIE of others', () => {
-    expect(speciesLabel(CHEBI.glucose)).toBe('D-glucose')
-    expect(speciesLabel('http://purl.obolibrary.org/obo/CHEBI_29101')).toBe('Na⁺')
-    expect(speciesLabel('CHEBI:1')).toBe('CHEBI:1')
+    expect(displayLabel(CHEBI.glucose)).toBe('D-glucose')
+    expect(displayLabel('http://purl.obolibrary.org/obo/CHEBI_29101')).toBe('Na⁺')
+    expect(displayLabel('CHEBI:1')).toBe('CHEBI:1')
   })
 
   it('tells the way a species went from its flow into the cell at the end of a run', () => {

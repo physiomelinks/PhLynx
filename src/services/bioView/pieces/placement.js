@@ -15,7 +15,7 @@ const SELF_MEMBRANE = `self+${GO.plasmaMembrane}`
 const unique = (values) => [...new Set(values.filter(Boolean))]
 
 /** The key a site of the pieces' place has, as a template site's 'site:<instance>/<path>'. */
-export const piecePlaceKey = (path) => `site:pieces/${path}`
+const piecePlaceKey = (path) => `site:pieces/${path}`
 
 /**
  * The places of a node bound to a site of the pieces.

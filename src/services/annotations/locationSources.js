@@ -21,7 +21,7 @@ import { locateAll } from './locate.js'
 /** The built-in source: where nodes sit in the physiology view. */
 export const PLACEMENT_SOURCE = Object.freeze({
   id: 'placement',
-  prepare: (nodes, { sidecarFor, data, workedRole } = {}) => preparePlacement(nodes, { sidecarFor, ...data, workedRole }),
+  prepare: (nodes, { sidecarFor, data, workedRole } = {}) => preparePlacement({ sidecarFor, ...data, workedRole }),
   placeOf: (node, prepared) => locatePlace(node, prepared),
   locate: locateAll,
   rank: rankPlace,

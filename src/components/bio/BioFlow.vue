@@ -557,7 +557,7 @@ import { boundToPieces, layoutPieces, pieceKey, pieceSiteRef } from '../../servi
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
-  compartmentAtPoint,
+  compartmentAt,
   dropScene,
   previewDrop,
   resolveCarry,
@@ -2740,7 +2740,7 @@ function showPieceDrop({ scene, drop }, point) {
  *   invalid: why it can hold no pieces (see whyHoldsNothing).
  */
 function templateHost(scene, point) {
-  const host = compartmentAtPoint(scene, point)
+  const host = compartmentAt(scene, point)
   const rect = host && scene.rects.get(host.id)
   if (!rect) return null
   // One docked where it can't grow for what stands in it holds no pieces.

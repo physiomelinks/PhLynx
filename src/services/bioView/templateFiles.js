@@ -8,10 +8,10 @@ import { bareTemplateId } from './localIds.js'
 import { writtenTemplate } from './pieces/model.js'
 
 /** The suffix template files are saved with. */
-export const TEMPLATE_FILE_SUFFIX = '.pieces.json'
+const TEMPLATE_FILE_SUFFIX = '.pieces.json'
 
 /** How many problems a notification lists before it just counts the rest. */
-export const SHOWN_PROBLEMS = 3
+const SHOWN_PROBLEMS = 3
 
 /** The largest file read at all; templates themselves are capped smaller, once parsed. */
 export const MAX_TEMPLATE_FILE_BYTES = 1024 * 1024

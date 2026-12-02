@@ -65,7 +65,7 @@ export const PIECE_TILES = Object.freeze([
 ])
 
 /** How big an image with no picture yet is drawn: a placeholder to choose one. */
-export const EMPTY_IMAGE = Object.freeze({ width: IMAGE_NEW_SIDE, height: (IMAGE_NEW_SIDE * 2) / 3 })
+const EMPTY_IMAGE = Object.freeze({ width: IMAGE_NEW_SIDE, height: (IMAGE_NEW_SIDE * 2) / 3 })
 
 /** How near a membrane's side a compartment or fold must be dropped to go against it, or into it. */
 const DOCK_BAND = 28
@@ -174,7 +174,7 @@ function segmentDistance(point, a, b) {
  * @param {{x: number, y: number}} point
  * @returns {boolean}
  */
-export function isBareCanvas(scene, point) {
+function isBareCanvas(scene, point) {
   const { rects, ways } = scene.drawn
   if (rects.some((rect) => contains(rect, point))) return false
   return !ways.some((way) => way.slice(1).some((b, index) => segmentDistance(point, way[index], b) <= ON_TUBE))
@@ -195,11 +195,7 @@ function foldRect(rect, fold) {
  * @param {{x: number, y: number}} point
  * @returns {Object|null}
  */
-export function compartmentAtPoint(scene, point) {
-  return compartmentAt(scene, point)
-}
-
-function compartmentAt(scene, point) {
+export function compartmentAt(scene, point) {
   return (
     scene.pieces
       .filter(
@@ -734,12 +730,12 @@ export function resolveCarry(scene, id, point, shift) {
     if (free.to - to < least) to = free.to
     // An end that falls just short of where a stretch already ends goes there, so no sliver of it is left.
     const ends = (membrane.sides?.[side] ?? []).flatMap((span) => [span.from, span.to])
-    const snap = (value) => {
+    const snapToEnd = (value) => {
       const near = ends.filter((end) => end >= free.from && end <= free.to && Math.abs(end - value) < least)
       return near.length ? near.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a)) : value
     }
-    from = snap(from)
-    to = snap(to)
+    from = snapToEnd(from)
+    to = snapToEnd(to)
     // Rounded outwards, within what is free: rounded short of what an empty span needs, the cell would grow by the
     // few pixels that are missing, and the label would say it grows for a change no one can see.
     const stretch =

@@ -82,39 +82,3 @@ export function facetById(shape, facetId) {
   return shape.facets.find((facet) => facet.id === facetId) ?? null
 }
 
-/**
- * Finds the facet an annotation's facet and side name, through the facets' annotation aliases. A facet
- * whose alias has a side matches only that side, so a lateral facet with no side matches none.
- *
- * @param {Object} shape
- * @param {{facet: string, at?: string}} annotation
- * @returns {string|null} The facet's id.
- */
-export function facetOfAnnotation(shape, { facet, at }) {
-  const match = shape.facets.find(
-    ({ annotation }) => annotation?.facet === facet && (annotation.at === undefined || annotation.at === at),
-  )
-  return match?.id ?? null
-}
-
-/**
- * Gives the annotation a facet stands for.
- *
- * @param {Object} shape
- * @param {string} facetId
- * @returns {{facet: string, at?: string}|null}
- */
-export function annotationOfFacet(shape, facetId) {
-  const annotation = facetById(shape, facetId)?.annotation
-  if (!annotation) return null
-  return annotation.at === undefined ? { facet: annotation.facet } : { facet: annotation.facet, at: annotation.at }
-}
-
-/**
- * @param {Object} shape
- * @param {string} group
- * @returns {string[]} The ids of the facets in that group, in the shape's order.
- */
-export function facetsInGroup(shape, group) {
-  return shape.facets.filter((facet) => facet.group === group).map((facet) => facet.id)
-}

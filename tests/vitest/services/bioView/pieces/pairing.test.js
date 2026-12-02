@@ -7,7 +7,6 @@ import {
   compartmentsFor,
   isPieceModule,
   modulesOf,
-  modulesOwed,
   owedSites,
   pieceNameOf,
   pieceNames,
@@ -17,6 +16,8 @@ import {
   placedSites,
 } from '../../../../../src/services/bioView/pieces/pairing.js'
 
+/** The paths of the sites that have no module on them. */
+const modulesOwed = (pieces, nodes) => owedSites(pieces, nodes).map((site) => site.path)
 const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
 
 const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
