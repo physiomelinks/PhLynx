@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
-import { bareTemplateId, freeLocalId } from '../services/bioView/localIds'
+import { bareTemplateId, freeLocalId, sameApartFromId } from '../services/bioView/localIds'
 import { SKIN_SCHEMA_VERSION, isLocalSkinId, validateSkin, validateSkinLibrary } from '../services/bioView/skinLibrary'
 import { setLoadedSkins } from '../services/bioView/skinRegistry'
 import { readJson, writeJson } from '../utils/storage'
@@ -41,14 +41,11 @@ function writeLocalLibraries(libraries) {
   return writeJson(LOCAL_SKINS_KEY, libraries)
 }
 
-/** Whether two skins are the same apart from their ids. */
-const sameSkin = (a, b) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
-
 /** Whether two libraries are the same apart from their own and their skins' ids. */
 const sameLibrary = (a, b) =>
   a.skins.length === b.skins.length &&
   JSON.stringify({ ...a, id: '', skins: [] }) === JSON.stringify({ ...b, id: '', skins: [] }) &&
-  a.skins.every((skin, i) => sameSkin(skin, b.skins[i]))
+  a.skins.every((skin, i) => sameApartFromId(skin, b.skins[i]))
 
 /** An id for a skin from its file's name: lower-case letters, digits and hyphens, starting with a letter. */
 function idFromName(name) {
@@ -114,7 +111,7 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
       // A workspace's copy of a skin from another device joins the library under the same id.
       const embedded = [...definitions.value.values()].find(
         (definition) =>
-          sameSkin(definition, skin) && !skinIds.includes(definition.id) && !ownSkinIds().includes(definition.id),
+          sameApartFromId(definition, skin) && !skinIds.includes(definition.id) && !ownSkinIds().includes(definition.id),
       )
       skinIds.push(embedded?.id ?? freeLocalId(skin.id, [...taken, ...skinIds]))
     }
@@ -149,7 +146,7 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
     const id = freeLocalId(idFromName(label), takenSkinIds())
     const { skin, errors, warnings } = validateSkin({ id, name: label, ...tags, svg: text }, { allowLocalId: true })
     if (!skin) return { skin: null, errors, warnings }
-    const same = skins.value.find((each) => sameSkin(each, skin))
+    const same = skins.value.find((each) => sameApartFromId(each, skin))
     if (same) {
       adoptSkin(same.id)
       return { skin: same, errors, warnings }

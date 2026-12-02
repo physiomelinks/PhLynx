@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { bareTemplateId, freeLocalId, isLocalTemplateId } from '../services/bioView/localIds'
+import { bareTemplateId, freeLocalId, isLocalTemplateId, sameApartFromId } from '../services/bioView/localIds'
 import { BUILT_IN_PIECE_TEMPLATES } from '../services/bioView/pieces/builtInTemplates'
 import { validatePiecesTemplate, writtenTemplate } from '../services/bioView/pieces/model'
 import { readJson, writeJson } from '../utils/storage'
@@ -32,9 +32,6 @@ function writeLocalTemplates(templates) {
   return writeJson(LOCAL_TEMPLATES_KEY, templates.map(writtenTemplate))
 }
 
-/** Whether two templates are the same apart from their ids. */
-const sameTemplate = (a, b) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
-
 /**
  * The templates the physiology view can be built from: the built-ins, then the user's own, kept on this device with
  * 'local:' ids. A template is only a shortcut: placing one adds copies of its pieces to the workspace (see
@@ -63,7 +60,7 @@ export const useBioTemplateLibraryStore = defineStore('bioTemplateLibrary', () =
     const bare = typeof raw?.id === 'string' ? bareTemplateId(raw.id) : undefined
     const { template, errors, warnings } = validatePiecesTemplate(bare ? { ...raw, id: bare } : raw)
     if (!template) return { template: null, errors, warnings }
-    const known = localTemplates.value.find((local) => sameTemplate(local, template))
+    const known = localTemplates.value.find((local) => sameApartFromId(local, template))
     if (known) return { template: known, errors, warnings }
     const id = freeLocalId(
       template.id,

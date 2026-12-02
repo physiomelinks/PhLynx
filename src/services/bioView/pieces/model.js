@@ -44,38 +44,15 @@ import {
   TONES,
 } from './constants.js'
 import { topologyOf } from './topology.js'
+import { bareTemplateId } from '../localIds.js'
+import { deepFreeze, idRule, isObject, readText, warnUnknown } from '../validation.js'
 
-const LOCAL_PREFIX = 'local:'
-const PIECE_ID_RULE = 'must start with a letter and use only lower-case letters, digits and hyphens (1-32 characters)'
+const PIECE_ID_RULE = idRule('1-32')
 
-const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const isPieceId = (value) => typeof value === 'string' && PIECE_ID.test(value)
 const isFraction = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 const isNumberIn = (value, { min, max }) =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
-
-/** Warns about, and so drops, every key of `raw` that `known` does not list. */
-function warnUnknown(raw, known, where, warnings) {
-  for (const key of Object.keys(raw))
-    if (!known.includes(key)) warnings.push(`${where}: unknown key "${key}" was ignored.`)
-}
-
-/** Reads a trimmed, bounded text: required, or undefined when left out. */
-function readText(raw, field, max, where, errors, { required = false } = {}) {
-  const value = raw[field]
-  if (value === undefined || value === null || value === '') {
-    if (required) errors.push(`${where}: "${field}" is required.`)
-    return undefined
-  }
-  if (typeof value !== 'string') {
-    errors.push(`${where}: "${field}" must be text.`)
-    return undefined
-  }
-  const text = value.trim()
-  if (!text && required) errors.push(`${where}: "${field}" is required.`)
-  else if (text.length > max) errors.push(`${where}: "${field}" must be at most ${max} characters.`)
-  return text || undefined
-}
 
 /** Reads an optional reference to another piece, by its id. */
 function readRef(raw, field, where, errors) {
@@ -485,14 +462,6 @@ function checkReferences(pieces, errors) {
   }
 }
 
-function deepFreeze(value) {
-  if (value && typeof value === 'object') {
-    Object.values(value).forEach(deepFreeze)
-    Object.freeze(value)
-  }
-  return value
-}
-
 /**
  * Validates a list of pieces, filling in what each leaves out: a side's single span, a dock's whole side, a fold's
  * place along its side, a compartment's tone and a tube's flux.
@@ -589,13 +558,8 @@ export function validatePiecesTemplate(raw, { allowLocalId = false } = {}) {
     }
   warnUnknown(raw, PIECE_KEYS.assembly, 'Template', warnings)
   if (raw.schemaVersion !== PIECES_SCHEMA_VERSION) errors.push(`"schemaVersion" must be ${PIECES_SCHEMA_VERSION}.`)
-  const bare =
-    allowLocalId && typeof raw.id === 'string' && raw.id.startsWith(LOCAL_PREFIX)
-      ? raw.id.slice(LOCAL_PREFIX.length)
-      : raw.id
-  if (typeof bare !== 'string' || !TEMPLATE_ID.test(bare)) {
-    errors.push('"id" must start with a letter and use only lower-case letters, digits and hyphens (2-48 characters).')
-  }
+  const bare = allowLocalId && typeof raw.id === 'string' ? bareTemplateId(raw.id) : raw.id
+  if (typeof bare !== 'string' || !TEMPLATE_ID.test(bare)) errors.push(`"id" ${idRule('2-48')}.`)
   const template = {
     schemaVersion: PIECES_SCHEMA_VERSION,
     id: raw.id,
