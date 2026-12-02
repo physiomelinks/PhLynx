@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
-import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../../fixtures/pieces.js'
 
 /** The validated pieces' topology; fails the test on any error. */
@@ -500,5 +500,12 @@ describe('necks', () => {
   it('says what lies outside a side at a point along it', () => {
     expect(topology(ROD).outsideAtSide('rod-membrane', 'top', 0.5)).toEqual(['extracellular'])
     expect(topology(ROD).outsideAtSide('cilium', 'top', 0.5)).toEqual([])
+  })
+})
+
+describe('span paths', () => {
+  it('reads back what spanPath writes, and the path of a piece itself', () => {
+    expect(parseSpanPath(spanPath('pm', 'apical'))).toEqual({ id: 'pm', span: 'apical' })
+    expect(parseSpanPath('pm')).toEqual({ id: 'pm', span: undefined })
   })
 })

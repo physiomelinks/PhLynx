@@ -223,6 +223,9 @@ export function legArrows(d, head = 0, spacing = ARROW_SPACING) {
  */
 export const tokenWidth = (label) => Math.round(18 + 7.5 * [...label].length)
 
+/** The key a species token has: the compartment it is in, and the species. */
+export const tokenKey = (nodeId, species) => `${nodeId}::${species}`
+
 /** Orders by label, then as given, so tokens that want the same place come out the same way round every time. */
 const byLabel = (a, b) => {
   const [x, y] = [a.label ?? '', b.label ?? '']
@@ -1130,7 +1133,7 @@ export function placeSpeciesTokens(
       : { axis: 'y', low: inner.y, high: inner.y + inner.height }
     for (const [index, entry] of entries.entries()) {
       const token = {
-        key: `${nodeId}::${entry.species}`,
+        key: tokenKey(nodeId, entry.species),
         nodeId,
         species: entry.species,
         label: entry.label,
@@ -1204,7 +1207,7 @@ export function routeSpecies(
       source: exchange,
       id: `${exchange.process}::${exchange.species}::${exchange.compartment}`,
       place: cardPlace(exchange.process),
-      token: tokenAt.get(`${exchange.compartment}::${exchange.species}`),
+      token: tokenAt.get(tokenKey(exchange.compartment, exchange.species)),
     }))
     .filter((exchange) => exchange.place && exchange.token)
   const read = (network.dependences ?? [])
@@ -1212,7 +1215,7 @@ export function routeSpecies(
       ...dependence,
       id: `read::${dependence.protein}::${dependence.species}::${dependence.compartment}`,
       place: cardPlace(dependence.protein),
-      token: tokenAt.get(`${dependence.compartment}::${dependence.species}`),
+      token: tokenAt.get(tokenKey(dependence.compartment, dependence.species)),
     }))
     .filter((dependence) => dependence.place && dependence.token)
   const cardFace = cardFaces([...exchanges, ...read])
@@ -1228,8 +1231,8 @@ export function routeSpecies(
   const paths = []
   for (const [index, path] of network.paths.entries()) {
     const place = proteinPlace(path.protein)
-    const outer = tokenAt.get(`${path.outside}::${path.species}`)
-    const inner = tokenAt.get(`${path.inside}::${path.species}`)
+    const outer = tokenAt.get(tokenKey(path.outside, path.species))
+    const inner = tokenAt.get(tokenKey(path.inside, path.species))
     if (!place || !outer || !inner) continue
     const size = { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }
     const anchors = facesOf(path.protein)
@@ -1284,7 +1287,7 @@ export function routeSpecies(
   const placedDependences = []
   for (const dependence of network.dependences ?? []) {
     const place = proteinPlace(dependence.protein)
-    const token = tokenAt.get(`${dependence.compartment}::${dependence.species}`)
+    const token = tokenAt.get(tokenKey(dependence.compartment, dependence.species))
     if (!place || !token) continue
     const face = dependence.side ?? (layout.get(dependence.compartment)?.kind === 'cell' ? 'inside' : 'outside')
     placedDependences.push({ ...dependence, place, token, face })

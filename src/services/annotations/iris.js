@@ -218,6 +218,18 @@ export const CHEBI = {
   hydrogenphosphate: 'CHEBI:43474',
 }
 
+/** How a location names a place that is part of the instance itself: 'self+' and the place's GO term. */
+const OWN_PLACE_PREFIX = 'self+'
+
+/**
+ * The GO term of a place that is part of the instance itself.
+ *
+ * @param {string} location - A sidecar location.
+ * @returns {string|null} The term after 'self+'; null for any other location.
+ */
+export const ownPlaceTerm = (location) =>
+  location.startsWith(OWN_PLACE_PREFIX) ? location.slice(OWN_PLACE_PREFIX.length) : null
+
 export const GO = {
   cytoplasm: 'GO:0005737',
   extracellularRegion: 'GO:0005576',

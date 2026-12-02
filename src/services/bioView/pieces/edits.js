@@ -7,7 +7,7 @@
 import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fraction, freeId, isWithinPiece } from './constants.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
-import { isLumen, lumenParents, topologyOf } from './topology.js'
+import { isLumen, lumenParents, parseSpanPath, spanPath, topologyOf } from './topology.js'
 import { isAcross } from '../rects.js'
 import { NO_SKIN } from '../skinContext.js'
 import { escapeRegExp } from '../../../utils/escape.js'
@@ -125,7 +125,7 @@ export function mergeFreeSpans(pieces, occupied) {
           .flatMap((dock) => [dock.from ?? 0, dock.to ?? 1]),
       )
       // Flagged as made; a file saved before the flag says so by the name alone.
-      const free = (span) => (span.made || made.test(span.label)) && !occupied.has(`${membrane.id}.${span.id}`)
+      const free = (span) => (span.made || made.test(span.label)) && !occupied.has(spanPath(membrane.id, span.id))
       const out = [spans[0]]
       for (const span of spans.slice(1)) {
         const last = out.at(-1)
@@ -714,7 +714,7 @@ export function replaceImage(pieces, id, image, size) {
 export function relabelPiece(pieces, path, label) {
   const name = String(label ?? '').trim()
   if (!name) return null
-  const [id, spanId] = path.split('.')
+  const { id, span: spanId } = parseSpanPath(path)
   const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece) return null
@@ -747,7 +747,7 @@ export function relabelPiece(pieces, path, label) {
  *   stretch or fold, it is so already, or it has proteins on it (with why).
  */
 export function setSpanSite(pieces, path, on, occupied = new Set()) {
-  const [id, spanId] = path.split('.')
+  const { id, span: spanId } = parseSpanPath(path)
   const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   const target =

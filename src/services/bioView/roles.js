@@ -10,7 +10,7 @@
  * - speciesOrder: the species of a compartment's tokens in species mode, in the order the user dragged them into.
  */
 
-import { GO } from '../annotations/iris.js'
+import { GO, ownPlaceTerm } from '../annotations/iris.js'
 import { contextOfModule } from './skinContext.js'
 import { resolveSkin } from './skinRegistry.js'
 
@@ -36,7 +36,7 @@ function goLocationsOf(sidecar) {
   const locations = new Set()
   for (const { location } of sidecar?.variables ?? []) {
     if (!location || location === 'self') continue
-    locations.add(location.startsWith('self+') ? location.slice('self+'.length) : location)
+    locations.add(ownPlaceTerm(location) ?? location)
   }
   return locations
 }

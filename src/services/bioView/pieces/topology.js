@@ -19,6 +19,17 @@ const known = new WeakMap()
 export const spanPath = (membrane, span) => `${membrane}.${span}`
 
 /**
+ * The membrane and span a site path names, as spanPath writes it.
+ *
+ * @param {string} path - A piece's id, or '<membrane>.<span>'.
+ * @returns {{id: string, span: string|undefined}} span: undefined for a piece's own path.
+ */
+export function parseSpanPath(path) {
+  const [id, span] = path.split('.')
+  return { id, span }
+}
+
+/**
  * Whether a dock covers a point along its side; the far end of a side belongs to the dock that reaches it.
  *
  * @param {{from: number, to: number}} dock

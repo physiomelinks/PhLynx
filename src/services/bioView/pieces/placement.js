@@ -7,6 +7,7 @@
  */
 
 import { GO } from '../../annotations/iris.js'
+import { pieceSiteRef } from './layout.js'
 import { topologyOf } from './topology.js'
 
 const SELF = 'self'
@@ -15,7 +16,7 @@ const SELF_MEMBRANE = `self+${GO.plasmaMembrane}`
 const unique = (values) => [...new Set(values.filter(Boolean))]
 
 /** The key a site of the pieces' place has: 'site:<instance>/<path>'. */
-const piecePlaceKey = (path) => `site:pieces/${path}`
+const piecePlaceKey = (path) => `site:${pieceSiteRef(path)}`
 
 /**
  * The places of a node bound to a site of the pieces.

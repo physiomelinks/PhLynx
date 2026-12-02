@@ -36,7 +36,7 @@ import {
 } from '../geometry.js'
 import { LABEL_GAP } from '../metrics.js'
 import { byName, inSlotOrder } from '../slotOrder.js'
-import { parseSiteRef } from '../siteRefs.js'
+import { parseSiteRef, siteRef } from '../siteRefs.js'
 import {
   between,
   bottomOf,
@@ -73,8 +73,11 @@ export const pieceKey = (id) => `pc:${id}`
 /** The instance every site of the pieces is named under. */
 export const PIECES_INSTANCE = 'pieces'
 
+/** The key a piece's grip's place has: what it does to the piece, and the piece. */
+const gripKey = (what, id) => `grip:${what}:${id}`
+
 /** A site of the pieces, as a node's bioView names it. */
-export const pieceSiteRef = (path) => `${PIECES_INSTANCE}/${path}`
+export const pieceSiteRef = (path) => siteRef(PIECES_INSTANCE, path)
 
 /** The smallest an organelle's membrane is drawn. */
 const ORGANELLE_MIN = Object.freeze({ width: 200, height: 140 })
@@ -2305,7 +2308,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       })
       // Grips: one at each end, to join it to another compartment, and one above its room, to bend it.
       const grip = (what, at, extra = {}) =>
-        places.set(`grip:${what}:${tube.id}`, { kind: 'grip', grip: what, piece: tube.id, ...own, ...at, ...extra })
+        places.set(gripKey(what, tube.id), { kind: 'grip', grip: what, piece: tube.id, ...own, ...at, ...extra })
       grip('start', points[0], { end: 0 })
       grip('end', points.at(-1), { end: 1 })
       grip('bend', { x: zone.x + zone.width / 2, y: zone.y - GRIP_RISE }, { below: zone.height / 2 + GRIP_RISE })
@@ -2343,7 +2346,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (!facet) continue
     const pocket = foldPocket(rect, facet)
     const end = foldPoint(rect, pocket.edge, pocket.at, pocket.depth)
-    places.set(`grip:fold:${fold.id}`, { kind: 'grip', grip: 'fold', piece: fold.id, ...own, ...end })
+    places.set(gripKey('fold', fold.id), { kind: 'grip', grip: 'fold', piece: fold.id, ...own, ...end })
   }
 
   // A grip on the far edge of each compartment docked along one side, to set its reach or dock it somewhere else too;
@@ -2351,7 +2354,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   for (const compartment of ofKind('compartment').filter(isDocked)) {
     const edge = !bulks.has(compartment.id) && farEdge(compartment)
     if (edge)
-      places.set(`grip:reach:${compartment.id}`, {
+      places.set(gripKey('reach', compartment.id), {
         kind: 'grip',
         grip: 'reach',
         piece: compartment.id,
@@ -2372,7 +2375,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const [p] = sideLine(far, ends.far.side, 0, 0)
     const at =
       ends.axis === 'x' ? { x: p.x, y: bottomOf(gap) - GAP_GRIP_IN } : { x: rightOf(gap) - GAP_GRIP_IN, y: p.y }
-    places.set(`grip:gap:${compartment.id}`, { kind: 'grip', grip: 'gap', piece: compartment.id, ...own, ...at })
+    places.set(gripKey('gap', compartment.id), { kind: 'grip', grip: 'gap', piece: compartment.id, ...own, ...at })
   }
 
   // A grip at each end of a compartment's stretch of its side, to shorten or lengthen it (see stretchingOf): where its
@@ -2390,7 +2393,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const at = isAcross(dock.side)
         ? { x: host.x + value * host.width, y: rect.y + rect.height / 2 }
         : { x: rect.x + rect.width / 2, y: host.y + value * host.height }
-      places.set(`grip:${end}:${compartment.id}`, { kind: 'grip', grip: end, piece: compartment.id, ...own, ...at })
+      places.set(gripKey(end, compartment.id), { kind: 'grip', grip: end, piece: compartment.id, ...own, ...at })
     }
   }
 
