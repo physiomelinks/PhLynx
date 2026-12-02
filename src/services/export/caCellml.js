@@ -11,6 +11,7 @@ import { unitsModelXml } from '../../utils/unitExpression'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { baseNameOf, fileSafeNamespace, flatFileNames, namespaceOfFileKey } from '../../utils/namespaces'
 import { listWithMore } from '../../utils/text'
+import { uniqueName } from '../../utils/identifiers'
 
 // CA adds this component when a heart has one venous input; it comes from CA's built-in BG modules.
 const ZERO_FLOW_MATH_REF = 'BG_modules.cellml:zero_flow'
@@ -101,8 +102,7 @@ export function renameClashingComponents(typesByFile, tagOf = groupingTag) {
     if (files.length < 2) continue
     for (const file of [...files].sort(order).slice(1)) {
       const base = `${type}_${tagOf(file)}`
-      let to = base
-      for (let n = 2; taken.has(to); n++) to = `${base}_${n}`
+      const to = uniqueName(base, (name) => taken.has(name), { start: 2 })
       taken.add(to)
       renames.push({ file, from: type, to })
     }

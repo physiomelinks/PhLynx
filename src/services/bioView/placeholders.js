@@ -4,7 +4,7 @@
  */
 
 import { NEW_INSTANCE_MODULE_REF } from '../../utils/constants.js'
-import { sanitiseName } from '../../utils/identifiers.js'
+import { sanitiseName, uniqueName } from '../../utils/identifiers.js'
 import { isPlacementEdge } from './links.js'
 
 /**
@@ -32,10 +32,8 @@ export function placeholderName(label, taken) {
   const base = sanitiseName(label ?? '')
   if (!base) return null
   const used = new Set(taken)
-  let name = base
   // Numbered from 2, as the pieces' own labels are (Compartment, Compartment 2, …).
-  for (let n = 2; used.has(name); n++) name = `${base}_${n}`
-  return name
+  return uniqueName(base, (name) => used.has(name), { start: 2 })
 }
 
 /**

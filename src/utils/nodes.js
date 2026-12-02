@@ -1,26 +1,8 @@
 import { useVueFlow } from "@vue-flow/core"
 import { FLOW_IDS } from "./constants"
+import { nextSequentialId } from "./identifiers"
 
 const { getNodes } = useVueFlow(FLOW_IDS.MAIN)
-
-/**
- * Generates a unique instance name from a name and the names already taken.
- *
- * @param {string} currentName - The name wanted.
- * @param {Set<string>} existingNames - The names already taken.
- * @returns {string} The name, or it with the first free `_<n>` suffix.
- */
-export function generateUniqueInstanceName(currentName, existingNames) {
-  let finalName = currentName
-  let counter = 1
-
-  while (existingNames.has(finalName)) {
-    finalName = `${currentName}_${counter}`
-    counter++
-  }
-
-  return finalName
-}
 
 /**
  * Generates a unique node ID for drag-and-drop nodes.
@@ -30,19 +12,7 @@ export function generateUniqueInstanceName(currentName, existingNames) {
  * @returns {string} Unique node ID.
  */
 export function getId(nodeIds, prefix = 'dndnode_') {
-  // Find the highest existing ID
-  let maxId = -1
-  nodeIds.forEach((nodeId) => {
-    if (nodeId.startsWith(prefix)) {
-      const numPart = parseInt(nodeId.split('_')[1], 10)
-      if (!isNaN(numPart) && numPart > maxId) {
-        maxId = numPart
-      }
-    }
-  })
-
-  // Return the next ID in the sequence
-  return `${prefix}${maxId + 1}`
+  return nextSequentialId(nodeIds, prefix)
 }
 
 export function findAnyNode() {

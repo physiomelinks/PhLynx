@@ -41,6 +41,7 @@
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from './constants'
 import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity } from './portIdentity'
 import { canKeepCoupling } from './ports'
+import { nextSequentialId } from './identifiers'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
 const ANNOTATION_MEANING = ['property', 'species', 'location', 'role']
@@ -58,22 +59,12 @@ const TARGET_COMPATIBLE_TYPES = {
 /**
  * Generates a unique edge ID.
  *
+ * @param {Iterable<string>} edgeIds - The ids already taken.
+ * @param {string} [prefix='edge_']
  * @returns {string} Unique edge ID.
  */
 export function getId(edgeIds, prefix = 'edge_') {
-  // Find the highest existing ID
-  let maxId = -1
-  edgeIds.forEach((edgeId) => {
-    if (edgeId.startsWith(prefix)) {
-      const numPart = parseInt(edgeId.split('_')[1], 10)
-      if (!isNaN(numPart) && numPart > maxId) {
-        maxId = numPart
-      }
-    }
-  })
-
-  // Return the next ID in the sequence
-  return `${prefix}${maxId + 1}`
+  return nextSequentialId(edgeIds, prefix)
 }
 
 /**

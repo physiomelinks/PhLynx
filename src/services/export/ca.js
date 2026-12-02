@@ -11,6 +11,7 @@ import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValu
 import { buildCaCellmlFiles, isHeart, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
+import { uniqueName } from '../../utils/identifiers'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -385,8 +386,9 @@ function assignSubtypes(configsByRef, libraryStore) {
       entry.module_subtype = moduleSubtype
       for (const row of rows) row.module_subtype = moduleSubtype
       if (signature !== baseSignature) {
-        let subtype = `${moduleSubtype}_${rows[0].name}`
-        for (let i = 2; taken.has(`${moduleType}:${subtype}`); i++) subtype = `${moduleSubtype}_${rows[0].name}_${i}`
+        const subtype = uniqueName(`${moduleSubtype}_${rows[0].name}`, (name) => taken.has(`${moduleType}:${name}`), {
+          start: 2,
+        })
         taken.add(`${moduleType}:${subtype}`)
         entry.module_subtype = subtype
         for (const row of rows) row.module_subtype = subtype

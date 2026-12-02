@@ -18,6 +18,7 @@ import {
   GLOBAL_PARAMETER_COMPONENT_NAMES,
 } from './constants.js'
 import { listWithMore } from './text'
+import { uniqueName, getUniqueName } from './identifiers'
 
 let _libcellml = null
 let libcellmlLoading = null
@@ -241,16 +242,11 @@ function isAffineUnit(name) {
 }
 
 function nextAvailableVarName(component, baseName) {
-  let candidateName = baseName
-  let index = 1
-  let currentCandidate = component.variableByName(candidateName)
-  while (currentCandidate !== null) {
-    candidateName = `${baseName}_${index}`
-    index++
-    currentCandidate.delete()
-    currentCandidate = component.variableByName(candidateName)
-  }
-  return candidateName
+  return uniqueName(baseName, (name) => {
+    const variable = component.variableByName(name)
+    variable?.delete()
+    return variable !== null
+  })
 }
 
 /**
@@ -262,11 +258,7 @@ function nextAvailableVarName(component, baseName) {
  * @returns {string}
  */
 function nextAvailableComponentName(model, baseName, reserved = new Set()) {
-  let candidateName = baseName
-  for (let index = 1; reserved.has(candidateName) || model.containsComponentByName(candidateName, true); index++) {
-    candidateName = `${baseName}_${index}`
-  }
-  return candidateName
+  return uniqueName(baseName, (name) => reserved.has(name) || model.containsComponentByName(name, true))
 }
 
 /**
@@ -278,10 +270,7 @@ function nextAvailableComponentName(model, baseName, reserved = new Set()) {
  * @returns {string}
  */
 export function generatedComponentName(baseName, takenNames) {
-  const taken = new Set(takenNames)
-  let candidateName = baseName
-  for (let index = 1; taken.has(candidateName); index++) candidateName = `${baseName}_${index}`
-  return candidateName
+  return getUniqueName(baseName, new Set(takenNames))
 }
 
 /**
@@ -1047,8 +1036,7 @@ export function prefixIdAttributes(xmlString, instanceName, idVariables = []) {
     const name = variable.getAttribute('name')
     if (!name) continue
     if (!variable.hasAttribute('id') && wanted.has(name)) {
-      let id = `${instanceName}-${name}`
-      for (let n = 2; used.has(id); n++) id = `${instanceName}-${name}_${n}`
+      const id = uniqueName(`${instanceName}-${name}`, (candidate) => used.has(candidate), { start: 2 })
       used.add(id)
       variable.setAttribute('id', id)
     }
@@ -1821,8 +1809,9 @@ export function uniqueComponentIds(componentModels) {
     for (const el of elements) {
       const id = el.getAttribute('id')
       if (!used.has(id)) continue
-      let next = `${component.getAttribute('name')}-${id}`
-      for (let n = 2; used.has(next) || own.has(next); n++) next = `${component.getAttribute('name')}-${id}_${n}`
+      const next = uniqueName(`${component.getAttribute('name')}-${id}`, (name) => used.has(name) || own.has(name), {
+        start: 2,
+      })
       idMap.set(id, next)
       el.setAttribute('id', next)
     }

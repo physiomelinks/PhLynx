@@ -12,6 +12,7 @@
  * refs split on it, nor '/' in a namespace.
  */
 import { normalisePath } from '../services/import/cellmlImports'
+import { uniqueName } from './identifiers'
 
 /** The namespace of what has none, when one is chosen. */
 export const NO_NAMESPACE = ''
@@ -281,8 +282,8 @@ export function flatFileNames(fileKeys, { reserved = [] } = {}) {
   const claim = (key, name) => {
     const dot = name.lastIndexOf('.')
     const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
-    let flat = name
-    for (let n = 2; taken.has(flat.toLowerCase()); n++) flat = `${stem}_${n}${extension}`
+    const isTaken = (candidate) => taken.has(`${candidate}${extension}`.toLowerCase())
+    const flat = `${uniqueName(stem, isTaken, { start: 2 })}${extension}`
     taken.add(flat.toLowerCase())
     names.set(key, flat)
   }

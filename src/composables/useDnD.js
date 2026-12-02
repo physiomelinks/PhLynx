@@ -8,7 +8,7 @@ import {
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   NUM_GHOST_HANDLES_TOP_BOT
 } from '../utils/constants'
-import { attachNewNodeToFrame, findAnyNode, generateUniqueInstanceName, getId as getNextNodeId } from '../utils/nodes'
+import { attachNewNodeToFrame, findAnyNode, getId as getNextNodeId } from '../utils/nodes'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { buildGhostHandles } from '../utils/handles'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -18,6 +18,7 @@ import { NO_PARAMETER_SET } from '../utils/parameters/sets'
 import { extractGlobalConstants } from '../utils/variables'
 import { variableNamesOf } from '../services/annotations/nodeData'
 import { reconcileAnnotatedPorts } from '../services/annotations/ports'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
  * The drag state, shared by every caller, as only one drag happens at a time.
@@ -113,7 +114,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
   function buildInstanceNode(nodeId, moduleData, position, handles = [], extraData = {}) {
     const existingNames = new Set(getNodes.value.map((n) => n.data.name))
     const instanceName = moduleData.moduleRef.includes(":") ? moduleData.moduleRef.split(":")[0] : moduleData.moduleRef
-    const finalName = extraData.name ?? generateUniqueInstanceName(instanceName, existingNames)
+    const finalName = extraData.name ?? getUniqueName(instanceName, existingNames)
 
     const allHandles = [...handles, ...buildGhostHandles(NUM_GHOST_HANDLES_TOP_BOT, NUM_GHOST_HANDLES_LEFT_RIGHT)]
 

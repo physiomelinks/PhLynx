@@ -21,6 +21,7 @@ import { TURTLE_FORMAT, sidecarLocation } from './annotationsRdf'
 import { unitsFileLocation } from './omex'
 import { flatFileNames } from '../../utils/namespaces'
 import { childElements, elementsWithId, parseXml, removeNode } from '../../utils/xmlDom'
+import { uniqueName } from '../../utils/identifiers'
 
 export const MODULAR_MAIN_FILE = 'model.cellml'
 const XLINK_NS = 'http://www.w3.org/1999/xlink'
@@ -57,8 +58,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
   const taken = new Set([mainFileName.slice(folder.length).toLowerCase()])
   const claim = (name) => {
     const stem = name.replace(/\.cellml$/i, '')
-    let location = `${stem}.cellml`
-    for (let n = 2; taken.has(location.toLowerCase()); n++) location = `${stem}_${n}.cellml`
+    const location = `${uniqueName(stem, (name) => taken.has(`${name}.cellml`.toLowerCase()), { start: 2 })}.cellml`
     taken.add(location.toLowerCase())
     return location
   }

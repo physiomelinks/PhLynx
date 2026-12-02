@@ -213,7 +213,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import { sanitiseName } from '../../utils/identifiers'
+import { sanitiseName, uniqueName } from '../../utils/identifiers'
 
 import Accordion from 'primevue/accordion'
 import AccordionTab from 'primevue/accordiontab'
@@ -418,18 +418,8 @@ const existingNames = computed(() => {
 })
 
 const defaultName = computed(() => {
-  const base = 'inspection_module'
   const taken = new Set(existingNames.value)
-
-  if (!taken.has(base.toLowerCase())) {
-    return base
-  }
-
-  let counter = 1
-  while (taken.has(`${base}_${counter}`.toLowerCase())) {
-    counter++
-  }
-  return `${base}_${counter}`
+  return uniqueName('inspection_module', (name) => taken.has(name.toLowerCase()))
 })
 
 const isNameDuplicate = computed(() => {
