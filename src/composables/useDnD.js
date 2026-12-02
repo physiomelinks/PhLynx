@@ -8,7 +8,7 @@ import {
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   NUM_GHOST_HANDLES_TOP_BOT
 } from '../utils/constants'
-import { attachNewNodeToFrame, findAnyNode, getId as getNextNodeId } from '../utils/nodes'
+import { attachNewNodeToFrame, getId as getNextNodeId } from '../utils/nodes'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { buildGhostHandles } from '../utils/handles'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -36,6 +36,9 @@ const state = {
 export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
   const { draggedType, isDragOver, isDragging } = state
 
+  // A dropped node joins the layout frame of the workspace's nodes, whichever flow it is dropped on. Asked for
+  // first, as the last flow useVueFlow is given becomes the component's own.
+  const { getNodes: getWorkspaceNodes } = useVueFlow(FLOW_IDS.MAIN)
   const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
@@ -184,7 +187,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
           y: node.position.y - node.dimensions.height / 2,
         }
 
-        const existingNode = findAnyNode()
+        const existingNode = getWorkspaceNodes.value.find((n) => n.data?.layoutFrame)
         const frameData = existingNode
           ? attachNewNodeToFrame(centredPosition, existingNode.data)
           : null

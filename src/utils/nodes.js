@@ -1,8 +1,4 @@
-import { useVueFlow } from "@vue-flow/core"
-import { FLOW_IDS } from "./constants"
 import { nextSequentialId } from "./identifiers"
-
-const { getNodes } = useVueFlow(FLOW_IDS.MAIN)
 
 /**
  * Generates a unique node ID for drag-and-drop nodes.
@@ -13,10 +9,6 @@ const { getNodes } = useVueFlow(FLOW_IDS.MAIN)
  */
 export function getId(nodeIds, prefix = 'dndnode_') {
   return nextSequentialId(nodeIds, prefix)
-}
-
-export function findAnyNode() {
-  return getNodes.value.find(n => n.data?.layoutFrame)
 }
 
 /**

@@ -74,6 +74,10 @@ export function getId(edgeIds, prefix = 'edge_') {
  *   'None'               → single-connection (Python None serialised as string)
  *   null / undefined / false → single-connection (absent or falsy)
  *   any other truthy value   → multiport (unrestricted)
+ *
+ * isMultiport (utils/multiport.js) answers the same question by parsing the value, so the two disagree on a string
+ * other than exactly 'None' that parseMultiport doesn't read as a multiport: 'none' in another case, or an unknown
+ * word, is single-connection there and multiport here. They agree on every value a config's normalisation writes.
  */
 export function isSingleConnection(port) {
   const mp = port.multiportType

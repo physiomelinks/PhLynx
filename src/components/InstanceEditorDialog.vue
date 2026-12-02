@@ -731,7 +731,7 @@ import {
   rescaleValues,
   withInitialiserRescales,
 } from '../services/math/unitRescale'
-import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../utils/ports'
+import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../utils/portIdentity'
 import { previewCouplings } from '../utils/edges'
 import {
   isMultiport,

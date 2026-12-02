@@ -1,16 +1,8 @@
 import { ref, computed } from 'vue'
 import { detachReactivity } from '../utils/reactivity'
 import { carryDrivesState, comparableCouplings, isSingleConnection, resolvePortCouplings } from '../utils/edges'
-import {
-  canCouple,
-  findPort,
-  isAnnotatedPort,
-  isCompatible,
-  isHiddenPort,
-  portDisplayName,
-  portRef,
-  samePort,
-} from '../utils/ports'
+import { canCouple, isCompatible } from '../utils/ports'
+import { findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portRef, samePort } from '../utils/portIdentity'
 import { notify } from '../utils/notify'
 import { isMultiport } from '../utils/multiport'
 import { mirrorAnnotation, mirroredPort } from '../services/annotations/couple'
