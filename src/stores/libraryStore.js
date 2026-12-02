@@ -219,7 +219,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     configs.forEach((config) => {
       if (!config.component_file || typeof config.component_file !== 'string') {
-        return totalAdded
+        return
       }
 
       const module = configModule(config, namespace)
@@ -783,18 +783,6 @@ export const useLibraryStore = defineStore('library', () => {
     ensureSet(toMathRef).add(moduleRef)
   }
 
-  // Replace a mathRef key, carrying its entire Set over
-  function updateMathRef(oldMathRef, newMathRef) {
-    if (!availableCollections.value.has(oldMathRef)) return
-
-    const existingSet = availableCollections.value.get(oldMathRef)
-    existingSet.forEach((moduleRef) => {
-      availableModules.value.get(moduleRef).mathRef = newMathRef
-    })
-    availableCollections.value.delete(oldMathRef)
-    availableCollections.value.set(newMathRef, existingSet)
-  }
-
   /**
    * Replaces a stored module in place, moving it to its math's collection if that changed.
    *
@@ -903,10 +891,6 @@ export const useLibraryStore = defineStore('library', () => {
     if (state.globalConstants) {
       mergeIn(new Map(state.globalConstants), globalConstants.value)
     }
-  }
-
-  function removeCollection(componentFile) {
-    delete availableCollections.value.get(componentFile)
   }
 
   // TODO - move to a storage of units - currently store entire units files.
@@ -1042,7 +1026,6 @@ export const useLibraryStore = defineStore('library', () => {
     // State
     availableCollections,
     availableMath,
-    mathHashIndex,
     availableModules,
     availableUnits,
     moduleAnnotations,
@@ -1074,7 +1057,6 @@ export const useLibraryStore = defineStore('library', () => {
     loadState,
     removeModule,
     replaceModule,
-    removeCollection,
     removeGlobalConstant,
     removeMath,
     getMathEntry,
