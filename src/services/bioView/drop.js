@@ -37,6 +37,20 @@ export function patchBioView(bioView, patch) {
   return Object.fromEntries(Object.entries({ ...bioView, ...patch }).filter(([, value]) => value !== undefined))
 }
 
+/**
+ * Gives a node of a flow its bioView, or takes it away.
+ *
+ * @param {{findNode: Function, updateNodeData: Function}} flow - A vue-flow instance.
+ * @param {string} id
+ * @param {Object|undefined} bioView - Undefined to remove it.
+ */
+export function writeBioView(flow, id, bioView) {
+  const node = flow.findNode(id)
+  if (!node) return
+  const { bioView: _, ...rest } = node.data
+  flow.updateNodeData(id, bioView === undefined ? rest : { ...rest, bioView }, { replace: true })
+}
+
 /** Whole flow units, so a saved workspace holds no rounding noise from the screen. */
 export const whole = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })
 
@@ -314,6 +328,9 @@ export function replacedOccupant(site, id) {
 
 /** The fields that unbind a node: no site or order, so its annotations say what it is. */
 const UNBOUND = Object.freeze(Object.fromEntries(['site', 'order', ...RETIRED_KEYS].map((key) => [key, undefined])))
+
+/** A node's bioView unbound from its site (see UNBOUND), and clear of the fields placement no longer writes. */
+export const clearedOfSite = (bioView) => patchBioView(bioView, UNBOUND)
 
 /**
  * Plans unbinding a node from its site: its row closes up, and it is drawn as its annotations say, at the

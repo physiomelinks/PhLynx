@@ -15,6 +15,7 @@ import {
   GENERATED_UNITS_FILE,
   PROTECTED_MATH_REFS,
   GHOST_MATH_REF,
+  NEW_MODULE_REF,
   STANDARD_UNITS,
 } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
@@ -955,6 +956,8 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   const globalVariables = computed(() => globalConstants.value)
+  /** The library's new, empty module, which "New Module Here" and the Bio view's Module tile add; null until loaded. */
+  const newInstanceModule = computed(() => availableModules.value.get(NEW_MODULE_REF) ?? null)
 
   const availableUnitNames = computed(() => {
     const names = new Set([...STANDARD_UNITS, ...Object.keys(AFFINE_UNIT_CONVERSIONS)])
@@ -1028,6 +1031,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Derived State 
     globalVariables,
+    newInstanceModule,
     availableUnitNames,
     unitExpansions,
     builtInUnitExpansions,

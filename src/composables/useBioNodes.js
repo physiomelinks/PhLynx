@@ -150,7 +150,13 @@ const UNSET = Object.freeze({
 export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { selection = true } = {}) {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const labelOf = viewLabels(byId, layout, transport)
+  // Each place's base once, as both its node and its node's data spread it.
+  const bases = new Map()
   const base = (id) => {
+    if (!bases.has(id)) bases.set(id, baseOf(id))
+    return bases.get(id)
+  }
+  function baseOf(id) {
     const node = byId.get(id)
     if (!node) {
       const place = layout.get(id)
@@ -708,13 +714,17 @@ export function useBioNodes(
   const piecesStore = useBioPiecesStore()
   const simulationResults = useSimulationResultsStore()
 
+  const sidecarOf = (node) => (node?.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null)
+  /** The diagram's nodes by id, made again only when the nodes change, not on every frame of a run. */
+  const nodesById = computed(() => new Map(nodes.value.map((node) => [node.id, node])))
+
   const roles = computed(() => {
     const source = locationSource()
     // A module on a piece is what its site is: as a drag of a piece would leave it, so a drag shows it.
     const siteRoles = siteRolesOf(piecesStore.draft ?? piecesStore.pieces, nodes.value)
     return new Map(
       nodes.value.map((node) => {
-        const sidecar = node.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null
+        const sidecar = sidecarOf(node)
         const worked = source.workedRole(node, { sidecar })
         return [node.id, resolveBioRole(node.data, { sidecar, worked, siteRole: siteRoles.get(node.id) })]
       }),
@@ -722,12 +732,12 @@ export function useBioNodes(
   })
   /** How the pieces are laid out with the nodes on them: the nodes and their names' widths. */
   const pieceLayoutOptions = computed(() => {
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     // What a protein carries shows under its name, so it spaces neighbours too.
     const detailOf = (id) => {
-      const mathRef = byId.get(id)?.data?.mathRef
-      if (!mathRef) return ''
-      return transportedSpecies(libraryStore.getParsedModuleAnnotations(mathRef))
+      const node = byId.get(id)
+      if (!node?.data?.mathRef) return ''
+      return transportedSpecies(sidecarOf(node))
         .map(({ label }) => label)
         .join(' · ')
     }
@@ -755,7 +765,7 @@ export function useBioNodes(
     const species = new Map()
     for (const node of nodes.value) {
       if (roles.value.get(node.id)?.role !== 'membraneProtein' || !node.data?.mathRef) continue
-      species.set(node.id, transportedSpecies(libraryStore.getParsedModuleAnnotations(node.data.mathRef)))
+      species.set(node.id, transportedSpecies(sidecarOf(node)))
     }
     return species
   })
@@ -779,7 +789,6 @@ export function useBioNodes(
       ]),
     )
   })
-  const sidecarOf = (node) => (node?.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null)
   const facesOf = (id) => getSkin(roles.value.get(id)?.skin)?.faces
   // What a protein's symbol's arrows carry, in order, and where it spreads them.
   const arrowsOf = (id) => ({
@@ -793,6 +802,8 @@ export function useBioNodes(
       (node) => COMPARTMENT_ROLES.has(roles.value.get(node.id)?.role) && ownSpecies(sidecarOf(node)).size,
     ),
   )
+  /** What the species layout keeps tokens clear of: each node's name, and for a protein what it carries. */
+  const labelOf = computed(() => viewLabels(nodesById.value, layout.value, carriedArrows.value))
   // The species network and where its tokens go, worked out only while species mode is on: a run changes neither.
   const speciesTokens = computed(() => {
     const mode = unref(speciesMode)
@@ -807,11 +818,10 @@ export function useBioNodes(
       keep: mode.keep ?? null,
       hidden: mode.hidden ?? [],
     })
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
-    const labelOf = viewLabels(byId, layout.value, carriedArrows.value)
+    const byId = nodesById.value
     // A compartment's tokens in the order the user dragged them into.
     const orderOf = (id) => byId.get(id)?.data?.bioView?.speciesOrder
-    return { network, tokens: placeSpeciesTokens(network, layout.value, { labelOf, orderOf }) }
+    return { network, tokens: placeSpeciesTokens(network, layout.value, { labelOf: labelOf.value, orderOf }) }
   })
 
   /**
@@ -823,10 +833,8 @@ export function useBioNodes(
    */
   function speciesOrderPreview(nodeId, order) {
     if (!speciesTokens.value) return []
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
-    const labelOf = viewLabels(byId, layout.value, carriedArrows.value)
-    const orderOf = (id) => (id === nodeId ? order : byId.get(id)?.data?.bioView?.speciesOrder)
-    return placeSpeciesTokens(speciesTokens.value.network, layout.value, { labelOf, orderOf, only: nodeId })
+    const orderOf = (id) => (id === nodeId ? order : nodesById.value.get(id)?.data?.bioView?.speciesOrder)
+    return placeSpeciesTokens(speciesTokens.value.network, layout.value, { labelOf: labelOf.value, orderOf, only: nodeId })
   }
   // The flow each path and exchange follows in the latest run, and whether it going in is the path going 'out'.
   const speciesFlows = computed(() => {
@@ -834,7 +842,7 @@ export function useBioNodes(
     const { network } = speciesTokens.value
     const { results, mapping } = simulationResults
     if (!results || !mapping || results.isSweep) return new Map()
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     const valuesOf = (id, variable) => readNodeSeries(results, mapping, id, variable)?.values ?? null
     const flows = new Map()
     for (const path of network.paths) {
@@ -995,7 +1003,7 @@ export function useBioNodes(
   // Each node's data keeps its identity while it doesn't change, so vue-flow re-renders only the nodes a selection
   // or a run touches.
   const bioNodes = computed((previous) => {
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     // How strongly the focused species' concentration tints each compartment holding it, at the cursor.
     const tints = new Map((concentrationTint.value?.tints ?? []).map((tint) => [tint.nodeId, tint.intensity]))
     const next = laidOutNodes.value.map((node) => {
@@ -1051,5 +1059,6 @@ export function useBioNodes(
     chipTints,
     speciesOrderPreview,
     loadSidecars,
+    sidecarOf,
   }
 }

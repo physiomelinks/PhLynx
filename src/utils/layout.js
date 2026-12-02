@@ -56,3 +56,13 @@ export function waitUntilStable(el, maxTimeout = 500) {
 export function nextPaint() {
   return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
 }
+
+/**
+ * Waits for the next task, after what the current one set off: as vue-flow turning the handles at the far ends of
+ * removed edges ghost, which belongs in the same history step.
+ *
+ * @returns {Promise<void>}
+ */
+export function nextTask() {
+  return new Promise((resolve) => setTimeout(resolve, 0))
+}

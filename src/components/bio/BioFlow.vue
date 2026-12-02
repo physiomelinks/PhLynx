@@ -553,7 +553,7 @@ import {
 import { connectionsMenu } from '../../services/bioView/connections'
 import { primeMenuItems } from '../../services/bioView/menus'
 import { SKIN_ASPECT, SKIN_LIMITS, SKIN_MODES, skinHref } from '../../services/bioView/skins'
-import { boundToPieces, layoutPieces, pieceKey, pieceNames, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { layoutPieces, occupiedPaths, pieceKey, pieceNames, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
@@ -614,10 +614,11 @@ import { useFlowHistoryStore } from '../../stores/historyStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useViewModeStore } from '../../stores/viewModeStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
-import { BACKGROUND_DOTS, FLOW_IDS, NEW_MODULE_REF } from '../../utils/constants'
+import { BACKGROUND_DOTS, FLOW_IDS } from '../../utils/constants'
 import { notify } from '../../utils/notify'
 import { downloadJson } from '../../utils/save'
 import { sanitiseName } from '../../utils/identifiers'
+import { nextTask } from '../../utils/layout'
 import { plural, joinWithAnd } from '../../utils/text'
 
 const props = defineProps({
@@ -697,6 +698,7 @@ const {
   species,
   speciesOrderPreview,
   loadSidecars,
+  sidecarOf,
 } = useBioNodes(main.nodes, main.edges, {
   speciesMode,
   voiCursor,
@@ -719,6 +721,7 @@ const {
   fillOwedModules,
   moduleOfPiece,
   neighbourSites,
+  nameOf,
   neighboursAt,
   neighboursOf,
   withOwedModules,
@@ -825,7 +828,6 @@ function targetAt(point, options) {
 }
 
 /** Names a node for a prompt. */
-const nameOf = (id) => main.findNode(id)?.data?.name ?? id
 
 /** Where the drag is, in flow coordinates, for the label that follows it. */
 const pointer = ref(null)
@@ -1494,10 +1496,7 @@ function onTokenClick({ nodeId, species: curie, label }) {
     { nodeId, species: curie },
     {
       nameOf,
-      sidecarOf: (id) => {
-        const mathRef = main.findNode(id)?.data?.mathRef
-        return mathRef ? libraryStore.getParsedModuleAnnotations(mathRef) : null
-      },
+      sidecarOf: (id) => sidecarOf(main.findNode(id)),
     }
   )
   viewMode.focusedSpecies = { nodeId, species: curie, label: `${label} in ${nameOf(nodeId)}`, scope }
@@ -2541,9 +2540,7 @@ function stretchSiteMenu(membraneId, point) {
  * @returns {Promise<boolean>}
  */
 function setStretchSite(path, on) {
-  const { occupants } = boundToPieces(piecesStore.pieces, main.nodes.value)
-  const occupied = new Set([...occupants].filter(([, ids]) => ids.length).map(([each]) => each))
-  const result = setSpanSite(piecesStore.pieces, path, on, occupied)
+  const result = setSpanSite(piecesStore.pieces, path, on, occupiedPaths(piecesStore.pieces, main.nodes.value))
   if (result.error) {
     notify.info({ title: 'It still has proteins on it', message: result.error })
     return Promise.resolve(false)
@@ -2941,7 +2938,7 @@ function applyTile(tile, point) {
   if (tile.kind === 'template') return placePiecesAt(tile.template, point, { inCompartment: true })
   if (isPieceTile(tile)) return placePieceAt(tile.piece, point, { picture: tile.picture })
   if (tile.kind === 'module') {
-    const module = libraryStore.availableModules.get(NEW_MODULE_REF)
+    const module = libraryStore.newInstanceModule
     return module && props.createInstance ? placeModuleAt(module, point) : null
   }
 }
@@ -3503,7 +3500,7 @@ async function placePictureFiles(files, point) {
 }
 
 /** The library's new, empty module, which the Module tile and "New Module Here" add. */
-const newModule = () => libraryStore.availableModules.get(NEW_MODULE_REF) ?? null
+const newModule = () => libraryStore.newInstanceModule
 
 /**
  * What a library module's annotations say its component is, which decides whether a drop of it makes a piece: a
@@ -3621,7 +3618,7 @@ async function addModuleAt(module, target) {
     if (replaced) {
       main.removeNodes([replaced], true)
       // The handles at the far ends of its edges turn ghost a tick later, which belongs in this step.
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTask()
     }
     return id
   } finally {

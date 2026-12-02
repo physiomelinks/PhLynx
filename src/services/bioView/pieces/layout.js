@@ -630,6 +630,18 @@ export function boundToPieces(pieces, nodes) {
   return { occupants, bound }
 }
 
+/**
+ * The paths of the pieces' sites with a module on them.
+ *
+ * @param {ReadonlyArray<Object>} pieces - Validated.
+ * @param {Array<{id: string, data?: Object}>} nodes
+ * @returns {Set<string>}
+ */
+export function occupiedPaths(pieces, nodes) {
+  const { occupants } = boundToPieces(pieces, nodes)
+  return new Set([...occupants].filter(([, ids]) => ids.length).map(([path]) => path))
+}
+
 /** A piece's shown name by its id, given the modules on the sites (see pieceNames). */
 function namesFrom(pieces, occupants, nodes) {
   const nameOfNode = new Map(nodes.map((node) => [node.id, node.data?.name]))
