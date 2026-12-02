@@ -6,7 +6,7 @@
  */
 
 import { LIMITS, containerIdOf, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
-import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
+import { dockOnto, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
@@ -19,6 +19,9 @@ const OUT_GAP = 40
 
 const round = (value) => Math.round(value)
 const fail = (error) => ({ pieces: null, id: null, error })
+
+/** The kinds of piece that can be lifted and put somewhere else: what an image or anything within a piece is not. */
+const MOVABLE_KINDS = Object.freeze(['compartment', 'membrane', 'zone'])
 
 /** What a piece stands in, as it is written: a zone's compartment, another's parent; null for the view. */
 const containerOf = (piece) => containerIdOf(piece) ?? null
@@ -54,7 +57,7 @@ export function liftedWith(pieces, id, nameOf) {
     }
   } else if (piece?.kind === 'membrane') label = named(byId.get(topology.bulkOf(id))) ?? label
   if (piece?.kind === 'image') return { error: 'An image stays on the canvas: drag it to move it there.' }
-  if (!['compartment', 'membrane', 'zone'].includes(piece?.kind)) {
+  if (!MOVABLE_KINDS.includes(piece?.kind)) {
     return { error: 'Only a compartment, a cell or a process zone can be moved somewhere else.' }
   }
   const tops = piece.kind === 'membrane' ? topology.junctionGroupOf(piece.id) : [piece.id]
@@ -151,7 +154,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
   const enclosed = new Set(raw.flatMap((piece) => (lifted.ids.has(piece.id) && piece.encloses) || []))
   // Those lifted that stand in nothing lifted go to the new place; the rest follow what they stand in.
   const tops = raw.filter(
-    (piece) => lifted.ids.has(piece.id) && ['compartment', 'membrane', 'zone'].includes(piece.kind),
+    (piece) => lifted.ids.has(piece.id) && MOVABLE_KINDS.includes(piece.kind),
   )
   const framed = []
   for (const piece of tops) {
@@ -236,12 +239,10 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
     const reach = isAcross(side) ? rect.height : rect.width
     root.depth = round(clamp(reach, LIMITS.depth.min, LIMITS.depth.max))
   }
-  root.docks = [{ on, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }]
+  root.docks = [dockOnto(membrane, validated, { side, face, from, to }, id, root.label, bulk)]
   const parent = face === 'inside' ? (bulk ?? membrane.parent) : membrane.parent
   if (parent) root.parent = parent
   else delete root.parent
-  if (face === 'inside' && !bulk) membrane.encloses.push(id)
-  cutStretch(membrane, validated, side, from, to, id, root.label)
   refluxTubes(raw, lifted.ids)
   rehomeLumens(raw)
   return { pieces: raw, id }

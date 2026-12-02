@@ -268,6 +268,15 @@ const BELOW_NAME = 56
 /** A frame centred on a point, on the view. */
 const frameAt = (point, size) => ({ x: point.x - size.width / 2, y: point.y - size.height / 2, ...size })
 
+/**
+ * A stretch of a free stretch, taking what it would leave of it either side that is shorter than `least`: left, the
+ * cell would grow until that sliver was long enough.
+ */
+const takeSlivers = (free, { from, to }, least) => ({
+  from: from - free.from < least ? free.from : from,
+  to: free.to - to < least ? free.to : to,
+})
+
 /** A side's stretch as a highlight: the line along it. */
 function sideHighlight(rect, side, from, to) {
   const [start, end] = sideLine(rect, side, from, to)
@@ -275,6 +284,22 @@ function sideHighlight(rect, side, from, to) {
 }
 
 const SIDE_NAMES = { top: 'top', bottom: 'bottom', left: 'left side', right: 'right side' }
+
+/**
+ * Where a compartment docked to a membrane's side lies, as a drop's label says it: 'inside the cell, along its top' or
+ * 'against the cell’s top, outside'.
+ */
+function dockedWhere(scene, membrane, side, face, { capital = false } = {}) {
+  const where =
+    face === 'inside'
+      ? `inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
+      : `against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`
+  return capital ? where[0].toUpperCase() + where.slice(1) : where
+}
+
+/** Why a compartment can't be docked to a stretch of a membrane: one is there already. */
+const stretchTaken = (scene, membrane) =>
+  `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`
 
 /** How far apart pieces standing side by side in a compartment are kept. */
 const BESIDE_GAP = 20
@@ -336,7 +361,7 @@ function resolveCompartment(scene, point) {
     if (!stretch) {
       return {
         key: `compartment|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+        invalid: stretchTaken(scene, membrane),
       }
     }
     // Inside, as a microdomain, it takes the whole free stretch: one too short for it would make the cell grow.
@@ -348,10 +373,7 @@ function resolveCompartment(scene, point) {
     }
     return {
       key: `compartment|dock|${membrane.id}|${side}|${face}|${stretch.from}`,
-      label:
-        face === 'inside'
-          ? `Inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-          : `Against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+      label: dockedWhere(scene, membrane, side, face, { capital: true }),
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockCompartment(pieces, { membrane: membrane.id, side, face, ...stretch }),
     }
@@ -637,7 +659,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   if (!free) {
     return {
       key: `dock|${compartmentId}|full|${membrane.id}|${side}|${face}`,
-      invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+      invalid: stretchTaken(scene, membrane),
     }
   }
   if (!facesItsDocks(scene, compartment, { on: membrane.id, side, face })) {
@@ -654,20 +676,13 @@ export function resolveExtraDock(scene, compartmentId, point) {
     from: across ? along(own.x, rect.x, rect.width) : along(own.y, rect.y, rect.height),
     to: across ? along(own.x + own.width, rect.x, rect.width) : along(own.y + own.height, rect.y, rect.height),
   }
-  let from = spans ? Math.max(free.from, spans.from) : free.from
-  let to = spans ? Math.min(free.to, spans.to) : free.to
-  // What it would leave of the free stretch either side, too short for an empty span to be drawn in, it takes too:
-  // left, the cell would grow until that sliver was long enough.
-  const least = EMPTY_SPAN / (across ? rect.width : rect.height)
-  if (from - free.from < least) from = free.from
-  if (free.to - to < least) to = free.to
+  const wanted = spans ? { from: Math.max(free.from, spans.from), to: Math.min(free.to, spans.to) } : free
+  // What it would leave of the free stretch either side, too short for an empty span to be drawn in, it takes too.
+  const { from, to } = takeSlivers(free, wanted, EMPTY_SPAN / (across ? rect.width : rect.height))
   const stretch = to - from > LEAST_SHARE && from <= at && at <= to ? { from, to } : free
   return {
     key: `dock|${compartmentId}|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
-    label:
-      face === 'inside'
-        ? `Also inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-        : `Also against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+    label: `Also ${dockedWhere(scene, membrane, side, face)}`,
     highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
     apply: (pieces) => addDock(pieces, compartmentId, { on: membrane.id, side, face, ...stretch }),
   }
@@ -699,7 +714,7 @@ export function resolveCarry(scene, id, point, shift) {
     if (!free) {
       return {
         key: `carry|${id}|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+        invalid: stretchTaken(scene, membrane),
       }
     }
     // As much of the free stretch as it is long, round the point, taking what it would leave too short to use.
@@ -711,8 +726,9 @@ export function resolveCarry(scene, id, point, shift) {
     let from = Math.max(free.from, Math.min(at - share / 2, free.to - share))
     let to = Math.min(free.to, from + share)
     const least = EMPTY_SPAN / length
-    if (from - free.from < least) from = free.from
-    if (free.to - to < least) to = free.to
+    const taken = takeSlivers(free, { from, to }, least)
+    from = taken.from
+    to = taken.to
     // An end that falls just short of where a stretch already ends goes there, so no sliver of it is left.
     const ends = (membrane.sides?.[side] ?? []).flatMap((span) => [span.from, span.to])
     const snapToEnd = (value) => {
@@ -733,10 +749,7 @@ export function resolveCarry(scene, id, point, shift) {
     return {
       ...carry,
       key: `carry|${id}|dock|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
-      label:
-        face === 'inside'
-          ? `Docks ${name} inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-          : `Docks ${name} against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+      label: `Docks ${name} ${dockedWhere(scene, membrane, side, face)}`,
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockPiece(pieces, id, { on: membrane.id, side, face, ...stretch }, scene.rects, scene.names),
     }

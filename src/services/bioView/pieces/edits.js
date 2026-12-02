@@ -210,17 +210,35 @@ export function dockCompartment(pieces, { membrane: membraneId, side, face, from
       ? numbered(pieces, 'compartment', 'Microdomain')
       : numbered(pieces, 'compartment', 'Compartment'))
   const bulk = topology.bulkOf(membraneId)
+  const dock = dockOnto(membrane, validated, { side, face, from, to }, id, name, bulk)
   const piece = {
     id,
     kind: 'compartment',
     label: name,
     // Inside, it stands in the bulk; with none, it is one of what the membrane encloses.
     ...(face === 'inside' ? (bulk ? { parent: bulk } : {}) : membrane.parent ? { parent: membrane.parent } : {}),
-    docks: [{ on: membraneId, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }],
+    docks: [dock],
   }
-  if (face === 'inside' && !bulk) membrane.encloses.push(id)
-  cutStretch(membrane, validated, side, from, to, id, name)
   return { pieces: [...raw, piece], id }
+}
+
+/**
+ * Docks a compartment to a stretch of a membrane's side: one inside a membrane with no bulk joins what the membrane
+ * encloses, and the stretch becomes a span of its own (see cutStretch). Where the compartment stands is the caller's
+ * to set.
+ *
+ * @param {Object} membrane - Raw, changed in place.
+ * @param {Object} validated - The same membrane, validated.
+ * @param {{side: string, face: string, from: number, to: number}} stretch
+ * @param {string} id - The compartment.
+ * @param {string} label - Its name, for the span.
+ * @param {string|null} bulk - The membrane's bulk.
+ * @returns {Object} The dock, as a template writes it.
+ */
+export function dockOnto(membrane, validated, { side, face, from, to }, id, label, bulk) {
+  if (face === 'inside' && !bulk) membrane.encloses.push(id)
+  cutStretch(membrane, validated, side, from, to, id, label)
+  return { on: membrane.id, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }
 }
 
 /**
