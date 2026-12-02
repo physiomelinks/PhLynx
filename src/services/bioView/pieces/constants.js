@@ -152,3 +152,11 @@ export const fraction = (value) => Math.round(value * 1000) / 1000
 /** How near a piece of a kind standing in what `parent` names may come to its corner. */
 export const leastCornerOf = (parent, kind) =>
   !parent ? LIMITS.at.min : isWithinKind(kind) ? ZONE_INSET : ROOM_INSIDE
+
+/**
+ * What an edit that can refuse gives when it does: no pieces, no new piece's id, and why.
+ *
+ * @param {string} error
+ * @returns {{pieces: null, id: null, error: string}}
+ */
+export const fail = (error) => ({ pieces: null, id: null, error })

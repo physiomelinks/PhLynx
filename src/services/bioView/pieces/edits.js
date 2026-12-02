@@ -4,7 +4,7 @@
  * pieces does (see drops.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fraction, freeId, isWithinPiece } from './constants.js'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fail, fraction, freeId, isWithinPiece } from './constants.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, parseSpanPath, spanPath, topologyOf } from './topology.js'
@@ -285,18 +285,18 @@ const sameTarget = (a, b) => a.on === b.on && (a.side ?? null) === (b.side ?? nu
 export function addDock(pieces, compartmentId, dock) {
   const compartment = pieces.find((piece) => piece.id === compartmentId)
   if (compartment?.kind !== 'compartment' || !compartment.docks?.length) {
-    return { pieces: null, id: null, error: 'Only a compartment against a membrane can be docked to another.' }
+    return fail('Only a compartment against a membrane can be docked to another.')
   }
   if (compartment.docks.length >= LIMITS.docks) {
-    return { pieces: null, id: null, error: `A compartment can be against at most ${LIMITS.docks} membranes or folds.` }
+    return fail(`A compartment can be against at most ${LIMITS.docks} membranes or folds.`)
   }
   if (compartment.docks.some((each) => sameTarget(each, dock))) {
-    return { pieces: null, id: null, error: `${compartment.label} is against that already.` }
+    return fail(`${compartment.label} is against that already.`)
   }
   const raw = writtenPieces(pieces)
   const target = raw.find((piece) => piece.id === dock.on)
   if (target?.kind !== 'membrane' && target?.kind !== 'fold') {
-    return { pieces: null, id: null, error: 'It can only be docked to a membrane’s side or a fold.' }
+    return fail('It can only be docked to a membrane’s side or a fold.')
   }
   const from = dock.from ?? 0
   const to = dock.to ?? 1
@@ -344,9 +344,9 @@ export function removeDock(pieces, compartmentId, index) {
  */
 export function dockInLumen(pieces, { fold: foldId, label }) {
   const fold = pieces.find((piece) => piece.id === foldId)
-  if (fold?.kind !== 'fold') return { pieces: null, id: null, error: 'Only a fold has a lumen to fill.' }
+  if (fold?.kind !== 'fold') return fail('Only a fold has a lumen to fill.')
   if (pieces.some((piece) => (piece.docks ?? []).some((dock) => dock.on === foldId && dock.face === 'outside'))) {
-    return { pieces: null, id: null, error: `${fold.label}’s lumen is filled already.` }
+    return fail(`${fold.label}’s lumen is filled already.`)
   }
   const [beside, outside] = lumenParents(pieces, foldId)
   const parent = outside ?? beside
@@ -395,12 +395,12 @@ export function rehomeLumens(raw) {
 export function encloseCompartment(pieces, compartmentId, rects) {
   const topology = topologyOf(pieces)
   const group = topology.tubeGroupOf(compartmentId)
-  if (!group.length) return { pieces: null, id: null, error: 'It is enclosed by a membrane already.' }
+  if (!group.length) return fail('It is enclosed by a membrane already.')
   const raw = writtenPieces(pieces)
   const byId = new Map(raw.map((piece) => [piece.id, piece]))
   const first = byId.get(compartmentId)
   if (group.some((id) => byId.get(id).docks?.length)) {
-    return { pieces: null, id: null, error: 'A compartment docked to a membrane can’t be enclosed by another.' }
+    return fail('A compartment docked to a membrane can’t be enclosed by another.')
   }
   // Where each is, from the corner of what it stands in.
   const corner = first.parent ? rects.get(first.parent) : { x: 0, y: 0 }
@@ -409,7 +409,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     return byId.get(id).frame ?? (rect && { ...rect, x: rect.x - corner.x, y: rect.y - corner.y })
   }
   const frames = new Map(group.map((id) => [id, frameOf(id)]))
-  if ([...frames.values()].some((frame) => !frame)) return { pieces: null, id: null, error: 'It has no place yet.' }
+  if ([...frames.values()].some((frame) => !frame)) return fail('It has no place yet.')
   const left = Math.min(...[...frames.values()].map((f) => f.x))
   const top = Math.min(...[...frames.values()].map((f) => f.y))
   const right = Math.max(...[...frames.values()].map((f) => f.x + f.width))
@@ -452,11 +452,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
       delete piece.frame
     }
     if (loose > 1)
-      return {
-        pieces: null,
-        id: null,
-        error: 'Only one of them may meet none of the sides: lay them out so the rest each reach a side.',
-      }
+      return fail('Only one of them may meet none of the sides: lay them out so the rest each reach a side.')
     // With none filling it, the stretches between them go to the nearer, and the ends of each side to the first and
     // last along it, so every stretch of membrane meets one of them.
     if (!loose) {
@@ -598,9 +594,9 @@ export const hasFoldOn = (pieces, membrane, side) =>
  */
 export function addFold(pieces, { membrane, side, at }) {
   const membranePiece = pieces.find((piece) => piece.id === membrane)
-  if (!membranePiece?.sides) return { pieces: null, id: null, error: 'Only a membrane can take a fold.' }
+  if (!membranePiece?.sides) return fail('Only a membrane can take a fold.')
   if (hasFoldOn(pieces, membrane, side)) {
-    return { pieces: null, id: null, error: `${membranePiece.label ?? 'It'} has a fold on that side already.` }
+    return fail(`${membranePiece.label ?? 'It'} has a fold on that side already.`)
   }
   const ids = taken(pieces)
   for (const span of Object.values(membranePiece.sides).flat()) ids.add(span.id)
@@ -743,8 +739,8 @@ export function relabelPiece(pieces, path, label) {
  * @param {string} path - '<membrane>.<span>', or a fold's id.
  * @param {boolean} on - Whether it takes proteins.
  * @param {Set<string>} [occupied] - The site paths with a module on them.
- * @returns {{pieces: Array<Object>|null, error?: string}} Raw, for validatePieces; no pieces where there is no such
- *   stretch or fold, it is so already, or it has proteins on it (with why).
+ * @returns {{pieces: Array<Object>|null, id: null, error?: string}} Raw, for validatePieces; no pieces where there
+ *   is no such stretch or fold, it is so already, or it has proteins on it (with why).
  */
 export function setSpanSite(pieces, path, on, occupied = new Set()) {
   const { id, span: spanId } = parseSpanPath(path)
@@ -755,16 +751,11 @@ export function setSpanSite(pieces, path, on, occupied = new Set()) {
       ? piece?.kind === 'fold' && piece
       : piece?.kind === 'membrane' &&
         SIDES.flatMap((side) => piece.sides?.[side] ?? []).find((span) => span.id === spanId)
-  if (!target || (target.site !== false) === on) return { pieces: null }
-  if (!on && occupied.has(path)) {
-    return {
-      pieces: null,
-      error: `${target.label} has proteins on it. Move them off it, or remove them, first.`,
-    }
-  }
+  if (!target || (target.site !== false) === on) return { pieces: null, id: null }
+  if (!on && occupied.has(path)) return fail(`${target.label} has proteins on it. Move them off it, or remove them, first.`)
   if (on) delete target.site
   else target.site = false
-  return { pieces: raw }
+  return { pieces: raw, id: null }
 }
 
 /**

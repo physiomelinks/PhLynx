@@ -5,7 +5,7 @@
  * drop's apply does (see drops.js). Modules stay on the pieces they are on, which keep their ids.
  */
 
-import { LIMITS, containerIdOf, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
+import { LIMITS, containerIdOf, fail, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
 import { dockOnto, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
@@ -18,7 +18,6 @@ import { clamp } from '../../../utils/misc.js'
 const OUT_GAP = 40
 
 const round = (value) => Math.round(value)
-const fail = (error) => ({ pieces: null, id: null, error })
 
 /** The kinds of piece that can be lifted and put somewhere else: what an image or anything within a piece is not. */
 const MOVABLE_KINDS = Object.freeze(['compartment', 'membrane', 'zone'])
