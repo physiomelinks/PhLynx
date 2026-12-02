@@ -163,7 +163,12 @@ import Select from 'primevue/select'
 
 import ScientificNumberInput from '../ScientificNumberInput.vue'
 
-import { MAX_SOLVER_STEPS, SOLVERS, findSolverSettingsProblem } from '../../services/simulation/sedParameters'
+import {
+  MAX_SOLVER_STEPS,
+  SOLVERS,
+  findSolverSettingsProblem,
+  findTimeCourseProblem,
+} from '../../services/simulation/sedParameters'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 
 const STORAGE_KEY = 'phlynx.simulationSettingsSection.open'
@@ -196,7 +201,7 @@ watch(
 )
 
 const isFixedStepSolver = computed(() => !!SOLVERS[draft.value.solver]?.isFixedStep)
-const problem = computed(() => findSolverSettingsProblem(draft.value))
+const problem = computed(() => findTimeCourseProblem(draft.value) ?? findSolverSettingsProblem(draft.value))
 const summary = computed(() => {
   const { initialPoint, endingPoint, solver } = draft.value
   return `${initialPoint ?? 0}–${endingPoint ?? '?'} s · ${SOLVERS[solver]?.label ?? solver}`

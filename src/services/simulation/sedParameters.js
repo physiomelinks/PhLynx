@@ -69,6 +69,28 @@ export function resolveSolverSettings(settings) {
 }
 
 /**
+ * Finds what stops the settings from describing a time course to run, if anything: numbers throughout, an end after
+ * the start, a positive point interval no longer than the course, and an initial time no later than the start.
+ *
+ * @param {Object} settings - Simulation settings.
+ * @returns {string|null} The problem, or null when there is none.
+ */
+export function findTimeCourseProblem(settings) {
+  const { initialPoint, startingPoint, endingPoint, pointInterval } = settings
+  const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+  if (![initialPoint, startingPoint, endingPoint, pointInterval].every(isNumber)) {
+    return 'Every time in the simulation settings needs a value.'
+  }
+  if (endingPoint <= startingPoint) return 'The simulation settings need an end after the start.'
+  if (pointInterval <= 0) return 'The simulation settings need a point interval above 0.'
+  if (pointInterval > endingPoint - startingPoint) {
+    return 'The point interval is longer than the time between the start and the end.'
+  }
+  if (initialPoint > startingPoint) return 'The initial time can’t be after the start.'
+  return null
+}
+
+/**
  * Finds what stops the solver settings from being used, if anything. A setting a settings object lacks
  * takes its default, but one cleared in Simulation Settings (null) needs a value.
  *

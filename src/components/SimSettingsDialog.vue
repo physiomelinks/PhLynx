@@ -222,14 +222,14 @@
     <template #footer>
       <div class="dialog-footer">
         <!-- In the footer, so it shows on every tab. -->
-        <Message v-if="solverProblem" severity="error" size="small" class="solver-problem" data-testid="sim-solver-problem">
-          {{ solverProblem }} Change it under
+        <Message v-if="settingsProblem" severity="error" size="small" class="solver-problem" data-testid="sim-solver-problem">
+          {{ settingsProblem }} Change it under
           <a v-if="activeTab !== 'solver'" href="#" class="solver-link" @click.prevent="activeTab = 'solver'">Solver</a>
           <template v-else>Solver</template>
           to save.
         </Message>
         <Button label="Cancel" severity="secondary" text @click="requestClose" />
-        <Button label="Save" severity="primary" :disabled="!!solverProblem" @click="handleConfirm" />
+        <Button label="Save" severity="primary" :disabled="!!settingsProblem" @click="handleConfirm" />
       </div>
     </template>
   </Dialog>
@@ -262,7 +262,12 @@ import ScientificNumberInput from './ScientificNumberInput.vue'
 import VariablePathPicker from './simulation/VariablePathPicker.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { plotVariable, resolveGroups } from '../services/simulation/plotSelections'
-import { MAX_SOLVER_STEPS, SOLVERS, findSolverSettingsProblem } from '../services/simulation/sedParameters'
+import {
+  MAX_SOLVER_STEPS,
+  SOLVERS,
+  findSolverSettingsProblem,
+  findTimeCourseProblem,
+} from '../services/simulation/sedParameters'
 import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -391,7 +396,9 @@ const isSettling = computed(() => {
 })
 
 // Settings the simulator would refuse can't be saved, so they never reach a run or an export.
-const solverProblem = computed(() => findSolverSettingsProblem(localSimulationSettings.value))
+const settingsProblem = computed(
+  () => findTimeCourseProblem(localSimulationSettings.value) ?? findSolverSettingsProblem(localSimulationSettings.value)
+)
 
 const isFixedStepSolver = computed(() => !!SOLVERS[localSimulationSettings.value.solver]?.isFixedStep)
 
