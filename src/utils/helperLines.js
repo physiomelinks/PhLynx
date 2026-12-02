@@ -36,8 +36,6 @@ export function getHelperLines(change, nodes, distance = 5) {
         right: nodeB.position.x + (nodeB.dimensions.width ?? 0),
         top: nodeB.position.y,
         bottom: nodeB.position.y + (nodeB.dimensions.height ?? 0),
-        width: nodeB.width ?? 0,
-        height: nodeB.height ?? 0,
         centreX: nodeB.position.x + (nodeB.dimensions.width ?? 0) / 2,
         centreY: nodeB.position.y + (nodeB.dimensions.height ?? 0) / 2,
       }

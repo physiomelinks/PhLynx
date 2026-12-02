@@ -19,6 +19,7 @@ import {
 import { isNumericLiteral } from '../../utils/variables'
 import { tryParseXml } from '../../utils/xmlDom'
 import { mathRefOf } from '../../utils/namespaces'
+import { unionFind } from '../../utils/unionFind'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -101,23 +102,15 @@ function buildVariableRow(name, units, sharedValue) {
  * @returns {Map<string, Map<string, string>>} Each constant's value, by component.
  */
 function findSharedConstants(mappings, ownedVars, constantValues) {
-  const parent = new Map()
-  const root = (key) => {
-    while (parent.get(key) !== key) key = parent.get(key)
-    return key
-  }
-  const add = (comp, name) => {
-    const key = JSON.stringify([comp, name])
-    if (!parent.has(key)) parent.set(key, key)
-    return key
-  }
-  for (const { comp1, var1, comp2, var2 } of mappings) parent.set(root(add(comp1, var1)), root(add(comp2, var2)))
+  const sets = unionFind()
+  const keyOf = (comp, name) => JSON.stringify([comp, name])
+  for (const { comp1, var1, comp2, var2 } of mappings) sets.union(keyOf(comp1, var1), keyOf(comp2, var2))
 
   const owners = new Map()
-  for (const key of parent.keys()) {
+  for (const key of [...sets.keys()]) {
     const [comp, name] = JSON.parse(key)
     if (!ownedVars.get(comp)?.has(name)) continue
-    const set = root(key)
+    const set = sets.find(key)
     owners.set(set, [...(owners.get(set) ?? []), { comp, name }])
   }
 

@@ -1,6 +1,16 @@
 import { nextSequentialId } from "./identifiers"
 
 /**
+ * Each node's name by its id, the id standing in for a node without one.
+ *
+ * @param {Array<{id: string, data?: {name?: string}}>} nodes
+ * @returns {Map<string, string>}
+ */
+export function nodeNamesById(nodes) {
+  return new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+}
+
+/**
  * Generates a unique node ID for drag-and-drop nodes.
  *
  * @param {Array<string>} nodeIds - The ids already taken.

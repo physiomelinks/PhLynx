@@ -23,6 +23,8 @@ import { portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
 import { joinWithAnd } from '../../utils/text'
 import { MODULE_FORMATS } from '../moduleFormats'
+import { nodeNamesById } from '../../utils/nodes'
+import { unionFind } from '../../utils/unionFind'
 
 const keyOf = (nodeId, name) => `${nodeId}::${name}`
 // How a generated component computes a variable from its inputs, for messages.
@@ -144,15 +146,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     }
   }
 
-  const parent = new Map()
-  const find = (key) => {
-    if (!parent.has(key)) parent.set(key, key)
-    let root = key
-    while (parent.get(root) !== root) root = parent.get(root)
-    parent.set(key, root)
-    return root
-  }
-  const join = (a, b) => parent.set(find(a), find(b))
+  const { find, union: join } = unionFind()
   const computed = new Set()
   // Each variable a generated component computes, to the variables it computes it from, and how.
   const computedFrom = new Map()
@@ -260,7 +254,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
   // Driven states whose own equation is dropped.
   const drivenKeys = new Set()
   const status = new Map()
-  const nodeNames = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const nodeNames = nodeNamesById(nodes)
   const label = ({ nodeName, row }) => `${nodeName}.${row.name}`
   const labelOf = (key) => {
     const [nodeId, name] = key.split('::')
