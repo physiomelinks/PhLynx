@@ -7,7 +7,7 @@
 
 import { EMPTY_SPAN } from '../geometry.js'
 import { IMAGE_NEW_SIDE, imageFrameSize } from '../images.js'
-import { ROOM_INSIDE, SIDES } from './constants.js'
+import { LEAST_SHARE, ROOM_INSIDE, SIDES, SIZES, fraction } from './constants.js'
 import {
   addCompartment,
   addDock,
@@ -28,6 +28,18 @@ import { reattachTube } from './moves.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
+import {
+  between,
+  boxOf,
+  contains,
+  grownBy,
+  isAcross,
+  nearestOnSegment,
+  overlaps,
+  sideCoord,
+  sideLine,
+} from '../rects.js'
+import { joinWithAnd } from '../../../utils/text'
 
 /** The kinds of piece the palette offers, in its order. */
 export const PIECE_TILES = Object.freeze([
@@ -65,7 +77,7 @@ export const PIECE_TILES = Object.freeze([
 ])
 
 /** How big an image with no picture yet is drawn: a placeholder to choose one. */
-export const EMPTY_IMAGE = Object.freeze({ width: IMAGE_NEW_SIDE, height: (IMAGE_NEW_SIDE * 2) / 3 })
+const EMPTY_IMAGE = Object.freeze({ width: IMAGE_NEW_SIDE, height: (IMAGE_NEW_SIDE * 2) / 3 })
 
 /** How near a membrane's side a compartment or fold must be dropped to go against it, or into it. */
 const DOCK_BAND = 28
@@ -74,13 +86,7 @@ const FOLD_BAND = 44
 const EDGE_BAND = 24
 /** How far from the compartment it is dropped on, or nearest, a tube's other end may be. */
 const TUBE_REACH = 480
-/** The size of what a drop adds standing freely. */
-export const SIZES = Object.freeze({
-  compartment: { width: 320, height: 140 },
-  subcompartment: { width: 200, height: 120 },
-})
 
-const contains = (rect, { x, y }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
 const area = (rect) => rect.width * rect.height
 /** How far a point is from a rect: 0 inside it. */
 const distanceTo = (rect, point) =>
@@ -152,20 +158,7 @@ function drawnShapes(places) {
 }
 
 /** A bridge's channel as a rect, its band's width across it. */
-const channelRect = ({ from, to }) => ({
-  x: Math.min(from.x, to.x) - ON_TUBE,
-  y: Math.min(from.y, to.y) - ON_TUBE,
-  width: Math.abs(to.x - from.x) + 2 * ON_TUBE,
-  height: Math.abs(to.y - from.y) + 2 * ON_TUBE,
-})
-
-/** How far a point is from the segment between two others. */
-function segmentDistance(point, a, b) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y]
-  const length = dx * dx + dy * dy
-  const t = length ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length)) : 0
-  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
-}
+const channelRect = ({ from, to }) => grownBy(between(from, to), ON_TUBE)
 
 /**
  * Whether a point is on bare canvas: on no cell, compartment, zone, image or tube.
@@ -174,15 +167,15 @@ function segmentDistance(point, a, b) {
  * @param {{x: number, y: number}} point
  * @returns {boolean}
  */
-export function isBareCanvas(scene, point) {
+function isBareCanvas(scene, point) {
   const { rects, ways } = scene.drawn
   if (rects.some((rect) => contains(rect, point))) return false
-  return !ways.some((way) => way.slice(1).some((b, index) => segmentDistance(point, way[index], b) <= ON_TUBE))
+  return !ways.some((way) => way.slice(1).some((b, index) => nearestOnSegment(point, way[index], b).distance <= ON_TUBE))
 }
 
 /** A fold's lumen as a rect, from its membrane's rect and where the fold is in it (see foldPocket). */
 function foldRect(rect, fold) {
-  const across = fold.edge === 'top' || fold.edge === 'bottom'
+  const across = isAcross(fold.edge)
   const x = across ? rect.x + fold.at - fold.half : fold.edge === 'left' ? rect.x : rect.x + rect.width - fold.depth
   const y = across ? (fold.edge === 'top' ? rect.y : rect.y + rect.height - fold.depth) : rect.y + fold.at - fold.half
   return { x, y, width: across ? 2 * fold.half : fold.depth, height: across ? fold.depth : 2 * fold.half }
@@ -195,11 +188,7 @@ function foldRect(rect, fold) {
  * @param {{x: number, y: number}} point
  * @returns {Object|null}
  */
-export function compartmentAtPoint(scene, point) {
-  return compartmentAt(scene, point)
-}
-
-function compartmentAt(scene, point) {
+export function compartmentAt(scene, point) {
   return (
     scene.pieces
       .filter(
@@ -224,8 +213,8 @@ function membraneSideAt(scene, point, band, allows = () => true) {
     const inside = contains(rect, point)
     for (const side of SIDES) {
       if (!allows(piece, side)) continue
-      const across = side === 'top' || side === 'bottom'
-      const line = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+      const across = isAcross(side)
+      const line = sideCoord(rect, side)
       const distance = Math.abs((across ? point.y : point.x) - line)
       const along = across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height
       if (distance > band || along < 0 || along > 1) continue
@@ -260,8 +249,8 @@ export function stretchAt(scene, membraneId, point) {
   }
   let best = null
   for (const side of SIDES) {
-    const across = side === 'top' || side === 'bottom'
-    const line = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+    const across = isAcross(side)
+    const line = sideCoord(rect, side)
     const at = across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height
     const distance = Math.abs((across ? point.y : point.x) - line) + Math.max(0, -at, at - 1) * 1e6
     if (!best || distance < best.distance) best = { side, at: Math.min(1, Math.max(0, at)), distance }
@@ -274,22 +263,43 @@ export function stretchAt(scene, membraneId, point) {
 }
 
 /** How far down a compartment dropped into another starts at least: below the other's name, in its corner. */
-const NAME_ROOM = 56
+const BELOW_NAME = 56
 
 /** A frame centred on a point, on the view. */
 const frameAt = (point, size) => ({ x: point.x - size.width / 2, y: point.y - size.height / 2, ...size })
 
+/**
+ * A stretch of a free stretch, taking what it would leave of it either side that is shorter than `least`: left, the
+ * cell would grow until that sliver was long enough.
+ */
+const takeSlivers = (free, { from, to }, least) => ({
+  from: from - free.from < least ? free.from : from,
+  to: free.to - to < least ? free.to : to,
+})
+
 /** A side's stretch as a highlight: the line along it. */
 function sideHighlight(rect, side, from, to) {
-  if (side === 'top' || side === 'bottom') {
-    const y = side === 'top' ? rect.y : rect.y + rect.height
-    return { type: 'line', from: { x: rect.x + from * rect.width, y }, to: { x: rect.x + to * rect.width, y } }
-  }
-  const x = side === 'left' ? rect.x : rect.x + rect.width
-  return { type: 'line', from: { x, y: rect.y + from * rect.height }, to: { x, y: rect.y + to * rect.height } }
+  const [start, end] = sideLine(rect, side, from, to)
+  return { type: 'line', from: start, to: end }
 }
 
 const SIDE_NAMES = { top: 'top', bottom: 'bottom', left: 'left side', right: 'right side' }
+
+/**
+ * Where a compartment docked to a membrane's side lies, as a drop's label says it: 'inside the cell, along its top' or
+ * 'against the cell’s top, outside'.
+ */
+function dockedWhere(scene, membrane, side, face, { capital = false } = {}) {
+  const where =
+    face === 'inside'
+      ? `inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
+      : `against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`
+  return capital ? where[0].toUpperCase() + where.slice(1) : where
+}
+
+/** Why a compartment can't be docked to a stretch of a membrane: one is there already. */
+const stretchTaken = (scene, membrane) =>
+  `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`
 
 /** How far apart pieces standing side by side in a compartment are kept. */
 const BESIDE_GAP = 20
@@ -312,14 +322,10 @@ function frameBeside(point, size, within, scene, hostId) {
     .map((piece) => scene.rects.get(piece.id))
     .filter(Boolean)
   let x = Math.max(within.x + ROOM_INSIDE, point.x - size.width / 2)
-  const y = Math.max(within.y + NAME_ROOM, point.y - size.height / 2)
-  const overlaps = (rect) =>
-    x < rect.x + rect.width + BESIDE_GAP &&
-    rect.x < x + size.width + BESIDE_GAP &&
-    y < rect.y + rect.height + BESIDE_GAP &&
-    rect.y < y + size.height + BESIDE_GAP
+  const y = Math.max(within.y + BELOW_NAME, point.y - size.height / 2)
   // Past each it meets, left to right, until it meets none.
-  for (const rect of [...others].sort((a, b) => a.x - b.x)) if (overlaps(rect)) x = rect.x + rect.width + BESIDE_GAP
+  for (const rect of [...others].sort((a, b) => a.x - b.x))
+    if (overlaps({ x, y, ...size }, rect, BESIDE_GAP)) x = rect.x + rect.width + BESIDE_GAP
   return { x: Math.round(x - within.x), y: Math.round(y - within.y), ...size }
 }
 
@@ -355,7 +361,7 @@ function resolveCompartment(scene, point) {
     if (!stretch) {
       return {
         key: `compartment|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+        invalid: stretchTaken(scene, membrane),
       }
     }
     // Inside, as a microdomain, it takes the whole free stretch: one too short for it would make the cell grow.
@@ -367,10 +373,7 @@ function resolveCompartment(scene, point) {
     }
     return {
       key: `compartment|dock|${membrane.id}|${side}|${face}|${stretch.from}`,
-      label:
-        face === 'inside'
-          ? `Inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-          : `Against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+      label: dockedWhere(scene, membrane, side, face, { capital: true }),
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockCompartment(pieces, { membrane: membrane.id, side, face, ...stretch }),
     }
@@ -426,7 +429,7 @@ function resolveMembrane(scene, point) {
   }
   const group = topology.tubeGroupOf(target.id)
   const names = group.map((id) => shown(scene, scene.byId.get(id)))
-  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  const listed = joinWithAnd(names)
   return {
     key: `membrane|enclose|${target.id}`,
     label: `Encloses ${listed}`,
@@ -598,9 +601,9 @@ function facesItsDocks(scene, compartment, dock) {
   const line = ({ on, side, face }) => {
     const rect = scene.rects.get(on)
     if (!rect) return null
-    const at = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+    const at = sideCoord(rect, side)
     const outward = side === 'bottom' || side === 'right' ? 1 : -1
-    return { across: side === 'top' || side === 'bottom', at, toward: face === 'outside' ? outward : -outward }
+    return { across: isAcross(side), at, toward: face === 'outside' ? outward : -outward }
   }
   const mine = line(dock)
   return others.every((each) => {
@@ -656,7 +659,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   if (!free) {
     return {
       key: `dock|${compartmentId}|full|${membrane.id}|${side}|${face}`,
-      invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+      invalid: stretchTaken(scene, membrane),
     }
   }
   if (!facesItsDocks(scene, compartment, { on: membrane.id, side, face })) {
@@ -667,26 +670,19 @@ export function resolveExtraDock(scene, compartmentId, point) {
   }
   // The stretch the compartment spans, as far as it is free: it lies across from it.
   const own = scene.rects.get(compartmentId)
-  const across = side === 'top' || side === 'bottom'
-  const along = (value, start, length) => Math.round(((value - start) / length) * 1000) / 1000
+  const across = isAcross(side)
+  const along = (value, start, length) => fraction((value - start) / length)
   const spans = own && {
     from: across ? along(own.x, rect.x, rect.width) : along(own.y, rect.y, rect.height),
     to: across ? along(own.x + own.width, rect.x, rect.width) : along(own.y + own.height, rect.y, rect.height),
   }
-  let from = spans ? Math.max(free.from, spans.from) : free.from
-  let to = spans ? Math.min(free.to, spans.to) : free.to
-  // What it would leave of the free stretch either side, too short for an empty span to be drawn in, it takes too:
-  // left, the cell would grow until that sliver was long enough.
-  const least = EMPTY_SPAN / (across ? rect.width : rect.height)
-  if (from - free.from < least) from = free.from
-  if (free.to - to < least) to = free.to
-  const stretch = to - from > 0.05 && from <= at && at <= to ? { from, to } : free
+  const wanted = spans ? { from: Math.max(free.from, spans.from), to: Math.min(free.to, spans.to) } : free
+  // What it would leave of the free stretch either side, too short for an empty span to be drawn in, it takes too.
+  const { from, to } = takeSlivers(free, wanted, EMPTY_SPAN / (across ? rect.width : rect.height))
+  const stretch = to - from > LEAST_SHARE && from <= at && at <= to ? { from, to } : free
   return {
     key: `dock|${compartmentId}|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
-    label:
-      face === 'inside'
-        ? `Also inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-        : `Also against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+    label: `Also ${dockedWhere(scene, membrane, side, face)}`,
     highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
     apply: (pieces) => addDock(pieces, compartmentId, { on: membrane.id, side, face, ...stretch }),
   }
@@ -718,32 +714,33 @@ export function resolveCarry(scene, id, point, shift) {
     if (!free) {
       return {
         key: `carry|${id}|full|${membrane.id}|${side}|${face}`,
-        invalid: `A compartment is already against that stretch of ${shown(scene, membrane)}, on that face.`,
+        invalid: stretchTaken(scene, membrane),
       }
     }
     // As much of the free stretch as it is long, round the point, taking what it would leave too short to use.
     const own = scene.rects.get(id)
-    const across = side === 'top' || side === 'bottom'
+    const across = isAcross(side)
     const length = across ? rect.width : rect.height
     // No shorter than an empty span needs, else the cell would grow until its stretch was that long.
     const share = own ? Math.max(across ? own.width : own.height, EMPTY_SPAN) / length : 1
     let from = Math.max(free.from, Math.min(at - share / 2, free.to - share))
     let to = Math.min(free.to, from + share)
     const least = EMPTY_SPAN / length
-    if (from - free.from < least) from = free.from
-    if (free.to - to < least) to = free.to
+    const taken = takeSlivers(free, { from, to }, least)
+    from = taken.from
+    to = taken.to
     // An end that falls just short of where a stretch already ends goes there, so no sliver of it is left.
     const ends = (membrane.sides?.[side] ?? []).flatMap((span) => [span.from, span.to])
-    const snap = (value) => {
+    const snapToEnd = (value) => {
       const near = ends.filter((end) => end >= free.from && end <= free.to && Math.abs(end - value) < least)
       return near.length ? near.reduce((a, b) => (Math.abs(b - value) < Math.abs(a - value) ? b : a)) : value
     }
-    from = snap(from)
-    to = snap(to)
+    from = snapToEnd(from)
+    to = snapToEnd(to)
     // Rounded outwards, within what is free: rounded short of what an empty span needs, the cell would grow by the
     // few pixels that are missing, and the label would say it grows for a change no one can see.
     const stretch =
-      to - from > 0.05
+      to - from > LEAST_SHARE
         ? {
             from: Math.max(free.from, Math.floor(from * 1000 + 1e-6) / 1000),
             to: Math.min(free.to, Math.ceil(to * 1000 - 1e-6) / 1000),
@@ -752,10 +749,7 @@ export function resolveCarry(scene, id, point, shift) {
     return {
       ...carry,
       key: `carry|${id}|dock|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
-      label:
-        face === 'inside'
-          ? `Docks ${name} inside ${shown(scene, membrane)}, along its ${SIDE_NAMES[side]}`
-          : `Docks ${name} against ${shown(scene, membrane)}’s ${SIDE_NAMES[side]}, outside`,
+      label: `Docks ${name} ${dockedWhere(scene, membrane, side, face)}`,
       highlights: [sideHighlight(rect, side, stretch.from, stretch.to)],
       apply: (pieces) => dockPiece(pieces, id, { on: membrane.id, side, face, ...stretch }, scene.rects, scene.names),
     }
@@ -836,12 +830,7 @@ function enclosedBox(scene, pieces, membraneId) {
   const rects = (pieces.find((piece) => piece.id === membraneId)?.encloses ?? [])
     .map((id) => scene.rects.get(id))
     .filter(Boolean)
-  if (!rects.length) return null
-  const x = Math.min(...rects.map((rect) => rect.x))
-  const y = Math.min(...rects.map((rect) => rect.y))
-  const width = Math.max(...rects.map((rect) => rect.x + rect.width)) - x
-  const height = Math.max(...rects.map((rect) => rect.y + rect.height)) - y
-  return { x, y, width, height }
+  return rects.length ? boxOf(rects) : null
 }
 
 /** The places of pieces already there whose growing a preview shows: a compartment standing freely, and a cell. */

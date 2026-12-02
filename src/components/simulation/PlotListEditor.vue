@@ -231,12 +231,13 @@ function describeSelection(selection) {
   const isInspection = isInspectionNodeId(selection.nodeId)
   const inScope = isInspection || !props.scopeNodeIds || props.scopeNodeIds.includes(selection.nodeId)
   const slot = props.seriesSlots.get(selection.key)
+  const componentLabel = isInspection ? INSPECTION_COMPONENT : node?.data?.name ?? 'missing instance'
   return {
     ...selection,
-    componentLabel: isInspection ? INSPECTION_COMPONENT : node?.data?.name ?? 'missing instance',
+    componentLabel,
     inScope,
     colour: slot === undefined || !inScope ? null : SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light'][slot],
-    title: `${isInspection ? INSPECTION_COMPONENT : node?.data?.name}/${selection.variableName}${inScope ? '' : ': not in the last run'}`,
+    title: `${componentLabel}/${selection.variableName}${inScope ? '' : ': not in the last run'}`,
   }
 }
 

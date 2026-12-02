@@ -781,6 +781,32 @@ describe('AnnotationTab placement and held flows', () => {
       expect(own.isUnusual).toBe(false)
     })
 
+    it('says the lookup is unavailable when the search fails', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => {
+        throw new LookupUnavailableError('offline')
+      })
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      const search = cell('J', 'place-search')
+      search.vm.$emit('complete', { query: 'outer seg' })
+      await vi.advanceTimersByTimeAsync(400)
+      await flushPromises()
+      const notice = search.vm.$slots.empty().map((node) => node.children).join('')
+      expect(notice).toBe('Online lookup unavailable')
+    })
+
+    it('is not searched for once the tab has closed', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => [OUTER])
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      cell('J', 'place-search').vm.$emit('complete', { query: 'outer seg' })
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(searchPlaces).not.toHaveBeenCalled()
+    })
+
     it('can be where a flow comes from, too', async () => {
       await mountTab({ searchPlaces: vi.fn(async () => [OUTER]) })
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')

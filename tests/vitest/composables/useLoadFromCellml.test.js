@@ -123,7 +123,7 @@ describe('useLoadFromCellML', () => {
       null,
       'defaults'
     )
-    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1)
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, null)
     expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
     expect(mocks.order).toEqual(['layout-start', 'start', 'addNodes', 'end'])
     expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
@@ -140,7 +140,7 @@ describe('useLoadFromCellML', () => {
 
     await loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'f')
 
-    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: { appearance: { width: 'thick' } } }], null, 1)
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: { appearance: { width: 'thick' } } }], null, 1, null)
   })
 
   it('awaits the layout before tracking the load event', async () => {
@@ -296,7 +296,23 @@ describe('useLoadFromCellML', () => {
     expect(mocks.store.assignGlobalConstant).not.toHaveBeenCalled()
   })
 
-  it('ends the history batch even when addNodes throws, then notifies and rethrows', async () => {
+  it('adds beside the workspace without clearing it when clear is false, laying out only the new nodes', async () => {
+    const { loadFromCellML } = useLoadFromCellML()
+
+    const placed = await loadFromCellML(
+      { components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] },
+      'f',
+      null,
+      { clear: false }
+    )
+
+    expect(placed).toBe(true)
+    expect(mocks.clearWorkspace).not.toHaveBeenCalled()
+    expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
+  })
+
+  it('ends the history batch even when addNodes throws, and rethrows for the caller to report', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.addNodes.mockImplementation(() => {
       throw new Error('boom')
@@ -308,11 +324,11 @@ describe('useLoadFromCellML', () => {
 
     expect(mocks.history.startBatch).toHaveBeenCalledTimes(1)
     expect(mocks.history.endBatch).toHaveBeenCalledTimes(1)
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: boom' })
+    expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.trackEvent).not.toHaveBeenCalled()
   })
 
-  it('notifies and rethrows when clearing the workspace fails', async () => {
+  it('rethrows, without a notice of its own, when clearing the workspace fails', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.clearWorkspace.mockRejectedValue(new Error('clear failed'))
 
@@ -320,7 +336,7 @@ describe('useLoadFromCellML', () => {
       loadFromCellML({ components: ['a', 'b'], edges: [{ source: 'a', target: 'b' }] }, 'f')
     ).rejects.toThrow('clear failed')
 
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: clear failed' })
+    expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.addNodes).not.toHaveBeenCalled()
   })
 })

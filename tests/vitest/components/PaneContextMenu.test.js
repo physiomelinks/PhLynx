@@ -67,4 +67,22 @@ describe('PaneContextMenu', () => {
     expect(document.body.querySelector('.context-menu')).not.toBeNull()
     expect(submenuItems()).toHaveLength(2)
   })
+
+  it('waits its full delay before closing when reopened, not the delay its last opening started', async () => {
+    vi.useFakeTimers()
+    try {
+      await openMenu()
+      vi.advanceTimersByTime(600)
+      wrapper.vm.open(30, 40)
+      vi.advanceTimersByTime(600)
+      await wrapper.vm.$nextTick()
+      expect(document.body.querySelector('.context-menu')).not.toBeNull()
+
+      vi.advanceTimersByTime(200)
+      await wrapper.vm.$nextTick()
+      expect(document.body.querySelector('.context-menu')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

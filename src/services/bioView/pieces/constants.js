@@ -11,7 +11,10 @@ export const PIECES_SCHEMA_VERSION = 4
 export const PIECE_KINDS = Object.freeze(['compartment', 'membrane', 'tube', 'fold', 'zone', 'image'])
 
 /** Whether a piece stands within a compartment by its `compartment`, as a process zone does, not by its `parent`. */
-export const isWithinPiece = (piece) => piece?.kind === 'zone'
+export const isWithinPiece = (piece) => isWithinKind(piece?.kind)
+
+/** Whether pieces of a kind stand within a compartment (see isWithinPiece). */
+export const isWithinKind = (kind) => kind === 'zone'
 
 /**
  * What a piece stands in, as it is written: a zone's compartment, another's parent; undefined for the canvas, where
@@ -108,9 +111,52 @@ export const PIECE_KEYS = Object.freeze({
   zone: ['id', 'kind', 'label', 'compartment', 'frame', 'site'],
   image: ['id', 'kind', 'label', 'frame', 'image', 'opacity', 'skin'],
   dock: ['on', 'side', 'face', 'from', 'to'],
-  span: ['id', 'label', 'to', 'annotation', 'group', 'site'],
+  span: ['id', 'label', 'to', 'annotation', 'group', 'site', 'made'],
   annotation: ['facet', 'at'],
   frame: ['x', 'y', 'width', 'height'],
   point: ['x', 'y'],
   skin: ['ref', 'mode', 'opacity'],
 })
+
+/** The size of what a drop adds standing freely. */
+export const SIZES = Object.freeze({
+  compartment: { width: 320, height: 140 },
+  subcompartment: { width: 200, height: 120 },
+})
+
+/**
+ * An id free among `taken`: the id itself, else it with the first number after it that is free. Ids stay within 32
+ * characters.
+ */
+export function freeId(id, taken) {
+  if (!taken.has(id)) return id
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const candidate = `${id.slice(0, 32 - suffix.length).replace(/-+$/, '')}${suffix}`
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
+/** The least share of a side a stretch or span is given. */
+export const LEAST_SHARE = 0.05
+
+/** How far in from its compartment's corner a process zone is kept, at least: its layout keeps it its margin in. */
+export const ZONE_INSET = 8
+
+/** The pieces that are their module, so always offer its site and are named by it. */
+export const MODULE_KINDS = Object.freeze(new Set(['compartment', 'membrane', 'tube']))
+
+/** A share of a side, rounded to a thousandth, as the pieces keep it. */
+export const fraction = (value) => Math.round(value * 1000) / 1000
+
+/** How near a piece of a kind standing in what `parent` names may come to its corner. */
+export const leastCornerOf = (parent, kind) =>
+  !parent ? LIMITS.at.min : isWithinKind(kind) ? ZONE_INSET : ROOM_INSIDE
+
+/**
+ * What an edit that can refuse gives when it does: no pieces, no new piece's id, and why.
+ *
+ * @param {string} error
+ * @returns {{pieces: null, id: null, error: string}}
+ */
+export const fail = (error) => ({ pieces: null, id: null, error })

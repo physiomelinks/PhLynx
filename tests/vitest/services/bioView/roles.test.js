@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest'
 
 import { GO } from '../../../../src/services/annotations/iris.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
-import { goLocationsOf, resolveBioRole } from '../../../../src/services/bioView/roles.js'
+import { resolveBioRole } from '../../../../src/services/bioView/roles.js'
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
-import { NO_SKIN, resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
+import { NO_SKIN } from '../../../../src/services/bioView/skinContext.js'
+import { resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
 
 /** The skin a module with a role and terms is drawn with, chosen or not. */
 const skinOf = (role, terms, chosen) => resolveSkin(contextOfModule(role, terms), chosen)?.id ?? null
@@ -52,7 +53,6 @@ describe('physiological roles', () => {
     expect(resolveBioRole({}, { sidecar: sidecar(GO.cytoplasm, GO.extracellularRegion) }).role).toBe('membraneProtein')
     expect(resolveBioRole({}, { sidecar: sidecar(GO.cytoplasm, `self+${GO.cytoplasm}`) }).role).toBe('cytosolic')
     expect(resolveBioRole({}, { sidecar: sidecar('self') }).role).toBe('none')
-    expect(goLocationsOf(sidecar('self', `self+${GO.plasmaMembrane}`, GO.cytoplasm))).toEqual(new Set([GO.plasmaMembrane, GO.cytoplasm]))
   })
 
   it('draws a module with the skin chosen for it, ignoring one that doesn’t fit', async () => {

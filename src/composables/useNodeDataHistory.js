@@ -3,8 +3,8 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { FLOW_IDS } from '../utils/constants'
 import { detachReactivity } from '../utils/reactivity'
+import { isSame } from '../utils/misc'
 
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** The edge data fields that change along with an edge's couplings. */
 const COUPLING_COMPANIONS = ['manualCouplings', 'placement']
@@ -15,7 +15,7 @@ const withCouplingCompanions = (keys) => (keys.includes('couplings') ? [...keys,
  * edges are found by id on every undo and redo, so a step still applies after they are re-created.
  *
  * @param {string} [flowId=FLOW_IDS.MAIN] - Only the main flow records history.
- * @returns {Object} Snapshot helpers and recordEdit.
+ * @returns {Object} findIncidentEdgeIds and recordEdit.
  */
 export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   const { nodes, edges, findNode, findEdge, updateNodeData } = useVueFlow(flowId)
@@ -255,11 +255,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   }
 
   return {
-    captureNodeFields,
-    restoreNodeFields,
     findIncidentEdgeIds,
-    captureEdgeFields,
-    restoreEdgeFields,
     recordEdit,
   }
 }

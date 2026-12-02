@@ -57,7 +57,7 @@
           v-model="isWholeModel"
           class="viewer-scope"
           aria-label="Simulate the whole model, not the selection"
-          v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedIds.length})`"
+          v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedNodeIds.length})`"
           @mousedown.stop
         >
           <template #handle="{ checked }">
@@ -82,7 +82,7 @@
           rounded
           size="small"
           :disabled="!canPlay"
-          :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedIds.length})`"
+          :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedNodeIds.length})`"
           v-tooltip.top="playHint"
           @mousedown.stop
           @click="play"
@@ -262,7 +262,6 @@
  * Simulation tab, and track the shown run to keep its lines on the plot.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useVueFlow } from '@vue-flow/core'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -281,13 +280,12 @@ import SliderList from './SliderList.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
 import { useFloatingViewer } from '../../composables/useFloatingViewer'
 import { useOverflowMenu } from '../../composables/useOverflowMenu'
-import { useSimulation } from '../../composables/useSimulation'
 import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT, useSimulationCharts } from '../../composables/useSimulationCharts'
 import { OBS_DATA_PLOT } from '../../services/simulation/protocolPlotGroups'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
+import { useSimulationRunner } from '../../composables/useSimulationRunner'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { useTrackRun } from '../../composables/useTrackRun'
-import { libopencor } from '../../services/simulation/libopencorLoader'
 import { addPlot, plotVariable, removePlotSelection, resolveGroups } from '../../services/simulation/plotSelections'
 import { MAX_TRACKED_RUNS } from '../../services/simulation/trackedRuns'
 import { INSPECTION_COMPONENT, buildVariableIndex, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
@@ -295,7 +293,6 @@ import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
-import { FLOW_IDS } from '../../utils/constants'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -305,44 +302,33 @@ const props = defineProps({
 })
 
 const { state, returnToTab } = useFloatingViewer()
-const { getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
 const store = useSimulationResultsStore()
 const voiCursor = useVoiCursorStore()
 const { trackBlocker, track } = useTrackRun()
 const settingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
-const { run, stop, keepCurrent } = useSimulation()
+// Play works as in the Simulation tab, sharing its choice of the selection or the whole model, and its reading of the
+// selection: a species focused in Bio view stands for its compartment and the proteins coupled to it.
+const { isRunning, isLoading, selectedNodeIds, scopeMode, blockedReason, canPlay, scopeNodes, play, stop, keepCurrent } =
+  useSimulationRunner()
 const { rerunForSliders } = useSliderReruns()
 // Runs the canvas selection once it is chosen, while the box is open.
 useSelectionAutoRun({ isActive: () => state.visible && props.isCanvasShown })
 
 const showSliders = ref(false)
-const isRunning = computed(() => store.status === 'running')
-
-// Play here works as in the Simulation tab, sharing its choice of the selection or the whole model.
-const selectedIds = computed(() => getSelectedNodes.value.map((node) => node.id).sort())
 const isWholeModel = computed({
-  get: () => store.scopeMode === 'model',
-  set: (value) => {
-    if (value === isWholeModel.value) return
-    store.scopeMode = value ? 'model' : 'selection'
-    // Flipping the switch runs at once; picking instances on the canvas never does (see SimulationPanel).
-    if (canPlay.value) play()
-  },
+  get: () => scopeMode.value === 'model',
+  set: (value) => (scopeMode.value = value ? 'model' : 'selection'),
 })
-const blockedReason = computed(() => {
-  if (['unavailable', 'error'].includes(libopencor.status)) return libopencor.reason ?? 'The simulator isn’t available.'
-  if (libopencor.status === 'loading') return 'Loading the simulator…'
-  if (!isWholeModel.value && !selectedIds.value.length) return 'Select instances on the canvas'
-  return null
-})
-const canPlay = computed(() => !blockedReason.value)
-const playHint = computed(() => blockedReason.value ?? (isWholeModel.value ? 'Simulate the whole model' : `Simulate the selection (${selectedIds.value.length})`))
-
-/** Simulates the whole model or the canvas selection, as the switch says. */
-function play() {
-  run(isWholeModel.value ? null : selectedIds.value)
-}
+const playHint = computed(
+  () =>
+    blockedReason.value ??
+    (isLoading.value
+      ? 'Loading the simulator…'
+      : isWholeModel.value
+        ? 'Simulate the whole model'
+        : `Simulate the selection (${selectedNodeIds.value.length})`)
+)
 
 // Showing the sliders makes the window taller, rather than squeezing the plot, with a divider between them
 // to drag; hiding them gives the height back.
@@ -374,7 +360,6 @@ function resizeBy(element, change) {
   if (overflow > 0) element.style.top = `${Math.max(8, rect.top - overflow)}px`
   return height - rect.height
 }
-const scopeNodes = computed(() => (store.scopeNodeIds ? props.nodes.filter((node) => store.scopeNodeIds.includes(node.id)) : props.nodes))
 // The values a protocol set are one of its plots to pick, rather than shown on a toggle.
 const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, { hasInputs: true })
 

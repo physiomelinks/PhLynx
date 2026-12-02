@@ -131,6 +131,8 @@ import {
 
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
+import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const katexPromise = import('katex')
 
@@ -237,23 +239,6 @@ let resizeRaf = null
 let applyingExternalText = false
 const cursorLine = ref(1)
 
-// ── Storage helpers ─────────────────────────────────────────────────────────
-function readStored(key) {
-  try {
-    return window.localStorage.getItem(key)
-  } catch (e) {
-    return null // localStorage unavailable (e.g. private browsing)
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    window.localStorage.setItem(key, String(value))
-  } catch (e) {
-    // ignore storage errors
-  }
-}
-
 // ── Font size ───────────────────────────────────────────────────────────────
 const MIN_FONT_SIZE = 10
 const MAX_FONT_SIZE = 20
@@ -288,7 +273,7 @@ const PREVIEW_COLLAPSED_STORAGE_KEY = 'cellml-editor-preview-collapsed'
 function clampPreviewHeight(value) {
   const available = rootRef.value?.clientHeight
   const max = available ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(available * 0.6)) : MAX_PREVIEW_HEIGHT
-  return Math.min(max, Math.max(MIN_PREVIEW_HEIGHT, Math.round(value)))
+  return clamp(Math.round(value), MIN_PREVIEW_HEIGHT, max)
 }
 
 const previewHeight = ref(clampPreviewHeight(Number(readStored(PREVIEW_HEIGHT_STORAGE_KEY)) || DEFAULT_PREVIEW_HEIGHT))
@@ -1065,33 +1050,28 @@ onUnmounted(() => {
    CodeMirror Dark Mode Overrides (Selection, Gutters, Tokens)
    ========================================================================== */
 
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
+:root.p-dark :deep(.cm-editor) {
   background-color: #1e1e2e !important;
   color: #cdd6f4 !important;
 }
 
 :root.p-dark :deep(.cm-focused .cm-selectionBackground),
-:root.p-dark :deep(.cm-selectionBackground),
-:root.dark :deep(.cm-selectionBackground) {
+:root.p-dark :deep(.cm-selectionBackground) {
   background-color: rgba(69, 71, 90, 0.7) !important;
 }
 
-:root.p-dark :deep(.cm-gutters),
-:root.dark :deep(.cm-gutters) {
+:root.p-dark :deep(.cm-gutters) {
   background-color: #181825 !important;
   color: #6c7086 !important;
   border-right: 1px solid #313244 !important;
 }
 
-:root.p-dark :deep(.cm-cursor),
-:root.dark :deep(.cm-cursor) {
+:root.p-dark :deep(.cm-cursor) {
   border-left-color: #f5e0dc !important;
 }
 
 /* Syntax Highlighting Token Overrides */
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
+:root.p-dark :deep(.cm-editor) {
   .tok-keyword, .cm-keyword { color: #f38ba8 !important; font-weight: 600; }
   .tok-string, .cm-string { color: #a6e3a1 !important; }
   .tok-number, .cm-number, .tok-atom, .cm-atom { color: #fab387 !important; }

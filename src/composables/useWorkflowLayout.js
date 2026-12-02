@@ -1,5 +1,5 @@
 import { useVueFlow } from '@vue-flow/core'
-import { nextTick, ref, toValue } from 'vue'
+import { nextTick, toValue } from 'vue'
 
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { runFcoseLayout } from '../services/layouts/cytoscape'
@@ -16,9 +16,10 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
   const { onNodesInitialized, addEdges, updateNodeInternals, fitView } = useVueFlow()
   const historyStore = useFlowHistoryStore()
   
-  const layoutPending = ref(false)
+  let layoutPending = false
   let pendingEdges = []
   let pendingProgressCallback = null
+  let pendingNodeIds = null
   let layoutCompleteResolve = null
   let layoutCompleteReject = null
 
@@ -28,14 +29,17 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
    * @param {Array} edges - Edges to add after layout.
    * @param {Function} [progressCallback]
    * @param {number} [nodeCount] - Nodes about to be added; 0 resolves at once, as no nodes means no layout event.
+   * @param {Set<string>|null} [nodeIds] - The nodes to lay out, when they are added beside others that must stay
+   *   where they are; null lays out every node, as the flow reports them all once initialised.
    * @returns {Promise<void>}
    */
-  const prepareLayout = (edges, progressCallback = null, nodeCount = null) => {
+  const prepareLayout = (edges, progressCallback = null, nodeCount = null, nodeIds = null) => {
     if (nodeCount === 0) return Promise.resolve()
 
     pendingEdges = edges
     pendingProgressCallback = progressCallback
-    layoutPending.value = true
+    pendingNodeIds = nodeIds
+    layoutPending = true
     
     return new Promise((resolve, reject) => {
       layoutCompleteResolve = resolve
@@ -43,8 +47,9 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
     })
   }
 
-  onNodesInitialized(async (initializedNodes) => {
-    if (!layoutPending.value || initializedNodes.length === 0) return
+  onNodesInitialized(async (flowNodes) => {
+    const initializedNodes = pendingNodeIds ? flowNodes.filter((node) => pendingNodeIds.has(node.id)) : flowNodes
+    if (!layoutPending || initializedNodes.length === 0) return
 
     const callback = pendingProgressCallback
     const resolveFunc = layoutCompleteResolve
@@ -84,9 +89,10 @@ export function useWorkflowLayout({ fitViewParams } = {}) {
       notify.error({ message: 'Error organizing graph layout' })
       if (rejectFunc) rejectFunc(error)
     } finally {
-      layoutPending.value = false
+      layoutPending = false
       pendingEdges = []
       pendingProgressCallback = null
+      pendingNodeIds = null
       layoutCompleteResolve = null
       layoutCompleteReject = null
     }

@@ -4,6 +4,8 @@
  * circulatory_autogen), and a computed row's value is not applied.
  */
 
+import { listWithMore } from '../text'
+
 /** Most skipped rows a message names. */
 const MAX_NAMED_SKIPPED = 3
 
@@ -78,9 +80,10 @@ export function applyParametersToNodes(nodes, rows) {
  * @returns {string}
  */
 export function skippedParametersMessage(skipped) {
-  const named = skipped.slice(0, MAX_NAMED_SKIPPED).map(({ nodeName, name }) => `${nodeName}.${name}`)
-  const more = skipped.length - named.length
-  const list = more > 0 ? `${named.join(', ')} and ${more} more` : named.join(', ')
+  const list = listWithMore(
+    skipped.map(({ nodeName, name }) => `${nodeName}.${name}`),
+    MAX_NAMED_SKIPPED
+  )
   if (skipped.length === 1) return `1 value wasn't applied, as its variable is computed by its module's math: ${list}.`
   return `${skipped.length} values weren't applied, as their variables are computed by their modules' math: ${list}.`
 }

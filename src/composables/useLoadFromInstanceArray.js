@@ -50,6 +50,9 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
         defaultParameters.getSet,
         preferredNamespace
       )
+      if (result.problems.length) {
+        notify.warning({ title: 'Instances Left Out', message: result.problems.join('\n') })
+      }
 
       // A parameter set's globals seed the constants not yet set.
       for (const node of result.pendingInstances.filter((instance) => instance.data.parameterisation)) {
@@ -98,7 +101,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
         label: `Error: ${error.message}`,
         file_type: 'instance_array',
       })
-      notify.error({ message: `Failed to load workflow: ${error.message}` })
+      // The caller tells the user, once.
       throw error
     }
   }

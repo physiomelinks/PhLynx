@@ -24,7 +24,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
     useVueFlow: () => ({ nodes: flowNodes, edges: flowEdges, getSelectedNodes: computed(() => []) }),
   }
 })
-vi.mock('../../../src/utils/layout', () => ({ waitUntilStable: () => Promise.resolve() }))
+vi.mock('../../../src/utils/layout', async (importOriginal) => ({ ...(await importOriginal()), waitUntilStable: () => Promise.resolve() }))
 const run = vi.hoisted(() => vi.fn())
 // The shown results' staleness, which a test sets.
 const simulation = vi.hoisted(() => ({ isStale: null }))
@@ -3202,7 +3202,7 @@ local:sink_vdecayx01 semsim:hasPhysicalEntityReference local:entity_self .
     expect(wrapper.emitted('confirm')[0][0].annotations.text).not.toContain('0006096')
     expect(warning).toHaveBeenCalledWith({
       title: 'Annotations',
-      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.".replaceAll("'", '&#39;'),
+      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.",
     })
     warning.mockRestore()
   })

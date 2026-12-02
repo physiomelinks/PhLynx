@@ -19,7 +19,7 @@
       <div class="search-suffix-header">
         <span class="search-match-count">
           <template v-if="!isReady">Loading…</template>
-          <template v-else>{{ results.length }} result{{ results.length !== 1 ? 's' : '' }}</template>
+          <template v-else>{{ plural(results.length, 'result') }}</template>
         </span>
       </div>
       <ul v-if="results.length" id="docs-search-matches" ref="listRef" class="search-match-list" role="listbox">
@@ -68,6 +68,7 @@ import { useRoute, useRouter } from 'vue-router'
 import SearchField from '../SearchField.vue'
 import { useDocsSearch } from '../../composables/useDocsSearch'
 import { sectionLocation } from '../../utils/docsSearch'
+import { plural } from '../../utils/text'
 
 const DROPDOWN_LIMIT = 8
 

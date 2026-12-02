@@ -358,7 +358,6 @@
         class="workbench-main"
         :style="{
           '--library-panel-width': libraryPanelWidth + 'px',
-          '--context-sidebar-width': contextSidebarWidth + 'px',
           '--context-panel-cover': contextPanelCover + 'px',
         }"
       >
@@ -396,9 +395,9 @@
               <Tag v-if="parsedQuery.mode === 'var'" value="var" severity="secondary" rounded />
               <span v-if="matchCount !== null" class="search-match-count">
                 <template v-if="parsedQuery.mode === 'var'">
-                  {{ matchCount }} instance{{ matchCount !== 1 ? 's' : '' }}
+                  {{ plural(matchCount, 'instance') }}
                 </template>
-                <template v-else>{{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}</template>
+                <template v-else>{{ plural(matchCount, 'match', 'matches') }}</template>
               </span>
               <div v-if="matchCount >= 1" class="search-nav-buttons">
                 <Button
@@ -530,7 +529,6 @@
                 :selected="props.selected"
                 @open-instance-editor="onOpenInstanceEditorDialog"
                 @open-context-menu="onNodeContextMenu"
-                :ref="(el) => (nodeRefs[props.id] = el)"
               />
             </template>
             <Workbench>
@@ -572,9 +570,6 @@
       />
     </div>
   </div>
-
-  <!-- PrimeVue Confirmation Dialog Service component -->
-  <ConfirmDialog />
 
   <InstanceEditorDialog
     v-model="instanceEditorDialogVisible"
@@ -659,7 +654,6 @@ import JSZip from 'jszip'
 import Divider from 'primevue/divider'
 import SearchField from '../components/SearchField.vue'
 import Tag from 'primevue/tag'
-import ConfirmDialog from 'primevue/confirmdialog'
 import BioFlow from '../components/bio/BioFlow.vue'
 import ViewModeToggle from '../components/bio/ViewModeToggle.vue'
 import { useViewModeStore } from '../stores/viewModeStore'
@@ -704,7 +698,7 @@ import { createUrlLoaders } from '../services/urlLoaders'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
 import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { configNamespace, incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
-import { namespaceOfFileKey } from '../utils/namespaces'
+import { cellmlFileNameProblem, namespaceOfFileKey } from '../utils/namespaces'
 import { useGtm } from '../composables/useGtm'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { installUnloadGuard, registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
@@ -769,7 +763,6 @@ import { buildInstance } from '../services/import/buildWorkflow'
 
 import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
-import { getPurgedUrlForResource, getUrlForResource, loadManifest } from '../utils/resources'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
 import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
 import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
@@ -790,11 +783,11 @@ import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
 import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
 import {
+  DEFAULT_CELLML_FILE_NAME,
   DEFAULT_PROJECT_NAME,
   edgeLineOptions,
   FLOW_IDS,
   IMPORT_KEYS,
-  NEW_INSTANCE_MODULE_REF,
   NUM_GHOST_HANDLES_TOP_BOT,
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   PANEL_RESIZE_HANDLE_WIDTH,
@@ -802,12 +795,12 @@ import {
 } from '../utils/constants'
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
-import { parseParameters } from '../utils/import'
-import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
+import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters/applyValues'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
 import { saveWithDialog, stripExtension } from '../utils/save'
+import { plural } from '../utils/text'
 
 const workspaceFileInput = ref(null)
 
@@ -930,17 +923,16 @@ const notifyMultiFileResults = (
 ) => {
   const succeeded = results.filter((r) => r.ok)
   const failed = results.length - succeeded.length
-  const fileWord = (n) => `${n} file${n !== 1 ? 's' : ''}`
 
   if (succeeded.length > 0 && failed === 0) {
-    notify.success({ title: successTitle, message: `Loaded from ${fileWord(succeeded.length)}.` })
+    notify.success({ title: successTitle, message: `Loaded from ${plural(succeeded.length, 'file')}.` })
   } else if (succeeded.length > 0) {
     notify.warning({
       title: partialTitle,
-      message: `Loaded from ${fileWord(succeeded.length)}. ${fileWord(failed)} failed.`,
+      message: `Loaded from ${plural(succeeded.length, 'file')}. ${plural(failed, 'file')} failed.`,
     })
   } else {
-    notify.error({ title: failTitle, message: `Failed to load all ${fileWord(failed)}.` })
+    notify.error({ title: failTitle, message: `Failed to load all ${plural(failed, 'file')}.` })
   }
 }
 
@@ -1319,19 +1311,17 @@ const loadCellMLData = async (
       if (componentCount > 0 && unitsCount > 0) {
         notify.success({
           title: 'CellML File Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} and ${unitsCount} unit${
-            unitsCount !== 1 ? 's' : ''
-          } from ${filename}.`,
+          message: `Loaded ${plural(componentCount, 'component')} and ${plural(unitsCount, 'unit')} from ${filename}.`,
         })
       } else if (componentCount > 0) {
         notify.success({
           title: 'CellML Components Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} from ${filename}.`,
+          message: `Loaded ${plural(componentCount, 'component')} from ${filename}.`,
         })
       } else if (unitsCount > 0) {
         notify.success({
           title: 'CellML Units Loaded',
-          message: `Loaded ${unitsCount} unit${unitsCount !== 1 ? 's' : ''} from ${filename}.`,
+          message: `Loaded ${plural(unitsCount, 'unit')} from ${filename}.`,
         })
       } else {
         notify.info({
@@ -1354,7 +1344,7 @@ const loadCellMLData = async (
     if (shouldNotify) {
       notify.error({
         title: 'CellML Load Error',
-        message: `${result.issues.length} issue${result.issues.length !== 1 ? 's' : ''} found in ${filename}.`,
+        message: `${plural(result.issues.length, 'issue')} found in ${filename}.`,
       })
     }
     console.error('CellML import issues:', result.issues)
@@ -1660,7 +1650,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
 
   const cellmlContent = await cellmlFile.async('string')
   // Before the workspace loads, so its units resolve from the archive's own units files.
-  await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
+  const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
+  if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
   let nodeNameToIdMap = new Map()
   if (result.files?.flowSnapshot) {
     // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
@@ -1681,23 +1672,11 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
         libraryStore.assignGlobalConstant(name, value, units, data_reference)
       }
     }
-  } else if (result.files?.moduleConfig) {
-    // Second best scenario: if we don't have a flow snapshot, we can still load the CellML file and module configuration to build the workspace.
-    const moduleConfigFile = archive.file(result.files.moduleConfig)
-    console.warn('------------------------------------------')
-    console.warn(
-      'This case is not fully implemented yet, but we will load the CellML file but the module configuration is not currently used to build the workspace.'
-    )
-    console.warn('moduleConfigFile', moduleConfigFile)
-    const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
-    const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
-    await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
-    const parameters = await loadParametersFromCellMLInBackground(importedCellml)
-    if (!(await loadFromCellML(cellmlPayload, result.files.cellml))) {
-      throw new Error(`${result.files.cellml} has no modules to place.`)
-    }
   } else {
-    // Last, and not great, scenario: if we don't have a flow snapshot or module configuration, we can still load the CellML file to build the workspace.
+    // Without a flow snapshot, the workspace is built from the CellML file alone. An archive's module configuration
+    // could place the modules better, but it is not used yet.
+    const refusal = cellmlFileNameProblem(result.files.cellml)
+    if (refusal) throw new Error(refusal)
     const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
     const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
     await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
@@ -1733,9 +1712,7 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   if (result.files?.sedml) {
     const sedmlFile = archive.file(result.files.sedml)
     if (sedmlFile) {
-      const simulationSettings = await extractSimDataFromSedml(await sedmlFile.async('string'), result.files.sedml, {
-        notify: false,
-      })
+      const simulationSettings = await extractSimDataFromSedml(await sedmlFile.async('string'))
       const currentSimulationSettings = simulationSettingsStore.simulationSettings
       simulationSettingsStore.setSimulationSettings({
         ...currentSimulationSettings,
@@ -1759,7 +1736,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   rebuildNodeEdgeIndex()
   recomputeMissingCouplings()
 
-  await nextTick(fitView(fitViewParams.value))
+  await nextTick()
+  await fitView(fitViewParams.value)
 
   const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
 
@@ -1805,6 +1783,23 @@ const onImportConfirm = (importPayload, updateProgress) =>
   holdLinkReports(() => runImportConfirm(importPayload, updateProgress))
 
 async function runImportConfirm(importPayload, updateProgress) {
+  // The dialog stays locked until it is told the import has ended, however it ends.
+  try {
+    await importFromDialog(importPayload, updateProgress)
+  } catch (error) {
+    notify.error({ title: 'Import Failed', message: error.message })
+  } finally {
+    importDialogRef.value?.finishLoading()
+  }
+}
+
+/**
+ * Imports the dialog's files, as its import mode says.
+ *
+ * @param {Map<string, Map<string, Object>>} importPayload - Files by field.
+ * @param {(text: string) => void} updateProgress
+ */
+async function importFromDialog(importPayload, updateProgress) {
   // The built-in library loads in the libCellML worker: imports land after it, and CellDL converts against its units.
   await builtInLibraryReady
   if (currentImportMode.value.key === IMPORT_KEYS.INSTANCE_ARRAY) {
@@ -1946,10 +1941,6 @@ async function runImportConfirm(importPayload, updateProgress) {
       })
     }
   }
-
-  if (importDialogRef.value) {
-    importDialogRef.value.finishLoading()
-  }
 }
 
 function onOpenInstanceEditorDialog(eventPayload, tab = eventPayload.defaultTab ?? 'parameters') {
@@ -1990,11 +1981,10 @@ async function onInstanceEditConfirm(save) {
   }
   notify.success({
     title: 'CellML Updated',
-    message: `Updated ${updatedCount} node${updatedCount !== 1 ? 's' : ''} to ${save.mathRef.split(':').pop()}.`,
+    message: `Updated ${plural(updatedCount, 'node')} to ${save.mathRef.split(':').pop()}.`,
   })
 }
 
-const nodeRefs = ref({})
 
 async function onMacroBuilderGenerate(data) {
   handleMacroGeneration(data)
@@ -2147,7 +2137,7 @@ function onOpenInspectionModuleDialog(module = null) {
 
 function handleCreateInspectionModule(payload) {
   const variableCount = payload.variables.length
-  const variableLabel = `${variableCount} variable${variableCount === 1 ? '' : 's'}`
+  const variableLabel = plural(variableCount, 'variable')
 
   if (payload.id) {
     inspectionModuleStore.updateModule(payload.id, payload)
@@ -2310,7 +2300,7 @@ function simulateFromNode(id) {
 }
 
 function createNewInstanceAtPosition(clientX, clientY) {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+  const module = libraryStore.newInstanceModule
 
   const position = screenToFlowCoordinate({ x: clientX, y: clientY })
   createInstanceNode(module, position)
@@ -2575,7 +2565,7 @@ function fillLoadedPieces() {
 
 /** Gives each compartment, membrane and tube with no module a new, empty one, outside the history. */
 function fillEmptyPieces() {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+  const module = libraryStore.newInstanceModule
   if (!module) return
   for (const site of owedSites(bioPiecesStore.pieces, nodes.value)) {
     const name = placeholderName(
@@ -2771,35 +2761,6 @@ const handleKeyDown = (event) => {
   }
 }
 
-async function fetchAndLoadResource(entry, resourceType) {
-  try {
-    const url = getUrlForResource(entry.path)
-
-    // Fetch resource content
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Failed to fetch ${entry.name}`)
-
-    // Process the response
-    const content = await response.text()
-
-    // Load the content
-    if (resourceType === 'cellml module' || resourceType === 'cellml units') {
-      await loadCellMLData(content, entry.file ?? entry.name, { notify: false, replaceUnits: false })
-    } else if (resourceType === 'module config') {
-      await loadConfigData(content, entry.name, false)
-      // const jsonContent = JSON.parse(content)
-      // libraryStore.addConfigFile(jsonContent, entry.name, false)
-    } else if (resourceType === 'parameter file') {
-      const parsed = await parseParameters(content, entry.name)
-      await loadParametersData(parsed, entry.name, { notify: false, record: false })
-    }
-
-    return true
-  } catch (err) {
-    return false
-  }
-}
-
 const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {
   query: 'raw',
   eager: true,
@@ -2852,57 +2813,6 @@ const registerBuiltInLibrary = async () => {
   }
 }
 
-const hydrateCellmlAndDependents = async () => {
-  // Waits on the built-in library too, so manifest entries would land after it.
-  const [manifest] = await Promise.all([loadManifest(), builtInLibraryReady])
-
-  // const printPurgeUrl = false
-  // if (printPurgeUrl) {
-  //   console.log(getPurgedUrlForResource())
-  // }
-
-  // const promises = []
-  // if (manifest?.modules) {
-  //   for (const entry of manifest.modules) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml module'))
-  //   }
-  // }
-
-  // if (manifest?.units) {
-  //   for (const entry of manifest.units) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml units'))
-  //   }
-  // }
-
-  // if (manifest?.parameters) {
-  //   for (const entry of manifest.parameters) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'parameter file'))
-  //   }
-  // }
-
-  // if (manifest?.configs) {
-  //   for (const entry of manifest.configs) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'module config'))
-  //   }
-  // }
-
-  // await Promise.all(promises)
-
-  return manifest
-}
-
 onMounted(async () => {
   setWorkspaceMounted(true)
 
@@ -2915,10 +2825,6 @@ onMounted(async () => {
       // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
       document.documentElement.dataset.libraryReady = 'true'
     })
-
-  void hydrateCellmlAndDependents().catch((error) => {
-    console.error('Failed to load the resource manifest:', error)
-  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })
@@ -3031,14 +2937,6 @@ watch(
     if (path !== '/') {
       toast.removeAllGroups()
     }
-  },
-  { immediate: true }
-)
-
-watch(
-  contextSidebarWidth,
-  (newWidth) => {
-    document.documentElement.style.setProperty('--context-sidebar-width', `${newWidth}px`)
   },
   { immediate: true }
 )
@@ -3400,10 +3298,6 @@ watch(
 .search-nav-buttons {
   display: flex;
   gap: 2px;
-}
-
-.cursor-pointer {
-  cursor: pointer;
 }
 
 /* While exporting an image: never the edit controls, and warnings only when Settings asks. */

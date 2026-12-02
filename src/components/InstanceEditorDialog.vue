@@ -574,9 +574,7 @@
         <div
           v-if="siblingCount > 0"
           class="apply-all-checkbox"
-          :title="`Ticked, math changes also reach the ${siblingCount} other instance${
-            siblingCount !== 1 ? 's' : ''
-          } using ${componentName} from ${componentFile}. Unticked, this instance's math is saved as a new component. Parameter values only change here, and a change to ports or variable types asks first.`"
+          :title="`Ticked, math changes also reach the ${plural(siblingCount, 'other instance')} using ${componentName} from ${componentFile}. Unticked, this instance's math is saved as a new component. Parameter values only change here, and a change to ports or variable types asks first.`"
         >
           <Checkbox v-model="applyToAll" binary inputId="applyToAll" />
           <label for="applyToAll">
@@ -707,9 +705,8 @@ import {
 } from '../services/userModules'
 import { cleanName, sanitiseName } from '../utils/identifiers'
 import { detachReactivity } from '../utils/reactivity'
-import { waitUntilStable } from '../utils/layout'
+import { waitUntilStable, nextPaint } from '../utils/layout'
 import { notify } from '../utils/notify'
-import { escapeHtml } from '../utils/importBatch'
 import { renameLayoutComponent, renameModelComponent } from '../utils/cellml'
 import {
   areModelsEquivalentInBackground,
@@ -734,7 +731,7 @@ import {
   rescaleValues,
   withInitialiserRescales,
 } from '../services/math/unitRescale'
-import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../utils/ports'
+import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../utils/portIdentity'
 import { previewCouplings } from '../utils/edges'
 import {
   isMultiport,
@@ -754,6 +751,9 @@ import {
   otherSetUsers,
 } from '../utils/parameters/instanceSet'
 import { parameterSetOptions, pickedRef } from '../utils/parameters/sets'
+import { plural } from '../utils/text'
+import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -973,13 +973,8 @@ const isEditorOffered = (kind) => editorOptions.value.some((option) => option.va
  * @returns {string}
  */
 function loadStoredEditorKind() {
-  try {
-    const stored = window.localStorage.getItem(EDITOR_STORAGE_KEY)
-    if (isEditorOffered(stored)) return stored
-  } catch (e) {
-    // localStorage unavailable (e.g. private browsing) - fall back to default
-  }
-  return 'text'
+  const stored = readStored(EDITOR_STORAGE_KEY)
+  return isEditorOffered(stored) ? stored : 'text'
 }
 
 const editorKind = ref(loadStoredEditorKind())
@@ -1227,11 +1222,7 @@ async function switchEditor(kind) {
   editorKind.value = kind
   // Only a math editor is remembered: a format's own editor opens with its math anyway.
   if (!MATH_EDITOR_OPTIONS.some((option) => option.value === kind)) return
-  try {
-    window.localStorage.setItem(EDITOR_STORAGE_KEY, kind)
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(EDITOR_STORAGE_KEY, kind)
 }
 
 // ── Simple Mode preference ──────────────────────────────────────────────────
@@ -1241,12 +1232,9 @@ const MANAGED_STORAGE_KEY = 'instanceEditorDialog.simpleMode'
 /** Whether locked math, which is never managed, is shown in Simple Mode: only how it reads, as it can't be edited. */
 const isLockedSimple = ref(loadStoredManaged())
 
+/** Simple Mode unless the user turned it off, including when storage is unavailable. */
 function loadStoredManaged() {
-  try {
-    return window.localStorage.getItem(MANAGED_STORAGE_KEY) !== 'false'
-  } catch (e) {
-    return true // localStorage unavailable (e.g. private browsing) - fall back to Simple Mode
-  }
+  return readStored(MANAGED_STORAGE_KEY) !== 'false'
 }
 
 /**
@@ -1257,11 +1245,7 @@ function loadStoredManaged() {
 function onSimpleToggle(simple) {
   if (isMathLocked.value) isLockedSimple.value = simple
   else isManaged.value = simple
-  try {
-    window.localStorage.setItem(MANAGED_STORAGE_KEY, String(simple))
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(MANAGED_STORAGE_KEY, simple)
 }
 
 // ── Split / Collapse State ──────────────────────────────────────────────────
@@ -1272,13 +1256,9 @@ const MAX_LEFT_PERCENT = 55
 const MIN_REQUIRED_WIDTH = 1000
 
 function loadStoredSplit() {
-  try {
-    const stored = Number(window.localStorage.getItem(SPLIT_STORAGE_KEY))
-    if (Number.isFinite(stored) && stored >= MIN_LEFT_PERCENT && stored <= MAX_LEFT_PERCENT) {
-      return stored
-    }
-  } catch (e) {
-    // localStorage unavailable (e.g. private browsing) - fall back to default
+  const stored = Number(readStored(SPLIT_STORAGE_KEY))
+  if (Number.isFinite(stored) && stored >= MIN_LEFT_PERCENT && stored <= MAX_LEFT_PERCENT) {
+    return stored
   }
   return DEFAULT_LEFT_PERCENT
 }
@@ -1293,25 +1273,17 @@ const leftPaneStyle = computed(() => {
   return { flex: `0 0 ${leftPercent.value}%` }
 })
 
-function clampPercent(value) {
-  return Math.min(MAX_LEFT_PERCENT, Math.max(MIN_LEFT_PERCENT, value))
-}
-
 function updateSplitFromClientX(clientX) {
   const grid = editorGridRef.value
   if (!grid) return
   const rect = grid.getBoundingClientRect()
   if (!rect.width) return
   const percent = ((clientX - rect.left) / rect.width) * 100
-  leftPercent.value = clampPercent(percent)
+  leftPercent.value = clamp(percent, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
 }
 
 function persistSplit() {
-  try {
-    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(leftPercent.value))
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(SPLIT_STORAGE_KEY, leftPercent.value)
 }
 
 function onResizeMove(event) {
@@ -1335,7 +1307,7 @@ function startResize(event) {
 }
 
 function nudgeSplit(delta) {
-  leftPercent.value = clampPercent(leftPercent.value + delta)
+  leftPercent.value = clamp(leftPercent.value + delta, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
   persistSplit()
 }
 
@@ -1487,7 +1459,6 @@ const ISSUE_MATCHERS = {
 /** The CellDL tab's issues, as chips for the collapsed rail. */
 const celldlIssueChips = computed(() => {
   const { unsetCount, clashCount } = celldlTable.value
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
   return [
     unsetCount && { key: 'unset', kind: 'units', icon: 'pi-exclamation-circle', count: unsetCount, label: `${plural(unsetCount, 'row')} to set` },
     clashCount && { key: 'clash', kind: 'units', icon: 'pi-clone', count: clashCount, label: `${plural(clashCount, 'name')} clashing` },
@@ -1498,7 +1469,6 @@ const issueChips = computed(() => {
   if (isCelldlModule.value) return celldlIssueChips.value
   const rows = parameterRows.value
   const count = (fn) => rows.filter(fn).length
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   const missingUnits = count(ISSUE_MATCHERS.units)
   const missingValues = count(ISSUE_MATCHERS.values)
@@ -1980,8 +1950,8 @@ async function loadEditor({ keepTab = false } = {}) {
   savedEditorState.value = signEditorState()
   loading.value = false
   await nextTick()
-  // rAF runs before the next paint; the timeout lands after it, so the table is on screen first.
-  await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+  // The table is on screen first.
+  await nextPaint()
   // The editor measures its glyphs when it mounts, so it waits out the dialog's opening scale.
   await waitUntilStable(editorWrapperRef.value, 400)
   if (requestId === openRequestId && props.modelValue) isEditorReady.value = true
@@ -2305,7 +2275,6 @@ async function buildAnnotationText(mathRef, math, draft, onWarning) {
 async function confirmDroppedCouplings(save) {
   const dropped = await findDroppedCouplings(save)
   if (!dropped.couplings) return true
-  const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
   return confirm({
     header: 'Remove Couplings?',
     message: `Removes ${plural(dropped.couplings, 'coupling')} on ${plural(dropped.connections, 'connection')}.`,
@@ -2570,7 +2539,7 @@ async function handleMathOverwrite(name, { file = newComponentFile(), mathRef = 
   if (!applyToAll.value && sharedWith.length > 0) {
     const count = sharedWith.length
     const renamed = await promptComponentSaveAs(
-      `${count} other instance${count !== 1 ? 's' : ''} use${count !== 1 ? '' : 's'} ${name}. ` +
+      `${plural(count, 'other instance')} use${count !== 1 ? '' : 's'} ${name}. ` +
         'Name a new component for this instance’s math, or tick “Apply math changes to all” to change them all.',
       { file, isTaken: isSharedComponentNameTaken }
     )
@@ -2579,7 +2548,7 @@ async function handleMathOverwrite(name, { file = newComponentFile(), mathRef = 
   // Siblings switching to other existing math change too.
   const switching = mathRef !== props.mathRef && applyToAll.value ? siblings.value : []
   const count = new Set([...sharedWith, ...switching]).size
-  const affects = count > 0 ? ` This will affect ${count} other instance${count === 1 ? '' : 's'}.` : ''
+  const affects = count > 0 ? ` This will affect ${plural(count, 'other instance')}.` : ''
   const choice = await choose({
     header: 'Overwrite Math?',
     message: `"${name}" already exists.${affects} Overwrite it, or save your changes as a new component?`,
@@ -3265,7 +3234,7 @@ async function saveInstance(options) {
   if (!(await confirmDroppedCouplings(save))) return
   emit('confirm', save)
   if (annotationWarnings.length) {
-    notify.warning({ title: 'Annotations', message: annotationWarnings.map(escapeHtml).join('<br>') })
+    notify.warning({ title: 'Annotations', message: annotationWarnings.join('\n') })
   }
 
   // The editor keeps the diagram as saved, so the dialog reloading after Apply doesn't open it again, unless it shows

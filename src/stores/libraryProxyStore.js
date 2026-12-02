@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useLibraryStore } from './libraryStore'
 import { parseMathRef, parseModuleRef } from '../utils/config'
 import { baseNameOf, namespaceOfFileKey } from '../utils/namespaces'
@@ -40,7 +40,7 @@ export const useLibraryProxyStore = defineStore('libraryProxy', () => {
         const module = library.availableModules.get(moduleRef)
         if (!module) continue
 
-        const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
+        const { moduleSubtype } = parseModuleRef(moduleRef)
 
         let modules = byComponent.get(componentName)
         if (!modules) {

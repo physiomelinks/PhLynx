@@ -6,6 +6,7 @@
 import { drivenEnd, resolveBoundaryValues, storeOptions } from './boundaryValues'
 import { previewCouplings } from '../../utils/edges'
 import { variableTypes } from '../../utils/multiport'
+import { nodeNamesById } from '../../utils/nodes'
 
 const isPlain = (type) => type === 'None' || type === 'True'
 
@@ -36,7 +37,7 @@ export function findDrivableCoupling(nodes, edges, edgeIds, getMathAnalysis, opt
     const found = rows.get(key)
     return found?.row.stateRole === 'state' && found.row.type === 'variable' && !!options.isCelldlMath(found.node.data?.mathRef)
   }
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const names = nodeNamesById(nodes)
 
   for (const edge of edges) {
     if (!edgeIds.has(edge.id)) continue
@@ -120,7 +121,7 @@ function drivenStoresQuestion(found, nodes, edges) {
         `Its own equation (d${name}/dt) and initial value will be dropped for this instance.`,
     }
   }
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const names = nodeNamesById(nodes)
   const edgeLabel = (id) => {
     const edge = edges.find((candidate) => candidate.id === id)
     return edge ? `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}` : id

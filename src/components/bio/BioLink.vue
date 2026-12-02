@@ -122,15 +122,8 @@ const channel = computed(() => {
   return { lumen, walls, vertical }
 })
 
-/**
- * Its way, from one space through its module's room (where that is beside the way) to the other; a tube's, the
- * right-angle path it is given.
- */
-const points = computed(() => {
-  if (props.data.joint) return []
-  if (props.data.points) return props.data.points
-  return [props.data.from, ...(props.data.via ? [props.data.via] : []), props.data.to]
-})
+/** Its way: the right-angle path a tube is given; none for a joint. */
+const points = computed(() => (props.data.joint ? [] : props.data.points))
 
 /** Its way moved sideways by `by`, each stretch square to itself, as SVG points. */
 function offsetPoints(by) {

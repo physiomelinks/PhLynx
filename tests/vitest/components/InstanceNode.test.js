@@ -281,4 +281,22 @@ describe('InstanceNode warning', () => {
     expect(wrapper.findAll('.warning-icon')).toHaveLength(1)
     expect(warning().attributes('data-tooltip').split('\n\n')).toHaveLength(2)
   })
+
+  describe('a ghost handle pressed', () => {
+    const ghost = () => ({ uid: 'r0', side: 'right', slotIndex: 0, variant: 'ghost', type: 'port', name: 'r0' })
+    const variant = () => nodes.value[0].data.handles[0].variant
+
+    it.each([
+      ['the left button', 0, 'default'],
+      // vue-flow starts a connection, whose end reverts the preview, for the left button only.
+      ['another button', 2, 'ghost'],
+    ])('with %s previews it as active only for a connection', async (_, button, expected) => {
+      setActivePinia(createPinia())
+      nodes.value = [reactive({ id: 'a', data: { name: 'soma', mathRef: 'cell.cellml:soma', variables: [], handles: [ghost()] } })]
+      mountNode()
+      await wrapper.find('.handle-stub').trigger('pointerdown', { button })
+      await flushPromises()
+      expect(variant()).toBe(expected)
+    })
+  })
 })

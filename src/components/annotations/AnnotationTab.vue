@@ -484,7 +484,13 @@ import { editSidecar, listOtherTriples } from '../../services/annotations/sideca
 import { propertyUnitsProblem } from '../../services/annotations/propertyUnits'
 import { parseSpeciesTerm, searchSpecies } from '../../services/annotations/species'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { createDebouncedSearch, lookupTerm, searchCellularComponents, searchChebi } from '../../services/ontology/ols'
+import {
+  createDebouncedSearch,
+  isAbortError,
+  lookupTerm,
+  searchCellularComponents,
+  searchChebi,
+} from '../../services/ontology/ols'
 import { ensureCachedLabelSource, isObsoleteTerm } from '../../services/ontology/termCache'
 import { searchUniprot } from '../../services/ontology/uniprot'
 import {
@@ -497,10 +503,10 @@ import {
   unknownTermProblem,
   variableTerms,
 } from '../../services/annotations/termIds'
-import { escapeHtml } from '../../utils/importBatch'
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -1167,7 +1173,6 @@ function applyBulk(field, value) {
   bulkNote.value = `${done}${skip}.`
 }
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 // ── Species ─────────────────────────────────────────────────────────────────
 const speciesSuggestions = ref([])
@@ -1250,6 +1255,7 @@ async function resolvePastedSpecies(curie, query) {
 onBeforeUnmount(() => {
   remoteSpeciesSearch.cancel()
   remoteProteinSearch.cancel()
+  remotePlaceSearch.cancel()
 })
 
 // ── Import and export ───────────────────────────────────────────────────────
@@ -1283,7 +1289,7 @@ async function importFile(file) {
   const sidecar = await parseSidecar(text, { mathRef: props.mathRef, cellml: props.cellml || undefined })
   const problems = sidecar.warnings.map((warning) => warning.message)
   if (sidecar.unreadable) {
-    notify.error({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+    notify.error({ title: 'Import', message: problems.join('\n') })
     return
   }
   const unresolved = sidecar.unresolved?.length ?? 0
@@ -1292,7 +1298,7 @@ async function importFile(file) {
   touched.value = new Set()
   selected.value = new Set()
   emit('update:draft', importDraftSidecar(text, sidecar))
-  if (problems.length) notify.warning({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+  if (problems.length) notify.warning({ title: 'Import', message: problems.join('\n') })
 }
 
 /**
@@ -1323,10 +1329,10 @@ async function exportSidecar() {
     if (leftOut) {
       const count = plural(leftOut, 'new annotation')
       const message = `${count} left out: save the instance first to give the variables ids.`
-      notify.warning({ title: 'Export', message: escapeHtml(message) })
+      notify.warning({ title: 'Export', message })
     }
   } catch (error) {
-    notify.error({ title: 'Export', message: escapeHtml(`Could not export the annotations: ${error.message}`) })
+    notify.error({ title: 'Export', message: `Could not export the annotations: ${error.message}` })
   }
 }
 

@@ -34,6 +34,7 @@ import {
 import { speciesToken } from './species.js'
 import { writeTurtle } from './turtle.js'
 import { variableIdsOf } from '../math/variableIds.js'
+import { splitMathRef } from '../../utils/namespaces'
 
 const KIND_TERMS = { compartment: SBO.physicalCompartment, membrane: GO.plasmaMembrane }
 // The predicates that link a variable to its entity or process, a process to its participants, a participant to its
@@ -126,10 +127,10 @@ function buildTermNode(curieOrIri) {
  * @returns {{ file: string, component: string }}
  * @throws {Error} For a malformed mathRef.
  */
-function splitMathRef(mathRef) {
-  const index = typeof mathRef === 'string' ? mathRef.lastIndexOf(':') : -1
-  if (index <= 0 || index === mathRef.length - 1) throw new Error(`'${mathRef}' is not a mathRef.`)
-  return { file: mathRef.slice(0, index), component: mathRef.slice(index + 1) }
+function mathRefParts(mathRef) {
+  const parts = splitMathRef(mathRef)
+  if (!parts) throw new Error(`'${mathRef}' is not a mathRef.`)
+  return parts
 }
 
 /**
@@ -485,7 +486,7 @@ export async function editSidecar(
   mathRef,
   { componentKind, transporter, spaceKind, variables = new Map(), cellml, onWarning } = {}
 ) {
-  const { file, component: componentName } = splitMathRef(mathRef)
+  const { file, component: componentName } = mathRefParts(mathRef)
   const source = text ?? ''
   const triples = source.trim() ? await parseRdf(source, { baseIri: SIDECAR_BASE_IRI }) : []
   const graph = createGraph(triples)
@@ -801,8 +802,8 @@ function orderModuleFirst(triples, component, self, isSide) {
  */
 export async function renameSidecar(text, oldRef, newRef, { ids } = {}) {
   if (!text?.trim()) return text
-  const from = splitMathRef(oldRef)
-  const to = splitMathRef(newRef)
+  const from = mathRefParts(oldRef)
+  const to = mathRefParts(newRef)
   const oldPrefix = `${SIDECAR_BASE_IRI}${encodeURIComponent(from.file)}#`
   const oldLocal = sidecarLocalNamespace(from.component)
 
@@ -851,7 +852,7 @@ function renameLocalFragment(fragment, ids) {
  * @throws {Error} For a malformed mathRef.
  */
 export function buildVariableSubject(mathRef, id, file) {
-  return subjectIri(file ?? splitMathRef(mathRef).file, id)
+  return subjectIri(file ?? mathRefParts(mathRef).file, id)
 }
 
 /**
@@ -871,9 +872,9 @@ export async function listOtherTriples(text, mathRef, { cellml } = {}) {
   const graph = createGraph(triples)
   const sidecar = readSidecar(graph, { mathRef, cellml })
   const componentIri = sidecar.component?.subject
-  const selfIri = selfEntityIri(sidecar.componentName ?? splitMathRef(mathRef).component)
+  const selfIri = selfEntityIri(sidecar.componentName ?? mathRefParts(mathRef).component)
   const selfIris = new Set([selfIri, componentIri].filter(Boolean))
-  const isSide = sideTest(sidecarLocalNamespace(sidecar.componentName ?? splitMathRef(mathRef).component))
+  const isSide = sideTest(sidecarLocalNamespace(sidecar.componentName ?? mathRefParts(mathRef).component))
   const module = { selfIris, isSide }
   const managed = new Set()
   for (const t of triples) {

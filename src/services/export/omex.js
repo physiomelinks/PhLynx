@@ -1,4 +1,6 @@
 import JSZip from 'jszip'
+import { COMBINE_FORMATS, OMEX_MANIFEST_NS } from '../../utils/constants'
+import { escapeXml } from '../../utils/escape'
 
 /**
  * Where an export writes a library units file, which its modular model imports units from: `units/` and the file's
@@ -21,21 +23,15 @@ export function buildManifestXml(entries) {
   const contentLines = entries
     .map(
       (entry) =>
-        `  <content location="${escapeAttribute(entry.location)}" format="${escapeAttribute(entry.format)}"${entry.master ? ' master="true"' : ''}/>`
+        `  <content location="${escapeXml(entry.location, { apostrophes: false })}" format="${escapeXml(entry.format, { apostrophes: false })}"${entry.master ? ' master="true"' : ''}/>`
     )
     .join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<omexManifest xmlns="http://identifiers.org/combine.specifications/omex-manifest">
-  <content location="." format="http://identifiers.org/combine.specifications/omex"/>
+<omexManifest xmlns="${OMEX_MANIFEST_NS}">
+  <content location="." format="${COMBINE_FORMATS.omex}"/>
 ${contentLines}
 </omexManifest>
 `
 }
 
-const ATTRIBUTE_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-
-/** Escapes text for a double-quoted XML attribute. */
-function escapeAttribute(value) {
-  return String(value).replace(/[&<>"]/g, (c) => ATTRIBUTE_ESCAPES[c])
-}

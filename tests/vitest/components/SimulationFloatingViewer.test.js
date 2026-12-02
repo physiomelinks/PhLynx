@@ -4,14 +4,19 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { ref } = await import('vue')
-  return { useSimulation: () => ({ run: vi.fn(), stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
 })
 vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
 
 const SimulationFloatingViewer = (await import('../../../src/components/simulation/SimulationFloatingViewer.vue')).default
 const { useFloatingViewer } = await import('../../../src/composables/useFloatingViewer.js')
+const { useVueFlow } = await import('@vue-flow/core')
+const { useSimulationResultsStore } = await import('../../../src/stores/simulationResultsStore.js')
+const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')
+const { FLOW_IDS } = await import('../../../src/utils/constants.js')
 
 /**
  * Mounts the viewer, shown, over the canvas or not.
@@ -67,6 +72,52 @@ describe('SimulationFloatingViewer', () => {
     expect(findViewer()).toBe(viewer)
     expect(viewer.classList.contains('simulation-floating-viewer--parked')).toBe(false)
     expect(viewer.style.left).toBe('120px')
+    wrapper.unmount()
+  })
+})
+
+describe('SimulationFloatingViewer play', () => {
+  const { state } = useFloatingViewer()
+  const { setNodes } = useVueFlow(FLOW_IDS.MAIN)
+  const playButton = () => document.querySelector('.viewer-head button[aria-label^="Simulate"]')
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    run.mockClear()
+    state.visible = true
+    setNodes([
+      { id: 'a', position: { x: 0, y: 0 }, data: {} },
+      { id: 'b', position: { x: 0, y: 0 }, data: {} },
+      { id: 'c', position: { x: 0, y: 0 }, data: {} },
+    ])
+  })
+  afterEach(() => {
+    state.visible = false
+    setNodes([])
+    document.body.innerHTML = ''
+  })
+
+  it('plays the focused species in Bio view, as the Simulation tab and the auto-run do', async () => {
+    useSimulationResultsStore().scopeMode = 'selection'
+    const viewMode = useViewModeStore()
+    viewMode.mode = 'bio'
+    viewMode.focusedSpecies = { nodeId: 'a', species: 'CHEBI:29101', scope: ['b', 'a'] }
+    const wrapper = mountViewer(true)
+    await flushPromises()
+
+    expect(playButton().disabled).toBe(false)
+    expect(playButton().getAttribute('aria-label')).toBe('Simulate the selection (2)')
+    playButton().click()
+    expect(run).toHaveBeenCalledWith(['a', 'b'])
+    wrapper.unmount()
+  })
+
+  it('cannot play with no instances on the canvas', async () => {
+    setNodes([])
+    const wrapper = mountViewer(true)
+    await flushPromises()
+
+    expect(playButton().disabled).toBe(true)
     wrapper.unmount()
   })
 })

@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useFlowHistoryStore } from '../../../src/stores/historyStore'
+
 const nodes = ref([])
 const edges = ref([])
 const flow = { addEdges: vi.fn(), removeEdges: vi.fn() }
@@ -111,5 +113,32 @@ describe('MacroBuilderDialog, connecting a pair that is already connected', () =
 
     expect(flow.removeEdges.mock.calls).toEqual([['pending--a--b'], ['macro-a-b']])
     expect(flow.addEdges.mock.calls.map(([edge]) => edge.id)).toEqual(['pending--a--b', 'macro-a-b'])
+  })
+})
+
+describe('MacroBuilderDialog, connecting to a ghost node', () => {
+  const ghostHandle = (uid) => ({ uid, side: 'left', variant: 'ghost' })
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    nodes.value = [
+      { id: 'a', data: { handles: [ghostHandle('hs1')] } },
+      { id: 'g', type: 'ghostNode', data: { targetNodeId: 'b', handles: [ghostHandle('ht1')] } },
+      { id: 'b', data: { handles: [ghostHandle('ht1')] } },
+    ]
+    edges.value = []
+    mountDialog()
+  })
+
+  it("activates the handle on the ghost's node, not on the ghost, and keeps it out of the workspace's history", async () => {
+    await connectHandler({ source: 'a', target: 'g', sourceHandle: 'handle_hs1', targetHandle: 'handle_ht1' })
+    await flushPromises()
+
+    const variantOf = (id) => nodes.value.find((node) => node.id === id).data.handles[0].variant
+    expect(variantOf('a')).toBe('default')
+    expect(variantOf('b')).toBe('default')
+    expect(variantOf('g')).toBe('ghost')
+    expect(useFlowHistoryStore().canUndo).toBe(false)
   })
 })

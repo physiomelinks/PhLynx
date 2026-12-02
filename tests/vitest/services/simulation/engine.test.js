@@ -7,8 +7,31 @@ import {
   createSimulationSession,
   MAX_RESULT_BYTES,
   SimulationError,
-  startSimulation,
 } from '../../../../src/services/simulation/engine.js'
+
+/** Simulates a CellML model once in a session of its own, freed after the run. */
+function startSimulation({ module, cellml, settings, onProgress = () => {} }) {
+  let current = null
+  let isStopped = false
+  const promise = (async () => {
+    await Promise.resolve()
+    const session = createSimulationSession({ module, cellml })
+    try {
+      current = session.run({ settings, onProgress })
+      if (isStopped) current.stop()
+      return await current.promise
+    } finally {
+      session.dispose()
+    }
+  })()
+  return {
+    promise,
+    stop: () => {
+      isStopped = true
+      current?.stop()
+    },
+  }
+}
 
 const SETTINGS = { initialPoint: 0, startingPoint: 0, endingPoint: 2, pointInterval: 0.5 }
 

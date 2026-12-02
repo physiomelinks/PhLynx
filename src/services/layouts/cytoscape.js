@@ -1,5 +1,4 @@
 import fcose from 'cytoscape-fcose'
-import { getHandleId } from '../../utils/handles'
 const cytoscapePromise = import('cytoscape')
 
 export async function runFcoseLayout(nodes, edges) {

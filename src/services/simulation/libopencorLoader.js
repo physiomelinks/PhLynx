@@ -40,7 +40,8 @@ const decodeRunResults = (results) => ({ ...results, variables: new Map(results.
 const decodeProtocolResults = (results) => ({ ...results, experiments: results.experiments.map(decodeRunResults) })
 
 /**
- * Wraps the worker in a client: the engine's startSimulation shape, plus describeModel and startProtocol.
+ * Wraps the worker in a client: startSimulation, which runs as a session's run does, plus describeModel and
+ * startProtocol.
  *
  * @param {Worker} worker
  * @param {Function} onReady - Called with the worker's ready or failed message.

@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 
 import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
-import { PORT_TYPE_OPTIONS } from '../../utils/constants'
+import { PORT_TYPE_OPTIONS, ZIP_SMALLEST } from '../../utils/constants'
 import { isAnnotatedPort } from '../../utils/portIdentity'
 import { isBlank } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
@@ -11,6 +11,8 @@ import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValu
 import { buildCaCellmlFiles, isHeart, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
+import { uniqueName } from '../../utils/identifiers'
+import { nodeNamesById } from '../../utils/nodes'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -39,123 +41,111 @@ const PULMONARY_MODULE_REF = 'arterial_simple:vp'
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
 export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet } = {}) {
-  try {
-    const blocker = findCaExportBlocker(nodes, edges, libraryStore)
-    if (blocker) throw new Error(blocker)
+  const blocker = findCaExportBlocker(nodes, edges, libraryStore)
+  if (blocker) throw new Error(blocker)
 
-    const zip = new JSZip()
+  const zip = new JSZip()
 
-    // Create maps for quick lookup of node names and objects
-    const nodeNameMap = new Map()
-    const nodeNameObjMap = new Map()
-    for (const node of nodes) {
-      nodeNameMap.set(node.id, node.data.name)
-      nodeNameObjMap.set(node.data.name, node)
-    }
-
-    // Each node's config entry, by module ref and then by signature (the entry less its subtype).
-    const configsByRef = new Map()
-    const instance_array = []
-    // Instance path -> its parameters, for `<fileName>_parameters.json`.
-    const instanceParameters = new Map()
-    // File name -> {mathRef, text}: the parameter sets the instances use.
-    const parameterFiles = new Map()
-
-    // --- 1. PROCESS NODES FOR CONFIG AND TOPOLOGY ---
-    for (const node of nodes) {
-      const inp_instances = []
-      const out_instances = []
-
-      // Identify incoming and outgoing connections
-      for (const edge of edges) {
-        if (edge.target === node.id) {
-          const sourceNodeName = nodeNameMap.get(edge.source)
-          if (sourceNodeName) inp_instances.push(sourceNodeName)
-        }
-        if (edge.source === node.id) {
-          const targetNodeName = nodeNameMap.get(edge.target)
-          if (targetNodeName) out_instances.push(targetNodeName)
-        }
-      }
-
-      const { moduleType, moduleSubtype } = parseModuleRef(node.data.moduleRef)
-
-      const moduleData = libraryStore.availableModules.get(node.data.moduleRef)
-      if (!moduleData) {
-        throw new Error(`Missing module definition '${node.data.moduleRef}' for node '${node.data.name}'`)
-      }
-
-      // An instance's own edits (ports, math, variable units or types) give it a config of its own.
-      const entry = moduleConfigEntry(node.data, libraryStore)
-      const signature = configSignature(entry)
-      if (!configsByRef.has(node.data.moduleRef)) configsByRef.set(node.data.moduleRef, new Map())
-      const configs = configsByRef.get(node.data.moduleRef)
-      if (!configs.has(signature)) configs.set(signature, { entry, rows: [] })
-
-      // An instance seeded with a set other than its module's default names it.
-      const parameterisation = node.data.parameterisation
-      const defaultSet = configs.get(signature).entry.default_parameterisation
-      const row = {
-        name: node.data.name,
-        module_type: moduleType,
-        module_subtype: moduleSubtype,
-        inp_instances,
-        out_instances,
-        ...(parameterisation && parameterisation !== defaultSet && { parameterisation }),
-      }
-      configs.get(signature).rows.push(row)
-      instance_array.push(row)
-      addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet)
-      const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
-      if (params.size) instanceParameters.set(node.data.name, params)
-    }
-
-    warnMissingBoundaryValues(nodes, edges, libraryStore)
-    const module_config = assignSubtypes(configsByRef, libraryStore)
-    addPulmonaryModule(instance_array, module_config, libraryStore)
-
-    // The config's CellML, edits included; may rename component files so CA finds them.
-    const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
-    if (renamedComponents.length) {
-      notify.warning({
-        title: 'Components Renamed',
-        message: `CA finds components by name, so the export renames ${renamedComponents.map(({ file, from, to }) => `"${from}" in ${file} to "${to}"`).join(', ')}. The library keeps the original names.`,
-      })
-    }
-    if (missingUnits.length) {
-      notify.warning({
-        title: 'Missing Units',
-        message: `No library units file defines ${listNamed(missingUnits)}, so the exported units file leaves ${missingUnits.length === 1 ? 'it' : 'them'} out.`,
-      })
-    }
-
-    // --- 2. THE MODEL'S PARAMETERS FILE ---
-    const globals = new Map(
-      [...libraryStore.globalVariables].map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
-    )
-    const parametersText = modelParametersJson({ globals, instances: instanceParameters })
-
-    // --- 3. FINALIZING AND COMPRESSING ZIP ---
-    zip.file(`${MODULES_DIR}/${fileName}_module_config.json`, JSON.stringify(module_config, null, 2))
-    // At the root: CA reads every JSON file in modules/ as a config.
-    zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
-    zip.file(parametersFileName(fileName), parametersText)
-    if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
-    for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
-    for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
-
-    const zipBlob = await zip.generateAsync({
-      type: 'blob',
-      compression: 'DEFLATE',
-      compressionOptions: { level: 9 },
-    })
-
-    return zipBlob
-  } catch (error) {
-    // The caller reports it.
-    console.error('Export Error:', error)
-    throw error
+  // Node names by id, for quick lookup
+  const nodeNameMap = new Map()
+  for (const node of nodes) {
+    nodeNameMap.set(node.id, node.data.name)
   }
+
+  // Each node's config entry, by module ref and then by signature (the entry less its subtype).
+  const configsByRef = new Map()
+  const instance_array = []
+  // Instance path -> its parameters, for `<fileName>_parameters.json`.
+  const instanceParameters = new Map()
+  // File name -> {mathRef, text}: the parameter sets the instances use.
+  const parameterFiles = new Map()
+
+  // --- 1. PROCESS NODES FOR CONFIG AND TOPOLOGY ---
+  for (const node of nodes) {
+    const inp_instances = []
+    const out_instances = []
+
+    // Identify incoming and outgoing connections
+    for (const edge of edges) {
+      if (edge.target === node.id) {
+        const sourceNodeName = nodeNameMap.get(edge.source)
+        if (sourceNodeName) inp_instances.push(sourceNodeName)
+      }
+      if (edge.source === node.id) {
+        const targetNodeName = nodeNameMap.get(edge.target)
+        if (targetNodeName) out_instances.push(targetNodeName)
+      }
+    }
+
+    const { moduleType, moduleSubtype } = parseModuleRef(node.data.moduleRef)
+
+    const moduleData = libraryStore.availableModules.get(node.data.moduleRef)
+    if (!moduleData) {
+      throw new Error(`Missing module definition '${node.data.moduleRef}' for node '${node.data.name}'`)
+    }
+
+    // An instance's own edits (ports, math, variable units or types) give it a config of its own.
+    const entry = moduleConfigEntry(node.data, libraryStore)
+    const signature = configSignature(entry)
+    if (!configsByRef.has(node.data.moduleRef)) configsByRef.set(node.data.moduleRef, new Map())
+    const configs = configsByRef.get(node.data.moduleRef)
+    if (!configs.has(signature)) configs.set(signature, { entry, rows: [] })
+
+    // An instance seeded with a set other than its module's default names it.
+    const parameterisation = node.data.parameterisation
+    const defaultSet = configs.get(signature).entry.default_parameterisation
+    const row = {
+      name: node.data.name,
+      module_type: moduleType,
+      module_subtype: moduleSubtype,
+      inp_instances,
+      out_instances,
+      ...(parameterisation && parameterisation !== defaultSet && { parameterisation }),
+    }
+    configs.get(signature).rows.push(row)
+    instance_array.push(row)
+    addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet)
+    const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
+    if (params.size) instanceParameters.set(node.data.name, params)
+  }
+
+  warnMissingBoundaryValues(nodes, edges, libraryStore)
+  const module_config = assignSubtypes(configsByRef, libraryStore)
+  addPulmonaryModule(instance_array, module_config, libraryStore)
+
+  // The config's CellML, edits included; may rename component files so CA finds them.
+  const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
+  if (renamedComponents.length) {
+    notify.warning({
+      title: 'Components Renamed',
+      message: `CA finds components by name, so the export renames ${renamedComponents.map(({ file, from, to }) => `"${from}" in ${file} to "${to}"`).join(', ')}. The library keeps the original names.`,
+    })
+  }
+  if (missingUnits.length) {
+    notify.warning({
+      title: 'Missing Units',
+      message: `No library units file defines ${listNamed(missingUnits)}, so the exported units file leaves ${missingUnits.length === 1 ? 'it' : 'them'} out.`,
+    })
+  }
+
+  // --- 2. THE MODEL'S PARAMETERS FILE ---
+  const globals = new Map(
+    [...libraryStore.globalVariables].map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
+  )
+  const parametersText = modelParametersJson({ globals, instances: instanceParameters })
+
+  // --- 3. FINALIZING AND COMPRESSING ZIP ---
+  zip.file(`${MODULES_DIR}/${fileName}_module_config.json`, JSON.stringify(module_config, null, 2))
+  // At the root: CA reads every JSON file in modules/ as a config.
+  zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
+  zip.file(parametersFileName(fileName), parametersText)
+  if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
+  for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
+  for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
+
+  const zipBlob = await zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
+
+  return zipBlob
 }
 
 /**
@@ -206,7 +196,7 @@ function nodeParameters(node, paramRef, getParameterSet) {
  * @returns {string[]}
  */
 export function annotatedCouplingEdges(nodes, edges) {
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const names = nodeNamesById(nodes)
   return edges
     .filter((edge) =>
       (edge.data?.couplings ?? []).some(
@@ -393,8 +383,9 @@ function assignSubtypes(configsByRef, libraryStore) {
       entry.module_subtype = moduleSubtype
       for (const row of rows) row.module_subtype = moduleSubtype
       if (signature !== baseSignature) {
-        let subtype = `${moduleSubtype}_${rows[0].name}`
-        for (let i = 2; taken.has(`${moduleType}:${subtype}`); i++) subtype = `${moduleSubtype}_${rows[0].name}_${i}`
+        const subtype = uniqueName(`${moduleSubtype}_${rows[0].name}`, (name) => taken.has(`${moduleType}:${name}`), {
+          start: 2,
+        })
         taken.add(`${moduleType}:${subtype}`)
         entry.module_subtype = subtype
         for (const row of rows) row.module_subtype = subtype

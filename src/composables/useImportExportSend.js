@@ -284,23 +284,8 @@ export function useImportExportSend({
       message: 'Generating OMEX archive for CUFLynx.',
       action: generateOmexArchiveAction,
       successMessage: () => 'CUFLynx export OMEX generated.',
-      // Temporarily disabled until CUFLynx can register the protocol handler.
-      // successMessage: async (blob, finalName) => {
-      //   const dataUri = await createOmexDataFragment(blob)
-      //   return h('div', null, [
-      //     'OMEX archive generated for CUFLynx. Open this model directly in ',
-      //     h(
-      //       'a',
-      //       {
-      //         href: `cuflynx://api?import=omex#${dataUri}`,
-      //         rel: 'noopener noreferrer',
-      //         style: { color: 'var(--p-primary-color)', fontWeight: 'bold' },
-      //         target: '_blank',
-      //       },
-      //       'CUFLynx'
-      //     ),
-      //   ])
-      // },
+      // A link that opens the archive in CUFLynx (`cuflynx://api?import=omex#<data URI>`) waits until CUFLynx can
+      // register the protocol handler.
     },
     {
       key: EXPORT_KEYS.CELLML_SELECTION,

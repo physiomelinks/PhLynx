@@ -5,6 +5,7 @@ import { isCellMLInBackground } from '../services/libcellml/cellmlImport'
 import { csvToParameterFile, parseParametersJson } from './parameters/parse'
 import { readSidecarComponent } from '../services/annotations/sidecarFiles'
 import { findModule } from './namespaces'
+import { readFileAsArrayBuffer, readFileAsText } from './misc'
 
 /** Columns an instance array CSV must have. */
 const INSTANCE_ARRAY_COLUMNS = ['name', 'module_type', 'module_subtype', 'inp_instances', 'out_instances']
@@ -140,78 +141,6 @@ export const checkResourcesAreLoaded = (requestedModules, store, { preferredName
   }
 }
 
-/**
- * Groups collection file issues by file AND issue type.
- * This ensures different issues (e.g., 'missing_file' vs 'component_not_in_file')
- * for the same file are reported separately.
- * @param {Array} componentFileIssues - Array of issue objects
- * @returns {Array} Grouped issues with consolidated messages
- */
-export function groupCollectionFileIssues(componentFileIssues) {
-  if (!componentFileIssues || componentFileIssues.length === 0) {
-    return []
-  }
-
-  // key: "file:issueType"
-  const issuesGrouped = new Map()
-  
-  componentFileIssues.forEach(issue => {
-    const file = issue.expectedFile
-    // Create a composite key to separate different issues for the same file
-    const groupKey = `${file}:${issue.issue}`
-    
-    if (!issuesGrouped.has(groupKey)) {
-      issuesGrouped.set(groupKey, {
-        file,
-        issue: issue.issue,
-        configs: [],
-        componentTypes: new Set(),
-        // Generate a unique ID for UI loops
-        uniqueKey: groupKey
-      })
-    }
-    
-    const group = issuesGrouped.get(groupKey)
-    group.configs.push(issue.config)
-    if (issue.componentType) {
-      group.componentTypes.add(issue.componentType)
-    }
-  })
-  
-  // Convert to array and format messages
-  return Array.from(issuesGrouped.values()).map(group => {
-    let message = ''
-    
-    switch (group.issue) {
-      case 'missing_file':
-        message = `Component file "${group.file}" not found.`
-        break
-      case 'stub_file':
-        message = `Component file "${group.file}" needs to be uploaded.`
-        break
-      case 'component_not_in_file':
-        message = `Component file "${group.file}" missing components: ${[...group.componentTypes].join(', ')}.`
-        break
-      case 'no_file_specified':
-        message = `Module config doesn't specify a component file.`
-        break
-      default:
-        message = `Issue with "${group.file}"`
-    }
-    
-    message += ` (needed for: ${group.configs.join(', ')})`
-    
-    return {
-      file: group.file,
-      issue: group.issue,
-      message,
-      configs: group.configs,
-      componentTypes: [...group.componentTypes],
-      uniqueKey: group.uniqueKey
-    }
-  })
-}
-
 const parseInstanceArray = (file, libraryStore = null) => {
   return new Promise((resolve, reject) => {
     Papa.parse(file, {
@@ -321,27 +250,16 @@ function instanceArrayResult(data, libraryStore) {
  * @param {Object} [libraryStore]
  * @returns {Promise<{ data: Object[], completionStatus: Object|null }>}
  */
-export const parseInstanceArrayJson = (file, libraryStore = null) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result)
-        if (!Array.isArray(parsed)) {
-          throw Object.assign(new Error('Instance array file must be an array of instance records.'), { unrelated: true })
-        }
-        if (parsed.length === 0) throw new Error('Instance array file has no rows.')
-        if (!isModuleArrayShape(parsed)) {
-          throw Object.assign(new Error('Invalid instance array file format. Records need a name.'), { unrelated: true })
-        }
-        resolve(instanceArrayResult(moduleArrayRows(parsed), libraryStore))
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
+const parseInstanceArrayJson = async (file, libraryStore = null) => {
+  const parsed = JSON.parse(await readFileAsText(file))
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error('Instance array file must be an array of instance records.'), { unrelated: true })
+  }
+  if (parsed.length === 0) throw new Error('Instance array file has no rows.')
+  if (!isModuleArrayShape(parsed)) {
+    throw Object.assign(new Error('Invalid instance array file format. Records need a name.'), { unrelated: true })
+  }
+  return instanceArrayResult(moduleArrayRows(parsed), libraryStore)
 }
 
 /**
@@ -353,32 +271,22 @@ export const parseInstanceArrayJson = (file, libraryStore = null) => {
 export const parseInstanceArrayFile = (file, libraryStore = null) =>
   extensionOf(file?.name ?? '') === '.json' ? parseInstanceArrayJson(file, libraryStore) : parseInstanceArray(file, libraryStore)
 
-const parseConfigJson = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result)
-        if (!Array.isArray(parsed)) {
-          throw Object.assign(new Error('Config file must be an array of configuration objects.'), { unrelated: true })
-        }
-        if (parsed.length === 0) {
-          throw new Error('Config file must be a non-empty array of configuration objects.')
-        }
-        if (isModuleArrayShape(parsed)) {
-          throw Object.assign(new Error('This is an instance array, not a module configuration file.'), { unrelated: true })
-        }
-        const components = parsed.filter((entry) => !isSupermoduleEntry(entry))
-        if (components.length === 0) throw new Error('Config file has no component entries; supermodule entries are not read here.')
-        const schemaError = missingFieldsError('module configuration file', MODULE_CONFIG_KEYS, Object.keys(components[0] ?? {}), 'keys')
-        if (schemaError) throw schemaError
-        resolve(components)
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.readAsText(file)
-  })
+const parseConfigJson = async (file) => {
+  const parsed = JSON.parse(await readFileAsText(file))
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error('Config file must be an array of configuration objects.'), { unrelated: true })
+  }
+  if (parsed.length === 0) {
+    throw new Error('Config file must be a non-empty array of configuration objects.')
+  }
+  if (isModuleArrayShape(parsed)) {
+    throw Object.assign(new Error('This is an instance array, not a module configuration file.'), { unrelated: true })
+  }
+  const components = parsed.filter((entry) => !isSupermoduleEntry(entry))
+  if (components.length === 0) throw new Error('Config file has no component entries; supermodule entries are not read here.')
+  const schemaError = missingFieldsError('module configuration file', MODULE_CONFIG_KEYS, Object.keys(components[0] ?? {}), 'keys')
+  if (schemaError) throw schemaError
+  return components
 }
 
 export const parseParametersFile = (file) => {
@@ -426,7 +334,7 @@ export const parseParameters = async (input, fileName) => {
 }
 
 const parseCellML = async (file) => {
-  const content = await readText(file)
+  const content = await readFileAsText(file)
   if (!(await isCellMLInBackground(content))) {
     // Files without the CellML namespace are some other XML, not broken CellML.
     throw Object.assign(new Error('Invalid CellML file.'), { unrelated: !/cellml\.org\/cellml/.test(content) })
@@ -444,34 +352,18 @@ const CELLDL_METADATA = /<metadata\b[^>]*\bid\s*=\s*["']celldl-rdf-metadata["']/
  * @param {string} content
  * @returns {boolean}
  */
-export function isCelldl(content) {
+function isCelldl(content) {
   return typeof content === 'string' && /<svg\b/.test(content) && CELLDL_METADATA.test(content)
 }
 
-const parseCelldl = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const content = e.target.result
-      if (!isCelldl(content)) {
-        // An SVG without CellDL's metadata is a drawing, not a broken diagram.
-        reject(Object.assign(new Error('Invalid CellDL file: it has no CellDL metadata.'), { unrelated: !/<svg\b/.test(content) }))
-        return
-      }
-      resolve(content)
-    }
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
+const parseCelldl = async (file) => {
+  const content = await readFileAsText(file)
+  if (!isCelldl(content)) {
+    // An SVG without CellDL's metadata is a drawing, not a broken diagram.
+    throw Object.assign(new Error('Invalid CellDL file: it has no CellDL metadata.'), { unrelated: !/<svg\b/.test(content) })
+  }
+  return content
 }
-
-const readText = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => resolve(e.target.result)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
 
 const acceptOf = (fileTypes) => fileTypes.flatMap((type) => Object.values(type.accept).flat()).join(', ')
 
@@ -482,7 +374,7 @@ const acceptOf = (fileTypes) => fileTypes.flatMap((type) => Object.values(type.a
  * @returns {Promise<{ text: string, mathRef: string }>} mathRef is the component the sidecar annotates.
  */
 const parseSidecarFile = async (file) => {
-  const text = await readText(file)
+  const text = await readFileAsText(file)
   let component
   try {
     component = await readSidecarComponent(text)
@@ -493,24 +385,10 @@ const parseSidecarFile = async (file) => {
   return { text, mathRef: component.mathRef }
 }
 
-const parseOMEX = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const content = e.target.result
-        // Basic validation for OMEX (COMBINE Archive)
-        if (!file.name.endsWith('.omex') && !file.name.endsWith('.zip')) {
-          reject(new Error('Invalid OMEX file.'))
-          return
-        }
-        resolve(content)
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.readAsArrayBuffer(file)
-  })
+const parseOMEX = async (file) => {
+  // Basic validation for OMEX (COMBINE Archive)
+  if (!file.name.endsWith('.omex') && !file.name.endsWith('.zip')) throw new Error('Invalid OMEX file.')
+  return readFileAsArrayBuffer(file)
 }
 
 export function createDynamicFields(completionStatus) {
@@ -524,7 +402,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.cellml, .xml',
       parser: parseCellML,
-      helpText: `Required components: ${(completionStatus.missingResources.math)}`,
       processUpload: 'cellml',
     })
   }
@@ -536,7 +413,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.json',
       parser: parseConfigJson,
-      helpText: `Required Configurations: ${(completionStatus.missingResources.modules)}`,
       processUpload: 'config',
     })
   }
@@ -609,17 +485,6 @@ const configs = {
         label: IMPORT_LABELS.PARAMETER,
         accept: '.json, .csv',
         parser: parseParameters,
-      },
-    ],
-  },
-  [IMPORT_KEYS.UNITS]: {
-    title: 'Import Units Configuration',
-    fields: [
-      {
-        key: IMPORT_KEYS.UNITS,
-        label: IMPORT_LABELS.UNITS,
-        accept: '.cellml, .xml',
-        parser: parseCellML,
       },
     ],
   },

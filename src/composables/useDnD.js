@@ -8,8 +8,7 @@ import {
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   NUM_GHOST_HANDLES_TOP_BOT
 } from '../utils/constants'
-import { getId as getNextNodeId } from '../utils/nodes'
-import { attachNewNodeToFrame, findAnyNode, generateUniqueInstanceName } from '../utils/nodes'
+import { attachNewNodeToFrame, getId as getNextNodeId } from '../utils/nodes'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { buildGhostHandles } from '../utils/handles'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -19,9 +18,10 @@ import { NO_PARAMETER_SET } from '../utils/parameters/sets'
 import { extractGlobalConstants } from '../utils/variables'
 import { variableNamesOf } from '../services/annotations/nodeData'
 import { reconcileAnnotatedPorts } from '../services/annotations/ports'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
- * In a real world scenario you'd want to avoid creating refs in a global scope like this as they might not be cleaned up properly.
+ * The drag state, shared by every caller, as only one drag happens at a time.
  * @type {{draggedType: Ref<string|null>, isDragOver: Ref<boolean>, isDragging: Ref<boolean>}}
  */
 const state = {
@@ -36,6 +36,9 @@ const state = {
 export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
   const { draggedType, isDragOver, isDragging } = state
 
+  // A dropped node joins the layout frame of the workspace's nodes, whichever flow it is dropped on. Asked for
+  // first, as the last flow useVueFlow is given becomes the component's own.
+  const { getNodes: getWorkspaceNodes } = useVueFlow(FLOW_IDS.MAIN)
   const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
@@ -114,7 +117,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
   function buildInstanceNode(nodeId, moduleData, position, handles = [], extraData = {}) {
     const existingNames = new Set(getNodes.value.map((n) => n.data.name))
     const instanceName = moduleData.moduleRef.includes(":") ? moduleData.moduleRef.split(":")[0] : moduleData.moduleRef
-    const finalName = extraData.name ?? generateUniqueInstanceName(instanceName, existingNames)
+    const finalName = extraData.name ?? getUniqueName(instanceName, existingNames)
 
     const allHandles = [...handles, ...buildGhostHandles(NUM_GHOST_HANDLES_TOP_BOT, NUM_GHOST_HANDLES_LEFT_RIGHT)]
 
@@ -184,7 +187,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
           y: node.position.y - node.dimensions.height / 2,
         }
 
-        const existingNode = findAnyNode()
+        const existingNode = getWorkspaceNodes.value.find((n) => n.data?.layoutFrame)
         const frameData = existingNode
           ? attachNewNodeToFrame(centredPosition, existingNode.data)
           : null

@@ -8,7 +8,7 @@ import {
   resolveDrop,
   resolveTubeEnd,
   stretchAt,
-} from '../../../../../src/services/bioView/pieces/drops.js'
+} from '../../../../../src/services/bioView/pieces/drop.js'
 import { encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'

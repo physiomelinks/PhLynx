@@ -8,13 +8,14 @@ import { separateNodeParameters } from '../services/workspaceMigrator'
 import { FLOW_IDS } from '../utils/constants'
 import { offsetEdgeData } from '../utils/edgeRoute'
 import { getId as getNextEdgeId } from '../utils/edges'
-import { getId as getNextNodeId, generateUniqueInstanceName } from '../utils/nodes'
+import { getId as getNextNodeId } from '../utils/nodes'
 import { detachReactivity } from '../utils/reactivity'
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { driveEdgesByAnnotations, withCouplings } from '../services/annotations/edgeCouplings'
 import { nodeDataForCopy } from '../services/annotations/nodeData'
 import { reconcileNodePorts } from '../services/annotations/reconcileNodes'
 import { useCouplingContext } from './useCouplingContext'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
  * Whether a workspace keyboard shortcut should be left alone: the user is typing in an input, a dialog is
@@ -259,7 +260,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       idMap[node.id] = newId
       nodeIdSet.push(newId)
 
-      const finalName = generateUniqueInstanceName(node.data.name, namesSet)
+      const finalName = getUniqueName(node.data.name, namesSet)
       namesSet.add(finalName)
 
       // Create the new node with offset position. A copy keeps its role and look, not its place (see nodeDataForCopy).

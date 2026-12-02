@@ -209,7 +209,7 @@ import Tag from 'primevue/tag'
 
 import SanitisedInput from './SanitisedInput.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { hasValueCell, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
+import { hasValueCell, initialiserNameOf, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
 import { isValueMissing, isTypeFixed as isRowTypeFixed, typeOptionsFor as rowTypeOptionsFor } from '../utils/parameterRows'
 import { PARAMETER_TYPE_OPTIONS, NO_ACCESS } from '../utils/constants'
@@ -330,7 +330,7 @@ function statesUsingInitialiser(name) {
  * @returns {string}
  */
 function nextAvailableInitialiserName(stateRow) {
-  return getUniqueName(`${stateRow.name}_init`, new Set(props.rows.map((row) => row.name)))
+  return getUniqueName(initialiserNameOf(stateRow.name), new Set(props.rows.map((row) => row.name)))
 }
 
 /** Rows that can initialise a state, by cleaned units, so each state's picker avoids a full-table scan. */
@@ -745,23 +745,6 @@ defineExpose({ flushPendingRenames })
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.managed-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background-color: color-mix(in srgb, var(--p-primary-color, #3b82f6) 10%, transparent);
-  font-size: var(--dlg-fs-tiny);
-  color: var(--p-text-muted-color);
-}
-
-.managed-hint .pi {
-  font-size: 0.85em;
-  color: var(--p-primary-color, #3b82f6);
 }
 
 .name-cell {

@@ -2,25 +2,25 @@
  * Taking a piece already on the view out of where it is and putting it somewhere else: standing in another
  * compartment or on the view, or docked against a membrane's side. Each takes the validated pieces and where each is
  * drawn (layoutPieces' rects) and gives { pieces, id } (raw, for validatePieces) or { pieces: null, error }, as a
- * drop's apply does (see drops.js). Modules stay on the pieces they are on, which keep their ids.
+ * drop's apply does (see drop.js). Modules stay on the pieces they are on, which keep their ids.
  */
 
-import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
-import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
+import { LIMITS, containerIdOf, fail, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
+import { dockedParentOf, dockOnto, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
-import { dockShapeOf, isLumen, topologyOf } from './topology.js'
+import { dockFormOf, isLumen, topologyOf } from './topology.js'
+import { isAcross } from '../rects.js'
+import { clamp } from '../../../utils/misc.js'
 
-/** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
-const ZONE_INSET = 8
 /** How far from what it is moved out of a piece is put. */
 const OUT_GAP = 40
 
-const copy = writtenPieces
 const round = (value) => Math.round(value)
-const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
-const fail = (error) => ({ pieces: null, id: null, error })
+
+/** The kinds of piece that can be lifted and put somewhere else: what an image or anything within a piece is not. */
+const MOVABLE_KINDS = Object.freeze(['compartment', 'membrane', 'zone'])
 
 /** What a piece stands in, as it is written: a zone's compartment, another's parent; null for the view. */
 const containerOf = (piece) => containerIdOf(piece) ?? null
@@ -56,7 +56,7 @@ export function liftedWith(pieces, id, nameOf) {
     }
   } else if (piece?.kind === 'membrane') label = named(byId.get(topology.bulkOf(id))) ?? label
   if (piece?.kind === 'image') return { error: 'An image stays on the canvas: drag it to move it there.' }
-  if (!['compartment', 'membrane', 'zone'].includes(piece?.kind)) {
+  if (!MOVABLE_KINDS.includes(piece?.kind)) {
     return { error: 'Only a compartment, a cell or a process zone can be moved somewhere else.' }
   }
   const tops = piece.kind === 'membrane' ? topology.junctionGroupOf(piece.id) : [piece.id]
@@ -146,14 +146,14 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
   if (full) return fail(full)
   const corner = parent ? rects.get(parent) : { x: 0, y: 0 }
   if (!corner) return fail('That compartment has no place yet.')
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const root = raw.find((piece) => piece.id === lifted.root)
   if (root.kind === 'compartment') letGo(raw, root)
   leaveBehind(raw, lifted.ids)
   const enclosed = new Set(raw.flatMap((piece) => (lifted.ids.has(piece.id) && piece.encloses) || []))
   // Those lifted that stand in nothing lifted go to the new place; the rest follow what they stand in.
   const tops = raw.filter(
-    (piece) => lifted.ids.has(piece.id) && ['compartment', 'membrane', 'zone'].includes(piece.kind),
+    (piece) => lifted.ids.has(piece.id) && MOVABLE_KINDS.includes(piece.kind),
   )
   const framed = []
   for (const piece of tops) {
@@ -175,7 +175,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
     })
   }
   // Kept in from the top and left of what it stands in, all as far; that grows to hold it at its right and bottom.
-  const low = !parent ? LIMITS.at.min : isWithinPiece({ kind: lifted.kind }) ? ZONE_INSET : ROOM_INSIDE
+  const low = leastCornerOf(parent, lifted.kind)
   const nudge = (axis) => Math.max(0, low - Math.min(...framed.map(({ frame }) => frame[axis])))
   const [dx, dy] = [nudge('x'), nudge('y')]
   for (const { piece, frame } of framed) {
@@ -218,7 +218,7 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
     return fail(`${lifted.label} can’t run across the mouth of a fold inside the membrane.`)
   }
   const bulk = topologyOf(pieces).bulkOf(on)
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const root = raw.find((piece) => piece.id === id)
   const membrane = raw.find((piece) => piece.id === on)
   // As far as it was seen to reach, where it was docked already: not the strip that ran in under a membrane.
@@ -235,15 +235,13 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   leaveBehind(raw, lifted.ids)
   delete root.frame
   if (rect) {
-    const reach = side === 'top' || side === 'bottom' ? rect.height : rect.width
+    const reach = isAcross(side) ? rect.height : rect.width
     root.depth = round(clamp(reach, LIMITS.depth.min, LIMITS.depth.max))
   }
-  root.docks = [{ on, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }]
-  const parent = face === 'inside' ? (bulk ?? membrane.parent) : membrane.parent
+  root.docks = [dockOnto(membrane, validated, { side, face, from, to }, id, root.label, bulk)]
+  const parent = dockedParentOf(membrane, face, bulk)
   if (parent) root.parent = parent
   else delete root.parent
-  if (face === 'inside' && !bulk) membrane.encloses.push(id)
-  cutStretch(membrane, validated, side, from, to, id, root.label)
   refluxTubes(raw, lifted.ids)
   rehomeLumens(raw)
   return { pieces: raw, id }
@@ -282,21 +280,18 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const docks = compartment?.docks ?? []
   if (!docks.length) return null
   const name = nameOf?.(id) || compartment.label
-  const shape = dockShapeOf(compartment, byId)
+  const { shape, host, face, sides, band } = dockFormOf(compartment, byId)
   const holdsZones =
-    shape === 'gap' || (shape === 'ring' && docks.some((dock) => dock.side === 'top' || dock.side === 'bottom'))
+    shape === 'gap' || (shape === 'ring' && docks.some((dock) => isAcross(dock.side)))
   if (holdsZones && kind === 'zone') return null
   const holds = holdsZones ? 'can hold only process zones' : 'can’t hold other pieces'
-  const isOutside = docks.every((dock) => dock.face === 'outside')
-  const sides = new Set(docks.map((dock) => dock.side))
-  const hosts = new Set(docks.map((dock) => dock.on))
   const between = `${name} lies between what it is against, and ${holds}.`
   if (isLumen(compartment, byId)) return `${name} fills a fold, and can’t hold other pieces.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
-  if (!isOutside && docks.some((dock) => dock.face === 'outside')) return between
+  if (!face) return between
   // Along the same side of several cells it is a band over them, which reaches as far out as it needs to.
-  if (hosts.size > 1) return isOutside && sides.size === 1 ? null : between
-  if (isOutside && sides.size > 1) return `${name} runs round its cell, and ${holds}.`
+  if (!host) return band ? null : between
+  if (face === 'outside' && sides.size > 1) return `${name} runs round its cell, and ${holds}.`
   return null
 }
 
@@ -311,7 +306,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
  */
 export function outOf(pieces, id, nameOf) {
   const lifted = liftedWith(pieces, id, nameOf)
-  if (lifted.error || isWithinPiece({ kind: lifted.kind })) return null
+  if (lifted.error || isWithinKind(lifted.kind)) return null
   const within = pieces.find((piece) => piece.id === standingIn(pieces, lifted.root))
   if (!within) return null
   return {

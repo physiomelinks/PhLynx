@@ -2,7 +2,7 @@
  * Runs a CellML model through libOpenCOR. The only module that touches libOpenCOR's API; the rest of the
  * app gets plain results.
  */
-import { buildAlgorithm, buildUniformTimeCourse, findSolverSettingsProblem, resolveSolverSettings } from './sedParameters'
+import { buildAlgorithm, buildUniformTimeCourse, findSolverSettingsProblem, findTimeCourseProblem, resolveSolverSettings } from './sedParameters'
 import { DEFAULT_READOUT, reduceSeries } from './sweepReadouts'
 
 // Above this, a run's results risk exhausting WebAssembly's 4 GB of memory.
@@ -160,20 +160,8 @@ function readResults(task, stoppedTimeCourse, pointCount) {
  * @param {Object} settings - Simulation settings.
  */
 export function checkSettings(settings) {
-  const { initialPoint, startingPoint, endingPoint, pointInterval } = settings
-  const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
-  if (![initialPoint, startingPoint, endingPoint, pointInterval].every(isNumber)) {
-    throw new SimulationError('Every time in the simulation settings needs a value.')
-  }
-  if (endingPoint <= startingPoint) throw new SimulationError('The simulation settings need an end after the start.')
-  if (pointInterval <= 0) throw new SimulationError('The simulation settings need a point interval above 0.')
-  if (pointInterval > endingPoint - startingPoint) {
-    throw new SimulationError('The point interval is longer than the time between the start and the end.')
-  }
-  if (initialPoint > startingPoint) throw new SimulationError('The initial time can’t be after the start.')
-
-  const solverProblem = findSolverSettingsProblem(settings)
-  if (solverProblem) throw new SimulationError(solverProblem)
+  const problem = findTimeCourseProblem(settings) ?? findSolverSettingsProblem(settings)
+  if (problem) throw new SimulationError(problem)
 }
 
 /**
@@ -546,37 +534,4 @@ export function createSimulationSession({ module: loc, cellml }) {
   }
 
   return { run, describe, dispose }
-}
-
-/**
- * Simulates a CellML model once with the given settings, in a session of its own.
- *
- * @param {Object} options
- * @param {Object} options.module - The libOpenCOR module (see libopencorLoader.js).
- * @param {string} options.cellml - The flattened CellML model.
- * @param {Object} options.settings - Simulation settings (simulationSettingsStore.simulationSettings).
- * @param {Function} [options.onProgress] - Called with the progress, from 0 to 1.
- * @returns {{promise: Promise<Object>, stop: Function}} As a session's run.
- */
-export function startSimulation({ module, cellml, settings, onProgress = () => {} }) {
-  let current = null
-  let isStopped = false
-  const promise = (async () => {
-    await Promise.resolve()
-    const session = createSimulationSession({ module, cellml })
-    try {
-      current = session.run({ settings, onProgress })
-      if (isStopped) current.stop()
-      return await current.promise
-    } finally {
-      session.dispose()
-    }
-  })()
-  return {
-    promise,
-    stop: () => {
-      isStopped = true
-      current?.stop()
-    },
-  }
 }

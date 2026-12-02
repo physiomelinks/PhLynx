@@ -15,6 +15,14 @@ export function valuePlaceholder(variableType) {
   return variableType === 'boundary_condition' ? 'Used if no connection supplies it' : 'Enter value...'
 }
 
+/**
+ * Checks whether a value is missing: undefined, null or ''. Whitespace counts as a value, unlike isBlank. The CellML
+ * build (utils/cellml.js) and scoped models read values this way, so a row holding only spaces is written out, while
+ * the parameter table calls the same row missing. Pick isBlank for what a user sees as no value.
+ *
+ * @param {*} val
+ * @returns {boolean}
+ */
 export function isEmpty(val) {
   return val === undefined || val === null || val === ''
 }
@@ -111,13 +119,23 @@ export function inferType(name, { states, assigned, voi, implicit }) {
   return 'constant'
 }
 
+/**
+ * The name PhLynx gives a new initialiser for a state.
+ *
+ * @param {string} name - The state's.
+ * @returns {string} `<state>_init`.
+ */
+export const initialiserNameOf = (name) => `${name}_init`
+
 // ── Values ───────────────────────────────────────────────────────────────────
 const NUMERIC_LITERAL = /^-?[\d.]+([eE][+-]?\d+)?$/
 
 export const isNumericLiteral = (value) => NUMERIC_LITERAL.test(String(value ?? '').trim())
 
 /**
- * Checks whether a value is empty once trimmed.
+ * Checks whether a value is empty once trimmed, so whitespace alone counts as no value, unlike isEmpty. The
+ * parameter table (parameterRows), instance sets and the CA export read values this way; see isEmpty for the CellML
+ * build, which doesn't.
  *
  * @param {*} value
  * @returns {boolean}

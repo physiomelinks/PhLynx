@@ -8,11 +8,11 @@ import {
   addPlotSelection,
   assignSelection,
   buildPlotConfig,
-  buildPlotVariableRows,
   choosePlotForUnits,
   createPlotXAxis,
   getPlotUnits,
   getNodePlotEntries,
+  isPlottableRow,
   movePlot,
   normaliseGroups,
   removePlot,
@@ -106,20 +106,9 @@ describe('buildPlotConfig', () => {
   })
 })
 
-describe('buildPlotVariableRows', () => {
-  it('lists every row, constants included, carrying an existing selection’s group', () => {
-    const rows = buildPlotVariableRows([createNode('b'), createNode('a')], new Map([['a::y', selectionOf('a', 'y', 'plot-2')]]))
-
-    expect(rows.map((row) => row.key)).toEqual(['a::k', 'a::x', 'a::y', 'b::k', 'b::x', 'b::y'])
-    expect(rows[2]).toMatchObject({ plot: true, groupId: 'plot-2', selected: false })
-    expect(rows[1]).toMatchObject({ plot: false, groupId: null })
-  })
-
-  it('lists a boundary condition, which plots its owner’s series', () => {
-    const node = createNode('a')
-    node.data.variables.push({ name: 'p_in', units: 'Pa', type: 'boundary_condition' })
-
-    expect(buildPlotVariableRows([node], new Map()).map((row) => row.key)).toContain('a::p_in')
+describe('isPlottableRow', () => {
+  it('plots a boundary condition, which plots its owner’s series', () => {
+    expect(isPlottableRow({ name: 'p_in', units: 'Pa', type: 'boundary_condition' })).toBe(true)
   })
 })
 

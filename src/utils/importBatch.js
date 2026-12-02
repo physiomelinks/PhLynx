@@ -3,6 +3,8 @@ import { processCellMLDataInBackground } from '../services/libcellml/cellmlImpor
 import { fileKeyFromPath } from './namespaces'
 import { normaliseConfig, parseMathRef } from './config'
 import { extensionOf } from './import'
+import { escapeHtml } from './escape'
+import { plural, listWithMore } from './text'
 
 const MAX_LISTED = 5
 
@@ -153,27 +155,8 @@ export function providesMissingModule(configs, status) {
   return configs.some((config) => status.missingResources.modules.has(`${config.module_type}:${config.module_subtype}`))
 }
 
-/**
- * Escapes text for the toast detail, which is rendered as HTML.
- * @param {string} text
- * @returns {string}
- */
-export function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-function pluralise(count, noun) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
 function formatList(items) {
-  const shown = items.slice(0, MAX_LISTED).map(escapeHtml).join(', ')
-  return items.length > MAX_LISTED ? `${shown} …and ${items.length - MAX_LISTED} more` : shown
+  return listWithMore(items.map(escapeHtml), MAX_LISTED, { more: ' …and ' })
 }
 
 /** Groups `{ name, reason }` items into one line per distinct reason. */
@@ -198,7 +181,7 @@ function formatReasonLines(prefix, items) {
  * @param {{ count: number, folderName: string }|null} [result.autoFill] - Files added from the connected folder.
  * @param {{ name: string, issues: string[] }[]} [result.importIssues] - Added CellML files with imports that
  *   could not be resolved.
- * @returns {{ type: string, title: string, message: string, duration: number }}
+ * @returns {{ type: string, title: string, message: string, html: true, duration: number }}
  */
 export function buildBatchSummary({
   placed = [],
@@ -212,9 +195,9 @@ export function buildBatchSummary({
 }) {
   const lines = []
   const addedParts = []
-  if (placed.length) addedParts.push(pluralise(placed.length, 'file'))
+  if (placed.length) addedParts.push(plural(placed.length, 'file'))
   if (autoFill?.count) {
-    addedParts.push(`${pluralise(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
+    addedParts.push(`${plural(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
   }
   if (addedParts.length) lines.push(`Added ${addedParts.join(' and ')}.`)
 
@@ -260,6 +243,7 @@ export function buildBatchSummary({
     type,
     title,
     message: lines.join('<br>'),
+    html: true,
     duration: type === 'success' ? 3000 : 6000,
   }
 }

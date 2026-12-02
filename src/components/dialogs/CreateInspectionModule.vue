@@ -83,7 +83,7 @@
             <div v-if="nodeSearchOpen && nodeSearch" class="search-suffix-content">
               <div class="search-suffix-header">
                 <span class="search-match-count">
-                  {{ matchingNodeOptions.length }} match{{ matchingNodeOptions.length !== 1 ? 'es' : '' }}
+                  {{ plural(matchingNodeOptions.length, 'match', 'matches') }}
                 </span>
               </div>
               <ul v-if="matchingNodeOptions.length > 0" class="search-match-list">
@@ -213,7 +213,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import { sanitiseName } from '../../utils/identifiers'
+import { sanitiseName, uniqueName } from '../../utils/identifiers'
 
 import Accordion from 'primevue/accordion'
 import AccordionTab from 'primevue/accordiontab'
@@ -226,6 +226,7 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 
 import SanitisedInput from '../SanitisedInput.vue'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -417,24 +418,14 @@ const existingNames = computed(() => {
 })
 
 const defaultName = computed(() => {
-  const base = 'inspection_module'
   const taken = new Set(existingNames.value)
-
-  if (!taken.has(base.toLowerCase())) {
-    return base
-  }
-
-  let counter = 1
-  while (taken.has(`${base}_${counter}`.toLowerCase())) {
-    counter++
-  }
-  return `${base}_${counter}`
+  return uniqueName('inspection_module', (name) => taken.has(name.toLowerCase()))
 })
 
 const isNameDuplicate = computed(() => {
   const input = sanitiseName(moduleName.value)
   if (!input) return false // Empty string falls back to defaultName, which is guaranteed unique
-  return existingNames.value.includes(input)
+  return existingNames.value.includes(input.toLowerCase())
 })
 
 // ── Selection / validation ──────────────────────────────────────────────────

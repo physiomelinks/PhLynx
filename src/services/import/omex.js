@@ -2,14 +2,15 @@ import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { isModuleConfigFile, isPhlynxFlowSnapshotFile, isSimulationJsonFile } from './omexClassifiers'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
+import { cellmlFileNameProblem } from '../../utils/namespaces'
+import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
+import { parseXml } from '../../utils/xmlDom'
 
 // Where exports made before libOpenCOR resolved imports kept a flattened copy of the modular model, which their SED-ML
 // runs. Read only, to load those archives.
 const FLATTENED_FOLDER = 'flattened'
 
 const jsonMimeTypeRegex = /^application\/(?:json|.+\+json)$/i
-const CELLML_FORMAT = 'http://identifiers.org/combine.specifications/cellml'
-const SEDML_FORMAT = 'http://identifiers.org/combine.specifications/sed-ml'
 
 /**
  * Picks the model CellML: the only one, the one master, or else the one the SED-ML's models use, as a PhLynx export
@@ -50,8 +51,8 @@ export function validateCellmlEntries(cellmlEntries, modelSources = []) {
  * @returns {string[]}
  */
 export function readSedmlModelSources(sedmlText, sedmlLocation) {
-  const document = new DOMParser().parseFromString(sedmlText, 'application/xml')
-  if (document.getElementsByTagName('parsererror')[0]) return []
+  const document = parseXml(sedmlText)
+  if (!document) return []
 
   const folder = sedmlLocation.includes('/') ? sedmlLocation.slice(0, sedmlLocation.lastIndexOf('/') + 1) : ''
   return Array.from(document.getElementsByTagName('*'))
@@ -72,15 +73,15 @@ export function readSedmlModelSources(sedmlText, sedmlLocation) {
  * @returns {Set<string>}
  */
 export function readComponentImports(cellmlText, cellmlLocation) {
-  const document = new DOMParser().parseFromString(cellmlText, 'application/xml')
-  if (document.getElementsByTagName('parsererror')[0]) return new Set()
+  const document = parseXml(cellmlText)
+  if (!document) return new Set()
 
   const folder = cellmlLocation.includes('/') ? cellmlLocation.slice(0, cellmlLocation.lastIndexOf('/') + 1) : ''
   return new Set(
     Array.from(document.getElementsByTagName('*'))
       .filter((element) => element.localName === 'import')
       .filter((element) => Array.from(element.children).some((child) => child.localName === 'component'))
-      .map((element) => element.getAttribute('xlink:href') ?? element.getAttributeNS('http://www.w3.org/1999/xlink', 'href'))
+      .map((element) => element.getAttribute('xlink:href') ?? element.getAttributeNS(XLINK_NS, 'href'))
       .filter(Boolean)
       .map((href) => folder + (href.startsWith('./') ? href.slice(2) : href)),
   )
@@ -93,13 +94,20 @@ export function readComponentImports(cellmlText, cellmlLocation) {
  * @param {JSZip} archive
  * @param {string[]} locations
  * @param {{ addUnitsFile: Function }} libraryStore
- * @returns {Promise<string[]>} The names of the units files added.
+ * @returns {Promise<{added: string[], refused: string[]}>} The names of the units files added, and why any whose
+ *   names a CellML export couldn't write were left out.
  */
 export async function registerArchiveUnits(archive, locations, libraryStore) {
   const added = []
+  const refused = []
   for (const location of locations ?? []) {
     const file = archive.file(location)
     if (!file) continue
+    const refusal = cellmlFileNameProblem(location)
+    if (refusal) {
+      refused.push(refusal)
+      continue
+    }
 
     const result = await processCellMLDataInBackground(await file.async('string'))
     if (result.type !== 'success' || !result.units.count) continue
@@ -108,7 +116,7 @@ export async function registerArchiveUnits(archive, locations, libraryStore) {
     libraryStore.addUnitsFile({ componentFile, model: result.units.model })
     added.push(componentFile)
   }
-  return added
+  return { added, refused }
 }
 
 export const extractOmexArchive = async (importPayload, updateProgress) => {
@@ -150,17 +158,15 @@ export const importOmexFile = async (payload, updateProgress) => {
   }
 
   const manifestText = await manifestFile.async('string')
-  const manifestDocument = new DOMParser().parseFromString(manifestText, 'application/xml')
-  const parserError = manifestDocument.getElementsByTagName('parsererror')[0]
+  const manifestDocument = parseXml(manifestText)
 
-  if (parserError) {
+  if (!manifestDocument) {
     throw new Error('Invalid OMEX file: manifest.xml is not valid XML')
   }
 
   const rootElement = manifestDocument.documentElement
-  const expectedNamespace = 'http://identifiers.org/combine.specifications/omex-manifest'
 
-  if (rootElement?.localName !== 'omexManifest' || rootElement?.namespaceURI !== expectedNamespace) {
+  if (rootElement?.localName !== 'omexManifest' || rootElement?.namespaceURI !== OMEX_MANIFEST_NS) {
     throw new Error('Invalid OMEX file: manifest.xml is not a valid omexManifest')
   }
 
@@ -176,7 +182,7 @@ export const importOmexFile = async (payload, updateProgress) => {
   // Each entry's manifest format, so a file kept as an extra keeps it.
   const formats = {}
 
-  for (const contentElement of rootElement.getElementsByTagNameNS(expectedNamespace, 'content')) {
+  for (const contentElement of rootElement.getElementsByTagNameNS(OMEX_MANIFEST_NS, 'content')) {
     let location = contentElement.getAttribute('location')
     const format = contentElement.getAttribute('format')
 
@@ -193,18 +199,18 @@ export const importOmexFile = async (payload, updateProgress) => {
     }
 
     const fileObject = archive.file(location)
-    if (location !== '.' && !fileObject) {
+    if (!fileObject) {
       throw new Error(`Invalid OMEX file: manifest.xml references missing file "${location}"`)
     }
 
     formats[location] = format
 
-    if (format === CELLML_FORMAT) {
+    if (format === COMBINE_FORMATS.cellml) {
       foundFiles.cellmls.push({ location, isMaster: contentElement.getAttribute('master') === 'true' })
       continue
     }
 
-    if (format === SEDML_FORMAT) {
+    if (format === COMBINE_FORMATS.sedml) {
       foundFiles.sedml = location
       continue
     }
@@ -231,7 +237,7 @@ export const importOmexFile = async (payload, updateProgress) => {
 
     if (isAnnotationCandidate(location, format)) {
       const text = await fileObject.async('string')
-      const annotation = await classifyAnnotationEntry(location, format, text)
+      const annotation = classifyAnnotationEntry(location, text)
       if (annotation?.kind === 'generated') continue
       if (annotation?.kind === 'sidecar') {
         foundFiles.annotations.sidecars.push({ location, mathRef: annotation.mathRef, text })

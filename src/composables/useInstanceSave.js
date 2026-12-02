@@ -41,6 +41,7 @@ import { isBlank } from '../utils/variables'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
 import { useCouplingContext } from './useCouplingContext'
 import { useNodeDataHistory } from './useNodeDataHistory'
+import { isSame } from '../utils/misc'
 
 const NODE_KEYS = ['name', 'variables', 'ports', 'mathRef', 'moduleRef', 'parameterisation', 'annotationOverlay']
 
@@ -484,7 +485,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     return {
       changed: () => (states.after = current()),
       library: {
-        isAt: (side) => JSON.stringify(current()) === JSON.stringify(states[side]),
+        isAt: (side) => isSame(current(), states[side]),
         restore: (side) => libraryStore.replaceModule(detachReactivity(states[side])),
       },
     }
@@ -530,7 +531,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     return {
       apply: () => simulationSettingsStore.setPlotConfig(plotAfter),
       library: {
-        isAt: (side) => JSON.stringify(current()) === JSON.stringify(states[side]),
+        isAt: (side) => isSame(current(), states[side]),
         restore: (side) =>
           simulationSettingsStore.setPlotConfig(replaceNodeSelections(simulationSettingsStore.plotConfig, id, states[side])),
       },

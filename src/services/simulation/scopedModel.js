@@ -3,7 +3,6 @@
  * reach them, flattened on their own. The whole model is the scope of every node.
  */
 import { resolveBoundaryValues, storeOptions, unitOptions } from '../export/boundaryValues'
-import { generateFlattenedModel } from '../../utils/cellml'
 import { generateFlattenedModelInBackground } from '../libcellml/modelBuilding'
 import { cyrb53 } from '../../utils/misc'
 import { couplingConflicts, variableTypes } from '../../utils/multiport'
@@ -11,6 +10,7 @@ import { couplingUnitConflicts } from '../../utils/couplingUnits'
 import { getHandleId } from '../../utils/handles'
 import { HANDLE_VARIANT } from '../../utils/constants'
 import { isEmpty } from '../../utils/variables'
+import { plural } from '../../utils/text'
 
 /**
  * Resolves a selection of nodes into a scope. Edges with both ends selected are kept; edges with one
@@ -303,28 +303,15 @@ export function applyParameterOverrides(scope, libraryStore, { rows = new Map(),
 }
 
 /**
- * Flattens a scope into a standalone CellML model. A boundary condition nothing supplies and without a
- * value of its own is set to 0; checkScope lists them in `zeroedBoundaries`.
+ * Flattens a scope into a standalone CellML model, in the libCellML worker. A boundary condition nothing supplies
+ * and without a value of its own is set to 0; checkScope lists them in `zeroedBoundaries`.
  *
  * @param {ReturnType<typeof resolveScope>} scope
  * @param {Object} libraryStore
  * @param {{check?: boolean}} [options] - See generateFlattenedModel; a simulation run skips the check, since
  *   libOpenCOR checks the model and reports its issues.
- * @returns {Blob} The flattened CellML model.
- * @throws {Error} When the scope can't be flattened; run checkScope first for a readable report.
- */
-export function buildScopedModel(scope, libraryStore, options = {}) {
-  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
-  return generateFlattenedModel(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
-}
-
-/**
- * Flattens a scope as buildScopedModel does, in the libCellML worker.
- *
- * @param {ReturnType<typeof resolveScope>} scope
- * @param {Object} libraryStore
- * @param {{check?: boolean}} [options]
- * @returns {Promise<string>} The flattened CellML model; rejects as buildScopedModel throws.
+ * @returns {Promise<string>} The flattened CellML model; rejects when the scope can't be flattened (run checkScope
+ *   first for a readable report).
  */
 export async function buildScopedModelInBackground(scope, libraryStore, options = {}) {
   const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
@@ -387,7 +374,6 @@ export function buildScopeSignature(scope, libraryStore) {
  */
 export function summariseScopeReport(report) {
   const variable = ({ nodeName, variableName }) => `"${nodeName}.${variableName}"`
-  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
   const errors = [
     ...report.errors,

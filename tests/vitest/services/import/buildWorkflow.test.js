@@ -53,3 +53,35 @@ describe('buildWorkflowGraph parameter sets', () => {
     expect(pendingInstances[0].data.variables[0].value).toBe('1')
   })
 })
+
+describe('buildWorkflowGraph missing modules', () => {
+  it('leaves out a row whose module the library lacks, and says so, rather than failing', () => {
+    const rows = [
+      { ...instance('a'), out_instances: 'ghost' },
+      { ...instance('ghost'), module_type: 'pump', module_subtype: 'missing', inp_instances: 'a' },
+      instance('b'),
+    ]
+
+    const { pendingInstances, pendingEdges, problems } = buildWorkflowGraph(rows, modules, () => null, [])
+
+    expect(pendingInstances.map((node) => node.data.name)).toEqual(['a', 'b'])
+    expect(pendingEdges).toEqual([])
+    expect(problems).toEqual(['ghost: no module pump:missing is loaded.'])
+  })
+
+  it('leaves out a row whose module several namespaces define, naming them', () => {
+    const inTwo = new Map([
+      ['compartment:lumen:one', { ...modules.get('compartment:lumen'), moduleRef: 'compartment:lumen:one' }],
+      ['compartment:lumen:two', { ...modules.get('compartment:lumen'), moduleRef: 'compartment:lumen:two' }],
+    ])
+
+    const { pendingInstances, problems } = buildWorkflowGraph([instance('a')], inTwo, () => null, [])
+
+    expect(pendingInstances).toEqual([])
+    expect(problems).toEqual(['a: compartment:lumen is defined in several namespaces (one, two).'])
+  })
+
+  it('has no problems when every module is found', () => {
+    expect(buildWorkflowGraph([instance('a')], modules, () => null, []).problems).toEqual([])
+  })
+})

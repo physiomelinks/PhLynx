@@ -15,7 +15,7 @@ except ImportError:
     from fixtures import node, use_default_timeouts, workspace_url
 
 
-# Automated browsers skip the isolation service worker unless they opt in (see index.html).
+# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
 OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
 # A short simulation, so the test doesn't wait on the default 10 s of model time.
 SHORTEN_SIMULATION = (

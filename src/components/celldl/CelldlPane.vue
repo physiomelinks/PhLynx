@@ -112,6 +112,8 @@ import { useCelldlEditorHost } from '../../composables/useCelldlEditorHost'
 import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
 import { variableForElement } from '../../services/celldl/elements'
 import { issueItems } from '../../services/celldl/issues'
+import { plural } from '../../utils/text'
+import { readStored, writeStored } from '../../utils/storage'
 
 const props = defineProps({
   /** The instance's variable rows, which an element's variable must have to be plotted. */
@@ -147,7 +149,6 @@ const liveState = computed(() => {
   return result.warnings.length ? 'warnings' : 'ok'
 })
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 const liveStatus = computed(() => {
   const result = live.result.value
@@ -229,27 +230,16 @@ const REORGANISE_MODE_KEY = 'phlynx.celldl.reorganiseMode'
 /** How long a reorganise's outcome shows in the status line. */
 const REORGANISE_NOTE_MS = 8000
 
-function storedMode() {
-  try {
-    return window.localStorage.getItem(REORGANISE_MODE_KEY)
-  } catch {
-    return null
-  }
-}
-
 /** The editor's Reorganise modes; none until it says what it can do. */
 const modes = computed(() => host.reorganiseState.value.modes)
-const chosenMode = ref(storedMode())
+const chosenMode = ref(readStored(REORGANISE_MODE_KEY))
 /** The mode chosen, or the editor's first for none, or for one it no longer has. */
 const reorganiseMode = computed({
   get: () => (modes.value.some((mode) => mode.id === chosenMode.value) ? chosenMode.value : modes.value[0]?.id ?? null),
   set: (id) => {
     chosenMode.value = id
-    try {
-      window.localStorage.setItem(REORGANISE_MODE_KEY, id)
-    } catch {
-      // Not remembered, e.g. in a private window.
-    }
+    // Not remembered when storage is unavailable, e.g. in a private window.
+    writeStored(REORGANISE_MODE_KEY, id)
   },
 })
 const modeDescription = computed(() => modes.value.find((mode) => mode.id === reorganiseMode.value)?.description ?? '')

@@ -6,7 +6,7 @@ import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
-import { NO_SKIN } from '../../../../src/services/bioView/skinRegistry.js'
+import { NO_SKIN } from '../../../../src/services/bioView/skinContext.js'
 import { TONES } from '../../../../src/services/bioView/pieces/constants.js'
 
 const nodes = ref([])

@@ -69,6 +69,27 @@ export function resolveSolverSettings(settings) {
 }
 
 /**
+ * Finds what stops the settings from describing a time course to run, if anything: numbers throughout, an end after
+ * the start, a positive point interval no longer than the course, and an initial time no later than the start.
+ *
+ * @param {Object} settings - Simulation settings.
+ * @returns {string|null} The problem, or null when there is none.
+ */
+export function findTimeCourseProblem(settings) {
+  const { initialPoint, startingPoint, endingPoint, pointInterval } = settings
+  if (![initialPoint, startingPoint, endingPoint, pointInterval].every(Number.isFinite)) {
+    return 'Every time in the simulation settings needs a value.'
+  }
+  if (endingPoint <= startingPoint) return 'The simulation settings need an end after the start.'
+  if (pointInterval <= 0) return 'The simulation settings need a point interval above 0.'
+  if (pointInterval > endingPoint - startingPoint) {
+    return 'The point interval is longer than the time between the start and the end.'
+  }
+  if (initialPoint > startingPoint) return 'The initial time can’t be after the start.'
+  return null
+}
+
+/**
  * Finds what stops the solver settings from being used, if anything. A setting a settings object lacks
  * takes its default, but one cleared in Simulation Settings (null) needs a value.
  *
@@ -79,18 +100,17 @@ export function findSolverSettingsProblem(settings) {
   const solver = SOLVERS[resolveSolverSettings(settings).solver]
   if (!solver) return `The simulation settings name a solver PhLynx doesn’t know: ${settings.solver}.`
   const value = (name) => (settings?.[name] === undefined ? DEFAULT_SOLVER_SETTINGS[name] : settings[name])
-  const isNumber = (candidate) => typeof candidate === 'number' && Number.isFinite(candidate)
   const timeStep = value('timeStep')
-  if (solver.isFixedStep) return isNumber(timeStep) && timeStep > 0 ? null : `${solver.label} needs a time step above 0.`
+  if (solver.isFixedStep) return Number.isFinite(timeStep) && timeStep > 0 ? null : `${solver.label} needs a time step above 0.`
   const relativeTolerance = value('relativeTolerance')
   const absoluteTolerance = settings?.absoluteTolerance === undefined ? relativeTolerance : settings.absoluteTolerance
   const maxSteps = value('maxSteps')
-  if (!isNumber(relativeTolerance) || relativeTolerance <= 0) return 'CVODE needs a relative tolerance above 0.'
-  if (!isNumber(absoluteTolerance) || absoluteTolerance <= 0) return 'CVODE needs an absolute tolerance above 0.'
+  if (!Number.isFinite(relativeTolerance) || relativeTolerance <= 0) return 'CVODE needs a relative tolerance above 0.'
+  if (!Number.isFinite(absoluteTolerance) || absoluteTolerance <= 0) return 'CVODE needs an absolute tolerance above 0.'
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_SOLVER_STEPS) {
     return `CVODE needs a maximum number of steps from 1 to ${MAX_SOLVER_STEPS}.`
   }
-  if (!isNumber(timeStep) || timeStep < 0) return 'CVODE needs a maximum step of 0 or more; 0 means no limit.'
+  if (!Number.isFinite(timeStep) || timeStep < 0) return 'CVODE needs a maximum step of 0 or more; 0 means no limit.'
   return null
 }
 

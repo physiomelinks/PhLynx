@@ -3,17 +3,10 @@
  * writes: the caller applies the plan as one undo step.
  */
 
-import {
-  SYMBOL_HEIGHT,
-  SYMBOL_WIDTH,
-  MEMBRANE_BAND_HALF,
-  facetSlots,
-  foldPocket,
-  foldPoint,
-  leafletDistance,
-} from './geometry.js'
+import { MEMBRANE_BAND_HALF, facetSlots, foldPocket, foldPoint, leafletDistance } from './geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, FACET_BAND } from './metrics.js'
 import { processSize } from './layout.js'
-import { FACET_BAND } from './metrics.js'
+import { between, contains, inwardFrom } from './rects.js'
 import { facetById } from './shape.js'
 
 /**
@@ -27,8 +20,6 @@ const PLACEMENT_KEYS = ['position', ...RETIRED_KEYS]
 
 /** Fields binding to a site clears: the site places the node instead, and a slot gives its own order. */
 const BIND_CLEARS = ['position', 'order', ...RETIRED_KEYS]
-
-export { FACET_BAND } from './metrics.js'
 
 /** Which area wins where several hold the drop point: the most specific first. */
 const AREA_PRIORITY = ['process', 'membrane', 'cell', 'compartment']
@@ -46,11 +37,25 @@ export function patchBioView(bioView, patch) {
   return Object.fromEntries(Object.entries({ ...bioView, ...patch }).filter(([, value]) => value !== undefined))
 }
 
+/**
+ * Gives a node of a flow its bioView, or takes it away.
+ *
+ * @param {{findNode: Function, updateNodeData: Function}} flow - A vue-flow instance.
+ * @param {string} id
+ * @param {Object|undefined} bioView - Undefined to remove it.
+ */
+export function writeBioView(flow, id, bioView) {
+  const node = flow.findNode(id)
+  if (!node) return
+  const { bioView: _, ...rest } = node.data
+  flow.updateNodeData(id, bioView === undefined ? rest : { ...rest, bioView }, { replace: true })
+}
+
 /** Whole flow units, so a saved workspace holds no rounding noise from the screen. */
 export const whole = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })
 
 /**
- * The nodes in one row of a template's slot site as now drawn, in slot order.
+ * The nodes in one row of a slot site as now drawn, in slot order.
  *
  * @param {Map<string, Object>} layout
  * @param {string} ref - The site.
@@ -64,7 +69,7 @@ function rowOf(layout, ref) {
 }
 
 /**
- * Renumbers a template slot row with one node gone from it.
+ * Renumbers a slot row with one node gone from it.
  *
  * @param {Map<string, Object>} layout
  * @param {string|null} ref
@@ -93,11 +98,11 @@ function cardsRect(slots, size) {
 }
 
 /**
- * Gives every template site as somewhere to drop: each slot of a facet or process area, taken (a drop goes
+ * Gives every site of the pieces as somewhere to drop: each slot of a facet or process area, taken (a drop goes
  * before its occupant) or spare (a drop goes last), and each area: a process area, a cell's membrane (the ring
  * along its outline), a cell's inside and a compartment.
  *
- * @param {Array<Object>} sites - From layoutPhysiology.
+ * @param {Array<Object>} sites - From layoutPieces.
  * @param {string|null} [dragged] - A node being dragged: it leaves its own row, so the row's slots are where
  *   the rest are drawn and dropping it back where it was is no move.
  * @returns {Array<Object>} Each { type: 'slot'|'area', ref, role, kind, label, occupant, occupants, key } with,
@@ -128,7 +133,7 @@ export function dropSites(sites, dragged = null) {
       const own = site.process ? null : facetById(site.shape, site.facet)
       const facet = site.process
         ? { ...(site.symbol && { symbol: true }) }
-        : { edge: own?.edge, cellRect: site.cellRect, ...(own?.fold && { foldRect: foldReach(site.cellRect, own) }) }
+        : { edge: own?.edge, cellRect: site.cellRect, ...(own?.fold && { foldRect: foldBounds(site.cellRect, own) }) }
       slots.forEach((slot, order) =>
         targets.push({
           ...base,
@@ -169,22 +174,12 @@ export function dropSites(sites, dragged = null) {
  * @param {Object} facet - The fold, from the cell's shape.
  * @returns {{x: number, y: number, width: number, height: number}}
  */
-function foldReach(rect, facet) {
+function foldBounds(rect, facet) {
   const { edge, at, half, depth } = foldPocket(rect, facet)
   const reach = half + MEMBRANE_BAND_HALF
   const a = foldPoint(rect, edge, at - reach, 0)
   const b = foldPoint(rect, edge, at + reach, depth + MEMBRANE_BAND_HALF)
-  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }
-}
-
-const contains = (rect, { x, y }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
-
-/** How far inside a rect a point is from one of its edges. */
-function depthFrom(rect, edge, { x, y }) {
-  if (edge === 'top') return y - rect.y
-  if (edge === 'bottom') return rect.y + rect.height - y
-  if (edge === 'left') return x - rect.x
-  return rect.x + rect.width - x
+  return between(a, b)
 }
 
 /** Whether a point is on a cell's membrane: within its band either side of the rounded outline. */
@@ -223,7 +218,7 @@ function bandSlot(targets, point) {
   let best = null
   for (const target of targets) {
     if (target.type !== 'slot' || !target.edge || !target.cellRect || !inCell(target.cellRect, point)) continue
-    const depth = depthFrom(target.cellRect, target.edge, point)
+    const depth = inwardFrom(target.cellRect, target.edge, point)
     if (depth > FACET_BAND) continue
     const distance = Math.hypot(target.x - point.x, target.y - point.y)
     if (!best || depth < best.depth || (depth === best.depth && distance < best.distance))
@@ -286,7 +281,7 @@ export function nearestSite(targets, point, snap = 60, { areas = true, membrane 
 }
 
 /**
- * Plans binding a node to a template site. On a slot it takes that slot and the rest of the row moves along;
+ * Plans binding a node to a site of the pieces. On a slot it takes that slot and the rest of the row moves along;
  * on a process area it goes at the end of the row. A one-module site's occupant is left for the caller to delete in
  * the same step (see replacedOccupant): a compartment, membrane or tube is its module, so the one there is replaced,
  * never set loose. The row the node left closes up.
@@ -334,8 +329,11 @@ export function replacedOccupant(site, id) {
 /** The fields that unbind a node: no site or order, so its annotations say what it is. */
 const UNBOUND = Object.freeze(Object.fromEntries(['site', 'order', ...RETIRED_KEYS].map((key) => [key, undefined])))
 
+/** A node's bioView unbound from its site (see UNBOUND), and clear of the fields placement no longer writes. */
+export const clearedOfSite = (bioView) => patchBioView(bioView, UNBOUND)
+
 /**
- * Plans unbinding a node from its template site: its row closes up, and it is drawn as its annotations say, at the
+ * Plans unbinding a node from its site: its row closes up, and it is drawn as its annotations say, at the
  * given position.
  *
  * @param {Object} options
@@ -371,7 +369,7 @@ export function planRelayout(bioViews) {
 }
 
 /**
- * The nodes a node dropped on a template site connects to: whatever occupies the sites next to it.
+ * The nodes a node dropped on a site connects to: whatever occupies the sites next to it.
  *
  * @param {Array<Object>} targets - From dropSites.
  * @param {Array<{ref: string, relation: string}>} neighbours - The neighbouring sites (see topologyOf().neighbours).

@@ -17,6 +17,9 @@ import {
   TIME_UNITS,
 } from '../../utils/constants'
 import { isNumericLiteral } from '../../utils/variables'
+import { tryParseXml } from '../../utils/xmlDom'
+import { mathRefOf } from '../../utils/namespaces'
+import { unionFind } from '../../utils/unionFind'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -99,23 +102,15 @@ function buildVariableRow(name, units, sharedValue) {
  * @returns {Map<string, Map<string, string>>} Each constant's value, by component.
  */
 function findSharedConstants(mappings, ownedVars, constantValues) {
-  const parent = new Map()
-  const root = (key) => {
-    while (parent.get(key) !== key) key = parent.get(key)
-    return key
-  }
-  const add = (comp, name) => {
-    const key = JSON.stringify([comp, name])
-    if (!parent.has(key)) parent.set(key, key)
-    return key
-  }
-  for (const { comp1, var1, comp2, var2 } of mappings) parent.set(root(add(comp1, var1)), root(add(comp2, var2)))
+  const sets = unionFind()
+  const keyOf = (comp, name) => JSON.stringify([comp, name])
+  for (const { comp1, var1, comp2, var2 } of mappings) sets.union(keyOf(comp1, var1), keyOf(comp2, var2))
 
   const owners = new Map()
-  for (const key of parent.keys()) {
+  for (const key of [...sets.keys()]) {
     const [comp, name] = JSON.parse(key)
     if (!ownedVars.get(comp)?.has(name)) continue
-    const set = root(key)
+    const set = sets.find(key)
     owners.set(set, [...(owners.get(set) ?? []), { comp, name }])
   }
 
@@ -130,11 +125,9 @@ function findSharedConstants(mappings, ownedVars, constantValues) {
 }
 
 export function parseCellMLConnections(cellmlContent, componentFile) {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(cellmlContent, 'application/xml')
-  const parseError = doc.querySelector('parsererror')
-  if (parseError) {
-    throw new Error(`Failed to parse CellML XML: ${parseError.textContent}`)
+  const { doc, error } = tryParseXml(cellmlContent)
+  if (error !== null) {
+    throw new Error(`Failed to parse CellML XML: ${error}`)
   }
 
   const randomStr = Math.random().toString(36).slice(2, 11)
@@ -225,29 +218,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     allMappings.push(...validMappings.map(({ var1, var2 }) => ({ comp1, var1, comp2, var2 })))
 
     if (!pairInfoMap.has(pairKey)) {
-      let chosen = validMappings.find(({ var1, var2 }) => {
-        const o1 = componentOwnedVars.get(comp1)?.has(var1)
-        const o2 = componentOwnedVars.get(comp2)?.has(var2)
-        return (o1 && !o2) || (o2 && !o1)
-      }) ?? validMappings[0]
-
-      const { var1, var2 } = chosen
-      const owned1 = componentOwnedVars.get(comp1)?.has(var1)
-      const owned2 = componentOwnedVars.get(comp2)?.has(var2)
-
-      let canonicalLabel, ownerComp
-      if (owned1 && !owned2) {
-        canonicalLabel = var1
-        ownerComp = comp1
-      } else if (owned2 && !owned1) {
-        canonicalLabel = var2
-        ownerComp = comp2
-      } else {
-        canonicalLabel = [var1, var2].sort()[0]
-        ownerComp = canonicalLabel === var1 ? comp1 : comp2
-      }
-
-      pairInfoMap.set(pairKey, { canonicalLabel, ownerComp, comp1, comp2, mappings: validMappings })
+      pairInfoMap.set(pairKey, { comp1, comp2, mappings: validMappings })
       edgeSet.set(pairKey, { source: comp1, target: comp2 })
     }
   }
@@ -314,7 +285,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     }
     
     const moduleRef = `${compName}:${cellmlModuleSubtype}`
-    const mathRef = `${componentFile}:${compName}`
+    const mathRef = mathRefOf(componentFile, compName)
 
     // C. Build Vue Flow Node
     nodes.push({

@@ -315,6 +315,46 @@ describe('migrating the synthetic legacy workspace', () => {
     }
   })
 
+  it('keeps the handles of a node with more ports on a side than it has slots', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'original')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const migrated = migrateWorkspace(workspace)
+    const handles = migrated.flow.nodes.find((each) => each.data.name === 'original').data.handles
+    expect(Array.isArray(handles)).toBe(true)
+    // The five left slots take the first five ports; the right port still gets its slot.
+    expect(handles.filter((handle) => handle.side === 'left' && handle.type === 'target')).toHaveLength(5)
+    expect(handles.filter((handle) => handle.side === 'right' && handle.type === 'source')).toHaveLength(1)
+  })
+
+  it('gives the slots on a crowded side to the ports an edge uses first', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const spare = Array.from({ length: 6 }, (_, i) => ({ uid: `spare-${i}`, side: 'left', type: 'target', name: `spare${i}` }))
+    crowded.data.ports = [...spare, ...crowded.data.ports]
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const edge = migrated.flow.edges.find((each) => each.target === other.id)
+    const handle = other.data.handles.find((each) => `handle_${each.uid}` === edge.targetHandle)
+    expect(handle).toMatchObject({ side: 'left', type: 'target' })
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(5)
+  })
+
+  it('adds a handle for a connected port when its side has no slot left', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const template = workspace.flow.edges[0]
+    workspace.flow.edges = lefts.map((port) => ({ ...template, id: `e-${port.uid}`, targetHandle: `port_${port.uid}` }))
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const uids = new Set(other.data.handles.map((each) => `handle_${each.uid}`))
+    expect(migrated.flow.edges.map((each) => uids.has(each.targetHandle))).toEqual(Array(6).fill(true))
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(6)
+  })
+
   it('templateUserModules: gives each module made from the template its own moduleRef', () => {
     const migrated = migrateCase('templateUserModules')
     expect(moduleRefs(migrated)).toEqual({

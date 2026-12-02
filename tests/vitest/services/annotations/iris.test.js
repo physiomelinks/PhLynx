@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ownPlaceTerm,
   canonicalCurie,
   expandCurie,
   hasPrefix,
@@ -88,5 +89,13 @@ describe('takesSpecies', () => {
     expect(takesSpecies(OPB.electricalPotential)).toBe(false)
     expect(takesSpecies(OPB.chargeFlowRate)).toBe(false)
     expect(takesSpecies(null)).toBe(false)
+  })
+})
+
+describe('ownPlaceTerm', () => {
+  it('gives the place a self+ location names, and null for any other', () => {
+    expect(ownPlaceTerm('self+GO:0005886')).toBe('GO:0005886')
+    expect(ownPlaceTerm('self')).toBeNull()
+    expect(ownPlaceTerm('GO:0005737')).toBeNull()
   })
 })

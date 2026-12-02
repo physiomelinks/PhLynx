@@ -2,9 +2,18 @@ import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
 import { extractVariablesFromMath } from './cellml'
 import { parseMultiport } from './multiport'
-import { moduleRefOf, namespaceOfModuleRef } from './namespaces'
+import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 
+/**
+ * Splits a math ref into its file and component, as splitMathRef does.
+ *
+ * @param {string} mathRef - `file:component`.
+ * @returns {{ componentFile: string, componentName: string|undefined }} For a ref missing a part, what is either
+ *   side of its ':', or the whole ref as the file when it has none.
+ */
 export function parseMathRef(mathRef) {
+  const parts = splitMathRef(mathRef)
+  if (parts) return { componentFile: parts.file, componentName: parts.component }
   const [componentFile, componentName] = mathRef.split(':')
   return { componentFile, componentName }
 }

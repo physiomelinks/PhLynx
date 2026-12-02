@@ -3,8 +3,8 @@
  * pieces/pairing.js), since none is ever without a module. Each stands until a library module takes its place.
  */
 
-import { NEW_INSTANCE_MODULE_REF } from '../../utils/constants.js'
-import { sanitiseName } from '../../utils/identifiers.js'
+import { NEW_MODULE_REF } from '../../utils/constants.js'
+import { sanitiseName, uniqueName } from '../../utils/identifiers.js'
 import { isPlacementEdge } from './links.js'
 
 /**
@@ -16,7 +16,7 @@ import { isPlacementEdge } from './links.js'
  * @returns {boolean}
  */
 export function isPlaceholder(node, edges) {
-  if (node?.data?.moduleRef !== NEW_INSTANCE_MODULE_REF) return false
+  if (node?.data?.moduleRef !== NEW_MODULE_REF) return false
   return edges.filter((edge) => edge.source === node.id || edge.target === node.id).every(isPlacementEdge)
 }
 
@@ -32,10 +32,8 @@ export function placeholderName(label, taken) {
   const base = sanitiseName(label ?? '')
   if (!base) return null
   const used = new Set(taken)
-  let name = base
   // Numbered from 2, as the pieces' own labels are (Compartment, Compartment 2, …).
-  for (let n = 2; used.has(name); n++) name = `${base}_${n}`
-  return name
+  return uniqueName(base, (name) => used.has(name), { start: 2 })
 }
 
 /**

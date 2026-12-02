@@ -10,7 +10,7 @@
  * - speciesOrder: the species of a compartment's tokens in species mode, in the order the user dragged them into.
  */
 
-import { GO } from '../annotations/iris.js'
+import { GO, ownPlaceTerm } from '../annotations/iris.js'
 import { contextOfModule } from './skinContext.js'
 import { resolveSkin } from './skinRegistry.js'
 
@@ -23,7 +23,7 @@ import { resolveSkin } from './skinRegistry.js'
  * - region: a compartment outside a cell's bulk, such as a lumen or a vessel;
  * - none: nothing physiological is known, drawn as a card.
  */
-export const ROLES = ['membraneProtein', 'membrane', 'cytosol', 'cytosolic', 'region', 'none']
+const ROLES = ['membraneProtein', 'membrane', 'cytosol', 'cytosolic', 'region', 'none']
 
 /**
  * Gives the GO cellular components a sidecar puts its variables in, leaving out ones only on the
@@ -32,11 +32,11 @@ export const ROLES = ['membraneProtein', 'membrane', 'cytosol', 'cytosolic', 're
  * @param {Object|null} sidecar - From parseSidecar.
  * @returns {Set<string>}
  */
-export function goLocationsOf(sidecar) {
+function goLocationsOf(sidecar) {
   const locations = new Set()
   for (const { location } of sidecar?.variables ?? []) {
     if (!location || location === 'self') continue
-    locations.add(location.startsWith('self+') ? location.slice('self+'.length) : location)
+    locations.add(ownPlaceTerm(location) ?? location)
   }
   return locations
 }

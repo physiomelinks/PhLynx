@@ -6,13 +6,13 @@ import {
   previewDrop,
   resolveDrop,
   resolveExtraDock,
-} from '../../../../../src/services/bioView/pieces/drops.js'
+} from '../../../../../src/services/bioView/pieces/drop.js'
 import { addDock, removeDock } from '../../../../../src/services/bioView/pieces/edits.js'
 import { reachTo } from '../../../../../src/services/bioView/pieces/moves.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
-import { CELL_RADIUS } from '../../../../../src/services/bioView/geometry.js'
+import { CELL_RADIUS } from '../../../../../src/services/bioView/metrics.js'
 
 const valid = (raw) => {
   const { pieces, errors } = validatePieces(raw)

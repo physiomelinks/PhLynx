@@ -15,6 +15,7 @@ import {
   GENERATED_UNITS_FILE,
   PROTECTED_MATH_REFS,
   GHOST_MATH_REF,
+  NEW_MODULE_REF,
   STANDARD_UNITS,
 } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
@@ -219,7 +220,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     configs.forEach((config) => {
       if (!config.component_file || typeof config.component_file !== 'string') {
-        return totalAdded
+        return
       }
 
       const module = configModule(config, namespace)
@@ -783,18 +784,6 @@ export const useLibraryStore = defineStore('library', () => {
     ensureSet(toMathRef).add(moduleRef)
   }
 
-  // Replace a mathRef key, carrying its entire Set over
-  function updateMathRef(oldMathRef, newMathRef) {
-    if (!availableCollections.value.has(oldMathRef)) return
-
-    const existingSet = availableCollections.value.get(oldMathRef)
-    existingSet.forEach((moduleRef) => {
-      availableModules.value.get(moduleRef).mathRef = newMathRef
-    })
-    availableCollections.value.delete(oldMathRef)
-    availableCollections.value.set(newMathRef, existingSet)
-  }
-
   /**
    * Replaces a stored module in place, moving it to its math's collection if that changed.
    *
@@ -905,10 +894,6 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
-  function removeCollection(componentFile) {
-    delete availableCollections.value.get(componentFile)
-  }
-
   // TODO - move to a storage of units - currently store entire units files.
   /**
    * Adds a units file, or replaces the model of the file already under its name.
@@ -971,6 +956,8 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   const globalVariables = computed(() => globalConstants.value)
+  /** The library's new, empty module, which "New Module Here" and the Bio view's Module tile add; null until loaded. */
+  const newInstanceModule = computed(() => availableModules.value.get(NEW_MODULE_REF) ?? null)
 
   const availableUnitNames = computed(() => {
     const names = new Set([...STANDARD_UNITS, ...Object.keys(AFFINE_UNIT_CONVERSIONS)])
@@ -1034,21 +1021,17 @@ export const useLibraryStore = defineStore('library', () => {
     return new Set([...definitions].filter(([, parts]) => !parts.length).map(([name]) => name))
   })
 
-  function hasUnits(name) {
-    return availableUnitNames.value.has(name)
-  }
-
   return {
     // State
     availableCollections,
     availableMath,
-    mathHashIndex,
     availableModules,
     availableUnits,
     moduleAnnotations,
 
     // Derived State 
     globalVariables,
+    newInstanceModule,
     availableUnitNames,
     unitExpansions,
     builtInUnitExpansions,
@@ -1074,7 +1057,6 @@ export const useLibraryStore = defineStore('library', () => {
     loadState,
     removeModule,
     replaceModule,
-    removeCollection,
     removeGlobalConstant,
     removeMath,
     getMathEntry,
@@ -1082,7 +1064,6 @@ export const useLibraryStore = defineStore('library', () => {
     cleanupUnusedGlobalConstants,
     findMathRefByMath,
     getMathHashByRef,
-    getMathRefsByHash,
     getMathAnalysis,
     ensureMathAnalysis,
     getMathCheck,
@@ -1100,7 +1081,6 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Query
     getGlobalConstant,
-    hasUnits,
     getState,
   }
 })

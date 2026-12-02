@@ -21,8 +21,8 @@ export const isSimulationJsonFile = async (fileObject) => {
   }
 }
 
-// May not need this function, but leaving it here for now in case we want to check for Phlynx Flow Snapshot files in the future.
-export const isModuleConfigFile = async (fileObject, location = '') => {
+// Tells a Circulatory Autogen module config file, an array of entries with the module config fields.
+export const isModuleConfigFile = async (fileObject) => {
   if (!fileObject || typeof fileObject.async !== 'function') {
     return false
   }

@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 import { BUILT_IN_EDGE_APPEARANCE } from '../../../src/utils/constants.js'
 import {
-  buildUsedPortKeys,
   carryDrivesState,
   checkAndClaimCouplings,
   comparableCouplings,
@@ -214,7 +213,8 @@ describe('annotated ports', () => {
   })
 
   it('claim single connections by identity, naming the port by its variables', () => {
-    const used = buildUsedPortKeys([edge('e', 's', 'c', [{ sourcePort: sodium, targetPort: owner }])])
+    const used = new Set()
+    checkAndClaimCouplings('s', 'c', [{ sourcePort: sodium, targetPort: owner }], used)
     const free = checkAndClaimCouplings('s', 'd', [{ sourcePort: glucose, targetPort: owner }], new Set(used))
     expect(free.valid).toBe(true)
     const clash = checkAndClaimCouplings('s', 'd', [{ sourcePort: sodium, targetPort: owner }], new Set(used))

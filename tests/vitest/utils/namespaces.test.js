@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseModuleRef, uniqueModuleRef } from '../../../src/utils/config.js'
+import { parseMathRef, parseModuleRef, uniqueModuleRef } from '../../../src/utils/config.js'
 import {
   baseNameOf,
   describeFileKey,
@@ -9,6 +9,7 @@ import {
   findModule,
   flatFileNames,
   instanceArrayNamespaces,
+  mathRefOf,
   moduleRefLabel,
   moduleRefOf,
   namespaceOfFileKey,
@@ -19,6 +20,8 @@ import {
   renameModuleNamespace,
   resolveComponentFile,
   sanitiseNamespace,
+  splitMathRef,
+  cellmlFileNameProblem,
 } from '../../../src/utils/namespaces.js'
 
 describe('file keys', () => {
@@ -37,6 +40,36 @@ describe('file keys', () => {
     expect(namespaceOfFileKey('membrane.cellml')).toBeNull()
     expect(baseNameOf('cardiac_ap/membrane.cellml')).toBe('membrane.cellml')
     expect(sanitiseNamespace(' owner/repo:x ')).toBe('owner_repo_x')
+    // Nor what a CellML export can't write in the href that imports from it.
+    expect(sanitiseNamespace('R&D <"x">')).toBe('R_D __x_>')
+  })
+
+  it('refuse a CellML file name a CellML export could not write, naming the file', () => {
+    expect(cellmlFileNameProblem('cardiac_ap/membrane.cellml')).toBeNull()
+    expect(cellmlFileNameProblem("odd 'name' #2 é.cellml")).toBeNull()
+    for (const name of ['R&D.cellml', 'a<b.cellml', 'say "hi".cellml']) {
+      expect(cellmlFileNameProblem(`ns/${name}`)).toBe(
+        `${name} can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
+      )
+    }
+  })
+})
+
+describe('math refs', () => {
+  it('join a file key and a component, and split back at the last colon', () => {
+    expect(mathRefOf('repo/a.cellml', 'decay')).toBe('repo/a.cellml:decay')
+    expect(splitMathRef('repo/a.cellml:decay')).toEqual({ file: 'repo/a.cellml', component: 'decay' })
+    expect(splitMathRef('a:b:c')).toEqual({ file: 'a:b', component: 'c' })
+  })
+
+  it('split to null when a part is missing', () => {
+    for (const ref of ['a.cellml', ':decay', 'a.cellml:', '', null, undefined]) expect(splitMathRef(ref)).toBeNull()
+  })
+
+  it('read as a file and component name with parseMathRef, which keeps what a malformed ref holds', () => {
+    expect(parseMathRef('repo/a.cellml:decay')).toEqual({ componentFile: 'repo/a.cellml', componentName: 'decay' })
+    expect(parseMathRef('a.cellml')).toEqual({ componentFile: 'a.cellml', componentName: undefined })
+    expect(parseMathRef('a.cellml:')).toEqual({ componentFile: 'a.cellml', componentName: '' })
   })
 })
 

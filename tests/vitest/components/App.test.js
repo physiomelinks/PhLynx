@@ -297,6 +297,22 @@ describe('App', () => {
       wrapper.unmount()
     })
 
+    it('discards the edit on Escape even when the field blurs as it goes', async () => {
+      const { wrapper, store } = await mountApp('/')
+      store.setLastSaveName('Keep me')
+      await flushPromises()
+      const input = await startEditing(wrapper)
+      await input.setValue('Discarded')
+      const field = input.element
+      await input.trigger('keyup.esc')
+      // A browser blurs a focused field as it is removed, after Escape has ended the edit.
+      field.dispatchEvent(new Event('blur'))
+      await flushPromises()
+
+      expect(store.lastSaveName).toBe('Keep me')
+      wrapper.unmount()
+    })
+
     it('cancels without saving when the value is empty or only whitespace', async () => {
       const { wrapper, store } = await mountApp('/')
       store.setLastSaveName('Stays')

@@ -9,7 +9,7 @@ import { buildInstance } from '../../../src/services/import/buildWorkflow.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { generateFlattenedModel, processCellMLData } from '../../../src/utils/cellml.js'
 import { resolvePortCouplings } from '../../../src/utils/edges.js'
-import { applyParametersToNodes } from '../../../src/utils/parameters.js'
+import { applyParametersToNodes } from '../../../src/utils/parameters/applyValues.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 // A loaded parameter value never changes a row's type, so a connected boundary condition's value stays a fallback

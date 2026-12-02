@@ -8,7 +8,6 @@ import Papa from 'papaparse'
 
 import { createSliderDefinition, isSlidableRow } from './parameterSliders'
 
-export const PARAMS_FOR_ID_FORMAT = 'text/csv'
 export const PARAMS_FOR_ID_COLUMNS = ['vessel_name', 'param_name', 'param_type', 'min', 'max', 'name_for_plotting']
 const GLOBAL_VESSEL_NAME = 'global'
 const PARAM_TYPE = 'const'

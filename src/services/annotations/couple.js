@@ -28,7 +28,7 @@ const RELATIVE_LOCATIONS = [
  * @param {Array<Object>} [options.nodes] - Workspace nodes, which the location source prepares its places from.
  * @param {Object|null} [options.source] - The location source (see locationSources.js); without one no node is
  *   placed.
- * @param {Object} [options.data] - What the source reads, e.g. the template instances and definitions.
+ * @param {Object} [options.data] - What the source reads, e.g. the workspace's pieces.
  * @returns {{ sidecarFor: Function, nodes: Array<Object>, source: Object|null, prepared: Object|null,
  *   places: WeakMap }}
  */

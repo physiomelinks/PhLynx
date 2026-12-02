@@ -116,7 +116,7 @@
 
             <div v-if="field.limit" class="field-hint">
               <i class="pi pi-info-circle" />
-              Up to {{ field.limit }} file{{ field.limit === 1 ? '' : 's' }} allowed
+              Up to {{ plural(field.limit, 'file') }} allowed
             </div>
           </div>
         </div>
@@ -243,7 +243,6 @@ import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
 import { createDynamicFields, checkResourcesAreLoaded, getImportConfig } from '../utils/import'
 import {
   buildBatchSummary,
-  escapeHtml,
   fileKeyOfEntry,
   parseForRole,
   planBatchEntries,
@@ -255,6 +254,7 @@ import { createMapSource } from '../services/import/cellmlImports'
 import {
   NO_NAMESPACE,
   baseNameOf,
+  cellmlFileNameProblem,
   findModule,
   instanceArrayNamespaces,
   namespaceOfFileKey,
@@ -263,6 +263,7 @@ import {
 } from '../utils/namespaces'
 import { chooseTargetNamespace, configNamespace, planNamespaceImport } from '../services/import/namespaceImport'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -720,12 +721,14 @@ const isFieldReady = (fieldKey) => {
     return true
   }
 
+  // Not ready until checked; a check that lists nothing missing, as for a dialog of one kind of file, finds it ready.
+  const missing = importReadiness.value?.missingResources
   if (fieldKey === IMPORT_KEYS.MODULE_CONFIG) {
-    return !(importReadiness.value?.missingResources?.modules.size > 0 ?? true)
+    return Boolean(importReadiness.value) && (missing?.modules.size ?? 0) === 0
   }
 
   if (fieldKey === IMPORT_KEYS.CELLML_FILE) {
-    return !(importReadiness.value?.missingResources?.math.size > 0 ?? true)
+    return Boolean(importReadiness.value) && (missing?.math.size ?? 0) === 0
   }
 
   return true
@@ -868,7 +871,10 @@ async function parseEntries(entries, candidates, sourceEntries = entries) {
   const source = createMapSource(sourceEntries.map(({ file, path }) => [path ?? file.name, file]))
   for (const { file, path } of entries) {
     const result = await parseForRole(file, candidates, libraryStore, { path: path ?? file.name, source })
-    if (!result.error) {
+    const refusal = !result.error && result.field?.processUpload === 'cellml' ? cellmlFileNameProblem(file.name) : null
+    if (refusal) {
+      failed.push({ name: file.name, reason: refusal })
+    } else if (!result.error) {
       parsed.push({ ...result, file, path: path ?? file.name, fileKey: formKeyOf({ file, path }) })
     } else if (result.skip) {
       skipped.push({ name: file.name, reason: result.error })
@@ -982,7 +988,7 @@ function summarise(result) {
  * @param {boolean} [options.isSelection] - True for files picked with a field's Select button.
  */
 function importBatch(entries, options = {}) {
-  const text = `Sorting ${entries.length} file${entries.length === 1 ? '' : 's'}…`
+  const text = `Sorting ${plural(entries.length, 'file')}…`
   return withBusy(text, () =>
     withImportLock(async () => {
       try {
@@ -992,7 +998,7 @@ function importBatch(entries, options = {}) {
         showSummary({
           type: 'error',
           title: 'Import Error',
-          message: escapeHtml(`Something went wrong while sorting the files: ${error.message}`),
+          message: `Something went wrong while sorting the files: ${error.message}`,
         })
       }
     })
@@ -1115,7 +1121,7 @@ async function runAutoFillFromFolder() {
   } catch (error) {
     notify.error({
       title: 'Folder Import',
-      message: escapeHtml(error.message || 'Failed to read files from the connected folder.'),
+      message: error.message || 'Failed to read files from the connected folder.',
     })
     return null
   } finally {
@@ -1204,7 +1210,14 @@ const handleConfirm = async () => {
 
   await new Promise((resolve) => setTimeout(resolve, 50))
 
-  await commitStagedFiles()
+  try {
+    await commitStagedFiles()
+  } catch (error) {
+    // Nothing has been sent to import yet, so the dialog stays open with the files still staged.
+    isLoading.value = false
+    notify.error({ title: 'Import Failed', message: error.message })
+    return
+  }
 
   const importPayload = new Map()
   displayFields.value.forEach((field) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildGhostHandles, getHandleStyle, normaliseHandleSlots } from '../../../src/utils/handles'
+import { buildGhostHandles, getHandleId, getHandleStyle, normaliseHandleSlots, reorganiseHandles } from '../../../src/utils/handles'
 
 describe('handle layout', () => {
   it('keeps explicit side slots stable even when the handle array order changes', () => {
@@ -53,5 +53,36 @@ describe('handle layout', () => {
     expect(ghosts.filter((handle) => handle.side === 'top')).toHaveLength(6)
     expect(ghosts.filter((handle) => handle.side === 'right')).toHaveLength(5)
     expect(ghosts.filter((handle) => handle.side === 'bottom')).toHaveLength(7)
+  })
+})
+
+describe('reorganiseHandles', () => {
+  const handle = (uid, side, variant, slotIndex) => ({ uid, side, variant, slotIndex, port: { label: uid } })
+  const box = (id, x, y, handles) => ({ id, position: { x, y }, dimensions: { width: 100, height: 60 }, data: { name: id, handles } })
+
+  it('moves a handle to the side facing its neighbour, swapping with the central ghost there', () => {
+    const a = box('a', 0, 0, [handle('p', 'left', 'default', 1), ...['g0', 'g1', 'g2'].map((uid, i) => handle(uid, 'right', 'ghost', i)), handle('g3', 'left', 'ghost', 0)])
+    const b = box('b', 400, 0, [])
+    const p = a.data.handles[0]
+    reorganiseHandles([a, b], [{ source: 'a', target: 'b', sourceHandle: getHandleId(p), targetHandle: 'x' }])
+
+    const sides = Object.fromEntries(a.data.handles.map((h) => [h.uid, [h.side, h.slotIndex]]))
+    expect(sides).toEqual({ g1: ['left', 0], g3: ['left', 1], g0: ['right', 0], p: ['right', 1], g2: ['right', 2] })
+  })
+
+  it('orders a side’s active handles as their neighbours lie, centred among its ghosts', () => {
+    const p = handle('p', 'right', 'default', 0)
+    const q = handle('q', 'right', 'default', 1)
+    const a = box('a', 0, 200, [p, q, ...['g0', 'g1', 'g2'].map((uid, i) => handle(uid, 'right', 'ghost', i + 2))])
+    const high = box('high', 400, 100, [])
+    const low = box('low', 400, 300, [])
+    const edges = [
+      { source: 'a', target: 'low', sourceHandle: getHandleId(p), targetHandle: 'x' },
+      { source: 'a', target: 'high', sourceHandle: getHandleId(q), targetHandle: 'x' },
+    ]
+    reorganiseHandles([a, high, low], edges)
+
+    expect(a.data.handles.map((h) => h.uid)).toEqual(['g0', 'q', 'p', 'g1', 'g2'])
+    expect(a.data.handles.map((h) => h.slotIndex)).toEqual([0, 1, 2, 3, 4])
   })
 })

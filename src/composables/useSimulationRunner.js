@@ -22,7 +22,7 @@ import { FLOW_IDS } from '../utils/constants'
  *   instance an instance editor runs on its own, or none for the canvas selection; and whether the view only runs the
  *   whole model, as the simulation page, with no canvas to select from, does.
  * @returns {Object} The run state, `play`, `stop`, `keepCurrent`, `scopeMode`, `playScopeNodeIds` (what play
- *   simulates) and `statusLine`; `isOtherRun` says an instance editor shows another scope's results.
+ *   simulates) and `statusLine`; `isOutdated` also says an instance editor shows another scope's results.
  */
 export function useSimulationRunner({ instanceId = null, isWholeModelOnly = false } = {}) {
   const { nodes, edges, getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)

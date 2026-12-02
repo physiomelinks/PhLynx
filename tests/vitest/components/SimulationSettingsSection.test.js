@@ -56,6 +56,19 @@ describe('SimulationSettingsSection', () => {
     expect(store.simulationSettings.endingPoint).toBe(42)
   })
 
+  it('keeps a time course the simulator would refuse in the fields, saying why', async () => {
+    const store = useSimulationSettingsStore()
+    const before = store.simulationSettings.endingPoint
+    mountSection()
+    await wrapper.find('[data-testid="sim-settings-toggle"]').trigger('click')
+
+    const input = wrapper.find('[data-testid="side-ending-point"]')
+    await input.setValue('-5')
+    await input.trigger('blur')
+    expect(store.simulationSettings.endingPoint).toBe(before)
+    expect(wrapper.find('.settings-problem').text()).toBe('The simulation settings need an end after the start.')
+  })
+
   it('saves an absolute tolerance typed in scientific notation', async () => {
     const store = useSimulationSettingsStore()
     mountSection()

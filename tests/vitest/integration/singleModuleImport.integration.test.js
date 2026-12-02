@@ -84,6 +84,6 @@ describe('one-module CellML import', () => {
     expect(loaded).toBe(true)
     const nodes = canvas.addNodes.mock.calls[0][0]
     expect(nodes.map((n) => n.data.name)).toEqual(['decay'])
-    expect(canvas.prepareLayout).toHaveBeenCalledWith([], null, 1)
+    expect(canvas.prepareLayout).toHaveBeenCalledWith([], null, 1, null)
   })
 })

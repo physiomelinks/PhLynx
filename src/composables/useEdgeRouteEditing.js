@@ -13,6 +13,7 @@ import {
   snapCoordinate,
   withEdgeWaypoints,
 } from '../utils/edgeRoute'
+import { isSame } from '../utils/misc'
 
 /** Screen pixels within which a dragged segment lines up with a handle or another bend. */
 const SNAP_PIXELS = 6
@@ -20,7 +21,7 @@ const SNAP_PIXELS = 6
 /** Shortest segment, in flow units, that gets a drag handle. */
 const MIN_HANDLE_SEGMENT = 12
 
-const sameWaypoints = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const sameWaypoints = (a, b) => isSame(a ?? null, b ?? null)
 
 /**
  * Sets an edge's waypoints as one undo step. The edge is found by id on undo and redo, so the step

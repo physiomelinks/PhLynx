@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVariableIndex, findInspectionModule, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
+import { buildVariableIndex, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
 
 const NODES = [
   {
@@ -108,8 +108,6 @@ describe('inspection modules', () => {
     const { node, row } = resolvePlotTarget(entry, [], MODULES)
     expect(node.id).toBe('inspection:inspection-1')
     expect(row).toMatchObject({ name: 'Total current', units: 'nA' })
-    expect(findInspectionModule(node.id, MODULES)).toBe(MODULES[0])
-    expect(findInspectionModule('dndnode_0', MODULES)).toBeNull()
   })
 })
 

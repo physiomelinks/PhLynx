@@ -553,11 +553,11 @@ import {
 import { connectionsMenu } from '../../services/bioView/connections'
 import { primeMenuItems } from '../../services/bioView/menus'
 import { SKIN_ASPECT, SKIN_LIMITS, SKIN_MODES, skinHref } from '../../services/bioView/skins'
-import { boundToPieces, layoutPieces, pieceKey, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { layoutPieces, occupiedPaths, pieceKey, pieceNames, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
 import {
-  compartmentAtPoint,
+  compartmentAt,
   dropScene,
   previewDrop,
   resolveCarry,
@@ -565,7 +565,7 @@ import {
   resolveExtraDock,
   resolveTubeEnd,
   stretchAt,
-} from '../../services/bioView/pieces/drops'
+} from '../../services/bioView/pieces/drop'
 import {
   relabelPiece,
   removeDock,
@@ -594,21 +594,17 @@ import { useBioPiecesStore } from '../../stores/bioPiecesStore'
 import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
 import { isLocalTemplateId } from '../../services/bioView/localIds'
 import { parseSiteRef } from '../../services/bioView/siteRefs'
-import { contextOfPiece } from '../../services/bioView/skinContext'
-import { NO_SKIN, allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../services/bioView/skinRegistry'
+import { NO_SKIN, contextOfPiece } from '../../services/bioView/skinContext'
+import { allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../services/bioView/skinRegistry'
 import { skinLibraryFile } from '../../services/bioView/skinLibrary'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
+import { MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, CELL_RADIUS } from '../../services/bioView/metrics'
+import { middleOf } from '../../services/bioView/rects'
 import { problemLabel, readTemplateFile, summariseProblems, templateFile } from '../../services/bioView/templateFiles'
 import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/bioView/links'
 import { isPlaceholder } from '../../services/bioView/placeholders'
-import {
-  isPieceModule,
-  pieceNameOf,
-  pieceNames,
-  piecesByModuleName,
-} from '../../services/bioView/pieces/pairing'
-import { CARD, GAP, processSize } from '../../services/bioView/layout'
-import { CELL_RADIUS } from '../../services/bioView/metrics'
+import { isPieceModule, pieceNameOf, piecesByModuleName } from '../../services/bioView/pieces/pairing'
+import { CARD, processSize, trayPositionAt } from '../../services/bioView/layout'
 import useDragAndDrop from '../../composables/useDnD'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { useAppSettings } from '../../composables/useAppSettings'
@@ -618,10 +614,12 @@ import { useFlowHistoryStore } from '../../stores/historyStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useViewModeStore } from '../../stores/viewModeStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
-import { BACKGROUND_DOTS, FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../../utils/constants'
+import { BACKGROUND_DOTS, FLOW_IDS } from '../../utils/constants'
 import { notify } from '../../utils/notify'
-import { legacyDownload } from '../../utils/save'
+import { downloadJson } from '../../utils/save'
 import { sanitiseName } from '../../utils/identifiers'
+import { nextTask } from '../../utils/layout'
+import { plural, joinWithAnd } from '../../utils/text'
 
 const props = defineProps({
   /** Adds an instance of a library module with this bioView, and gives its node id (see WorkspaceView). */
@@ -700,6 +698,7 @@ const {
   species,
   speciesOrderPreview,
   loadSidecars,
+  sidecarOf,
 } = useBioNodes(main.nodes, main.edges, {
   speciesMode,
   voiCursor,
@@ -722,6 +721,7 @@ const {
   fillOwedModules,
   moduleOfPiece,
   neighbourSites,
+  nameOf,
   neighboursAt,
   neighboursOf,
   withOwedModules,
@@ -828,7 +828,6 @@ function targetAt(point, options) {
 }
 
 /** Names a node for a prompt. */
-const nameOf = (id) => main.findNode(id)?.data?.name ?? id
 
 /** Where the drag is, in flow coordinates, for the label that follows it. */
 const pointer = ref(null)
@@ -1497,10 +1496,7 @@ function onTokenClick({ nodeId, species: curie, label }) {
     { nodeId, species: curie },
     {
       nameOf,
-      sidecarOf: (id) => {
-        const mathRef = main.findNode(id)?.data?.mathRef
-        return mathRef ? libraryStore.getParsedModuleAnnotations(mathRef) : null
-      },
+      sidecarOf: (id) => sidecarOf(main.findNode(id)),
     }
   )
   viewMode.focusedSpecies = { nodeId, species: curie, label: `${label} in ${nameOf(nodeId)}`, scope }
@@ -1554,6 +1550,7 @@ function setChoices(ids, patch, type) {
  */
 function chooseSkin(ids, skin) {
   const modules = ids.filter((id) => main.findNode(id) && !isJointNode(id) && roles.value.get(id)?.skinContext)
+  skinStore.adoptSkin(skin)
   if (!modules.length) {
     let pieces = piecesStore.pieces
     for (const id of new Set(ids.map(skinnedPieceOfNode).filter(Boolean))) {
@@ -1562,7 +1559,6 @@ function chooseSkin(ids, skin) {
     }
     return keepEdit(pieces === piecesStore.pieces ? null : pieces, 'bio-pieces-skin', 'Could not change its skin')
   }
-  skinStore.adoptSkin(skin)
   return setChoices(modules, { skin }, 'bio-skin')
 }
 
@@ -1572,10 +1568,7 @@ function trayPosition() {
   const left = cells.length ? Math.min(...cells.map((rect) => rect.x)) : 0
   const top = cells.length ? Math.min(...cells.map((rect) => rect.y)) : 0
   const loose = [...layout.value.values()].filter((place) => place.kind === 'tray').length
-  return {
-    x: left - 2 * GAP - SYMBOL_WIDTH,
-    y: top + loose * (SYMBOL_HEIGHT + 32),
-  }
+  return trayPositionAt({ left, top }, loose)
 }
 
 /**
@@ -1609,7 +1602,7 @@ async function keepEdit(raw, type, failed = 'Could not change it') {
   if (!raw) return false
   const { pieces, errors } = validatePieces(raw)
   if (!pieces) {
-    notify.error({ title: failed, message: summariseProblems(errors) })
+    notify.error({ title: failed, message: summariseProblems(errors), html: true })
     return false
   }
   return editPieces(pieces, type)
@@ -1663,6 +1656,7 @@ provide('bioSkinOf', (skin) => {
  * @param {{ref: string, mode?: string, opacity?: number}|null} skin
  */
 function setSkin(id, skin) {
+  if (skin?.ref) skinStore.adoptSkin(skin.ref)
   return keepEdit(skinPiece(piecesStore.pieces, id, skin), 'bio-pieces-skin', 'Could not change its skin')
 }
 
@@ -1737,8 +1731,8 @@ async function onSkinFile(event) {
   // It is offered for what the piece it was loaded for is.
   const context = target && contextOfPiece(topologyOf(piecesStore.pieces), target)
   const { skin, errors, warnings } = skinStore.addSvg(file.name, await file.text(), { appliesTo: [context?.target] })
-  if (!skin) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
-  if (warnings.length) notify.warning({ title: `Loaded ${file.name}`, message: summariseProblems(warnings) })
+  if (!skin) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
+  if (warnings.length) notify.warning({ title: `Loaded ${file.name}`, message: summariseProblems(warnings), html: true })
   if (target) setSkin(target, { ref: skin.id })
 }
 
@@ -1902,7 +1896,7 @@ async function placePiecesAt(templateId, point, { inCompartment = false } = {}) 
     errors = await placePiecesTemplate(template, point, { into })
     return !errors.length
   })
-  if (errors.length) notify.error({ title: 'Could not add the template', message: summariseProblems(errors) })
+  if (errors.length) notify.error({ title: 'Could not add the template', message: summariseProblems(errors), html: true })
 }
 
 // ── Moving and resizing the pieces ─────────────────────────────────────
@@ -2230,7 +2224,7 @@ function startTubeRetarget(node) {
 }
 
 /** A rect's centre; null for none. */
-const centreOf = (rect) => rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+const centreOf = (rect) => rect && middleOf(rect)
 
 /**
  * Shows what letting go of a tube's end here would do: the compartment it would join outlined, the tube as it would
@@ -2342,7 +2336,7 @@ function resizeDraft(params) {
   // resized.
   const rectsOf = (resized) => {
     const valid = validatePieces(resized).pieces
-    return valid && layoutPieces(valid).rects
+    return valid && layoutPieces(valid, sceneOptions()).rects
   }
   const raw = resizeFrame(base, piece, params, rects, { rectsOf, pushed })
   return raw && validatePieces(raw).pieces
@@ -2491,10 +2485,6 @@ function imageMenu(piece) {
 }
 
 /**
- * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
- * it (folds, process zones, tubes), each with what goes with it.
- */
-/**
  * What a cell's membrane's own menu offers of its piece: whether the stretch of it under the pointer takes proteins
  * (see stretchSiteMenu), its skin, and Remove as its cell's menu has it.
  *
@@ -2550,9 +2540,7 @@ function stretchSiteMenu(membraneId, point) {
  * @returns {Promise<boolean>}
  */
 function setStretchSite(path, on) {
-  const { occupants } = boundToPieces(piecesStore.pieces, main.nodes.value)
-  const occupied = new Set([...occupants].filter(([, ids]) => ids.length).map(([each]) => each))
-  const result = setSpanSite(piecesStore.pieces, path, on, occupied)
+  const result = setSpanSite(piecesStore.pieces, path, on, occupiedPaths(piecesStore.pieces, main.nodes.value))
   if (result.error) {
     notify.info({ title: 'It still has proteins on it', message: result.error })
     return Promise.resolve(false)
@@ -2560,6 +2548,10 @@ function setStretchSite(path, on) {
   return keepEdit(result.pieces, 'bio-pieces-site', 'Could not change what it takes')
 }
 
+/**
+ * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
+ * it (folds, process zones, tubes), each with what goes with it.
+ */
 function removeMenu(place, piece) {
   const remove = (ids, label) => ({ label, command: () => removeThesePieces(ids) })
   const item = { label: 'Remove', icon: 'pi pi-minus-circle' }
@@ -2680,19 +2672,19 @@ function onRenameConfirm() {
 
 // ── The five pieces ────────────────────────────────────────────────────
 // A piece carried from the palette, dragged or armed, shows what it would go on and where it would be drawn, worked
-// out again only when its target changes (see pieces/drops.js).
+// out again only when its target changes (see pieces/drop.js).
 const isPieceTile = (tile) => tile?.kind === 'piece'
 const isTemplateTile = (tile) => tile?.kind === 'template'
 /** A tile that previews where it would go: one of the five pieces, or a template's pieces. */
 const isPreviewedTile = (tile) => isPieceTile(tile) || isTemplateTile(tile)
 const carriedTile = computed(() => [draggedTile.value, armedTile.value].find(isPreviewedTile) ?? null)
-/** The pieces and where each is drawn, read once while a piece is carried. */
 /** The pieces are found and previewed laid out as the view draws them, with the modules on them. */
 const sceneOptions = () => {
   const { nodes, widthOf } = pieceLayoutOptions.value
   return { nodes, widthOf }
 }
 
+/** The pieces and where each is drawn, read once while a piece is carried. */
 const pieceScene = computed(() => (carriedTile.value ? dropScene(piecesStore.pieces, sceneOptions()) : null))
 /** What the carried piece would do where the pointer is: { key, label | invalid, highlights, ghosts }. */
 const piecePreview = shallowRef(null)
@@ -2739,7 +2731,7 @@ function showPieceDrop({ scene, drop }, point) {
  *   invalid: why it can hold no pieces (see whyHoldsNothing).
  */
 function templateHost(scene, point) {
-  const host = compartmentAtPoint(scene, point)
+  const host = compartmentAt(scene, point)
   const rect = host && scene.rects.get(host.id)
   if (!rect) return null
   // One docked where it can't grow for what stands in it holds no pieces.
@@ -2800,7 +2792,7 @@ function growthNote(ghosts) {
   const said = (type, one, many) => {
     const names = ghosts.filter((ghost) => ghost.type === type).map((ghost) => ghost.label)
     if (!names.length) return null
-    const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+    const listed = joinWithAnd(names)
     return `${listed} ${names.length > 1 ? many : one}`
   }
   const notes = [
@@ -2810,7 +2802,6 @@ function growthNote(ghosts) {
   return notes.filter(Boolean).join('; ') || null
 }
 
-/** The label that follows a carried piece: what it would do there, or why it can't go there. */
 /** How wide a vessel's ghost is either side of its way, as BioConduit draws it, and room for the label's line. */
 const VESSEL_HALF = 34
 const LABEL_LINE = 28
@@ -2841,6 +2832,7 @@ function tubeGhostBottom(ghosts, point) {
   return hit.length ? Math.max(...hit.map((box) => box.y + box.height)) : null
 }
 
+/** The label that follows a carried piece: what it would do there, or why it can't go there. */
 const pieceLabel = computed(() => {
   if (!piecePreview.value || !piecePointer.value) return null
   const { x, y, zoom } = viewport.value
@@ -2888,7 +2880,7 @@ async function placePieceAt(kind, point, { picture } = {}) {
     choice = { flux }
   }
   const { pieces, errors } = previewDrop(scene, drop, choice)
-  if (!pieces) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors) })
+  if (!pieces) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
   await editPieces(pieces, `bio-pieces-${kind}`)
 }
 
@@ -2946,7 +2938,7 @@ function applyTile(tile, point) {
   if (tile.kind === 'template') return placePiecesAt(tile.template, point, { inCompartment: true })
   if (isPieceTile(tile)) return placePieceAt(tile.piece, point, { picture: tile.picture })
   if (tile.kind === 'module') {
-    const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+    const module = libraryStore.newInstanceModule
     return module && props.createInstance ? placeModuleAt(module, point) : null
   }
 }
@@ -3008,9 +3000,9 @@ async function onTemplateFile(event) {
   const { template, errors, warnings } = parseErrors.length
     ? { template: null, errors: parseErrors, warnings: [] }
     : templateLibrary.addLocalTemplate(raw)
-  if (!template) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
+  if (!template) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
   await placeTile({ kind: 'template', template: template.id }, at)
-  if (warnings.length) notify.warning({ title: `Loaded ${template.name}`, message: summariseProblems(warnings) })
+  if (warnings.length) notify.warning({ title: `Loaded ${template.name}`, message: summariseProblems(warnings), html: true })
 }
 
 /** Downloads every piece of the view as a template file anyone can load. */
@@ -3025,7 +3017,7 @@ function savePiecesAsTemplate() {
     pieces,
   }
   const { filename, text } = templateFile(template)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
   if (pieces.length < piecesStore.pieces.length) {
     notify.info({ title: 'Images left out', message: 'A template can’t hold images, so they were left out of it.' })
   }
@@ -3070,7 +3062,7 @@ function addTemplateMenu(at) {
 /** Downloads one of the user's templates as a file anyone can load. */
 function saveTemplate(template) {
   const { filename, text } = templateFile(template)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
 }
 
 // ── Skin libraries ─────────────────────────────────────────────────────
@@ -3086,18 +3078,18 @@ async function onSkinLibraryFile(event) {
     ? { library: null, errors: parseErrors, warnings: [] }
     : skinStore.addLocalLibrary(raw)
   if (!library) {
-    notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors) })
+    notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
     return
   }
-  const count = `${library.skins.length} skin${library.skins.length === 1 ? '' : 's'}`
-  if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings) })
+  const count = plural(library.skins.length, 'skin')
+  if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings), html: true })
   else notify.success({ title: `Loaded ${library.name}`, message: `${count} added to the Skin menus.` })
 }
 
 /** Downloads a skin library as a file anyone can load. */
 function saveSkinLibraryFile(library) {
   const { filename, text } = skinLibraryFile(library)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
 }
 
 /** Loading, saving and removing the user's own skin libraries. */
@@ -3295,7 +3287,7 @@ async function deleteWithPieces(ids, pieceIds = [], { header = 'Delete selection
     pieces: [...ids.flatMap(piecesDrawnBy), ...pieceIds],
   })
   if (plan.errors.length) {
-    notify.error({ title: `Could not delete ${plan.pieces.map(pieceName).join(', ')}`, message: summariseProblems(plan.errors) })
+    notify.error({ title: `Could not delete ${plan.pieces.map(pieceName).join(', ')}`, message: summariseProblems(plan.errors), html: true })
     return false
   }
   if (!plan.next) return deleteNodes(plan.going)
@@ -3443,8 +3435,8 @@ function onModuleDragLeave(event) {
 }
 
 /**
- * Adds a library module dropped here: into the membrane slot or onto the template site it was dropped on, as
- * one step, or where it was dropped, asking what it is. Files dropped here go on to the workspace.
+ * Takes a drop on the view: pictures from the desktop become images, a palette tile its piece, and a library module
+ * goes where placeModuleAt puts it. Other files dropped here go on to the workspace.
  */
 async function onModuleDrop(event) {
   if (isImageFileDrag(event) || hasDroppedPictures(event)) {
@@ -3508,7 +3500,7 @@ async function placePictureFiles(files, point) {
 }
 
 /** The library's new, empty module, which the Module tile and "New Module Here" add. */
-const newModule = () => libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF) ?? null
+const newModule = () => libraryStore.newInstanceModule
 
 /**
  * What a library module's annotations say its component is, which decides whether a drop of it makes a piece: a
@@ -3596,7 +3588,7 @@ async function placeModuleAt(module, point) {
 async function placePieceWith(module, { kind, scene, drop }) {
   if (drop.invalid) return notify.info({ title: 'It can’t go there', message: drop.invalid })
   const { pieces, id, errors } = previewDrop(scene, drop)
-  if (!pieces || !id) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors) })
+  if (!pieces || !id) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
   const type = `bio-pieces-${kind}`
   await withOwedModules(type, async () => {
     if (!(await editPiecesOnly(pieces, type))) return false
@@ -3626,7 +3618,7 @@ async function addModuleAt(module, target) {
     if (replaced) {
       main.removeNodes([replaced], true)
       // The handles at the far ends of its edges turn ghost a tick later, which belongs in this step.
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTask()
     }
     return id
   } finally {
@@ -3690,7 +3682,8 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
   box-shadow: none;
 }
 
-/* Species mode: over the cells and regions (-10, -20), under the proteins and their names; only its tokens are hit */
+/* Species mode: over the cells and regions (see STRUCTURE_Z in useBioNodes), under the proteins and their names; only
+   its tokens are hit */
 .bio-species {
   position: absolute;
   z-index: -5;
@@ -3845,13 +3838,13 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
   background: color-mix(in srgb, var(--p-primary-color) 14%, transparent);
 }
 
-/* Out of the column, against the species button's right side */
 /* A palette tile is armed: the next click on the view places it */
 .bio-flow-root--placing :deep(.vue-flow__pane),
 .bio-flow-root--placing :deep(.vue-flow__node) {
   cursor: crosshair;
 }
 
+/* Out of the column, against the species button's right side */
 .bio-species-menu-button {
   position: absolute;
   left: 100%;

@@ -6,11 +6,10 @@
  * @typedef {import('../../stores/defaultParametersStore').ParamSet} ParamSet
  */
 import { hasValueCell, isBlank } from '../variables'
+import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
 /** A set's `source.kind` when an instance made it. */
 export const INSTANCE_SET_KIND = 'instance'
-
-const GLOBAL_TYPE = 'global_constant'
 
 /**
  * Whether an instance made a set, so its edits are written back to it.
@@ -43,7 +42,7 @@ export function setEntriesFromVariables(variables) {
     if (!hasValueCell(row.type)) continue
     const value = isBlank(row.value) ? null : String(row.value).trim()
     const param = { value, units: row.units ?? '', data_reference: row.data_reference ?? '', extra: {} }
-    ;(row.type === GLOBAL_TYPE ? globals : values).set(row.name.trim(), param)
+    ;(row.type === GLOBAL_CONSTANT_TYPE ? globals : values).set(row.name.trim(), param)
   }
   return { globals, values }
 }
@@ -72,7 +71,7 @@ export const isSharedSet = (set, nodeId, otherUsers = []) =>
   !!set && (!isOwnInstanceSet(set, nodeId) || otherUsers.length > 0)
 
 /** A value as compared, blank and null alike. */
-const valueText = (value) => (isBlank(value) ? '' : String(value).trim())
+const comparableValue = (value) => (isBlank(value) ? '' : String(value).trim())
 
 /**
  * Gives the values a save changes that its set doesn't already hold: rows whose value differs from the node's before
@@ -84,13 +83,13 @@ const valueText = (value) => (isBlank(value) ? '' : String(value).trim())
  * @returns {{globals: Map<string, Param>, values: Map<string, Param>}} The changed values, as set entries.
  */
 export function changedSetEntries(set, rowsBefore, rowsAfter) {
-  const before = new Map((rowsBefore ?? []).map((row) => [row.name.trim(), valueText(row.value)]))
+  const before = new Map((rowsBefore ?? []).map((row) => [row.name.trim(), comparableValue(row.value)]))
   const changedRows = (rowsAfter ?? []).filter((row) => {
     const name = row.name.trim()
     if (!hasValueCell(row.type) || !before.has(name)) return false
-    const value = valueText(row.value)
+    const value = comparableValue(row.value)
     const inSet = set.values.get(name) ?? set.globals.get(name)
-    return value !== before.get(name) && value !== valueText(inSet?.value)
+    return value !== before.get(name) && value !== comparableValue(inSet?.value)
   })
   return setEntriesFromVariables(changedRows)
 }
@@ -122,9 +121,9 @@ export const otherSetUsers = (nodes, { nodeId, mathRef, paramRef }) =>
  * @returns {boolean}
  */
 export function hasNewValues(rowsBefore, rowsAfter) {
-  const before = new Map((rowsBefore ?? []).map((row) => [row.name.trim(), valueText(row.value)]))
+  const before = new Map((rowsBefore ?? []).map((row) => [row.name.trim(), comparableValue(row.value)]))
   return (rowsAfter ?? []).some((row) => {
-    const value = valueText(row.value)
+    const value = comparableValue(row.value)
     return hasValueCell(row.type) && value !== '' && value !== before.get(row.name.trim())
   })
 }

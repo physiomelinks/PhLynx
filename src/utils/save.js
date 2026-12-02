@@ -6,7 +6,6 @@
  * stripExtension("report.docx") // returns "report"
  * stripExtension("archive.tar.gz") // returns "archive.tar"
  */
-
 export const stripExtension = (filename) => {
   const lastDot = filename.lastIndexOf('.')
   return lastDot > 0 ? filename.substring(0, lastDot) : filename
@@ -26,7 +25,7 @@ export const stripExtension = (filename) => {
  */
 export const ensureExtension = (filename, extension) => {
   // should confirm that extension provided is valid
-  const ext = extension.startsWith('.') ? extension : `${extension}`
+  const ext = extension.startsWith('.') ? extension : `.${extension}`
   return filename.endsWith(ext) ? filename : `${stripExtension(filename)}${ext}`
 }
 
@@ -55,6 +54,14 @@ export const legacyDownload = (filename, blob) => {
     URL.revokeObjectURL(url)
   }, 100)
 }
+
+/**
+ * Downloads JSON text as a file, as legacyDownload does.
+ *
+ * @param {string} filename - Including its extension.
+ * @param {string} text - The JSON, already written.
+ */
+export const downloadJson = (filename, text) => legacyDownload(filename, new Blob([text], { type: 'application/json' }))
 
 /**
  * Open the browser's native "Save As" file picker dialog.
@@ -165,7 +172,7 @@ export const getFileHandle = async (baseName, fileTypes, suffix) => {
  * @param {string} baseName - Base filename without extension (used for legacy download)
  * @param {string} suffix - File extension (e.g., ".json")
  * @returns {Promise<Object>} Result object with:
- *   - success: boolean - Always true if no errors thrown
+ *   - success: boolean - Always true if no errors thrown, even when writeFileHandle reports the write was aborted
  *   - savedName: string - The clean filename that was saved (without extension)
  *   - method: 'system'|'legacy' - Which save method was used
  * @example

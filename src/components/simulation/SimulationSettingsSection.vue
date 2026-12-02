@@ -163,8 +163,14 @@ import Select from 'primevue/select'
 
 import ScientificNumberInput from '../ScientificNumberInput.vue'
 
-import { MAX_SOLVER_STEPS, SOLVERS, findSolverSettingsProblem } from '../../services/simulation/sedParameters'
+import {
+  MAX_SOLVER_STEPS,
+  SOLVERS,
+  findSolverSettingsProblem,
+  findTimeCourseProblem,
+} from '../../services/simulation/sedParameters'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { readStored, writeStored } from '../../utils/storage'
 
 const STORAGE_KEY = 'phlynx.simulationSettingsSection.open'
 
@@ -176,15 +182,7 @@ const solverOptions = Object.entries(SOLVERS).map(([value, { label }]) => ({ lab
  *
  * @returns {boolean}
  */
-function readIsOpen() {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const isOpen = ref(readIsOpen())
+const isOpen = ref(readStored(STORAGE_KEY) === 'true')
 const draft = ref(cloneSimulationSettings(settingsStore.simulationSettings))
 
 // The store changes elsewhere too: the dialog saves, a project loads.
@@ -196,7 +194,7 @@ watch(
 )
 
 const isFixedStepSolver = computed(() => !!SOLVERS[draft.value.solver]?.isFixedStep)
-const problem = computed(() => findSolverSettingsProblem(draft.value))
+const problem = computed(() => findTimeCourseProblem(draft.value) ?? findSolverSettingsProblem(draft.value))
 const summary = computed(() => {
   const { initialPoint, endingPoint, solver } = draft.value
   return `${initialPoint ?? 0}–${endingPoint ?? '?'} s · ${SOLVERS[solver]?.label ?? solver}`
@@ -205,11 +203,8 @@ const summary = computed(() => {
 /** Opens or folds the section, remembering which for next time. */
 function toggle() {
   isOpen.value = !isOpen.value
-  try {
-    localStorage.setItem(STORAGE_KEY, String(isOpen.value))
-  } catch {
-    // Not remembered; the section still works.
-  }
+  // Not remembered without storage; the section still works.
+  writeStored(STORAGE_KEY, isOpen.value)
 }
 
 /** Saves the fields to the settings, unless the simulator would refuse them. */

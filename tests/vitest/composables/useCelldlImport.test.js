@@ -180,7 +180,7 @@ describe('useCelldlImport', () => {
     expect(librarySnapshot(store)).toEqual(before)
     expect(notify.error).toHaveBeenCalledWith({
       title: 'CellDL Import Error',
-      message: "rc.celldl can&#39;t be imported:<br>• The diagram has no drawing of R_0, V_in, q_1, V_C and I_R, so the CellDL editor can&#39;t open it",
+      message: "rc.celldl can't be imported:\n• The diagram has no drawing of R_0, V_in, q_1, V_C and I_R, so the CellDL editor can't open it",
     })
   }, 120000)
 

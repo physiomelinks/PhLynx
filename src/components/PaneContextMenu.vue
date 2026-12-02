@@ -81,6 +81,8 @@ function open(clientX, clientY) {
   y.value = clientY
   openSubmenu.value = null
   isOpen.value = true
+  // A timer left from an earlier opening would close this one early.
+  clearTimeout(closeTimer)
   closeTimer = setTimeout(close, props.closeDelay)
 }
 
@@ -99,6 +101,7 @@ function onMouseEnter() {
 }
 
 function onMouseLeave() {
+  clearTimeout(closeTimer)
   closeTimer = setTimeout(close, props.closeDelay)
 }
 

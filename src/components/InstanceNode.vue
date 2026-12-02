@@ -2,7 +2,6 @@
   <div
     class="instance-node"
     :id="id"
-    ref="instanceNode"
     :class="{ selected: selected, 'instance-node--simulated': isSimulated }"
     @contextmenu.stop.prevent="openContextMenu"
     @mousedown.capture="StopDrag"
@@ -75,7 +74,6 @@
     <template v-for="handle in data.handles" :key="handle.uid">
       <Handle
         :id="getHandleId(handle)"
-        :ref="'handle_' + handle.side + '_' + handle.uid"
         :position="handlePosition(handle.side)"
         :class="['handle',
         `handle--${handle.variant|| 'default'}`,
@@ -85,7 +83,7 @@
         :title="handle.name"
         @mouseenter="onHandleEnter(handle.uid)"
         @mouseleave="onHandleLeave"
-        @pointerdown="!isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
+        @pointerdown="$event.button === 0 && !isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
       >
         <!-- v-if, not v-show: a large workspace has thousands of handles, and a hidden Button per handle made loading and re-rendering slow. -->
         <Button
@@ -132,8 +130,11 @@ import { useHandleManagement } from '../composables/useHandleManagement'
 import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 
 import '../assets/vueflownode.css'
+import { splitMathRef } from '../utils/namespaces'
 
 const { id: flowId, addEdges, edges, removeEdges, updateNodeData, updateNodeInternals, nodes, viewport } = useVueFlow()
+// A ghost handle is previewed as active from the press that starts a connection; vue-flow starts one, and ends it
+// with the revert, only for the left button, so no other button begins a preview.
 const { beginGhostActivation, revertPendingGhostIfUnused } = useHandleManagement()
 const { recordEdit } = useNodeDataHistory(flowId)
 const historyStore = useFlowHistoryStore()
@@ -177,9 +178,9 @@ function openInstanceEditor(defaultTab = 'parameters') {
 }
 
 // Computed, so the card follows a save that moves the node to new math.
-const componentName = computed(() => props.data.mathRef.split(':')[1])
+const componentName = computed(() => splitMathRef(props.data.mathRef)?.component)
 
-const mathFile = computed(() => props.data.mathRef.split(':')[0])
+const mathFile = computed(() => splitMathRef(props.data.mathRef)?.file)
 
 // The node stores a category key; the active theme decides its colour (none when the theme lacks it).
 const categoryStyle = computed(() => themeCategoryStyle(nodeThemeStore.activeTheme, props.data.domainType))
@@ -256,12 +257,6 @@ const warnings = computed(() => {
   }
   return list
 })
-
-const portMenuRef = ref(null)
-
-function togglePortMenu(event) {
-  portMenuRef.value?.toggle(event)
-}
 
 const applyHandles = async (handlesToSet) => {
   updateNodeData(props.id, { handles: handlesToSet })

@@ -6,8 +6,10 @@ import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
 import { portDisplayName } from './portIdentity.js'
-import { appendChildren, childElements, elementsWithId, parseXml, removeNode, tryParseXml } from './xmlDom.js'
+import { loggerMessages } from './libcellmlLogger.js'
+import { appendChildren, childElements, elementsWithId, parseXml, removeNode, serializeXml, tryParseXml } from './xmlDom.js'
 import {
+  ACCESS,
   STANDARD_UNITS,
   AFFINE_UNIT_CONVERSIONS,
   CELLML_NS,
@@ -17,6 +19,8 @@ import {
   INSTANCE_PARAMETER_COMPONENT_NAMES,
   GLOBAL_PARAMETER_COMPONENT_NAMES,
 } from './constants.js'
+import { listWithMore } from './text'
+import { uniqueName, getUniqueName } from './identifiers'
 
 let _libcellml = null
 let libcellmlLoading = null
@@ -64,57 +68,7 @@ export function getLibCellML() {
   return _libcellml
 }
 
-export { loggerMessages } from './libcellmlLogger.js'
-
-export function extractParametersFromCellML(cellmlString, filename) {
-  const model = parseXml(cellmlString)?.getElementsByTagName('model')[0]
-  if (!model) return []
-
-  const params = []
-  for (const node of childElements(model, 'component')) {
-    for (const variable of node.getElementsByTagName('variable')) {
-      const initialValue = variable.getAttribute('initial_value')
-      if (!initialValue || isNaN(parseFloat(initialValue))) continue
-      params.push({
-        variable_name: variable.getAttribute('name'),
-        units: variable.getAttribute('units'),
-        value: initialValue,
-        data_reference: filename,
-      })
-    }
-  }
-  return params
-}
-
-export function inferPrimaryComponentName(cellmlString) {
-  const model = parseXml(cellmlString)?.getElementsByTagName('model')[0]
-  if (!model) return null
-  const [component] = childElements(model, 'component')
-  return component ? component.getAttribute('name') : null
-}
-
-export function inferComponentNameFromConnections(cellmlString, paramsComponentName) {
-  const doc = parseXml(cellmlString)
-  if (!doc) return null
-
-  // CellML 2.0: component names on <map_components> child of <connection>
-  for (const mapComponents of doc.getElementsByTagName('map_components')) {
-    const c1 = mapComponents.getAttribute('component_1')
-    const c2 = mapComponents.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  // CellML 1.x: component names directly on <connection>
-  for (const connection of doc.getElementsByTagName('connection')) {
-    const c1 = connection.getAttribute('component_1')
-    const c2 = connection.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  return null
-}
+export { loggerMessages }
 
 const ENCAPSULATION_OR_GROUP_PATTERN = /<(?:\w+:)?(?:encapsulation|relationship_ref)\b/
 const ENCAPSULATION_PATTERN = /<(?:\w+:)?encapsulation\b|<(?:\w+:)?relationship_ref\b[^>]*\brelationship\s*=\s*["']encapsulation["']/
@@ -205,12 +159,7 @@ export function processCellMLData(cellmlString) {
   }
 
   if (parser.errorCount()) {
-    const issues = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const e = parser.error(i)
-      issues.push({ description: e.description() })
-      e.delete()
-    }
+    const issues = loggerMessages(parser).map((description) => ({ description }))
     parser.delete()
     model.delete()
     return { type: 'parser', issues }
@@ -286,20 +235,32 @@ function isStandardUnit(name) {
 }
 
 function isAffineUnit(name) {
-  return name in AFFINE_UNIT_CONVERSIONS
+  return Object.hasOwn(AFFINE_UNIT_CONVERSIONS, name)
+}
+
+/**
+ * Adds a new public variable to a component.
+ *
+ * @param {Object} component - A libcellml Component.
+ * @param {string} name
+ * @param {string} units - The units' name.
+ * @returns {Object} The variable, for the caller to free.
+ */
+function addPublicVariable(component, name, units) {
+  const variable = new _libcellml.Variable()
+  variable.setName(name)
+  variable.setUnitsByName(units)
+  variable.setInterfaceTypeByString('public')
+  component.addVariable(variable)
+  return variable
 }
 
 function nextAvailableVarName(component, baseName) {
-  let candidateName = baseName
-  let index = 1
-  let currentCandidate = component.variableByName(candidateName)
-  while (currentCandidate !== null) {
-    candidateName = `${baseName}_${index}`
-    index++
-    currentCandidate.delete()
-    currentCandidate = component.variableByName(candidateName)
-  }
-  return candidateName
+  return uniqueName(baseName, (name) => {
+    const variable = component.variableByName(name)
+    variable?.delete()
+    return variable !== null
+  })
 }
 
 /**
@@ -311,11 +272,7 @@ function nextAvailableVarName(component, baseName) {
  * @returns {string}
  */
 function nextAvailableComponentName(model, baseName, reserved = new Set()) {
-  let candidateName = baseName
-  for (let index = 1; reserved.has(candidateName) || model.containsComponentByName(candidateName, true); index++) {
-    candidateName = `${baseName}_${index}`
-  }
-  return candidateName
+  return uniqueName(baseName, (name) => reserved.has(name) || model.containsComponentByName(name, true))
 }
 
 /**
@@ -327,10 +284,7 @@ function nextAvailableComponentName(model, baseName, reserved = new Set()) {
  * @returns {string}
  */
 export function generatedComponentName(baseName, takenNames) {
-  const taken = new Set(takenNames)
-  let candidateName = baseName
-  for (let index = 1; taken.has(candidateName); index++) candidateName = `${baseName}_${index}`
-  return candidateName
+  return getUniqueName(baseName, new Set(takenNames))
 }
 
 /**
@@ -468,22 +422,14 @@ function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) 
     // Create uniquely named local variables within the shared component
     const inNewName = nextAvailableVarName(convComp, inVarName)
 
-    const inLocalVar = new _libcellml.Variable()
+    const inLocalVar = addPublicVariable(convComp, inNewName, inUnitName)
     garbageCollector.add(inLocalVar)
-    inLocalVar.setName(inNewName)
-    inLocalVar.setUnitsByName(inUnitName)
-    inLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(inLocalVar)
 
     const outNewName = nextAvailableVarName(convComp, outVarName)
-    const outLocalVar = new _libcellml.Variable()
+    const outLocalVar = addPublicVariable(convComp, outNewName, outUnitName)
     garbageCollector.add(outLocalVar)
-    outLocalVar.setName(outNewName)
-    outLocalVar.setUnitsByName(outUnitName)
-    outLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(outLocalVar)
 
-    const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+    const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
       <apply>
         <eq/>
         <ci>${outNewName}</ci>
@@ -529,16 +475,6 @@ function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) 
 /**
  * Creates (or appends to) a shared 'generated_multiplications' component that
  * scales a source variable by a constant factor.
-    outLocalVar.delete()
-    convComp.delete()
-  }
-
-  return true
-}
-
-/**
- * Creates (or appends to) a shared 'generated_multiplications' component that
- * scales a source variable by a constant factor.
  *
  * Generated MathML pattern:
  *   scaled_<sourceVarName> = factor * in_<sourceVarName>
@@ -566,26 +502,18 @@ function createMultiplyComponent(model, sourceComp, sourceVarName, factor) {
 
   // Input variable — wired to sourceComp
   const inputVarName = nextAvailableVarName(mulComp, `in_${sourceVarName}`)
-  const inputVar = new _libcellml.Variable()
-  inputVar.setName(inputVarName)
-  inputVar.setUnitsByName(unitsName)
-  inputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(inputVar)
+  const inputVar = addPublicVariable(mulComp, inputVarName, unitsName)
   _libcellml.Variable.addEquivalence(inputVar, sourceVar)
   inputVar.delete()
   sourceVar.delete()
 
   // Output variable — left unwired here; caller connects it to its destination
   const outputVarName = nextAvailableVarName(mulComp, `scaled_${sourceVarName}`)
-  const outputVar = new _libcellml.Variable()
-  outputVar.setName(outputVarName)
-  outputVar.setUnitsByName(unitsName)
-  outputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(outputVar)
+  const outputVar = addPublicVariable(mulComp, outputVarName, unitsName)
   outputVar.delete()
 
   // MathML: scaled_var = factor * in_var
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${outputVarName}</ci>
@@ -627,11 +555,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
   referenceUnits.delete()
 
   const sumVarName = nextAvailableVarName(sumComp, `sum_of_${sourceVarName}`)
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  sumComp.addVariable(sumVar)
+  const sumVar = addPublicVariable(sumComp, sumVarName, unitsName)
   _libcellml.Variable.addEquivalence(referenceVar, sumVar)
 
   // Create Input Variables in the Sum Component.
@@ -645,11 +569,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
     const localVarName = nextAvailableVarName(sumComp, `op_${targetVarName}`)
     addVarNames.push(localVarName)
 
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
-    opVar.setUnitsByName(unitsName)
-    opVar.setInterfaceTypeByString('public')
-    sumComp.addVariable(opVar)
+    const opVar = addPublicVariable(sumComp, localVarName, unitsName)
 
     const tmpVar = termVars[index]
     _libcellml.Variable.addEquivalence(opVar, tmpVar)
@@ -671,7 +591,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
       </apply>`
   }
 
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${sumVarName}</ci>
@@ -697,11 +617,7 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
   const unitsName = module.units || 'dimensionless'
   const sumVarName = nextAvailableVarName(inspectionComp, sanitiseCellMLIdentifier(module.name))
 
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  inspectionComp.addVariable(sumVar)
+  const sumVar = addPublicVariable(inspectionComp, sumVarName, unitsName)
   sumVar.delete()
 
   const addVarNames = []
@@ -715,12 +631,9 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
     if (!sourceVar) continue
 
     const localVarName = nextAvailableVarName(inspectionComp, `op_${entry.variableName}`)
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
     const varUnits = entry.units || unitsName
-    opVar.setUnitsByName(model.hasUnitsByName(varUnits) || isStandardUnit(varUnits) ? varUnits : unitsName)
-    opVar.setInterfaceTypeByString('public')
-    inspectionComp.addVariable(opVar)
+    const opUnits = model.hasUnitsByName(varUnits) || isStandardUnit(varUnits) ? varUnits : unitsName
+    const opVar = addPublicVariable(inspectionComp, localVarName, opUnits)
 
     _libcellml.Variable.addEquivalence(opVar, sourceVar)
 
@@ -734,33 +647,22 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
     }
   }
 
+  /** One name as itself, several as their sum. */
+  const sumOf = (names) =>
+    names.length === 1 ? `<ci>${names[0]}</ci>` : `<apply><plus/>${names.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
+
   let rhsMathML
   if (addVarNames.length === 0 && subVarNames.length === 0) {
     rhsMathML = `<cn cellml:units="${unitsName}">0</cn>`
   } else if (subVarNames.length === 0) {
-    rhsMathML =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
+    rhsMathML = sumOf(addVarNames)
   } else if (addVarNames.length === 0) {
-    const subSum =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${subSum}</apply>`
+    rhsMathML = `<apply><minus/>${sumOf(subVarNames)}</apply>`
   } else {
-    const addsPart =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    const subsPart =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${addsPart}${subsPart}</apply>`
+    rhsMathML = `<apply><minus/>${sumOf(addVarNames)}${sumOf(subVarNames)}</apply>`
   }
 
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${sumVarName}</ci>
@@ -798,7 +700,7 @@ function extractUnitsFromMath(multiBlockMathString) {
   // Check for parsing errors (optional safety)
   if (!doc) {
     console.error('XML Parse Error:', error)
-    throw new Error('XML Parse Error:', error)
+    throw new Error(`XML Parse Error: ${error?.message ?? error}`)
   }
 
   // Find all <cn> elements
@@ -821,18 +723,11 @@ function extractUnitsFromMath(multiBlockMathString) {
 }
 
 function handleLoggerErrors(logger, headerMessage, dontThrow = false) {
-  const errMessages = [headerMessage]
+  const messages = loggerMessages(logger).map((description, i) => `[${i + 1}]: ${description}`)
   console.log(headerMessage)
-  for (let i = 0; i < logger.errorCount(); i++) {
-    const error = logger.error(i)
-    console.log(`[${i + 1}]: ${error.description()}`)
-    if (!dontThrow) {
-      errMessages.push(`[${i + 1}]: ${error.description()}`)
-    }
-    error.delete()
-  }
+  messages.forEach((message) => console.log(message))
   if (!dontThrow) {
-    throw new Error(errMessages.join('\n'))
+    throw new Error([headerMessage, ...messages].join('\n'))
   }
 }
 
@@ -860,11 +755,7 @@ function addEnvironmentComponent(model, voiVariables) {
 
   const odeVoiVar = odeVoi.component.variableByName(odeVoi.name)
   const odeVoiUnits = odeVoiVar.units()
-  const voiVar = new _libcellml.Variable()
-  voiVar.setName(odeVoi.name)
-  voiVar.setUnitsByName(odeVoiUnits.name())
-  voiVar.setInterfaceTypeByString('public')
-  environmentComp.addVariable(voiVar)
+  const voiVar = addPublicVariable(environmentComp, odeVoi.name, odeVoiUnits.name())
   odeVoiUnits.delete()
   odeVoiVar.delete()
 
@@ -950,8 +841,7 @@ export function splitWideMath(math) {
   }
 
   if (!isChanged) return math
-  const serializer = new XMLSerializer()
-  return childElements(doc.documentElement).map((element) => serializer.serializeToString(element)).join('\n')
+  return childElements(doc.documentElement).map(serializeXml).join('\n')
 }
 
 /**
@@ -998,8 +888,7 @@ function prioritizeEnvironmentComponent(xmlString) {
   }
 
   // Serialize back to string.
-  const serializer = new XMLSerializer()
-  const updatedXmlString = serializer.serializeToString(doc)
+  const updatedXmlString = serializeXml(doc)
 
   // Pretty print using libCellML to ensure valid formatting.
   const parserCellML = new _libcellml.Parser(true)
@@ -1024,19 +913,6 @@ function ensurePublicInterface(variable) {
   const interfaceType = variable.interfaceType()
   if (interfaceType === 'public' || interfaceType === 'public_and_private') return
   variable.setInterfaceTypeByString('public')
-}
-
-/**
- * Joins the first items of a list for an error message, saying how many more there are.
- *
- * @param {string[]} items
- * @param {number} max - How many to show.
- * @param {string} [separator=', ']
- * @returns {string} e.g. `a, b and 3 more`.
- */
-function listWithMore(items, max, separator = ', ') {
-  const more = items.length > max ? ` and ${items.length - max} more` : ''
-  return `${items.slice(0, max).join(separator)}${more}`
 }
 
 function addVariableToParameterComponent(model, variable, parameterComponent, parameterData) {
@@ -1119,14 +995,13 @@ export function prefixIdAttributes(xmlString, instanceName, idVariables = []) {
     const name = variable.getAttribute('name')
     if (!name) continue
     if (!variable.hasAttribute('id') && wanted.has(name)) {
-      let id = `${instanceName}-${name}`
-      for (let n = 2; used.has(id); n++) id = `${instanceName}-${name}_${n}`
+      const id = uniqueName(`${instanceName}-${name}`, (candidate) => used.has(candidate), { start: 2 })
       used.add(id)
       variable.setAttribute('id', id)
     }
     if (variable.hasAttribute('id')) variableIds.set(name, variable.getAttribute('id'))
   }
-  return { xml: new XMLSerializer().serializeToString(doc), idMap, variableIds }
+  return { xml: serializeXml(doc), idMap, variableIds }
 }
 
 /**
@@ -1141,7 +1016,7 @@ export function stripIdAttributes(xmlString) {
   const doc = parseXml(xmlString)
   if (!doc) return xmlString
   elementsWithId(doc).forEach((el) => el.removeAttribute('id'))
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -1197,8 +1072,7 @@ export function stripCelsiusToArbitraryUnit(xmlString) {
     if (units?.value === CELSIUS_UNIT_NAME) units.value = 'dimensionless'
   }
 
-  const serializer = new XMLSerializer()
-  return serializer.serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -1286,7 +1160,6 @@ export function generateFlattenedModel(
   let parameterComponent = null
 
   // --- Helper State ---
-  const modelCache = new Map() // Key: mathRef,        Value: libcellml.Model
   const nodeComponentMap = new Map() // Key: NodeID,         Value: libcellml.Component
   const unitsLibraryCache = new Map() // Key: componentFile,  Value: libcellml.Model
   const unitsImportSourceMap = new Map() // Key: componentFile,  Value: libcellml.ImportSource
@@ -1493,13 +1366,14 @@ export function generateFlattenedModel(
           } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
             missingValues.push(`${node.data.name}.${variable.name()}`)
           } else if (isSetAsConstant(node.id, nodeVariable)) {
-            const v = node.data.variables.find((cv) => cv.name === nodeVariable.name)
-            if (!isEmpty(v?.value)) {
-              const isShared = (constantNameRefCount.get(v.name) ?? 0) > 1
-              if (v.units !== unitsName) ensureUnitImported(v.units, `${node.data.name}.${v.name}'s parameter row`)
+            if (!isEmpty(nodeVariable.value)) {
+              const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
+              if (nodeVariable.units !== unitsName) {
+                ensureUnitImported(nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
+              }
               addVariableToParameterComponent(model, variable, parameterComponent, {
-                ...v,
-                name: isShared ? `${node.data.name}_${v.name}` : v.name,
+                ...nodeVariable,
+                name: isShared ? `${node.data.name}_${nodeVariable.name}` : nodeVariable.name,
               })
             } else {
               missingValues.push(`${node.data.name}.${variable.name()}`)
@@ -1524,14 +1398,13 @@ export function generateFlattenedModel(
 
     if (unresolvedUnits.size) {
       const listed = [...unresolvedUnits].map(([name, users]) => `${name} (used by ${listWithMore([...users], 3)})`)
-      throw new Error(`Units no units file defines: ${listWithMore(listed, 3, '; ')}.`)
+      throw new Error(`Units no units file defines: ${listWithMore(listed, 3, { separator: '; ' })}.`)
     }
 
     // ----------------------------------
     // Process Edges (Create Connections)
     // ----------------------------------
 
-    const componentTrashCan = new Set()
     // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
     // node contributes its terms here, so this is one equation per Sum variable, however many ports.
     const multiPortSums = new Map()
@@ -1541,6 +1414,7 @@ export function generateFlattenedModel(
       if (term) multiPortSums.get(key).terms.push(term)
     }
     const unitsCache = new Map() // for resolveUnits, across the edges' couplings
+    const nodeById = new Map(nodes.map((node) => [node.id, node]))
     for (const edge of edges) {
       // Edges only carry source/target node ids plus resolved coupling data
       // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
@@ -1555,8 +1429,8 @@ export function generateFlattenedModel(
       // (and recomputed on any edit), so ordinal slot assignment is already
       // correct — no need to re-derive from ports here.
       const couplings = edge.data?.couplings ?? []
-      const sourceRows = nodes.find((node) => node.id === edge.source)?.data.variables
-      const targetRows = nodes.find((node) => node.id === edge.target)?.data.variables
+      const sourceRows = nodeById.get(edge.source)?.data.variables
+      const targetRows = nodeById.get(edge.target)?.data.variables
 
       for (const { sourcePort, targetPort } of couplings) {
         const [conflict] = couplingConflicts(sourcePort, targetPort).concat(
@@ -1610,7 +1484,7 @@ export function generateFlattenedModel(
     // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
     for (const [nodeId, varNames] of boundaryValues.emptySums) {
       const component = nodeComponentMap.get(nodeId)
-      const rows = nodes.find((node) => node.id === nodeId)?.data.variables ?? []
+      const rows = nodeById.get(nodeId)?.data.variables ?? []
       for (const varName of varNames) {
         const value = rows.find((row) => row.name === varName)?.value
         const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
@@ -1622,10 +1496,6 @@ export function generateFlattenedModel(
     // Pass 2: one summation per Sum variable, over its terms (Multiply outputs included).
     for (const { component, varName, terms } of multiPortSums.values()) {
       createSummationComponent(model, component, varName, terms)
-    }
-
-    for (const comp of componentTrashCan) {
-      comp && comp.delete()
     }
 
     // ------------------------------------------
@@ -1670,6 +1540,7 @@ export function generateFlattenedModel(
     if (check) {
       validator.validateModel(flattenedModel)
       if (validator.errorCount()) {
+        flattenedModel.delete()
         handleLoggerErrors(validator, `Validator error count: ${validator.errorCount()}`)
       }
 
@@ -1699,7 +1570,6 @@ export function generateFlattenedModel(
 
     // Delete Component/Module Caches.
     mulComp?.delete()
-    for (const cachedModel of modelCache.values()) cachedModel.delete()
     for (const component of nodeComponentMap.values()) component.delete()
 
     // Delete Unit Caches.
@@ -1799,7 +1669,7 @@ export function extractVariablesFromMath(math, includeInitialisedVariables = tru
       units: variable.units,
       value: isNumericLiteral(variable.initialValue) ? variable.initialValue : '',
       type: inferType(variable.name, roles),
-      access: 'access',
+      access: ACCESS,
       data_reference: 'unknown',
     })
   }
@@ -1828,12 +1698,7 @@ export function extractComponentsFromCellmlString(cellmlString) {
   const model = parser.parseModel(cellmlString)
 
   if (!model || parser.errorCount() > 0) {
-    const errors = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const error = parser.error(i)
-      errors.push(error.description())
-      error.delete()
-    }
+    const errors = loggerMessages(parser)
     model && model.delete()
     parser.delete()
     return { xml: null, errors }
@@ -1852,10 +1717,11 @@ export function extractComponentsFromCellmlString(cellmlString) {
       const compClone = component.clone()
       newModel.addComponent(compClone)
 
+      const math = printer.printModel(newModel, false)
       extractedComponents.push({
         name: component.name(),
-        math: printer.printModel(newModel, false),
-        variables: extractVariablesFromMath(printer.printModel(newModel, false)),
+        math,
+        variables: extractVariablesFromMath(math),
       })
 
       component.delete()
@@ -1873,20 +1739,6 @@ export function extractComponentsFromCellmlString(cellmlString) {
   }
 
   return { xml: extractedComponents, errors: [] }
-}
-
-export function doesComponentExistInModel(cellmlString, componentName) {
-  if (cellmlString) {
-    const parser = new _libcellml.Parser(false)
-    const model = parser.parseModel(cellmlString)
-    const component = model.componentByName(componentName, true)
-    const hasComponent = component !== null
-    if (component) component.delete()
-    model.delete()
-    parser.delete()
-    return hasComponent
-  }
-  return false
 }
 
 /**
@@ -1912,13 +1764,14 @@ export function uniqueComponentIds(componentModels) {
     for (const el of elements) {
       const id = el.getAttribute('id')
       if (!used.has(id)) continue
-      let next = `${component.getAttribute('name')}-${id}`
-      for (let n = 2; used.has(next) || own.has(next); n++) next = `${component.getAttribute('name')}-${id}_${n}`
+      const next = uniqueName(`${component.getAttribute('name')}-${id}`, (name) => used.has(name) || own.has(name), {
+        start: 2,
+      })
       idMap.set(id, next)
       el.setAttribute('id', next)
     }
     elements.forEach((el) => used.add(el.getAttribute('id')))
-    models.push(idMap.size ? new XMLSerializer().serializeToString(doc) : xml)
+    models.push(idMap.size ? serializeXml(doc) : xml)
     idMaps.push(idMap)
   }
   return { models, idMaps }
@@ -2034,7 +1887,7 @@ export function renameModelComponent(modelString, fromName, toName) {
   renameAttribute('map_components', 'component_2')
   renameAttribute('connection', 'component_1')
   renameAttribute('connection', 'component_2')
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -2184,7 +2037,7 @@ function collectComponentParameters(sourceComponent) {
       }
  
       eqVar.delete()
-      parentComp.delete()
+      parentComp?.delete()
     }
  
     units.delete()

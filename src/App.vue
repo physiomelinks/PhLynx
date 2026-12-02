@@ -1,9 +1,6 @@
 <template>
   <div class="app-layout">
     <header class="global-nav">
-      <!-- <div class="image-container">
-        
-      </div> -->
       <div class="brand">
         <img src="/phlynxlogo.svg" alt="PhLynx Logo" class="centred-image" />
         <strong data-testid="app-version">PhLynx v{{ appVersion }}</strong>
@@ -83,8 +80,9 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import BugIcon from './components/icons/BugIcon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import WhatsNewCard from './components/WhatsNewCard.vue'
+import { appVersionLabel } from './utils/appVersion'
 
-const appVersion = __APP_VERSION__ + __BUILD_STATE_MARKER__
+const appVersion = appVersionLabel()
 const route = useRoute()
 const sessionMetadataStore = useSessionMetadataStore()
 
@@ -154,6 +152,8 @@ async function startEditing(e) {
 }
 
 function saveEdit() {
+  // Unmounting the field can fire a late blur, so ignore commits once editing has ended.
+  if (!isEditing.value) return
   const name = editingValue.value.trim()
 
   if (!name) {

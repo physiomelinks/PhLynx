@@ -6,6 +6,7 @@
 
 import { generatedComponentName, sanitiseCellMLIdentifier } from '../../utils/cellml'
 import { PHLYNX_GENERATED_COMPONENTS } from '../../utils/constants'
+import { getUniqueName } from '../../utils/identifiers'
 
 /**
  * Builds the key of a node's variable in a mapping.
@@ -122,8 +123,7 @@ export function readNodeSeries(results, mapping, nodeId, variableName) {
 export function mapInspectionModules(modules, nodes, results) {
   const taken = new Set()
   const takeName = (base) => {
-    let name = base
-    for (let index = 1; taken.has(name); index++) name = `${base}_${index}`
+    const name = getUniqueName(base, taken)
     taken.add(name)
     return name
   }

@@ -12,7 +12,7 @@ import {
   roleOf,
 } from '../../../../src/services/annotations/match.js'
 import { sameLocation } from '../../../../src/services/annotations/locate.js'
-import { placementsOf } from '../../../../src/services/bioView/placement.js'
+import { placementsOf } from '../../helpers/placement.js'
 import { TOY_MODULES, loadToy } from './toyModel.js'
 import { TOY_PLACEMENTS, TOY_TEMPLATES, TOY_TEMPLATE_INSTANCE } from './toyNodes.js'
 
