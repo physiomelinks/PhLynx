@@ -39,6 +39,7 @@ import {
   inwardFrom,
   isAcross,
   middleOf,
+  nearestOnSegment,
   overlaps,
   rightOf,
   sideLine,
@@ -383,8 +384,7 @@ export function runAt(points, centre) {
     const dx = q.x - p.x
     const dy = q.y - p.y
     const length = Math.hypot(dx, dy)
-    const t = length ? Math.max(0, Math.min(1, ((centre.x - p.x) * dx + (centre.y - p.y) * dy) / length ** 2)) : 0
-    const distance = Math.hypot(centre.x - (p.x + t * dx), centre.y - (p.y + t * dy))
+    const { distance } = nearestOnSegment(centre, p, q)
     const nearer = !best || distance < best.distance - 0.5
     const asNearButLonger = best && Math.abs(distance - best.distance) <= 0.5 && length > best.length
     if (nearer || asNearButLonger) best = { distance, length, dx, dy }

@@ -6,6 +6,7 @@
 
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, FACET_BAND } from './metrics.js'
 import { byName } from './slotOrder.js'
+import { boxOf, rightOf } from './rects.js'
 
 /** Size of a card for an instance with no physiological shape. */
 export const CARD = { width: 180, height: 72 }
@@ -38,11 +39,8 @@ const isPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(
  * @returns {{left: number, right: number, top: number}}
  */
 function spanOf(rects) {
-  return {
-    left: Math.min(...rects.map((r) => r.x)),
-    right: Math.max(...rects.map((r) => r.x + r.width)),
-    top: Math.min(...rects.map((r) => r.y)),
-  }
+  const box = boxOf(rects)
+  return { left: box.x, right: rightOf(box), top: box.y }
 }
 
 /**

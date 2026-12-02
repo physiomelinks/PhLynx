@@ -8,7 +8,7 @@ import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fail, fraction, freeId, 
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, parseSpanPath, spanPath, topologyOf } from './topology.js'
-import { isAcross } from '../rects.js'
+import { bottomOf, boxOf, isAcross, rightOf } from '../rects.js'
 import { NO_SKIN } from '../skinContext.js'
 import { escapeRegExp } from '../../../utils/escape.js'
 import { clamp } from '../../../utils/misc.js'
@@ -423,11 +423,8 @@ export function encloseCompartment(pieces, compartmentId, rects) {
   }
   const frames = new Map(group.map((id) => [id, frameOf(id)]))
   if ([...frames.values()].some((frame) => !frame)) return fail('It has no place yet.')
-  const left = Math.min(...[...frames.values()].map((f) => f.x))
-  const top = Math.min(...[...frames.values()].map((f) => f.y))
-  const right = Math.max(...[...frames.values()].map((f) => f.x + f.width))
-  const bottom = Math.max(...[...frames.values()].map((f) => f.y + f.height))
-  const box = { x: left, y: top, width: right - left, height: bottom - top }
+  const box = boxOf([...frames.values()])
+  const [left, top, right, bottom] = [box.x, box.y, rightOf(box), bottomOf(box)]
   const id = freeId(`${compartmentId}-membrane`, taken(pieces))
   const membrane = {
     id,
