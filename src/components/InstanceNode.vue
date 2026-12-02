@@ -85,7 +85,7 @@
         :title="handle.name"
         @mouseenter="onHandleEnter(handle.uid)"
         @mouseleave="onHandleLeave"
-        @pointerdown="!isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
+        @pointerdown="$event.button === 0 && !isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
       >
         <!-- v-if, not v-show: a large workspace has thousands of handles, and a hidden Button per handle made loading and re-rendering slow. -->
         <Button
@@ -134,6 +134,8 @@ import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 import '../assets/vueflownode.css'
 
 const { id: flowId, addEdges, edges, removeEdges, updateNodeData, updateNodeInternals, nodes, viewport } = useVueFlow()
+// A ghost handle is previewed as active from the press that starts a connection; vue-flow starts one, and ends it
+// with the revert, only for the left button, so no other button begins a preview.
 const { beginGhostActivation, revertPendingGhostIfUnused } = useHandleManagement()
 const { recordEdit } = useNodeDataHistory(flowId)
 const historyStore = useFlowHistoryStore()
