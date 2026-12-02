@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { bareTemplateId, freeLocalId, isLocalTemplateId } from '../services/bioView/localIds'
 import { BUILT_IN_PIECE_TEMPLATES } from '../services/bioView/pieces/builtInTemplates'
 import { validatePiecesTemplate, writtenTemplate } from '../services/bioView/pieces/model'
+import { readJson, writeJson } from '../utils/storage'
 
 /** Where the user's own templates are kept, in localStorage. */
 export const LOCAL_TEMPLATES_KEY = 'phlynx-bio-pieces-templates-local'
@@ -13,12 +14,7 @@ export const NOT_KEPT_WARNING = 'It could not be kept on this device, so it will
 
 /** @returns {Array<Object>} The user's templates kept on this device; invalid or repeated ones are skipped. */
 function readLocalTemplates() {
-  let stored
-  try {
-    stored = JSON.parse(window.localStorage.getItem(LOCAL_TEMPLATES_KEY) ?? '[]')
-  } catch {
-    return [] // localStorage unavailable (e.g. private browsing) or unreadable
-  }
+  const stored = readJson(LOCAL_TEMPLATES_KEY, [])
   if (!Array.isArray(stored)) return []
   const kept = new Map()
   for (const raw of stored) {
@@ -33,12 +29,7 @@ function readLocalTemplates() {
  * @returns {boolean} Whether they were kept; false when localStorage is full or unavailable.
  */
 function writeLocalTemplates(templates) {
-  try {
-    window.localStorage.setItem(LOCAL_TEMPLATES_KEY, JSON.stringify(templates.map(writtenTemplate)))
-    return true
-  } catch {
-    return false
-  }
+  return writeJson(LOCAL_TEMPLATES_KEY, templates.map(writtenTemplate))
 }
 
 /** Whether two templates are the same apart from their ids. */

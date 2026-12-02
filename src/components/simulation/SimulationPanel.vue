@@ -153,6 +153,7 @@ import { useSelectionPlot } from '../../composables/useSelectionPlot'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { SELECTION_PLOT_ID } from '../../services/bioView/autoPlot'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
+import { readJson, writeJson } from '../../utils/storage'
 
 const props = defineProps({
   // In the instance editor: play runs the whole model, or this instance on its own.
@@ -211,14 +212,11 @@ const chartHeight = computed(() => {
  * @returns {number[]}
  */
 function readSizes() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SIZES_KEY) ?? 'null')
-    // Earlier versions saved a size per layout; only the plots-above-controls one remains.
-    const pair = Array.isArray(saved) ? saved : saved?.rows
-    if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
-  } catch {
-    // Without storage, the split starts as it does the first time.
-  }
+  // Without storage, the split starts as it does the first time.
+  const saved = readJson(SIZES_KEY)
+  // Earlier versions saved a size per layout; only the plots-above-controls one remains.
+  const pair = Array.isArray(saved) ? saved : saved?.rows
+  if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
   return [55, 45]
 }
 
@@ -229,11 +227,8 @@ function readSizes() {
  */
 function saveSizes({ sizes: next }) {
   sizes.value = next
-  try {
-    localStorage.setItem(SIZES_KEY, JSON.stringify(next))
-  } catch {
-    // Without storage, the sizes last for the session.
-  }
+  // Without storage, the sizes last for the session.
+  writeJson(SIZES_KEY, next)
 }
 
 onMounted(() => {

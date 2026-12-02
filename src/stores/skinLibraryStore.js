@@ -4,6 +4,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { bareTemplateId, freeLocalId } from '../services/bioView/localIds'
 import { SKIN_SCHEMA_VERSION, isLocalSkinId, validateSkin, validateSkinLibrary } from '../services/bioView/skinLibrary'
 import { setLoadedSkins } from '../services/bioView/skinRegistry'
+import { readJson, writeJson } from '../utils/storage'
 
 /** Where the user's own skin libraries are kept, in localStorage. */
 export const LOCAL_SKINS_KEY = 'phlynx-bio-skins-local'
@@ -17,12 +18,7 @@ export const MY_SKINS = Object.freeze({ id: 'local:my-skins', name: 'My skins' }
 
 /** @returns {Array<Object>} The user's libraries kept on this device; invalid or repeated ones are skipped. */
 function readLocalLibraries() {
-  let stored
-  try {
-    stored = JSON.parse(window.localStorage.getItem(LOCAL_SKINS_KEY) ?? '[]')
-  } catch {
-    return [] // localStorage unavailable (e.g. private browsing) or unreadable
-  }
+  const stored = readJson(LOCAL_SKINS_KEY, [])
   if (!Array.isArray(stored)) return []
   const kept = new Map()
   const skinIds = new Set()
@@ -42,12 +38,7 @@ function readLocalLibraries() {
  * @returns {boolean} Whether they were kept; false when localStorage is full or unavailable.
  */
 function writeLocalLibraries(libraries) {
-  try {
-    window.localStorage.setItem(LOCAL_SKINS_KEY, JSON.stringify(libraries))
-    return true
-  } catch {
-    return false
-  }
+  return writeJson(LOCAL_SKINS_KEY, libraries)
 }
 
 /** Whether two skins are the same apart from their ids. */

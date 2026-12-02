@@ -80,8 +80,9 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import BugIcon from './components/icons/BugIcon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import WhatsNewCard from './components/WhatsNewCard.vue'
+import { appVersionLabel } from './utils/appVersion'
 
-const appVersion = __APP_VERSION__ + __BUILD_STATE_MARKER__
+const appVersion = appVersionLabel()
 const route = useRoute()
 const sessionMetadataStore = useSessionMetadataStore()
 

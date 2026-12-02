@@ -752,6 +752,7 @@ import {
 } from '../utils/parameters/instanceSet'
 import { parameterSetOptions, pickedRef } from '../utils/parameters/sets'
 import { plural } from '../utils/text'
+import { readStored, writeStored } from '../utils/storage'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -971,13 +972,8 @@ const isEditorOffered = (kind) => editorOptions.value.some((option) => option.va
  * @returns {string}
  */
 function loadStoredEditorKind() {
-  try {
-    const stored = window.localStorage.getItem(EDITOR_STORAGE_KEY)
-    if (isEditorOffered(stored)) return stored
-  } catch (e) {
-    // localStorage unavailable (e.g. private browsing) - fall back to default
-  }
-  return 'text'
+  const stored = readStored(EDITOR_STORAGE_KEY)
+  return isEditorOffered(stored) ? stored : 'text'
 }
 
 const editorKind = ref(loadStoredEditorKind())
@@ -1225,11 +1221,7 @@ async function switchEditor(kind) {
   editorKind.value = kind
   // Only a math editor is remembered: a format's own editor opens with its math anyway.
   if (!MATH_EDITOR_OPTIONS.some((option) => option.value === kind)) return
-  try {
-    window.localStorage.setItem(EDITOR_STORAGE_KEY, kind)
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(EDITOR_STORAGE_KEY, kind)
 }
 
 // ── Simple Mode preference ──────────────────────────────────────────────────
@@ -1239,12 +1231,9 @@ const MANAGED_STORAGE_KEY = 'instanceEditorDialog.simpleMode'
 /** Whether locked math, which is never managed, is shown in Simple Mode: only how it reads, as it can't be edited. */
 const isLockedSimple = ref(loadStoredManaged())
 
+/** Simple Mode unless the user turned it off, including when storage is unavailable. */
 function loadStoredManaged() {
-  try {
-    return window.localStorage.getItem(MANAGED_STORAGE_KEY) !== 'false'
-  } catch (e) {
-    return true // localStorage unavailable (e.g. private browsing) - fall back to Simple Mode
-  }
+  return readStored(MANAGED_STORAGE_KEY) !== 'false'
 }
 
 /**
@@ -1255,11 +1244,7 @@ function loadStoredManaged() {
 function onSimpleToggle(simple) {
   if (isMathLocked.value) isLockedSimple.value = simple
   else isManaged.value = simple
-  try {
-    window.localStorage.setItem(MANAGED_STORAGE_KEY, String(simple))
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(MANAGED_STORAGE_KEY, simple)
 }
 
 // ── Split / Collapse State ──────────────────────────────────────────────────
@@ -1270,13 +1255,9 @@ const MAX_LEFT_PERCENT = 55
 const MIN_REQUIRED_WIDTH = 1000
 
 function loadStoredSplit() {
-  try {
-    const stored = Number(window.localStorage.getItem(SPLIT_STORAGE_KEY))
-    if (Number.isFinite(stored) && stored >= MIN_LEFT_PERCENT && stored <= MAX_LEFT_PERCENT) {
-      return stored
-    }
-  } catch (e) {
-    // localStorage unavailable (e.g. private browsing) - fall back to default
+  const stored = Number(readStored(SPLIT_STORAGE_KEY))
+  if (Number.isFinite(stored) && stored >= MIN_LEFT_PERCENT && stored <= MAX_LEFT_PERCENT) {
+    return stored
   }
   return DEFAULT_LEFT_PERCENT
 }
@@ -1305,11 +1286,7 @@ function updateSplitFromClientX(clientX) {
 }
 
 function persistSplit() {
-  try {
-    window.localStorage.setItem(SPLIT_STORAGE_KEY, String(leftPercent.value))
-  } catch (e) {
-    // ignore storage errors
-  }
+  writeStored(SPLIT_STORAGE_KEY, leftPercent.value)
 }
 
 function onResizeMove(event) {

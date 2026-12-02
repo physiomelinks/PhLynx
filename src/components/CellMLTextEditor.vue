@@ -131,6 +131,7 @@ import {
 
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
+import { readStored, writeStored } from '../utils/storage'
 
 const katexPromise = import('katex')
 
@@ -236,23 +237,6 @@ let resizeRaf = null
 
 let applyingExternalText = false
 const cursorLine = ref(1)
-
-// ── Storage helpers ─────────────────────────────────────────────────────────
-function readStored(key) {
-  try {
-    return window.localStorage.getItem(key)
-  } catch (e) {
-    return null // localStorage unavailable (e.g. private browsing)
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    window.localStorage.setItem(key, String(value))
-  } catch (e) {
-    // ignore storage errors
-  }
-}
 
 // ── Font size ───────────────────────────────────────────────────────────────
 const MIN_FONT_SIZE = 10

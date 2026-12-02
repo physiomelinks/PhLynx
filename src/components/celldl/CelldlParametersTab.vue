@@ -244,6 +244,7 @@ import {
 import { isEmpty } from '../../utils/variables'
 import { notify } from '../../utils/notify'
 import { plural } from '../../utils/text'
+import { removeStored } from '../../utils/storage'
 
 const props = defineProps({
   /** The tab's rows (buildElementTable). */
@@ -270,11 +271,7 @@ const UNIT_SYSTEM_OPTIONS = [
   { value: 'si', label: 'SI (mol, L)' },
 ]
 // The "Junctions follow their store" switch is gone, as junctions always follow: drop the setting it kept.
-try {
-  window.localStorage.removeItem('celldlParameters.followStore')
-} catch {
-  // ignore storage errors
-}
+removeStored('celldlParameters.followStore')
 
 // ── Toolbar ─────────────────────────────────────────────────────────────────
 const chips = computed(() => {
