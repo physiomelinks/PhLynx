@@ -5,6 +5,7 @@
 
 import { GO_LOCATIONS, splitCurie } from './iris.js'
 import { displayLabel } from './labels.js'
+import { GO_CELLULAR_COMPONENT } from '../ontology/ols.js'
 
 // UniProt's accession format.
 export const ACCESSION_PATTERN = /^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$/
@@ -149,7 +150,7 @@ export function sidecarPlaceTerms(sidecar) {
 export async function findMisplacedTerms(terms, lookupNamespace) {
   const curies = [...new Set(terms.map(({ curie }) => curie))]
   const found = await Promise.all(curies.map((curie) => Promise.resolve(curie).then(lookupNamespace).catch(() => null)))
-  const wrong = new Map(curies.map((curie, i) => [curie, found[i]]).filter(([, namespace]) => namespace && namespace !== 'cellular_component'))
+  const wrong = new Map(curies.map((curie, i) => [curie, found[i]]).filter(([, namespace]) => namespace && namespace !== GO_CELLULAR_COMPONENT))
   return terms
     .filter(({ curie }) => wrong.has(curie))
     .map((term) => ({ ...term, problem: `${term.curie} is a GO ${wrong.get(term.curie).replaceAll('_', ' ')}, not a cellular component, so nothing can be located there` }))

@@ -13,7 +13,7 @@ describe('extractSimData', () => {
     ['a fixed-step solver', { solver: 'RungeKutta4', timeStep: 0.0001 }],
   ])('reads back %s as the export writes them', (_, solver) => {
     const settings = { ...TIME_COURSE, ...solver }
-    expect(extractSimData(generateSedmlData(settings), 'simulation.sedml')).toEqual(settings)
+    expect(extractSimData(generateSedmlData(settings))).toEqual(settings)
   })
 })
 

@@ -30,12 +30,11 @@ export function isAnnotationCandidate(location, format) {
  * Tells what an annotation candidate is.
  *
  * @param {string} location
- * @param {string} format - The manifest format.
  * @param {string} text
- * @returns {Promise<{ kind: 'sidecar', mathRef: string } | { kind: 'generated' } | null>} Null for any other RDF,
- *   which stays an extra.
+ * @returns {{ kind: 'sidecar', mathRef: string } | { kind: 'generated' } | null} Null for any other RDF, which stays
+ *   an extra.
  */
-export async function classifyAnnotationEntry(location, format, text) {
+export function classifyAnnotationEntry(location, text) {
   if (text.startsWith(COMBINED_ANNOTATIONS_MARKER)) return { kind: 'generated' }
   const mathRef = mathRefFromSidecarLocation(location)
   return mathRef ? { kind: 'sidecar', mathRef } : null

@@ -225,29 +225,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     allMappings.push(...validMappings.map(({ var1, var2 }) => ({ comp1, var1, comp2, var2 })))
 
     if (!pairInfoMap.has(pairKey)) {
-      let chosen = validMappings.find(({ var1, var2 }) => {
-        const o1 = componentOwnedVars.get(comp1)?.has(var1)
-        const o2 = componentOwnedVars.get(comp2)?.has(var2)
-        return (o1 && !o2) || (o2 && !o1)
-      }) ?? validMappings[0]
-
-      const { var1, var2 } = chosen
-      const owned1 = componentOwnedVars.get(comp1)?.has(var1)
-      const owned2 = componentOwnedVars.get(comp2)?.has(var2)
-
-      let canonicalLabel, ownerComp
-      if (owned1 && !owned2) {
-        canonicalLabel = var1
-        ownerComp = comp1
-      } else if (owned2 && !owned1) {
-        canonicalLabel = var2
-        ownerComp = comp2
-      } else {
-        canonicalLabel = [var1, var2].sort()[0]
-        ownerComp = canonicalLabel === var1 ? comp1 : comp2
-      }
-
-      pairInfoMap.set(pairKey, { canonicalLabel, ownerComp, comp1, comp2, mappings: validMappings })
+      pairInfoMap.set(pairKey, { comp1, comp2, mappings: validMappings })
       edgeSet.set(pairKey, { source: comp1, target: comp2 })
     }
   }

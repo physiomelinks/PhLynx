@@ -201,7 +201,7 @@ export const importOmexFile = async (payload, updateProgress) => {
     }
 
     const fileObject = archive.file(location)
-    if (location !== '.' && !fileObject) {
+    if (!fileObject) {
       throw new Error(`Invalid OMEX file: manifest.xml references missing file "${location}"`)
     }
 
@@ -239,7 +239,7 @@ export const importOmexFile = async (payload, updateProgress) => {
 
     if (isAnnotationCandidate(location, format)) {
       const text = await fileObject.async('string')
-      const annotation = await classifyAnnotationEntry(location, format, text)
+      const annotation = classifyAnnotationEntry(location, text)
       if (annotation?.kind === 'generated') continue
       if (annotation?.kind === 'sidecar') {
         foundFiles.annotations.sidecars.push({ location, mathRef: annotation.mathRef, text })

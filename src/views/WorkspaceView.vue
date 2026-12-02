@@ -1723,9 +1723,7 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   if (result.files?.sedml) {
     const sedmlFile = archive.file(result.files.sedml)
     if (sedmlFile) {
-      const simulationSettings = await extractSimDataFromSedml(await sedmlFile.async('string'), result.files.sedml, {
-        notify: false,
-      })
+      const simulationSettings = await extractSimDataFromSedml(await sedmlFile.async('string'))
       const currentSimulationSettings = simulationSettingsStore.simulationSettings
       simulationSettingsStore.setSimulationSettings({
         ...currentSimulationSettings,

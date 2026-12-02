@@ -13,7 +13,7 @@ import { analyzeMathXml } from './math/analyzeMath'
 import { getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
 
-function mergeVariables(oldData, nodeName, globalConstantNames, paramLookup) {
+function mergeVariables(oldData, nodeName, paramLookup) {
   const typeLookup = {}
   ;(oldData.variables || []).forEach((v) => {
     typeLookup[v.name] = v
@@ -100,7 +100,7 @@ function convertHandles(oldNodeId, oldData, uidMap, connectedKeys) {
   return migratedHandles
 }
 
-function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, moduleRefByConfig, connectedKeys) {
+function convertNode(node, newId, paramLookup, uidMap, moduleRefByConfig, connectedKeys) {
   const oldData = node.data || {}
   const nodeName = oldData.name
 
@@ -115,7 +115,7 @@ function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, modu
     // Legacy nodes don't keep their module's type, so it is found from the config they were made from.
     moduleRef:
       moduleRefByConfig.get(legacyConfigKey(sourceFile, componentName, oldData.configIndex)) ?? `${moduleType}:${bcType}`,
-    variables: mergeVariables(oldData, nodeName, globalConstantNames, paramLookup),
+    variables: mergeVariables(oldData, nodeName, paramLookup),
     ports: convertPorts(oldData),
     handles: convertHandles(node.id, oldData, uidMap, connectedKeys),
   }
@@ -672,7 +672,7 @@ function migrateLegacyTo1_0_0(doc) {
   const { modules, moduleRefByConfig } = extractModulesToModuleRefs(oldStore.availableModules)
   const connectedKeys = connectedPortKeys(oldEdges)
   const newNodes = oldNodes.map((n) =>
-    convertNode(n, idMap[n.id], globalConstantNames, paramLookup, uidMap, moduleRefByConfig, connectedKeys)
+    convertNode(n, idMap[n.id], paramLookup, uidMap, moduleRefByConfig, connectedKeys)
   )
 
   const newEdges = oldEdges.map((e) => convertEdge(e, idMap, uidMap))
@@ -690,11 +690,7 @@ function migrateLegacyTo1_0_0(doc) {
     version: '1.0.0',
     flow: newFlow,
     store: convertStore(oldStore, globalConstantNames, modules),
-    simulation: {
-      simulationSettings: { ...SETTINGS_FOR_FILES_WITHOUT_ANY },
-      plotConfig: {},
-      parameterScanConfig: {},
-    },
+    simulation: defaultSimulation(),
     inspectionModules: [],
   }
 }

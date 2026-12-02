@@ -105,10 +105,6 @@ function buildInstances(
       return
     }
 
-    if (progressCallback && index === instanceRefs.length) {
-      progressCallback(instanceRefs.length, instanceRefs.length, 'Building connections...')
-    }
-
     const nodeType = MAIN_NODE_TYPE
     const ghostHandles = buildGhostHandles()
     const handles = buildHandles(instanceRef, ghostHandles)
@@ -118,10 +114,10 @@ function buildInstances(
       position = { x: instanceRef.x, y: instanceRef.y }
     }
 
-    const mathAnalysis = module ? getMathAnalysis?.(module.mathRef) ?? null : null
-    const mathDefaults = (module && getMathDefaults?.(module.mathRef)) ?? new Map()
+    const mathAnalysis = getMathAnalysis?.(module.mathRef) ?? null
+    const mathDefaults = getMathDefaults?.(module.mathRef) ?? new Map()
     const instance = buildInstance(nodeId, instanceRef.name, nodeType, module, handles, position, mathAnalysis, mathDefaults)
-    const seedRef = module && seedRefFor(module, instanceRef.parameterisation)
+    const seedRef = seedRefFor(module, instanceRef.parameterisation)
     pendingInstances.push(seedInstance(instance, (seedRef && getParameterSet?.(module.mathRef, seedRef)) || null))
 
     nodeId = getNextNodeId([nodeId])
@@ -137,7 +133,7 @@ function buildEdges(instanceRefs, pendingInstances) {
   const nodeMap = new Map(pendingInstances.map((n) => [n.data.name, n]))
 
   // Tracks consumed single-connection port label slots across all edges built so far.
-  // Populated via checkAndClaimCouplings; see portCouplings.js for key format.
+  // Populated via checkAndClaimCouplings; see portKey in utils/edges.js for the key format.
   const usedPortKeys = new Set()
 
   // For each target node, track how many times it has been connected to as a
@@ -150,12 +146,12 @@ function buildEdges(instanceRefs, pendingInstances) {
 
     const sourceNode = nodeMap.get(instanceRef.name)
 
-    if (!sourceNode || sourceNode.data.error) return
+    if (!sourceNode) return
 
     const targets = instanceRef.out_instances.split(' ').filter((t) => t.trim())
     targets.forEach((targetName, sourceIndex) => {
       const targetNode = nodeMap.get(targetName)
-      if (!targetNode || targetNode.data.error) return
+      if (!targetNode) return
 
       const sourceHandle = sourceNode.data.handles.find(
         (p) => p.type === SOURCE_HANDLE_TYPE && p.name === targetName
