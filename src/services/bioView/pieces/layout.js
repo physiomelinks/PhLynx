@@ -37,6 +37,18 @@ import {
 import { LABEL_GAP } from '../metrics.js'
 import { byName, inSlotOrder } from '../slotOrder.js'
 import { parseSiteRef } from '../siteRefs.js'
+import {
+  between,
+  bottomOf,
+  boxOf,
+  grownBy,
+  inwardFrom,
+  isAcross,
+  middleOf,
+  overlaps,
+  rightOf,
+  sideLine,
+} from '../rects.js'
 import { withFolds } from '../shape.js'
 import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
@@ -135,31 +147,6 @@ const REGION_RADIUS = 12
 /** How close two compartments' edges are to count as touching, for a tube between them. */
 const TOUCHING = 8
 
-const isHorizontal = (side) => side === 'top' || side === 'bottom'
-const bottomOf = (rect) => rect.y + rect.height
-const rightOf = (rect) => rect.x + rect.width
-const middleOf = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
-
-/** The box round some rects. */
-function boxOf(rects) {
-  const left = Math.min(...rects.map((rect) => rect.x))
-  const top = Math.min(...rects.map((rect) => rect.y))
-  return {
-    x: left,
-    y: top,
-    width: Math.max(...rects.map(rightOf)) - left,
-    height: Math.max(...rects.map(bottomOf)) - top,
-  }
-}
-
-/** A rect grown by `by` on every side (shrunk, when negative). */
-const grownBy = (rect, by) => ({
-  x: rect.x - by,
-  y: rect.y - by,
-  width: Math.max(0, rect.width + 2 * by),
-  height: Math.max(0, rect.height + 2 * by),
-})
-
 /** Where two rects overlap; an empty rect at the nearer edge where they don't. */
 function overlapOf(a, b) {
   const x = Math.max(a.x, b.x)
@@ -171,14 +158,6 @@ function overlapOf(a, b) {
     height: Math.max(0, Math.min(bottomOf(a), bottomOf(b)) - y),
   }
 }
-
-/** A box from two corners, in either order. */
-const between = (a, b) => ({
-  x: Math.min(a.x, b.x),
-  y: Math.min(a.y, b.y),
-  width: Math.abs(a.x - b.x),
-  height: Math.abs(a.y - b.y),
-})
 
 /**
  * Gives the widest stretch of a band across a cell that no fold cuts into: a process zone runs along the wider side
@@ -227,20 +206,20 @@ export function seenRect(compartment, rect) {
     docks.length === 2 &&
     !isBand &&
     a.on !== b.on &&
-    (!a.side || !b.side || isHorizontal(a.side) === isHorizontal(b.side))
+    (!a.side || !b.side || isAcross(a.side) === isAcross(b.side))
   const strip = isBand ? CELL_RADIUS : isGap ? CELL_RADIUS / 2 : 0
   if (!strip) return rect
   let { x, y, width, height } = rect
   // Out from a side, it runs in under the membrane at its edge towards it.
   for (const edge of new Set(outside.map((dock) => OPPOSITE[dock.side]))) {
-    const cut = Math.min(strip, (isHorizontal(edge) ? height : width) - LIMITS.size.min)
+    const cut = Math.min(strip, (isAcross(edge) ? height : width) - LIMITS.size.min)
     if (cut <= 0) continue
     if (edge === 'top') y += cut
     if (edge === 'left') x += cut
-    if (isHorizontal(edge)) height -= cut
+    if (isAcross(edge)) height -= cut
     else width -= cut
   }
-  const runsOn = isBand && isHorizontal([...sides][0]) && docks.every((dock) => dock.from === 0 && dock.to === 1)
+  const runsOn = isBand && isAcross([...sides][0]) && docks.every((dock) => dock.from === 0 && dock.to === 1)
   if (runsOn && width - 2 * BAND_OVERRUN >= LIMITS.size.min) {
     x += BAND_OVERRUN
     width -= 2 * BAND_OVERRUN
@@ -264,7 +243,7 @@ function clearOfFolds(rect, folds, size, least = { x: FOLD_INSET, y: FOLD_INSET 
   let placed = rect
   // Moving clear of one fold can put it on another, so go round them again.
   for (let round = 0; round <= folds.length; round++) {
-    const fold = folds.find(({ box }) => overlap(placed, box))
+    const fold = folds.find(({ box }) => overlaps(placed, box))
     if (!fold) break
     const { edge, box } = fold
     const across = edge === 'top' || edge === 'bottom'
@@ -303,25 +282,6 @@ function clearOfFolds(rect, folds, size, least = { x: FOLD_INSET, y: FOLD_INSET 
 }
 
 /**
- * The stretch of a membrane's side from `from` to `to` (0 to 1), as a line, pushed `out` from the side (in, when
- * negative).
- */
-function sideLine(rect, side, from, to, out = 0) {
-  if (isHorizontal(side)) {
-    const y = side === 'top' ? rect.y - out : bottomOf(rect) + out
-    return [
-      { x: rect.x + from * rect.width, y },
-      { x: rect.x + to * rect.width, y },
-    ]
-  }
-  const x = side === 'left' ? rect.x - out : rightOf(rect) + out
-  return [
-    { x, y: rect.y + from * rect.height },
-    { x, y: rect.y + to * rect.height },
-  ]
-}
-
-/**
  * A right-angle path for a tube between two compartments, from the edge of the first to the edge of the second:
  * straight where they face each other, else one bend; or through the bends it is given, square at each.
  *
@@ -336,8 +296,8 @@ export function routeTube(a, b, bends = []) {
     const end = edgeToward(b, bends.at(-1))
     return squared([start, ...bends, end])
   }
-  const overlap = (lowA, highA, lowB, highB) => [Math.max(lowA, lowB), Math.min(highA, highB)]
-  const [left, right] = overlap(a.x, rightOf(a), b.x, rightOf(b))
+  const shared = (lowA, highA, lowB, highB) => [Math.max(lowA, lowB), Math.min(highA, highB)]
+  const [left, right] = shared(a.x, rightOf(a), b.x, rightOf(b))
   if (left < right) {
     // One above the other: straight down (or up) through the middle of the stretch they share.
     const x = (left + right) / 2
@@ -351,7 +311,7 @@ export function routeTube(a, b, bends = []) {
           { x, y: bottomOf(b) },
         ]
   }
-  const [top, bottom] = overlap(a.y, bottomOf(a), b.y, bottomOf(b))
+  const [top, bottom] = shared(a.y, bottomOf(a), b.y, bottomOf(b))
   if (top < bottom) {
     const y = (top + bottom) / 2
     return a.x < b.x
@@ -429,26 +389,23 @@ export function runAt(points, centre) {
   return { vertical, reverse: vertical ? best.dy < 0 : best.dx < 0 }
 }
 
-/** Whether two rects overlap. */
-const overlap = (r, q) => r.x < q.x + q.width && q.x < r.x + r.width && r.y < q.y + q.height && q.y < r.y + r.height
-
 /**
  * A tube's room for its module, moved beside its way where the way is too short to hold it clear of the two
  * compartments it joins, as a link's is: square to the way's longest stretch, the nearer side first.
  */
 function clearOfEnds(zone, points, ends) {
-  if (!ends.some((end) => overlap(zone, end))) return zone
+  if (!ends.some((end) => overlaps(zone, end))) return zone
   let longest = [points[0], points[1]]
   for (let i = 1; i < points.length; i++) {
     const [p, q] = [points[i - 1], points[i]]
     if (Math.hypot(q.x - p.x, q.y - p.y) > Math.hypot(longest[1].x - longest[0].x, longest[1].y - longest[0].y))
       longest = [p, q]
   }
-  const isAcross = longest[0].y === longest[1].y
+  const runsAcross = longest[0].y === longest[1].y
   for (let shift = 8; shift <= 800; shift += 8) {
     for (const sign of [-1, 1]) {
-      const moved = isAcross ? { ...zone, y: zone.y + sign * shift } : { ...zone, x: zone.x + sign * shift }
-      if (!ends.some((end) => overlap(moved, end))) return moved
+      const moved = runsAcross ? { ...zone, y: zone.y + sign * shift } : { ...zone, x: zone.x + sign * shift }
+      if (!ends.some((end) => overlaps(moved, end))) return moved
     }
   }
   return zone
@@ -562,9 +519,6 @@ export function compartmentsTouch(a, b) {
 /** How far down a process zone its row starts: below its name, in its top-left corner, as a compartment's contents are. */
 const ZONE_ROW_TOP = 18
 
-/** Whether two rects overlap, not just touch. */
-const overlapping = (a, b) => a.x < rightOf(b) && b.x < rightOf(a) && a.y < bottomOf(b) && b.y < bottomOf(a)
-
 /**
  * Pushes what stands by its frame in a container out of the way of a piece drawn bigger than its frame, as a cell
  * grows for what is on it, or pushed itself: right or down, whichever way it lay from the other's frame, the lesser
@@ -595,7 +549,7 @@ function makeRoom(framed, rel, stood = rel) {
       const [ra, fa] = [rel.get(a.id), frames.get(a.id)]
       for (const b of framed) {
         const [rb, fb] = [rel.get(b.id), frames.get(b.id)]
-        if (b === a || overlapping(fa, fb)) continue
+        if (b === a || overlaps(fa, fb)) continue
         if (pushed.has(a.id)) {
           const gap = {
             x: Math.min(DOCK_CLEARANCE, fb.x - rightOf(fa)),
@@ -603,14 +557,14 @@ function makeRoom(framed, rel, stood = rel) {
           }
           // As near as the other may come either way; it is in the way where it is nearer both ways.
           const reach = { ...ra, width: ra.width + Math.max(0, gap.x), height: ra.height + Math.max(0, gap.y) }
-          if (!overlapping(reach, rb)) continue
+          if (!overlaps(reach, rb)) continue
           const right = gap.x >= 0 ? rightOf(reach) - rb.x : Infinity
           const down = gap.y >= 0 ? bottomOf(reach) - rb.y : Infinity
           if (right === Infinity && down === Infinity) continue
           rel.set(b.id, right <= down ? { ...rb, x: rb.x + right } : { ...rb, y: rb.y + down })
           pushed.add(b.id)
         } else {
-          if (!overlapping(ra, rb)) continue
+          if (!overlaps(ra, rb)) continue
           const right = fb.x >= rightOf(fa) ? rightOf(ra) + (fb.x - rightOf(fa)) - rb.x : Infinity
           const down = fb.y >= bottomOf(fa) ? bottomOf(ra) + (fb.y - bottomOf(fa)) - rb.y : Infinity
           if (right === Infinity && down === Infinity) continue
@@ -802,7 +756,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const insideDockBox = (rect, dock, depth) => {
     const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
     const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
-    return between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y })
+    return between(p, { x: isAcross(dock.side) ? q.x : r.x, y: isAcross(dock.side) ? r.y : q.y })
   }
   const isEnclosed = (compartment) => !!topology.enclosureOf(compartment.id)
   /** A compartment that stands by its own frame: neither docked nor filling a membrane. */
@@ -1070,7 +1024,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const sided = gap.docks.filter((dock) => dock.side)
       // Standing here, with the cleft out from one of their sides.
       const stood = sided.filter((dock) => dock.face === 'outside' && here.has(dock.on))
-      const axis = isHorizontal(sided[0].side) ? 'y' : 'x'
+      const axis = isAcross(sided[0].side) ? 'y' : 'x'
       const [long, isAfter] = [
         axis === 'x' ? 'width' : 'height',
         (dock) => dock.side === 'bottom' || dock.side === 'right',
@@ -1095,7 +1049,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       }
       const onFold = gap.docks.find((dock) => !dock.side && byId.get(dock.on)?.membrane === membraneId)
       const facet = onFold && shapeOf.get(membraneId).facets.find((each) => each.id === onFold.on)
-      if (!facet || isHorizontal(facet.fold) === isHorizontal(piece.side)) continue
+      if (!facet || isAcross(facet.fold) === isAcross(piece.side)) continue
       const pocket = foldPocket({ x: 0, y: 0, ...size }, facet)
       // Where along its side a fold's middle may be at most: clear of the corner at its far end.
       const ends = CELL_RADIUS + FOLD.margin + pocket.half
@@ -1168,7 +1122,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       return moved
     }
     const levelWith = (rect, { edge, kept }) =>
-      isHorizontal(edge)
+      isAcross(edge)
         ? rect.x < rightOf(kept) && kept.x < rightOf(rect)
         : rect.y < bottomOf(kept) && kept.y < bottomOf(rect)
     /** A rect pushed down and right, clear of the compartments docked in from the top and left. */
@@ -1176,7 +1130,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       let placed = rect
       // Pushed past one, it may come level with another.
       for (let round = 0; round <= docks.length; round++) {
-        const dock = docks.find(({ edge, kept }) => (edge === 'top' || edge === 'left') && overlapping(placed, kept))
+        const dock = docks.find(({ edge, kept }) => (edge === 'top' || edge === 'left') && overlaps(placed, kept))
         if (!dock) break
         placed = dock.edge === 'top' ? { ...placed, y: bottomOf(dock.kept) } : { ...placed, x: rightOf(dock.kept) }
       }
@@ -1268,15 +1222,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const placed = framed.map((piece) => rel.get(piece.id))
     const isTaken = (band) =>
       placed.some((rect) =>
-        overlapping(
-          {
-            x: rect.x - ZONE_MARGIN,
-            y: rect.y - ZONE_MARGIN,
-            width: rect.width + 2 * ZONE_MARGIN,
-            height: rect.height + 2 * ZONE_MARGIN,
-          },
-          band,
-        ),
+        overlaps(grownBy(rect, ZONE_MARGIN), band),
       )
     // What the zones need of its width: those that span it, room for their cards and a spare place past them, not
     // the width they take from it, which would grow it again and again; those with frames, their reach. Either keeps
@@ -1342,7 +1288,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     // The cell is big enough to hold each compartment docked inside it whole, and for those in from its bottom and
     // right to lie past all that is level with them: what stands in it, and what is docked in from the other side.
     for (const dock of docks) {
-      const across = isHorizontal(dock.edge) ? 'height' : 'width'
+      const across = isAcross(dock.edge) ? 'height' : 'width'
       need[across] = Math.max(need[across], dock.box[across] + 2 * INNER_INSET)
       if (dock.edge === 'top' || dock.edge === 'left') continue
       const facing = docksFrom(OPPOSITE[dock.edge]).map(({ box }) => box)
@@ -1510,7 +1456,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
    * @returns {Object|null} Null where it doesn't reach the channel.
    */
   function bodyOf(rect, cell, pocket) {
-    const across = isHorizontal(pocket.edge)
+    const across = isAcross(pocket.edge)
     const [start, length] = across ? ['x', 'width'] : ['y', 'height']
     const [low, high] = [
       cell[start] + pocket.at - pocket.half - INNER_INSET,
@@ -1566,7 +1512,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const [p, q] = sideLine(other, onSide.side, onSide.from, onSide.to)
     // In under the membrane's rounded corners, where its stretch runs to one; else to the end of its stretch.
     const [low, high] = [(onSide.from ?? 0) > 0 ? 0 : CELL_RADIUS / 2, (onSide.to ?? 1) < 1 ? 0 : CELL_RADIUS / 2]
-    if (isHorizontal(pocket.edge) && !isHorizontal(onSide.side)) {
+    if (isAcross(pocket.edge) && !isAcross(onSide.side)) {
       // A fold down from the top or up from the bottom, beside an organelle's left or right side.
       const wall = mouth.x + (onSide.side === 'right' ? -1 : 1) * (pocket.half + INNER_INSET)
       const top = Math.max(Math.min(mouth.y, end.y), Math.min(p.y, q.y) + low)
@@ -1579,7 +1525,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           )
         : null
     }
-    if (!isHorizontal(pocket.edge) && isHorizontal(onSide.side)) {
+    if (!isAcross(pocket.edge) && isAcross(onSide.side)) {
       const wall = mouth.y + (onSide.side === 'bottom' ? -1 : 1) * (pocket.half + INNER_INSET)
       const left = Math.max(Math.min(mouth.x, end.x), Math.min(p.x, q.x) + low)
       const right = Math.min(Math.max(mouth.x, end.x), Math.max(p.x, q.x) - high)
@@ -1604,8 +1550,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   function sideGap(compartment) {
     if (compartment.docks.length !== 2) return null
     const [a, b] = compartment.docks
-    if (!a.side || !b.side || isHorizontal(a.side) !== isHorizontal(b.side)) return null
-    const across = isHorizontal(a.side)
+    if (!a.side || !b.side || isAcross(a.side) !== isAcross(b.side)) return null
+    const across = isAcross(a.side)
     const ends = []
     for (const dock of [a, b]) {
       const rect = byId.get(dock.on)?.kind === 'membrane' && rects.get(dock.on)
@@ -1678,13 +1624,13 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       // Outside: out by its depth, and in under the membrane's rounded corners, which are drawn over it.
       const depth = Math.max(
         compartment.depth ??
-          (sides.size > 2 ? SURROUND_DEPTH : isHorizontal(dock.side) ? REGION_HEIGHT : SIDE_REGION_WIDTH),
+          (sides.size > 2 ? SURROUND_DEPTH : isAcross(dock.side) ? REGION_HEIGHT : SIDE_REGION_WIDTH),
         grown.depths.get(compartment.id) ?? 0,
       )
       reach = Math.max(reach, depth)
       const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -CELL_RADIUS)
       const [r] = sideLine(rect, dock.side, dock.from, dock.from, depth)
-      parts.push(between(p, { x: isHorizontal(dock.side) ? q.x : r.x, y: isHorizontal(dock.side) ? r.y : q.y }))
+      parts.push(between(p, { x: isAcross(dock.side) ? q.x : r.x, y: isAcross(dock.side) ? r.y : q.y }))
     }
     if (parts.length < compartment.docks.length) return false
     // Between a fold's wall and the side of an organelle facing it, as a dyadic cleft is, or two membrane sides that
@@ -1694,7 +1640,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const isBand =
       face === 'outside' &&
       sides.size === 1 &&
-      isHorizontal([...sides][0]) &&
+      isAcross([...sides][0]) &&
       compartment.docks.every((dock) => dock.side && dock.from === 0 && dock.to === 1)
     if (isBand) rect = { ...rect, x: rect.x - BAND_OVERRUN, width: rect.width + 2 * BAND_OVERRUN }
     // Within a membrane: kept INNER_INSET in from all of it, as each dock's stretch runs on to the membrane at its
@@ -1787,7 +1733,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       heightForName(compartment.id, 'region', { width: rect.width, height: Math.max(need.height, rect.height) }),
     )
     const sided = compartment.docks.filter((dock) => dock.side && byId.get(dock.on)?.kind === 'membrane')
-    const [across, along] = isHorizontal(sided[0].side) ? ['height', 'width'] : ['width', 'height']
+    const [across, along] = isAcross(sided[0].side) ? ['height', 'width'] : ['width', 'height']
     if (need[across] - rect[across] >= 0.5) wants.gaps.set(compartment.id, Math.ceil(need[across]))
     const short = need[along] - rect[along]
     if (short < 0.5 || deepenFold(compartment, rect, short)) return
@@ -1814,12 +1760,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (!found) return false
     const { rect: cellRect, pocket } = found
     const end = foldPoint(cellRect, pocket.edge, pocket.at, pocket.depth - pocket.half)
-    const stops = {
-      top: bottomOf(rect) - end.y,
-      bottom: end.y - rect.y,
-      left: rightOf(rect) - end.x,
-      right: end.x - rect.x,
-    }[pocket.edge]
+    const stops = inwardFrom(rect, OPPOSITE[pocket.edge], end)
     if (Math.abs(stops) >= 1 || pocket.depth + short > LIMITS.fold.max) return false
     wants.folds.set(onFold.on, Math.max(wants.folds.get(onFold.on) ?? 0, Math.ceil(pocket.depth + short)))
     return true
@@ -1841,7 +1782,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const zone = arrangements.get(compartment.id)?.get(piece.id)
       if (!zone) continue
       short = Math.max(short, bottomOf(zone) + ZONE_MARGIN - rect.height, rightOf(zone) + ZONE_MARGIN - rect.width)
-      if (!overlapping(zone, kept)) continue
+      if (!overlaps(zone, kept)) continue
       // A zone in a row goes above the cell, as its row spans the ring.
       if (hasTop && (zone.y < cell.y || !piece.frame)) short = Math.max(short, bottomOf(zone) + keep - cell.y)
       else if (hasLeft && zone.x < cell.x) short = Math.max(short, rightOf(zone) + keep - cell.x)
@@ -1874,7 +1815,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     for (const axis of ['width', 'height']) {
       const short = need[axis] - rect[axis]
       if (short < 0.5) continue
-      const along = docks.filter((dock) => isHorizontal(dock.side) === (axis === 'width'))
+      const along = docks.filter((dock) => isAcross(dock.side) === (axis === 'width'))
       if (along.length) {
         if (!hostRect) continue
         const from = Math.min(...along.map((dock) => dock.from ?? 0))
@@ -1939,7 +1880,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const gap = foldGap(compartment) ?? sideGap(compartment)
     if (!gap) return
     const sided = compartment.docks.find((dock) => dock.side)
-    const across = isHorizontal(sided.side)
+    const across = isAcross(sided.side)
     const [low, high] = across ? [gap.x, rightOf(gap)] : [gap.y, bottomOf(gap)]
     let short = 0
     const note = (membraneId, facet, window) => {
@@ -1959,10 +1900,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         if (!found) continue
         const { rect, pocket } = found
         // How far in from the fold's mouth a point along its wall is.
-        const inward = (value) =>
-          ({ top: value - rect.y, bottom: bottomOf(rect) - value, left: value - rect.x, right: rightOf(rect) - value })[
-            pocket.edge
-          ]
+        const inward = (value) => inwardFrom(rect, pocket.edge, { x: value, y: value })
         const [a, b] = [inward(low), inward(high)].sort((p, q) => p - q)
         // The wall the gap lies along: the one nearer the side's start where the side it is docked out from faces on.
         const facing = sided.side === 'right' || sided.side === 'bottom' ? 'low' : 'high'
@@ -2116,7 +2054,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
           if (span.from === 0 && span.to === 1) {
             // One facing a gap over only some of its side is named beside the gap, where its proteins stand.
             const own = shape.facets.find((facet) => facet.id === span.id)
-            const along = isHorizontal(span.side) ? middle.x - rect.x : middle.y - rect.y
+            const along = isAcross(span.side) ? middle.x - rect.x : middle.y - rect.y
             return { facetId: span.id, label: span.label, edge: span.side, ...(own?.window && { along }) }
           }
           return {
@@ -2323,7 +2261,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (necked) {
       const pocket = neckPocket(necked, shapeOf.get(neck.membrane).necks[0])
       // Pinched in from the left and right, the cell's two bodies are one above the other, and the bridge runs down.
-      const vertical = !isHorizontal(pocket.edge)
+      const vertical = !isAcross(pocket.edge)
       const centre = vertical
         ? { x: necked.x + necked.width / 2, y: necked.y + pocket.at }
         : { x: necked.x + pocket.at, y: necked.y + necked.height / 2 }
@@ -2464,7 +2402,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     for (const end of stretching.ends) {
       if (end === 'from' && abuttingDocks(pieces, compartment.id, stretching.docks, end).length) continue
       const value = end === 'from' ? (dock.from ?? 0) : (dock.to ?? 1)
-      const at = isHorizontal(dock.side)
+      const at = isAcross(dock.side)
         ? { x: host.x + value * host.width, y: rect.y + rect.height / 2 }
         : { x: rect.x + rect.width / 2, y: host.y + value * host.height }
       places.set(`grip:${end}:${compartment.id}`, { kind: 'grip', grip: end, piece: compartment.id, ...own, ...at })

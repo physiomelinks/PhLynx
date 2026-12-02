@@ -12,6 +12,7 @@ import { topologyOf } from './topology.js'
 import { freeId } from './stamp.js'
 import { writtenPieces } from './model.js'
 import { clamp } from '../../../utils/misc.js'
+import { bottomOf, inwardFrom, isAcross, overlaps, rightOf } from '../rects.js'
 
 /** How short a span another's slide may leave it, as a share of its side. */
 const LEAST_SPAN = 0.05
@@ -24,7 +25,6 @@ const PUSH_GAP = 40
 const copy = writtenPieces
 const round = (value) => Math.round(value)
 const fraction = (value) => Math.round(value * 1000) / 1000
-const isAcross = (side) => side === 'top' || side === 'bottom'
 /** Copies of a validated side's spans, which have their starts and ends filled in, to change. */
 const copySpans = (spans) => spans.map((span) => ({ ...span }))
 
@@ -273,8 +273,6 @@ function pushBeside(beside, piece, before, now, pushed = new Map()) {
     }),
   )
   at.set(piece.id, now)
-  const [rightOf, bottomOf] = [(rect) => rect.x + rect.width, (rect) => rect.y + rect.height]
-  const apart = (a, b) => a.x >= rightOf(b) || b.x >= rightOf(a) || a.y >= bottomOf(b) || b.y >= bottomOf(a)
   const moved = new Set([piece.id])
   for (let pass = 0; pass < all.length; pass++) {
     let changed = false
@@ -284,11 +282,11 @@ function pushBeside(beside, piece, before, now, pushed = new Map()) {
       for (const b of all) {
         if (b === a || b === piece) continue
         const [wb, rb] = [was.get(b.id), at.get(b.id)]
-        if (!apart(wa, wb)) continue
+        if (overlaps(wa, wb)) continue
         const gap = { x: Math.min(PUSH_GAP, wb.x - rightOf(wa)), y: Math.min(PUSH_GAP, wb.y - bottomOf(wa)) }
         // As near as it may come either way; it is in the way where it is nearer both ways.
         const reach = { x: ra.x, y: ra.y, width: ra.width + Math.max(0, gap.x), height: ra.height + Math.max(0, gap.y) }
-        if (apart(reach, rb)) continue
+        if (!overlaps(reach, rb)) continue
         const right = gap.x >= 0 ? rightOf(reach) - rb.x : Infinity
         const down = gap.y >= 0 ? bottomOf(reach) - rb.y : Infinity
         if (right === Infinity && down === Infinity) continue
@@ -932,12 +930,7 @@ export function moveFold(pieces, id, point, rects) {
   const across = isAcross(fold.side)
   const at = clamp(across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height, 0.05, 0.95)
   fold.at = fraction(clamp(at, ...mouthRoom(pieces, fold, rect)))
-  const inward = {
-    top: point.y - rect.y,
-    bottom: rect.y + rect.height - point.y,
-    left: point.x - rect.x,
-    right: rect.x + rect.width - point.x,
-  }[fold.side]
+  const inward = inwardFrom(rect, fold.side, point)
   // The grip is at the fold's far end, so the fold is as deep as the grip is in.
   fold.depth = round(clamp(inward, LIMITS.fold.min, LIMITS.fold.max))
   return raw

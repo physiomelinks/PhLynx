@@ -11,6 +11,7 @@ import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
 import { dockShapeOf, isLumen, topologyOf } from './topology.js'
+import { isAcross } from '../rects.js'
 import { clamp } from '../../../utils/misc.js'
 
 /** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
@@ -235,7 +236,7 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
   leaveBehind(raw, lifted.ids)
   delete root.frame
   if (rect) {
-    const reach = side === 'top' || side === 'bottom' ? rect.height : rect.width
+    const reach = isAcross(side) ? rect.height : rect.width
     root.depth = round(clamp(reach, LIMITS.depth.min, LIMITS.depth.max))
   }
   root.docks = [{ on, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }]
@@ -284,7 +285,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const name = nameOf?.(id) || compartment.label
   const shape = dockShapeOf(compartment, byId)
   const holdsZones =
-    shape === 'gap' || (shape === 'ring' && docks.some((dock) => dock.side === 'top' || dock.side === 'bottom'))
+    shape === 'gap' || (shape === 'ring' && docks.some((dock) => isAcross(dock.side)))
   if (holdsZones && kind === 'zone') return null
   const holds = holdsZones ? 'can hold only process zones' : 'can’t hold other pieces'
   const isOutside = docks.every((dock) => dock.face === 'outside')

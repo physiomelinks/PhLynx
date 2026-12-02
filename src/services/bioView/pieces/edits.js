@@ -12,7 +12,9 @@ import { writtenPieces } from './model.js'
 import { freeId } from './stamp.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, topologyOf } from './topology.js'
+import { isAcross } from '../rects.js'
 import { escapeRegExp } from '../../../utils/escape.js'
+import { clamp } from '../../../utils/misc.js'
 
 /** How near a compartment's edge must be to its enclosure's to count as meeting it. */
 const MEETS = 2
@@ -431,11 +433,11 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         right: Math.abs(frame.x + frame.width - right) <= MEETS,
       }
       const along = (side) =>
-        side === 'top' || side === 'bottom'
+        isAcross(side)
           ? [(frame.x - left) / box.width, (frame.x + frame.width - left) / box.width]
           : [(frame.y - top) / box.height, (frame.y + frame.height - top) / box.height]
       const docks = SIDES.filter((side) => meets[side]).map((side) => {
-        const [from, to] = along(side).map((value) => Math.min(1, Math.max(0, Math.round(value * 1000) / 1000)))
+        const [from, to] = along(side).map((value) => clamp(Math.round(value * 1000) / 1000, 0, 1))
         const dock = { on: id, side, face: 'inside', from, to }
         sides[side].push({ from, to, member: piece, dock })
         return dock
@@ -633,10 +635,10 @@ export function addImage(pieces, { image, frame, label }) {
   const id = freeId('image', taken(pieces))
   const name = label?.trim() ? label.trim().slice(0, LIMITS.label) : numbered(pieces, 'image', IMAGE_LABEL)
   const clamped = {
-    x: Math.min(LIMITS.at.max, Math.max(LIMITS.at.min, frame.x)),
-    y: Math.min(LIMITS.at.max, Math.max(LIMITS.at.min, frame.y)),
-    width: Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, frame.width)),
-    height: Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, frame.height)),
+    x: clamp(frame.x, LIMITS.at.min, LIMITS.at.max),
+    y: clamp(frame.y, LIMITS.at.min, LIMITS.at.max),
+    width: clamp(frame.width, LIMITS.size.min, LIMITS.size.max),
+    height: clamp(frame.height, LIMITS.size.min, LIMITS.size.max),
   }
   return {
     pieces: [...copy(pieces), { id, kind: 'image', label: name, frame: whole(clamped), ...(image && { image }) }],
@@ -695,7 +697,7 @@ export function replaceImage(pieces, id, image, size) {
   // A picture takes the place of a skin.
   delete piece.skin
   const height = (piece.frame.width * size.height) / size.width
-  piece.frame.height = Math.round(Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, height)))
+  piece.frame.height = Math.round(clamp(height, LIMITS.size.min, LIMITS.size.max))
   return raw
 }
 

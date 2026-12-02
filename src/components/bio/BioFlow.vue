@@ -598,6 +598,7 @@ import { contextOfPiece } from '../../services/bioView/skinContext'
 import { NO_SKIN, allSkins, allowsNoSkin, resolveSkin, skinsFor } from '../../services/bioView/skinRegistry'
 import { skinLibraryFile } from '../../services/bioView/skinLibrary'
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
+import { middleOf } from '../../services/bioView/rects'
 import { problemLabel, readTemplateFile, summariseProblems, templateFile } from '../../services/bioView/templateFiles'
 import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/bioView/links'
 import { isPlaceholder } from '../../services/bioView/placeholders'
@@ -2232,7 +2233,7 @@ function startTubeRetarget(node) {
 }
 
 /** A rect's centre; null for none. */
-const centreOf = (rect) => rect && { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+const centreOf = (rect) => rect && middleOf(rect)
 
 /**
  * Shows what letting go of a tube's end here would do: the compartment it would join outlined, the tube as it would

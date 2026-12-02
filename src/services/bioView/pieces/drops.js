@@ -28,6 +28,17 @@ import { reattachTube } from './moves.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
+import {
+  between,
+  boxOf,
+  contains,
+  grownBy,
+  isAcross,
+  nearestOnSegment,
+  overlaps,
+  sideCoord,
+  sideLine,
+} from '../rects.js'
 import { joinWithAnd } from '../../../utils/text'
 
 /** The kinds of piece the palette offers, in its order. */
@@ -81,7 +92,6 @@ export const SIZES = Object.freeze({
   subcompartment: { width: 200, height: 120 },
 })
 
-const contains = (rect, { x, y }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
 const area = (rect) => rect.width * rect.height
 /** How far a point is from a rect: 0 inside it. */
 const distanceTo = (rect, point) =>
@@ -153,20 +163,7 @@ function drawnShapes(places) {
 }
 
 /** A bridge's channel as a rect, its band's width across it. */
-const channelRect = ({ from, to }) => ({
-  x: Math.min(from.x, to.x) - ON_TUBE,
-  y: Math.min(from.y, to.y) - ON_TUBE,
-  width: Math.abs(to.x - from.x) + 2 * ON_TUBE,
-  height: Math.abs(to.y - from.y) + 2 * ON_TUBE,
-})
-
-/** How far a point is from the segment between two others. */
-function segmentDistance(point, a, b) {
-  const [dx, dy] = [b.x - a.x, b.y - a.y]
-  const length = dx * dx + dy * dy
-  const t = length ? Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.y - a.y) * dy) / length)) : 0
-  return Math.hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
-}
+const channelRect = ({ from, to }) => grownBy(between(from, to), ON_TUBE)
 
 /**
  * Whether a point is on bare canvas: on no cell, compartment, zone, image or tube.
@@ -178,12 +175,12 @@ function segmentDistance(point, a, b) {
 function isBareCanvas(scene, point) {
   const { rects, ways } = scene.drawn
   if (rects.some((rect) => contains(rect, point))) return false
-  return !ways.some((way) => way.slice(1).some((b, index) => segmentDistance(point, way[index], b) <= ON_TUBE))
+  return !ways.some((way) => way.slice(1).some((b, index) => nearestOnSegment(point, way[index], b).distance <= ON_TUBE))
 }
 
 /** A fold's lumen as a rect, from its membrane's rect and where the fold is in it (see foldPocket). */
 function foldRect(rect, fold) {
-  const across = fold.edge === 'top' || fold.edge === 'bottom'
+  const across = isAcross(fold.edge)
   const x = across ? rect.x + fold.at - fold.half : fold.edge === 'left' ? rect.x : rect.x + rect.width - fold.depth
   const y = across ? (fold.edge === 'top' ? rect.y : rect.y + rect.height - fold.depth) : rect.y + fold.at - fold.half
   return { x, y, width: across ? 2 * fold.half : fold.depth, height: across ? fold.depth : 2 * fold.half }
@@ -221,8 +218,8 @@ function membraneSideAt(scene, point, band, allows = () => true) {
     const inside = contains(rect, point)
     for (const side of SIDES) {
       if (!allows(piece, side)) continue
-      const across = side === 'top' || side === 'bottom'
-      const line = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+      const across = isAcross(side)
+      const line = sideCoord(rect, side)
       const distance = Math.abs((across ? point.y : point.x) - line)
       const along = across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height
       if (distance > band || along < 0 || along > 1) continue
@@ -257,8 +254,8 @@ export function stretchAt(scene, membraneId, point) {
   }
   let best = null
   for (const side of SIDES) {
-    const across = side === 'top' || side === 'bottom'
-    const line = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+    const across = isAcross(side)
+    const line = sideCoord(rect, side)
     const at = across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height
     const distance = Math.abs((across ? point.y : point.x) - line) + Math.max(0, -at, at - 1) * 1e6
     if (!best || distance < best.distance) best = { side, at: Math.min(1, Math.max(0, at)), distance }
@@ -278,12 +275,8 @@ const frameAt = (point, size) => ({ x: point.x - size.width / 2, y: point.y - si
 
 /** A side's stretch as a highlight: the line along it. */
 function sideHighlight(rect, side, from, to) {
-  if (side === 'top' || side === 'bottom') {
-    const y = side === 'top' ? rect.y : rect.y + rect.height
-    return { type: 'line', from: { x: rect.x + from * rect.width, y }, to: { x: rect.x + to * rect.width, y } }
-  }
-  const x = side === 'left' ? rect.x : rect.x + rect.width
-  return { type: 'line', from: { x, y: rect.y + from * rect.height }, to: { x, y: rect.y + to * rect.height } }
+  const [start, end] = sideLine(rect, side, from, to)
+  return { type: 'line', from: start, to: end }
 }
 
 const SIDE_NAMES = { top: 'top', bottom: 'bottom', left: 'left side', right: 'right side' }
@@ -310,13 +303,9 @@ function frameBeside(point, size, within, scene, hostId) {
     .filter(Boolean)
   let x = Math.max(within.x + ROOM_INSIDE, point.x - size.width / 2)
   const y = Math.max(within.y + NAME_ROOM, point.y - size.height / 2)
-  const overlaps = (rect) =>
-    x < rect.x + rect.width + BESIDE_GAP &&
-    rect.x < x + size.width + BESIDE_GAP &&
-    y < rect.y + rect.height + BESIDE_GAP &&
-    rect.y < y + size.height + BESIDE_GAP
   // Past each it meets, left to right, until it meets none.
-  for (const rect of [...others].sort((a, b) => a.x - b.x)) if (overlaps(rect)) x = rect.x + rect.width + BESIDE_GAP
+  for (const rect of [...others].sort((a, b) => a.x - b.x))
+    if (overlaps({ x, y, ...size }, rect, BESIDE_GAP)) x = rect.x + rect.width + BESIDE_GAP
   return { x: Math.round(x - within.x), y: Math.round(y - within.y), ...size }
 }
 
@@ -595,9 +584,9 @@ function facesItsDocks(scene, compartment, dock) {
   const line = ({ on, side, face }) => {
     const rect = scene.rects.get(on)
     if (!rect) return null
-    const at = { top: rect.y, bottom: rect.y + rect.height, left: rect.x, right: rect.x + rect.width }[side]
+    const at = sideCoord(rect, side)
     const outward = side === 'bottom' || side === 'right' ? 1 : -1
-    return { across: side === 'top' || side === 'bottom', at, toward: face === 'outside' ? outward : -outward }
+    return { across: isAcross(side), at, toward: face === 'outside' ? outward : -outward }
   }
   const mine = line(dock)
   return others.every((each) => {
@@ -664,7 +653,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   }
   // The stretch the compartment spans, as far as it is free: it lies across from it.
   const own = scene.rects.get(compartmentId)
-  const across = side === 'top' || side === 'bottom'
+  const across = isAcross(side)
   const along = (value, start, length) => Math.round(((value - start) / length) * 1000) / 1000
   const spans = own && {
     from: across ? along(own.x, rect.x, rect.width) : along(own.y, rect.y, rect.height),
@@ -720,7 +709,7 @@ export function resolveCarry(scene, id, point, shift) {
     }
     // As much of the free stretch as it is long, round the point, taking what it would leave too short to use.
     const own = scene.rects.get(id)
-    const across = side === 'top' || side === 'bottom'
+    const across = isAcross(side)
     const length = across ? rect.width : rect.height
     // No shorter than an empty span needs, else the cell would grow until its stretch was that long.
     const share = own ? Math.max(across ? own.width : own.height, EMPTY_SPAN) / length : 1
@@ -833,12 +822,7 @@ function enclosedBox(scene, pieces, membraneId) {
   const rects = (pieces.find((piece) => piece.id === membraneId)?.encloses ?? [])
     .map((id) => scene.rects.get(id))
     .filter(Boolean)
-  if (!rects.length) return null
-  const x = Math.min(...rects.map((rect) => rect.x))
-  const y = Math.min(...rects.map((rect) => rect.y))
-  const width = Math.max(...rects.map((rect) => rect.x + rect.width)) - x
-  const height = Math.max(...rects.map((rect) => rect.y + rect.height)) - y
-  return { x, y, width, height }
+  return rects.length ? boxOf(rects) : null
 }
 
 /** The places of pieces already there whose growing a preview shows: a compartment standing freely, and a cell. */

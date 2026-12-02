@@ -5,6 +5,7 @@
 
 import { layoutPieces } from './layout.js'
 import { validatePieces } from './model.js'
+import { boxOf } from '../rects.js'
 
 /** The references a piece makes to other pieces, rewritten when ids change. */
 function renamed(piece, idOf) {
@@ -59,9 +60,9 @@ export function stampTemplate(pieces, template, at, { into = null } = {}) {
     const placed = template.pieces
       .filter((piece) => !piece.parent && rects.has(piece.id))
       .map((piece) => rects.get(piece.id))
-    return placed.length
-      ? { x: Math.min(...placed.map((r) => r.x)), y: Math.min(...placed.map((r) => r.y)) }
-      : { x: 0, y: 0 }
+    if (!placed.length) return { x: 0, y: 0 }
+    const { x, y } = boxOf(placed)
+    return { x, y }
   })()
   const idOf = (id) => ids.get(id) ?? id
   // Frames are from the corner of what they stand in: dropped in a compartment, its corner.

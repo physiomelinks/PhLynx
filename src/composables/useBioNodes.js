@@ -6,6 +6,7 @@ import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { readNodeSeries } from '../services/simulation/variableMapping'
 import { flowDirection, transportedSpecies } from '../services/bioView/transport'
 import { facePoint, handleFace } from '../services/bioView/faces'
+import { middleOf } from '../services/bioView/rects'
 import { getSkin } from '../services/bioView/skinRegistry'
 import { crossingFlow, ownSpecies, speciesNetwork } from '../services/bioView/species'
 import {
@@ -512,7 +513,6 @@ function boxOf(place) {
   }
 }
 
-const centreOf = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 const clampInto = (point, box) => ({
   x: Math.min(Math.max(point.x, box.x), box.x + box.width),
   y: Math.min(Math.max(point.y, box.y), box.y + box.height),
@@ -588,7 +588,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
         if (face) Object.assign(end, facePoint(end.place, face, size, facesOf(end.nodeId)))
         else end.point = { x: end.place.x, y: end.place.y }
       } else if (!['cell', 'region', 'membrane'].includes(end.place.kind)) {
-        end.point = centreOf(boxOf(end.place))
+        end.point = middleOf(boxOf(end.place))
       }
     }
     for (const [end, other] of [ends, [...ends].reverse()]) {
@@ -600,7 +600,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
               { x: other.point.x + other.direction.x * REACH, y: other.point.y + other.direction.y * REACH },
               box,
             )
-          : centreOf(box)
+          : middleOf(box)
     }
 
     for (const end of ends) {

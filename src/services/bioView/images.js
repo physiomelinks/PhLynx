@@ -8,6 +8,7 @@
  */
 
 import { IMAGE_LABEL, IMAGE_REF, IMAGE_TYPES, LIMITS } from './pieces/constants.js'
+import { clamp } from '../../utils/misc.js'
 
 /** The longest side a picture is kept at; a bigger one is shrunk to it. */
 const IMAGE_MAX_SIDE = 1600
@@ -78,7 +79,7 @@ export function imageIdOf(data) {
  */
 export function imageFrameSize({ width, height }, longest = IMAGE_NEW_SIDE) {
   const scale = Math.min(1, longest / Math.max(width, height))
-  const side = (value) => Math.round(Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, value * scale)))
+  const side = (value) => Math.round(clamp(value * scale, LIMITS.size.min, LIMITS.size.max))
   return { width: side(width), height: side(height) }
 }
 

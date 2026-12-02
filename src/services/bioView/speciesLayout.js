@@ -15,6 +15,7 @@ import { SYMBOL_HEIGHT, SYMBOL_WIDTH, HEAD_OFFSET, foldPoint, proteinLabelWidth 
 import { DEFAULT_ARROW_ROOM } from './skinLibrary.js'
 import { processSize } from './layout.js'
 import { CELL_RADIUS, FACET_BAND } from './metrics.js'
+import { OUTWARD, between, grownBy, inwardFrom, isAcross, middleOf, overlapArea } from './rects.js'
 import { clamp } from '../../utils/misc.js'
 
 /** A token's height, and the space between two in a row. */
@@ -229,8 +230,6 @@ const byLabel = (a, b) => {
   return x < y ? -1 : x > y ? 1 : a.index - b.index
 }
 
-const centreOf = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
-
 /**
  * Spreads items along a line so none overlap: each starts where it wants, the run is moved back over where they
  * wanted to be, then kept within bounds where it fits.
@@ -277,10 +276,6 @@ const TEXT = {
 }
 
 const box = (x, y, width, height) => ({ x, y, width, height })
-const grow = (rect, by) => box(rect.x - by, rect.y - by, rect.width + 2 * by, rect.height + 2 * by)
-const overlap = (a, b) =>
-  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
-  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
 const sum = (values) => values.reduce((total, value) => total + value, 0)
 const mean = (values) => (values.length ? sum(values) / values.length : null)
 
@@ -463,7 +458,7 @@ export function nameFits(kind, rect, name, others, empty = false, docks = []) {
 function nestedIn(id, layout) {
   return [...layout.values()]
     .filter((other) => other.parent === id && other.rect)
-    .map((other) => (other.kind === 'cell' ? grow(other.rect, HEAD_OFFSET + 4) : other.rect))
+    .map((other) => (other.kind === 'cell' ? grownBy(other.rect, HEAD_OFFSET + 4) : other.rect))
 }
 
 /**
@@ -499,13 +494,13 @@ function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower 
   // The name stays in a corner or tries the next.
   const reachX = rect.width * CORNER - inset
   const all = docks.length ? [...others, ...docks.map((dock) => dock.rect)] : others
-  const clear = (candidate) => all.every((other) => !overlap(grow(candidate, CLEARANCE / 2), other))
+  const clear = (candidate) => all.every((other) => !overlapArea(grownBy(candidate, CLEARANCE / 2), other))
   const steps = (reach) => Array.from({ length: Math.max(0, Math.floor(reach / NAME_STEP)) + 1 }, (_, i) => i)
   /** The corner of what the docked compartments leave of the cell; nothing where they leave none. */
   const cornerPast = (y0, way) => {
     let at = { x: left, y: y0 }
     for (let round = 0; round <= docks.length; round++) {
-      const dock = docks.find((each) => overlap(grow(box(at.x, at.y, width, height), CLEARANCE / 2), each.rect))
+      const dock = docks.find((each) => overlapArea(grownBy(box(at.x, at.y, width, height), CLEARANCE / 2), each.rect))
       if (!dock) break
       const { edge, rect: taken } = dock
       if (edge === 'left') at = { ...at, x: taken.x + taken.width + CLEARANCE }
@@ -580,7 +575,7 @@ export function cellHintAt(cellId, layout, labelOf = () => undefined) {
     if (other.cell === cellId && other.kind === 'protein') others.push(...proteinBoxes(other, labelOf(id)))
   }
   const at = ({ x, y }) => box(rect.x + x - width / 2, rect.y + y - height / 2, width, height)
-  const clear = (centre) => others.every((other) => !overlap(grow(at(centre), CLEARANCE / 2), other))
+  const clear = (centre) => others.every((other) => !overlapArea(grownBy(at(centre), CLEARANCE / 2), other))
   if (clear(hintAt)) return hintAt
   // Between the process areas and the bottom facet's band, and clear of the side facets' bands.
   const top = Math.max(FACET_BAND, ...(place.zones ?? []).map((zone) => zone.rect.y + zone.rect.height - rect.y))
@@ -624,7 +619,7 @@ export function facetLabelBoxes(cellId, layout, labelOf = () => undefined) {
   const others = []
   for (const [id, other] of layout) {
     if (other.kind === 'protein') (other.cell === cellId ? own : others).push(proteinBoxes(other, labelOf(id))[0])
-    if (other.kind === 'cell' && id !== cellId) others.push(grow(other.rect, HEAD_OFFSET + 4))
+    if (other.kind === 'cell' && id !== cellId) others.push(grownBy(other.rect, HEAD_OFFSET + 4))
     const name = other.kind === 'region' && labelOf(id)?.name
     if (name) others.push(regionNameBox(other, name, regionNameAt(id, layout, labelOf)))
   }
@@ -661,7 +656,7 @@ export function facetLabelBoxes(cellId, layout, labelOf = () => undefined) {
       if (middle - step >= low) spots.push(middle - step)
       if (middle + step <= high) spots.push(middle + step)
     }
-    const clearOf = (boxes) => (along) => boxes.every((other) => !overlap(grow(at(along), CLEARANCE / 2), other))
+    const clearOf = (boxes) => (along) => boxes.every((other) => !overlapArea(grownBy(at(along), CLEARANCE / 2), other))
     const along = spots.find(clearOf([...own, ...others])) ?? spots.find(clearOf(own)) ?? middle
     const found = at(along)
     own.push(found)
@@ -684,7 +679,7 @@ function regionNameBox(place, name, at = null) {
   const length = [...name].length * char
   const { edge } = place
   if (edge === 'left' || edge === 'right') {
-    const middle = centreOf(rect)
+    const middle = middleOf(rect)
     return box(middle.x - height / 2, middle.y - length / 2, height, length)
   }
   const [width, tall] = [length + 2 * padding.x, height + 2 * padding.y]
@@ -718,10 +713,10 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
       const reach = fold.half + (fold.flat ? CELL_RADIUS : 0) + HEAD_OFFSET + 4
       const a = foldPoint(place.rect, fold.edge, fold.at - reach, 0)
       const b = foldPoint(place.rect, fold.edge, fold.at + reach, fold.depth + HEAD_OFFSET + 4)
-      boxes.push(box(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
+      boxes.push(between(a, b))
     }
     for (const [id, other] of layout) {
-      if (other.parent === nodeId && other.rect) boxes.push(grow(other.rect, HEAD_OFFSET + 4))
+      if (other.parent === nodeId && other.rect) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
       if (other.cell !== nodeId) continue
       if (other.kind === 'protein') boxes.push(...proteinBoxes(other, labelOf(id)))
       if (other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
@@ -733,7 +728,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
   boxes.push(...nestedIn(nodeId, layout))
   for (const [id, other] of layout) {
     // A microdomain lies within its cell, which is no obstacle to it; the cell's organelles are.
-    if (other.kind === 'cell' && id !== place.parent) boxes.push(grow(other.rect, HEAD_OFFSET + 4))
+    if (other.kind === 'cell' && id !== place.parent) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
     for (const facet of other.kind === 'cell' ? facetLabelBoxes(id, layout, labelOf) : []) {
       boxes.push(box(other.rect.x + facet.x, other.rect.y + facet.y, facet.width, facet.height))
     }
@@ -905,8 +900,8 @@ export function placeTokens(items, { inner, across, line, obstacles = [], ordere
         ? box(along - item.size / 2, cross - item.cross / 2, item.size, item.cross)
         : box(cross - item.cross / 2, along - item.size / 2, item.cross, item.size),
     )
-  const hits = obstacles.map((obstacle) => grow(obstacle, CLEARANCE))
-  const cost = (middle) => sum(boxesAt(middle).flatMap((token) => hits.map((hit) => overlap(token, hit))))
+  const hits = obstacles.map((obstacle) => grownBy(obstacle, CLEARANCE))
+  const cost = (middle) => sum(boxesAt(middle).flatMap((token) => hits.map((hit) => overlapArea(token, hit))))
   const [min, max] = [crossLow + block / 2, crossHigh - block / 2]
   let middle = (crossLow + crossHigh) / 2
   if (min <= max) {
@@ -939,9 +934,9 @@ export function placeTokens(items, { inner, across, line, obstacles = [], ordere
  */
 function farEdge(rect, cells) {
   if (!cells.length) return null
-  const centre = centreOf(rect)
+  const centre = middleOf(rect)
   const nearest = cells[0]
-  const cell = centreOf(nearest)
+  const cell = middleOf(nearest)
   if (rect.width >= rect.height) return centre.y <= cell.y ? 'top' : 'bottom'
   return centre.x <= cell.x ? 'left' : 'right'
 }
@@ -987,15 +982,8 @@ function foldWay(place, layout) {
   const fold = cell?.folds?.find((each) => each.facetId === place.part)
   if (!fold) return {}
   const { rect } = cell
-  const inward = {
-    top: place.y - rect.y,
-    bottom: rect.y + rect.height - place.y,
-    left: place.x - rect.x,
-    right: rect.x + rect.width - place.x,
-  }[fold.edge]
-  const direction = { top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[
-    fold.edge
-  ]
+  const inward = inwardFrom(rect, fold.edge, place)
+  const direction = OUTWARD[fold.edge]
   return {
     through: {
       mouth: { point: foldPoint(rect, fold.edge, fold.at, 0), direction },
@@ -1038,7 +1026,7 @@ function cardFaces(legs) {
   const faces = new Map()
   for (const group of groups.values()) {
     const { side, place } = group[0]
-    const isFlat = side === 'top' || side === 'bottom'
+    const isFlat = isAcross(side)
     const { width, height } = processSize(place)
     const length = isFlat ? width : height
     const gap = Math.min(CARD_LEG_GAP, (length - CARD_LEG_GAP) / group.length)
@@ -1047,9 +1035,7 @@ function cardFaces(legs) {
     for (const [index, entry] of group.entries()) {
       const offset = (index - (group.length - 1) / 2) * gap
       const centre = { x: place.x + width / 2, y: place.y + height / 2 }
-      const direction = { top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[
-        side
-      ]
+      const direction = OUTWARD[side]
       faces.set(entry.id, {
         point: {
           x: centre.x + (direction.x * width) / 2 + (isFlat ? offset : 0),
@@ -1126,7 +1112,7 @@ export function placeSpeciesTokens(
       }
     })
     const inset = place.kind === 'cell' ? CELL_INSET : REGION_INSET
-    const inner = grow(rect, -Math.min(inset, rect.width / 2, rect.height / 2))
+    const inner = grownBy(rect, -Math.min(inset, rect.width / 2, rect.height / 2))
     // A cell's row goes across the middle of its inside; a region's towards its far edge.
     const line =
       {
@@ -1134,7 +1120,7 @@ export function placeSpeciesTokens(
         bottom: rect.y + rect.height * (1 - REGION_DEPTH),
         left: rect.x + rect.width * REGION_DEPTH,
         right: rect.x + rect.width * (1 - REGION_DEPTH),
-      }[edge] ?? centreOf(inner).y
+      }[edge] ?? middleOf(inner).y
     const obstacles = obstaclesOf(nodeId, layout, labelOf)
     const centres = placeTokens(items, { inner, across, line, obstacles, ordered })
     const row = across

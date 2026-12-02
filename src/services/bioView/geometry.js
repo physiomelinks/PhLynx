@@ -13,6 +13,9 @@ import { EPITHELIAL_SHAPE, facetById } from './shape.js'
 
 export { CELL_RADIUS, FACET_INSET, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
 
+/** How rounded a cell's corners are drawn: CELL_RADIUS, or less where the cell is too small for it. */
+export const cornerRadius = (width, height) => Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+
 /**
  * Where each edge of a cell points, which way a protein on it is turned, and the axis its slots run along.
  */
@@ -165,7 +168,7 @@ export function neckPocket(rect, neck) {
  * @returns {string} An SVG path.
  */
 export function notchPath(rect, { edge, at, half, depth }, grow = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, rect.width / 2, rect.height / 2))
+  const r = cornerRadius(rect.width, rect.height)
   const a = Math.max(0, r - grow)
   const c = CHANNEL_CORNER + grow
   const [low, high] = [at - half, at + half]
@@ -589,7 +592,7 @@ export const CHANNEL_CORNER = HEAD_OFFSET
  * @returns {string[]} Path commands, on from the side's line.
  */
 function flatPocket(width, height, offset, { edge, at, half, depth }) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const a = Math.max(0, r + offset)
   const c = Math.max(0, CHANNEL_CORNER - offset)
   // The outline runs the bottom and left sides back towards their start.
@@ -638,7 +641,7 @@ export const STRIP_HALF = HEAD_OFFSET + HEAD_RADIUS + 1
  * @returns {Array<{edge: string, length: number, transform: string}>}
  */
 export function leafletSides(width, height, folds = []) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const sides = [
     { edge: 'top', x: r, y: 0, angle: 0, span: width - 2 * r },
     { edge: 'right', x: width, y: r, angle: 90, span: height - 2 * r },
@@ -694,7 +697,7 @@ export function leafletSides(width, height, folds = []) {
 function foldAlong(side, folds, width, height) {
   const fold = folds.find((each) => each.edge === side.edge)
   if (!fold) return null
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   // The outline runs the bottom and left sides back towards their start.
   const at = { top: fold.at - r, right: fold.at - r, bottom: width - r - fold.at, left: height - r - fold.at }[side.edge]
   return { at, half: fold.half, depth: fold.depth, flat: !!fold.flat }
@@ -713,7 +716,7 @@ function foldAlong(side, folds, width, height) {
  * @returns {Array<{key: string, edge: string, d: string, transform: string, lipids: number}>}
  */
 export function leafletFoldEnds(width, height, folds, offset = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const sides = {
     top: `translate(${r} 0)`,
     right: `translate(${width} ${r}) rotate(90)`,
@@ -776,7 +779,7 @@ export function leafletFoldEnds(width, height, folds, offset = 0) {
  * @returns {number} At least 1.
  */
 export function cornerLipids(width, height) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   return Math.max(1, Math.round(((Math.PI / 2) * r) / LIPID_PITCH))
 }
 
@@ -790,7 +793,7 @@ export function cornerLipids(width, height) {
  * @returns {string} An SVG path; empty when the corners have no room.
  */
 export function leafletCorners(width, height, offset = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const a = r + offset
   if (a <= 0) return ''
   const arc = (x1, y1, x2, y2) => `M ${x1} ${y1} A ${a} ${a} 0 0 1 ${x2} ${y2}`

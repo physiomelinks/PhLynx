@@ -10,6 +10,7 @@
  */
 
 import { DEFAULT_FOLD_AT, SIDES } from './constants.js'
+import { isAcross } from '../rects.js'
 
 /** A topology per validated list of pieces, which is frozen and so known by its identity. */
 const known = new WeakMap()
@@ -516,7 +517,6 @@ export function dockShapeOf(compartment, byId) {
     const onSide = docks.find((dock) => kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside')
     if (onFold && onSide) return 'gap'
     const [a, b] = docks
-    const isAcross = (side) => side === 'top' || side === 'bottom'
     const areSides = docks.every((dock) => kindOf(dock) === 'membrane' && dock.side)
     if (areSides && a.on !== b.on && isAcross(a.side) === isAcross(b.side)) return 'gap'
   }

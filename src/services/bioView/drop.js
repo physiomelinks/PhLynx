@@ -14,6 +14,7 @@ import {
 } from './geometry.js'
 import { processSize } from './layout.js'
 import { FACET_BAND } from './metrics.js'
+import { between, contains, inwardFrom } from './rects.js'
 import { facetById } from './shape.js'
 
 /**
@@ -174,17 +175,7 @@ function foldReach(rect, facet) {
   const reach = half + MEMBRANE_BAND_HALF
   const a = foldPoint(rect, edge, at - reach, 0)
   const b = foldPoint(rect, edge, at + reach, depth + MEMBRANE_BAND_HALF)
-  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y) }
-}
-
-const contains = (rect, { x, y }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height
-
-/** How far inside a rect a point is from one of its edges. */
-function depthFrom(rect, edge, { x, y }) {
-  if (edge === 'top') return y - rect.y
-  if (edge === 'bottom') return rect.y + rect.height - y
-  if (edge === 'left') return x - rect.x
-  return rect.x + rect.width - x
+  return between(a, b)
 }
 
 /** Whether a point is on a cell's membrane: within its band either side of the rounded outline. */
@@ -223,7 +214,7 @@ function bandSlot(targets, point) {
   let best = null
   for (const target of targets) {
     if (target.type !== 'slot' || !target.edge || !target.cellRect || !inCell(target.cellRect, point)) continue
-    const depth = depthFrom(target.cellRect, target.edge, point)
+    const depth = inwardFrom(target.cellRect, target.edge, point)
     if (depth > FACET_BAND) continue
     const distance = Math.hypot(target.x - point.x, target.y - point.y)
     if (!best || depth < best.depth || (depth === best.depth && distance < best.distance))

@@ -5,8 +5,8 @@
  */
 
 import { EMPTY_SPAN, FOLD, foldPocket } from '../geometry.js'
+import { isAcross } from '../rects.js'
 
-const isAcross = (side) => side === 'top' || side === 'bottom'
 
 /**
  * The stretch of a side round the mouth of each fold in from it, closed to compartments docked inside the membrane:
