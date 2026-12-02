@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest'
 
-import { findImplicitVariables, findVoiNames, getLinkedUnitRows, inferType, setLinkedUnits, syncInitialiserUnits } from '../../../src/utils/variables'
+import {
+  findImplicitVariables,
+  findVoiNames,
+  getLinkedUnitRows,
+  inferType,
+  initialiserNameOf,
+  setLinkedUnits,
+  syncInitialiserUnits,
+} from '../../../src/utils/variables'
 
 const state = (name, initialiser, units = '') => ({ name, units, type: 'variable', stateRole: 'state', initialiser })
 const constant = (name, units = '') => ({ name, units, type: 'constant' })
 const names = (rows) => rows.map((row) => row.name)
+
+describe('initialiserNameOf', () => {
+  it('names a state’s initialiser after it', () => {
+    expect(initialiserNameOf('q_S_c')).toBe('q_S_c_init')
+  })
+})
 
 describe('getLinkedUnitRows', () => {
   it('links a state and its initialiser, from either side', () => {

@@ -20,7 +20,6 @@ export const PANEL_RESIZE_HANDLE_WIDTH = 6
 // Groupings new modules go in, by format: a label in each math reference, not a file (see services/userModules).
 export const USER_MODULES_FILE = 'User_Modules.cellml'
 export const CELLDL_USER_MODULES_FILE = 'User_Modules.celldl'
-export const NEW_INSTANCE_MODULE_REF = 'new_module:phlynx'
 export const DEFAULT_CELLML_FILE_NAME = 'model.cellml'
 
 // How long the math editors wait after typing stops before reporting the edit.
@@ -104,6 +103,9 @@ export const NODE_W   = 540         // px per column
 export const PAD      = 10          // top/bottom canvas padding
 export const AUTOSCROLL_ZONE = 60   // px from canvas edge that triggers autoscroll
 export const AUTOSCROLL_SPEED = 10  // max px per frame
+// The same while dragging a new connection across the canvas.
+export const CONNECT_AUTOSCROLL_ZONE = 60
+export const CONNECT_AUTOSCROLL_SPEED = 12
 
 export const TARGET_COMPATIBLE = {
   entrance_ports: new Set(['general_ports']),
@@ -118,6 +120,8 @@ export const SEDML_NS = 'http://sed-ml.org/sed-ml/level1/version4'
 /** SED-ML Level 1 Version 3, which PhLynx also reads. */
 export const SEDML_L1V3_NS = 'http://sed-ml.org/sed-ml/level1/version3'
 export const OMEX_MANIFEST_NS = 'http://identifiers.org/combine.specifications/omex-manifest'
+/** JSZip options for the smallest archive, which every downloaded archive uses. */
+export const ZIP_SMALLEST = Object.freeze({ compression: 'DEFLATE', compressionOptions: Object.freeze({ level: 9 }) })
 /** The COMBINE archive format of each kind of file an OMEX manifest lists. */
 export const COMBINE_FORMATS = Object.freeze({
   omex: 'http://identifiers.org/combine.specifications/omex',
@@ -168,7 +172,9 @@ export const TIME_NAMES = new Set(['time', 't'])
 export const ACCESS = 'access'
 export const NO_ACCESS = 'no_access'
 
-export const VALUE_REQUIRED_TYPES = new Set(['constant', 'global_constant'])
+/** The config type of a parameter shared by every module. */
+export const GLOBAL_CONSTANT_TYPE = 'global_constant'
+export const VALUE_REQUIRED_TYPES = new Set(['constant', GLOBAL_CONSTANT_TYPE])
 
 export const MAX_VISIBLE_TAGS = 1
 

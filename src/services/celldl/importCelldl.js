@@ -6,6 +6,7 @@ import { CELLDL_USER_MODULES_FILE, PROTECTED_MATH_REFS } from '../../utils/const
 import { parseMathRef } from '../../utils/config.js'
 import { cleanName, getUniqueName } from '../../utils/identifiers.js'
 import { mathRefOf } from '../../utils/namespaces.js'
+import { MODULE_FORMATS } from '../moduleFormats.js'
 import { groupingUnitsAfterSave } from '../userModules.js'
 import { convertCelldl, knownUnitsForModule } from './convert.js'
 import { mintDocumentUri } from './documentUri.js'
@@ -70,7 +71,7 @@ export async function importCelldl(filename, document, libraryStore, { confirmWa
   }
 
   libraryStore.setMathSource(mathRef, {
-    format: 'celldl',
+    format: MODULE_FORMATS.celldl.id,
     document,
     documentUri: result.documentUri,
     elements: result.elements,

@@ -1,5 +1,7 @@
 import { ref, onUnmounted } from 'vue'
 
+import { CONNECT_AUTOSCROLL_SPEED, CONNECT_AUTOSCROLL_ZONE } from '../utils/constants'
+
 export function useConnectionAutoscroll(canvasEl) {
   const draggingFrom = ref(null)
   let connectScrollRaf = null
@@ -7,9 +9,6 @@ export function useConnectionAutoscroll(canvasEl) {
   let startScrollTop = 0
   let jitterToggle = false 
   let activePointerId = 0
-
-  const CONNECT_AUTOSCROLL_ZONE = 60
-  const CONNECT_AUTOSCROLL_SPEED = 12
 
   function onConnectMouseMove(event) {
     // Only capture real user mouse movements, ignore our synthetic events

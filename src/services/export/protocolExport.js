@@ -6,7 +6,7 @@ import JSZip from 'jszip'
 
 import { buildManifestXml } from './omex'
 import { SEDML_MODEL } from './protocolSedml'
-import { COMBINE_FORMATS } from '../../utils/constants'
+import { COMBINE_FORMATS, ZIP_SMALLEST } from '../../utils/constants'
 
 /** The files of a bundle. */
 export const BUNDLE_FILES = {
@@ -44,5 +44,5 @@ export async function generateSedmlZip({ sedml, cellml, sedmlName, modelName }) 
   ]
   entries.forEach(({ location, content }) => zip.file(location, content))
   zip.file(BUNDLE_FILES.manifest, buildManifestXml(entries))
-  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 9 } })
+  return zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
 }

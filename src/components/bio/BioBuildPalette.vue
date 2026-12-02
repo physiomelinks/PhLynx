@@ -99,7 +99,7 @@ import { PIECE_TILES } from '../../services/bioView/pieces/drops'
 import { useBioTemplateLibraryStore } from '../../stores/bioTemplateLibraryStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useViewModeStore } from '../../stores/viewModeStore'
-import { NEW_INSTANCE_MODULE_REF } from '../../utils/constants'
+import { NEW_MODULE_REF } from '../../utils/constants'
 
 const viewMode = useViewModeStore()
 const templates = useBioTemplateLibraryStore()
@@ -107,7 +107,7 @@ const libraryStore = useLibraryStore()
 const libraryDrag = useDragAndDrop()
 
 /** The blank module the New Module tile adds: the one the library's own New Module adds. */
-const newModule = computed(() => libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF) ?? null)
+const newModule = computed(() => libraryStore.availableModules.get(NEW_MODULE_REF) ?? null)
 
 const isSame = (a, b) => !!a && !!b && a.kind === b.kind && a.template === b.template && a.piece === b.piece
 

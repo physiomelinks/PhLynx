@@ -22,6 +22,7 @@ import { variableTypes } from '../../utils/multiport'
 import { portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
 import { joinWithAnd } from '../../utils/text'
+import { MODULE_FORMATS } from '../moduleFormats'
 
 const keyOf = (nodeId, name) => `${nodeId}::${name}`
 // How a generated component computes a variable from its inputs, for messages.
@@ -460,7 +461,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
 export function storeOptions(libraryStore) {
   const options = unitOptions(libraryStore)
   if (typeof libraryStore?.getMathSource === 'function') {
-    options.isCelldlMath = (mathRef) => libraryStore.getMathSource(mathRef)?.format === 'celldl'
+    options.isCelldlMath = (mathRef) => libraryStore.getMathSource(mathRef)?.format === MODULE_FORMATS.celldl.id
   }
   return options
 }

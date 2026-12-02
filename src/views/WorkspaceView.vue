@@ -788,7 +788,7 @@ import {
   edgeLineOptions,
   FLOW_IDS,
   IMPORT_KEYS,
-  NEW_INSTANCE_MODULE_REF,
+  NEW_MODULE_REF,
   NUM_GHOST_HANDLES_TOP_BOT,
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   PANEL_RESIZE_HANDLE_WIDTH,
@@ -2301,7 +2301,7 @@ function simulateFromNode(id) {
 }
 
 function createNewInstanceAtPosition(clientX, clientY) {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+  const module = libraryStore.availableModules.get(NEW_MODULE_REF)
 
   const position = screenToFlowCoordinate({ x: clientX, y: clientY })
   createInstanceNode(module, position)
@@ -2566,7 +2566,7 @@ function fillLoadedPieces() {
 
 /** Gives each compartment, membrane and tube with no module a new, empty one, outside the history. */
 function fillEmptyPieces() {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+  const module = libraryStore.availableModules.get(NEW_MODULE_REF)
   if (!module) return
   for (const site of owedSites(bioPiecesStore.pieces, nodes.value)) {
     const name = placeholderName(

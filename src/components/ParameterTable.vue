@@ -209,7 +209,7 @@ import Tag from 'primevue/tag'
 
 import SanitisedInput from './SanitisedInput.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { hasValueCell, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
+import { hasValueCell, initialiserNameOf, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
 import { isValueMissing, isTypeFixed as isRowTypeFixed, typeOptionsFor as rowTypeOptionsFor } from '../utils/parameterRows'
 import { PARAMETER_TYPE_OPTIONS, NO_ACCESS } from '../utils/constants'
@@ -330,7 +330,7 @@ function statesUsingInitialiser(name) {
  * @returns {string}
  */
 function nextAvailableInitialiserName(stateRow) {
-  return getUniqueName(`${stateRow.name}_init`, new Set(props.rows.map((row) => row.name)))
+  return getUniqueName(initialiserNameOf(stateRow.name), new Set(props.rows.map((row) => row.name)))
 }
 
 /** Rows that can initialise a state, by cleaned units, so each state's picker avoids a full-table scan. */

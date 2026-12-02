@@ -12,7 +12,7 @@ import { parseSiteRef } from '../services/bioView/siteRefs'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
-import { FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../utils/constants'
+import { FLOW_IDS, NEW_MODULE_REF } from '../utils/constants'
 import { notify } from '../utils/notify'
 import { useBioEdits } from './useBioEdits'
 
@@ -191,7 +191,7 @@ export function usePlacementLinks({ createInstance, connectInstances, disconnect
    * @returns {Promise<void>}
    */
   async function fillOwedModules() {
-    const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF) ?? null
+    const module = libraryStore.availableModules.get(NEW_MODULE_REF) ?? null
     const create = createInstance()
     if (!module || !create) return
     for (const site of owedSites(piecesStore.pieces, main.nodes.value)) {

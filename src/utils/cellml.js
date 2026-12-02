@@ -8,6 +8,7 @@ import { couplingUnitConflicts } from './couplingUnits.js'
 import { portDisplayName } from './portIdentity.js'
 import { appendChildren, childElements, elementsWithId, parseXml, removeNode, serializeXml, tryParseXml } from './xmlDom.js'
 import {
+  ACCESS,
   STANDARD_UNITS,
   AFFINE_UNIT_CONVERSIONS,
   CELLML_NS,
@@ -1706,7 +1707,7 @@ export function extractVariablesFromMath(math, includeInitialisedVariables = tru
       units: variable.units,
       value: isNumericLiteral(variable.initialValue) ? variable.initialValue : '',
       type: inferType(variable.name, roles),
-      access: 'access',
+      access: ACCESS,
       data_reference: 'unknown',
     })
   }

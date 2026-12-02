@@ -12,16 +12,7 @@
  * `variable` the math doesn't compute: in a port it becomes a boundary condition, else a constant.
  */
 import { ACCESS, NO_ACCESS } from '../../utils/constants'
-import {
-  accessFromInterface,
-  findImplicitVariables,
-  findVoiNames,
-  inferType,
-  isBlank,
-  isEmpty,
-  isNumericLiteral,
-  syncInitialiserUnits,
-} from '../../utils/variables'
+import { accessFromInterface, findImplicitVariables, findVoiNames, inferType, initialiserNameOf, isBlank, isEmpty, isNumericLiteral, syncInitialiserUnits } from '../../utils/variables'
 
 export const SIMPLE_MODE = 'simple'
 export const ADVANCED_MODE = 'advanced'
@@ -227,7 +218,7 @@ function resolveStateInitialisers(rows, stateNames) {
     stateRow.type = 'variable'
     if (stateRow.initialiser && rowsByName.has(stateRow.initialiser)) continue
 
-    const defaultName = `${stateName}_init`
+    const defaultName = initialiserNameOf(stateName)
     let initialiserRow = rowsByName.get(defaultName)
     if (!initialiserRow) {
       const seed = String(stateRow.value ?? '').trim()

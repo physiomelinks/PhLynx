@@ -618,7 +618,7 @@ import { useFlowHistoryStore } from '../../stores/historyStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useViewModeStore } from '../../stores/viewModeStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
-import { BACKGROUND_DOTS, FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../../utils/constants'
+import { BACKGROUND_DOTS, FLOW_IDS, NEW_MODULE_REF } from '../../utils/constants'
 import { notify } from '../../utils/notify'
 import { downloadJson } from '../../utils/save'
 import { sanitiseName } from '../../utils/identifiers'
@@ -2948,7 +2948,7 @@ function applyTile(tile, point) {
   if (tile.kind === 'template') return placePiecesAt(tile.template, point, { inCompartment: true })
   if (isPieceTile(tile)) return placePieceAt(tile.piece, point, { picture: tile.picture })
   if (tile.kind === 'module') {
-    const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+    const module = libraryStore.availableModules.get(NEW_MODULE_REF)
     return module && props.createInstance ? placeModuleAt(module, point) : null
   }
 }
@@ -3510,7 +3510,7 @@ async function placePictureFiles(files, point) {
 }
 
 /** The library's new, empty module, which the Module tile and "New Module Here" add. */
-const newModule = () => libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF) ?? null
+const newModule = () => libraryStore.availableModules.get(NEW_MODULE_REF) ?? null
 
 /**
  * What a library module's annotations say its component is, which decides whether a drop of it makes a piece: a

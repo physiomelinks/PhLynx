@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 
 import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
-import { PORT_TYPE_OPTIONS } from '../../utils/constants'
+import { PORT_TYPE_OPTIONS, ZIP_SMALLEST } from '../../utils/constants'
 import { isAnnotatedPort } from '../../utils/portIdentity'
 import { isBlank } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
@@ -142,11 +142,7 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
   for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
 
-  const zipBlob = await zip.generateAsync({
-    type: 'blob',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 9 },
-  })
+  const zipBlob = await zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
 
   return zipBlob
 }

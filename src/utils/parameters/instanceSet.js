@@ -6,11 +6,10 @@
  * @typedef {import('../../stores/defaultParametersStore').ParamSet} ParamSet
  */
 import { hasValueCell, isBlank } from '../variables'
+import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
 /** A set's `source.kind` when an instance made it. */
 export const INSTANCE_SET_KIND = 'instance'
-
-const GLOBAL_TYPE = 'global_constant'
 
 /**
  * Whether an instance made a set, so its edits are written back to it.
@@ -43,7 +42,7 @@ export function setEntriesFromVariables(variables) {
     if (!hasValueCell(row.type)) continue
     const value = isBlank(row.value) ? null : String(row.value).trim()
     const param = { value, units: row.units ?? '', data_reference: row.data_reference ?? '', extra: {} }
-    ;(row.type === GLOBAL_TYPE ? globals : values).set(row.name.trim(), param)
+    ;(row.type === GLOBAL_CONSTANT_TYPE ? globals : values).set(row.name.trim(), param)
   }
   return { globals, values }
 }

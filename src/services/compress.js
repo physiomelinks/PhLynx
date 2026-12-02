@@ -5,7 +5,7 @@ import { buildManifestXml, unitsFileLocation } from './export/omex'
 import { buildSimulationJson } from './export/simulation'
 import { resolveParamsForIdExport } from './simulation/paramsForId'
 
-import { COMBINE_FORMATS, PHLYNX_PROJECT_VERSION } from '../utils/constants'
+import { COMBINE_FORMATS, PHLYNX_PROJECT_VERSION, ZIP_SMALLEST } from '../utils/constants'
 
 import { useOmexStore } from '../stores/omexStore.js'
 
@@ -157,7 +157,7 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
     }
   }
 
-  return zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 9 } })
+  return zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
 }
 
 /** Longest URL every common browser opens: Firefox refuses longer ones as "an invalid or illegal string". */

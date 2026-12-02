@@ -119,6 +119,14 @@ export function inferType(name, { states, assigned, voi, implicit }) {
   return 'constant'
 }
 
+/**
+ * The name PhLynx gives a new initialiser for a state.
+ *
+ * @param {string} name - The state's.
+ * @returns {string} `<state>_init`.
+ */
+export const initialiserNameOf = (name) => `${name}_init`
+
 // ── Values ───────────────────────────────────────────────────────────────────
 const NUMERIC_LITERAL = /^-?[\d.]+([eE][+-]?\d+)?$/
 

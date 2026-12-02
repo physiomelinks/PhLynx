@@ -6,8 +6,7 @@
  */
 import { applyParameterValues } from '../parameters'
 import { NO_PARAMETER_SET } from './sets'
-
-const GLOBAL_TYPE = 'global_constant'
+import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
 /** A Param as `applyParameterValues` takes it, or undefined while it needs a value. */
 const valueOf = (param) => (param && param.value !== null ? param : undefined)
@@ -36,7 +35,7 @@ export function seedVariables(variables, set) {
   const valueFor = (name) => {
     const global = valueOf(set.globals.get(name))
     const value = valueOf(set.values.get(name))
-    return types.get(name) === GLOBAL_TYPE ? (global ?? value) : (value ?? global)
+    return types.get(name) === GLOBAL_CONSTANT_TYPE ? (global ?? value) : (value ?? global)
   }
   return applyParameterValues(variables, valueFor).variables
 }
