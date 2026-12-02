@@ -848,8 +848,8 @@ function stretchedTo(pieces, id, end, value, rect) {
     const by = carriers.find(({ dock }) => dock.side === side)?.piece
     const covering = isGrowing ? piece : by
     const stretch = covering
-      ? { id: freeId(covering.id, ids), label: `${membrane.label} (${covering.label})` }
-      : { id: freeId(side, ids), label: `${membrane.label} (${side})` }
+      ? { id: freeId(covering.id, ids), label: `${membrane.label} (${covering.label})`, made: true }
+      : { id: freeId(side, ids), label: `${membrane.label} (${side})`, made: true }
     let spans = splitSpans(validated.sides[side], from, to, stretch, ids)
     const edges = pieces
       .flatMap((each) => each.docks ?? [])

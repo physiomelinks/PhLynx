@@ -60,7 +60,8 @@ const written = (spans) =>
  * @param {Array<{id: string, label: string, from: number, to: number}>} spans - The side's, validated.
  * @param {number} from
  * @param {number} to
- * @param {{id: string, label: string}} stretch - The new span's id and name.
+ * @param {{id: string, label: string, made?: boolean}} stretch - The new span's id and name, and whether the name is
+ *   one made for it (see mergeFreeSpans).
  * @param {Set<string>} ids - Span ids in use on the membrane, added to.
  * @returns {Array<Object>} The side's spans, with from and to.
  */
@@ -95,7 +96,7 @@ export function splitSpans(spans, from, to, stretch, ids) {
     const id = first ? stretch.id : freeId(stretch.id, ids)
     first = false
     ids.add(id)
-    out.push({ id, label: stretch.label, from: at, to: end })
+    out.push({ ...stretch, id, from: at, to: end })
   }
   for (const span of kept.sort((a, b) => a.from - b.from)) {
     gap(span.from)
@@ -109,9 +110,9 @@ export function splitSpans(spans, from, to, stretch, ids) {
 /**
  * Joins back up the stretches of a membrane's side that nothing keeps apart any more: two side by side where no dock
  * on that side, on either face, starts or ends between them, neither has a module on it, and both still have a name
- * made for them (as a dock or a membrane drawn round compartments makes, or "<membrane> (<side>)"), not one a template
- * or the user gave, and both take proteins or neither does (see setSpanSite). The one named for its side is kept, else
- * the first.
+ * made for them (flagged `made`, as a dock or a membrane drawn round compartments names them; in a file saved before
+ * the flag, named "Membrane (…)" or "<membrane> (…)"), not one a template or the user gave, and both take proteins or
+ * neither does (see setSpanSite). The one named for its side is kept, else the first.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {Set<string>} occupied - The span paths ('<membrane>.<span>') with a module on them.
@@ -133,7 +134,8 @@ export function mergeFreeSpans(pieces, occupied) {
           .filter((dock) => dock.on === membrane.id && dock.side === side)
           .flatMap((dock) => [dock.from ?? 0, dock.to ?? 1]),
       )
-      const free = (span) => made.test(span.label) && !occupied.has(`${membrane.id}.${span.id}`)
+      // Flagged as made; a file saved before the flag says so by the name alone.
+      const free = (span) => (span.made || made.test(span.label)) && !occupied.has(`${membrane.id}.${span.id}`)
       const out = [spans[0]]
       for (const span of spans.slice(1)) {
         const last = out.at(-1)
@@ -249,7 +251,7 @@ export function cutStretch(membrane, validated, side, from, to, compartmentId, n
       .flat()
       .map((span) => span.id),
   )
-  const stretch = { id: freeId(compartmentId, ids), label: `${membrane.label} (${name})` }
+  const stretch = { id: freeId(compartmentId, ids), label: `${membrane.label} (${name})`, made: true }
   membrane.sides = Object.fromEntries(
     SIDES.map((each) => [
       each,
@@ -483,11 +485,11 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         const spans = []
         let at = 0
         for (const { from, to, member } of sides[side].sort((a, b) => a.from - b.from)) {
-          if (from > at) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: from })
-          spans.push({ id: next(`${member.id}-${side}`), label: `${member.label} membrane`, from, to })
+          if (from > at) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: from, made: true })
+          spans.push({ id: next(`${member.id}-${side}`), label: `${member.label} membrane`, from, to, made: true })
           at = to
         }
-        if (at < 1) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: 1 })
+        if (at < 1) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: 1, made: true })
         return [side, written(spans)]
       }),
     )
@@ -720,6 +722,8 @@ export function relabelPiece(pieces, path, label) {
     const span = spans?.find((each) => each.id === spanId)
     if (!span) continue
     span.label = name
+    // Named by the user now, so not to be joined up with its neighbours.
+    delete span.made
     piece.sides[side] = written(spans)
     return raw
   }

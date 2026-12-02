@@ -6,6 +6,7 @@ import {
   addDock,
   addFold,
   dockInLumen,
+  encloseCompartment,
   freeStretch,
   mergeFreeSpans,
   rehomeLumens,
@@ -240,6 +241,94 @@ describe('mergeFreeSpans', () => {
       { id: 'x', kind: 'compartment', label: 'X', docks: [{ on: 'pm', side: 'top', face: 'outside', from: 0.3, to: 0.6 }] },
     ])
     expect(mergeFreeSpans(docked, new Set())).toBeNull()
+  })
+})
+
+describe('stretches named for them, flagged as made', () => {
+  const tops = (pieces, membrane = 'm') =>
+    topologyOf(valid(pieces))
+      .spansOf(membrane)
+      .filter((span) => span.side === 'top')
+      .map(({ id, from, to }) => [id, from, to])
+
+  it('are kept by validation and written back', () => {
+    const pieces = valid([
+      { id: 'a', kind: 'compartment', label: 'A' },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'Membrane',
+        encloses: ['a'],
+        frame: { x: 0, y: 0, width: 400, height: 300 },
+        sides: { top: [{ id: 'x', label: 'Mine', to: 0.5 }, { id: 'top', label: 'Membrane (top)', made: true }] },
+      },
+    ])
+    const top = byId(pieces, 'm').sides.top
+    expect(top.map((span) => span.made)).toEqual([undefined, true])
+    expect(byId(writtenPieces(pieces), 'm').sides.top[1]).toEqual({ id: 'top', label: 'Membrane (top)', made: true })
+    expect(validatePieces([{ ...byId(writtenPieces(pieces), 'm'), sides: { top: [{ id: 't', label: 'T', made: 'yes' }] } }]).errors)
+      .toContain('Piece "m", top span 1: "made" must be true or false.')
+  })
+
+  it('are made by a membrane drawn round compartments, on every side', () => {
+    const frames = { a: { x: 0, y: 0, width: 200, height: 100 }, b: { x: 200, y: 0, width: 200, height: 100 } }
+    const { pieces, id } = encloseCompartment(
+      [
+        { id: 'a', kind: 'compartment', label: 'A', frame: frames.a },
+        { id: 'b', kind: 'compartment', label: 'B', frame: frames.b },
+        { id: 'ab', kind: 'tube', label: 'AB', ends: ['a', 'b'] },
+      ],
+      'a',
+      new Map(Object.entries(frames)),
+    )
+    const spans = Object.values(byId(valid(pieces), id).sides).flat()
+    expect(spans.length).toBeGreaterThan(4)
+    expect(spans.every((span) => span.made === true)).toBe(true)
+  })
+
+  it('join back up once what kept them apart has gone, whatever they are called', () => {
+    // B has gone, and the membrane was renamed: neither stretch is named as a made one would be any more.
+    const joined = mergeFreeSpans(
+      valid([
+        { id: 'cell', kind: 'compartment', label: 'Cell' },
+        { id: 'a', kind: 'compartment', label: 'A', docks: [{ on: 'm', side: 'top', face: 'outside', to: 0.5 }] },
+        {
+          id: 'm',
+          kind: 'membrane',
+          label: 'Epithelium',
+          encloses: ['cell'],
+          frame: { x: 0, y: 0, width: 400, height: 300 },
+          sides: {
+            top: [
+              { id: 'a-top', label: 'A membrane', to: 0.5, made: true },
+              { id: 'b-top', label: 'B membrane', to: 0.8, made: true },
+              { id: 'top', label: 'PM (top)', made: true },
+            ],
+          },
+        },
+      ]),
+      new Set(),
+    )
+    expect(tops(joined)).toEqual([
+      ['a-top', 0, 0.5],
+      ['b-top', 0.5, 1],
+    ])
+  })
+
+  it('lose the flag when the user names them', () => {
+    const pieces = valid([
+      { id: 'a', kind: 'compartment', label: 'A' },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'Membrane',
+        encloses: ['a'],
+        frame: { x: 0, y: 0, width: 400, height: 300 },
+        sides: { top: [{ id: 'top', label: 'Membrane (top)', made: true }] },
+      },
+    ])
+    const renamed = relabelPiece(pieces, 'm.top', 'Apical')
+    expect(byId(renamed, 'm').sides.top).toEqual([{ id: 'top', label: 'Apical' }])
   })
 })
 

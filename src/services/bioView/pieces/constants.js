@@ -108,7 +108,7 @@ export const PIECE_KEYS = Object.freeze({
   zone: ['id', 'kind', 'label', 'compartment', 'frame', 'site'],
   image: ['id', 'kind', 'label', 'frame', 'image', 'opacity', 'skin'],
   dock: ['on', 'side', 'face', 'from', 'to'],
-  span: ['id', 'label', 'to', 'annotation', 'group', 'site'],
+  span: ['id', 'label', 'to', 'annotation', 'group', 'site', 'made'],
   annotation: ['facet', 'at'],
   frame: ['x', 'y', 'width', 'height'],
   point: ['x', 'y'],

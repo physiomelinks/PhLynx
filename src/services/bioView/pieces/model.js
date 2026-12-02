@@ -234,7 +234,7 @@ function readAnnotation(raw, where, errors, warnings) {
  * of the side.
  */
 function readSide(raw, side, membraneLabel, where, errors, warnings) {
-  if (raw === undefined) return [{ id: side, label: `${membraneLabel} (${side})`, from: 0, to: 1 }]
+  if (raw === undefined) return [{ id: side, label: `${membraneLabel} (${side})`, from: 0, to: 1, made: true }]
   if (!Array.isArray(raw) || !raw.length || raw.length > LIMITS.spans) {
     errors.push(`${where}: "sides.${side}" must be a list of 1 to ${LIMITS.spans} spans.`)
     return []
@@ -270,6 +270,11 @@ function readSide(raw, side, membraneLabel, where, errors, warnings) {
       if (entry.group !== undefined) {
         if (isPieceId(entry.group)) span.group = entry.group
         else errors.push(`${at}: "group" ${PIECE_ID_RULE}.`)
+      }
+      // A span named for it, not by a template or the user, which may be joined back up (see mergeFreeSpans).
+      if (entry.made !== undefined) {
+        if (typeof entry.made !== 'boolean') errors.push(`${at}: "made" must be true or false.`)
+        else if (entry.made) span.made = true
       }
       readSite(entry, span, at, errors)
       return span

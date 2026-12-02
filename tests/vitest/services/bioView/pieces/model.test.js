@@ -45,7 +45,7 @@ describe('validatePieces', () => {
     const [compartment, membrane, fluid, fold, , tube] = pieces
     expect(compartment.tone).toBe('sky')
     // A side it doesn't list is one span, named for the side.
-    expect(membrane.sides.top).toEqual([{ id: 'top', label: 'Plasma membrane (top)', from: 0, to: 1 }])
+    expect(membrane.sides.top).toEqual([{ id: 'top', label: 'Plasma membrane (top)', from: 0, to: 1, made: true }])
     expect(Object.keys(membrane.sides)).toEqual(['top', 'right', 'bottom', 'left'])
     expect(fluid.docks).toEqual([{ on: 'membrane-1', side: 'top', face: 'outside', from: 0, to: 1 }])
     expect(fold.at).toBe(0.75)
