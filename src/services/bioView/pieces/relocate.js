@@ -6,7 +6,7 @@
  */
 
 import { LIMITS, containerIdOf, fail, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
-import { dockOnto, refluxTubes, rehomeLumens } from './edits.js'
+import { dockedParentOf, dockOnto, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
@@ -239,7 +239,7 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
     root.depth = round(clamp(reach, LIMITS.depth.min, LIMITS.depth.max))
   }
   root.docks = [dockOnto(membrane, validated, { side, face, from, to }, id, root.label, bulk)]
-  const parent = face === 'inside' ? (bulk ?? membrane.parent) : membrane.parent
+  const parent = dockedParentOf(membrane, face, bulk)
   if (parent) root.parent = parent
   else delete root.parent
   refluxTubes(raw, lifted.ids)

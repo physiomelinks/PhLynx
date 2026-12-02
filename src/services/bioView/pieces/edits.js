@@ -211,21 +211,34 @@ export function dockCompartment(pieces, { membrane: membraneId, side, face, from
       : numbered(pieces, 'compartment', 'Compartment'))
   const bulk = topology.bulkOf(membraneId)
   const dock = dockOnto(membrane, validated, { side, face, from, to }, id, name, bulk)
+  const parent = dockedParentOf(membrane, face, bulk)
   const piece = {
     id,
     kind: 'compartment',
     label: name,
-    // Inside, it stands in the bulk; with none, it is one of what the membrane encloses.
-    ...(face === 'inside' ? (bulk ? { parent: bulk } : {}) : membrane.parent ? { parent: membrane.parent } : {}),
+    ...(parent && { parent }),
     docks: [dock],
   }
   return { pieces: [...raw, piece], id }
 }
 
 /**
+ * Where a compartment docked to a membrane stands: inside, in the membrane's bulk; outside, or inside one with no bulk
+ * (as one of what the membrane encloses), where the membrane stands.
+ *
+ * @param {Object} membrane
+ * @param {'inside'|'outside'} face
+ * @param {string|null} bulk - The membrane's bulk.
+ * @returns {string|null} The compartment it stands in; null for the view.
+ */
+export function dockedParentOf(membrane, face, bulk) {
+  return (face === 'inside' && bulk) || membrane.parent || null
+}
+
+/**
  * Docks a compartment to a stretch of a membrane's side: one inside a membrane with no bulk joins what the membrane
  * encloses, and the stretch becomes a span of its own (see cutStretch). Where the compartment stands is the caller's
- * to set.
+ * to set (see dockedParentOf).
  *
  * @param {Object} membrane - Raw, changed in place.
  * @param {Object} validated - The same membrane, validated.

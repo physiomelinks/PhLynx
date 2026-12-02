@@ -5,6 +5,7 @@ import {
   addCompartment,
   addDock,
   addFold,
+  dockCompartment,
   dockInLumen,
   encloseCompartment,
   freeStretch,
@@ -82,6 +83,71 @@ describe('setTone', () => {
     expect(setTone(cardiomyocyte, 'nowhere', 'violet')).toBeNull()
     expect(setTone(cardiomyocyte, 'sr', 'magenta')).toBeNull()
     expect(setTone(cardiomyocyte, 'sr', undefined)).toBeNull()
+  })
+})
+
+describe('dockCompartment', () => {
+  it('stands one docked inside a membrane with no bulk where the membrane stands, as one moved there does', () => {
+    const pieces = valid([
+      { id: 'tissue', kind: 'compartment', label: 'Tissue', frame: { x: 0, y: 0, width: 600, height: 400 } },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'M',
+        parent: 'tissue',
+        encloses: ['a'],
+        frame: { x: 40, y: 40, width: 320, height: 200 },
+      },
+      {
+        id: 'a',
+        kind: 'compartment',
+        label: 'A',
+        parent: 'tissue',
+        docks: [
+          { on: 'm', side: 'left', face: 'inside' },
+          { on: 'm', side: 'top', face: 'inside' },
+          { on: 'm', side: 'bottom', face: 'inside' },
+          { on: 'm', side: 'right', face: 'inside', to: 0.6 },
+        ],
+      },
+    ])
+    expect(topologyOf(pieces).bulkOf('m')).toBeNull()
+    const { pieces: docked, id } = dockCompartment(pieces, {
+      membrane: 'm',
+      side: 'right',
+      face: 'inside',
+      from: 0.6,
+      to: 1,
+    })
+    const added = byId(valid(docked), id)
+    expect(added.parent).toBe('tissue')
+    expect(byId(docked, 'm').encloses).toEqual(['a', id])
+    // It is laid out against the membrane's right side, inside it.
+    const { rects } = layoutPieces(valid(docked))
+    const [room, cell] = [rects.get(id), rects.get('m')]
+    expect(room.x).toBeGreaterThan(cell.x + cell.width / 2)
+    expect(room.x + room.width).toBeLessThanOrEqual(cell.x + cell.width)
+    expect(room.y).toBeGreaterThanOrEqual(cell.y)
+    expect(room.y + room.height).toBeLessThanOrEqual(cell.y + cell.height)
+  })
+
+  it('stands one docked inside a membrane in its bulk, and one docked outside where the membrane stands', () => {
+    const inside = dockCompartment(cardiomyocyte, {
+      membrane: 'sarcolemma',
+      side: 'top',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    expect(byId(valid(inside.pieces), inside.id).parent).toBe(topologyOf(cardiomyocyte).bulkOf('sarcolemma'))
+    const outside = dockCompartment(cardiomyocyte, {
+      membrane: 'sr-membrane',
+      side: 'left',
+      face: 'outside',
+      from: 0,
+      to: 1,
+    })
+    expect(byId(valid(outside.pieces), outside.id).parent).toBe(byId(cardiomyocyte, 'sr-membrane').parent)
   })
 })
 
