@@ -3,11 +3,9 @@
  * shared by a protocol's run and a time course's.
  */
 import { buildAlgorithm, formatSedNumber } from '../simulation/sedParameters'
+import { MATHML_NS } from '../../utils/constants'
 import { escapeXml } from '../../utils/escape'
 
-export const SEDML_NAMESPACE = 'http://sed-ml.org/sed-ml/level1/version4'
-export const CELLML_NAMESPACE = 'http://www.cellml.org/cellml/2.0#'
-export const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML'
 
 const LINE_THICKNESS = '1.5'
 
@@ -46,7 +44,7 @@ export function writeElement({ name, attributes, children }, depth = 0) {
  * @param {Object} content
  * @returns {Object}
  */
-export const math = (content) => element('math', { xmlns: MATHML_NAMESPACE }, [content])
+export const math = (content) => element('math', { xmlns: MATHML_NS }, [content])
 
 /**
  * Makes MathML naming a variable.

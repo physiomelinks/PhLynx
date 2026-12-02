@@ -1,4 +1,5 @@
 import { readSolverSettings } from '../simulation/sedParameters'
+import { SEDML_L1V3_NS, SEDML_NS } from '../../utils/constants'
 import { tryParseXml } from '../../utils/xmlDom'
 
 /**
@@ -34,7 +35,7 @@ export function extractSimData(sedmlData) {
     }
 
     const sedmlElement = doc.documentElement
-    if (sedmlElement?.localName !== 'sedML' || !(sedmlElement?.namespaceURI === 'http://sed-ml.org/sed-ml/level1/version4' || sedmlElement?.namespaceURI === 'http://sed-ml.org/sed-ml/level1/version3')) {
+    if (sedmlElement?.localName !== 'sedML' || !(sedmlElement?.namespaceURI === SEDML_NS || sedmlElement?.namespaceURI === SEDML_L1V3_NS)) {
       throw new Error(`Invalid SED-ML file: root element is not <sedML> in the expected namespace ( found namespace: ${sedmlElement?.namespaceURI})`)
     }
 

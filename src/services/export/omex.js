@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { COMBINE_FORMATS, OMEX_MANIFEST_NS } from '../../utils/constants'
 import { escapeXml } from '../../utils/escape'
 
 /**
@@ -27,8 +28,8 @@ export function buildManifestXml(entries) {
     .join('\n')
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<omexManifest xmlns="http://identifiers.org/combine.specifications/omex-manifest">
-  <content location="." format="http://identifiers.org/combine.specifications/omex"/>
+<omexManifest xmlns="${OMEX_MANIFEST_NS}">
+  <content location="." format="${COMBINE_FORMATS.omex}"/>
 ${contentLines}
 </omexManifest>
 `

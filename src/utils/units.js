@@ -1,5 +1,5 @@
 import { AFFINE_UNIT_CONVERSIONS, STANDARD_UNITS } from './constants'
-import { parseXml } from './xmlDom'
+import { childElements, parseXml } from './xmlDom'
 
 export function extractUnitNames(modelXml) {
   if (typeof modelXml !== 'string' || !modelXml.trim()) return []
@@ -7,8 +7,7 @@ export function extractUnitNames(modelXml) {
   const doc = parseXml(modelXml)
   if (!doc) return []
 
-  return Array.from(doc.documentElement.children)
-    .filter((el) => el.localName === 'units')
+  return childElements(doc.documentElement, 'units')
     .map((el) => el.getAttribute('name'))
     .filter(Boolean)
 }
@@ -173,20 +172,18 @@ export function extractUnitDefinitions(modelXml) {
   const doc = parseXml(modelXml)
   if (!doc) return definitions
 
-  for (const el of doc.documentElement.children) {
+  for (const el of childElements(doc.documentElement)) {
     const name = el.localName === 'units' && el.getAttribute('name')
     if (!name || definitions.has(name)) continue
     const parts =
       el.getAttribute('base_units') === 'yes'
         ? []
-        : Array.from(el.children)
-            .filter((child) => child.localName === 'unit')
-            .map((child) => ({
-              units: child.getAttribute('units') ?? '',
-              prefix: readPrefix(child),
-              exponent: readNumber(child, 'exponent', 1),
-              multiplier: readNumber(child, 'multiplier', 1),
-            }))
+        : childElements(el, 'unit').map((child) => ({
+            units: child.getAttribute('units') ?? '',
+            prefix: readPrefix(child),
+            exponent: readNumber(child, 'exponent', 1),
+            multiplier: readNumber(child, 'multiplier', 1),
+          }))
     definitions.set(name, parts)
   }
   return definitions

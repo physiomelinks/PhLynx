@@ -112,6 +112,18 @@ export const TARGET_COMPATIBLE = {
 }
 export const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'
+export const XLINK_NS = 'http://www.w3.org/1999/xlink'
+/** SED-ML Level 1 Version 4, which PhLynx writes. */
+export const SEDML_NS = 'http://sed-ml.org/sed-ml/level1/version4'
+/** SED-ML Level 1 Version 3, which PhLynx also reads. */
+export const SEDML_L1V3_NS = 'http://sed-ml.org/sed-ml/level1/version3'
+export const OMEX_MANIFEST_NS = 'http://identifiers.org/combine.specifications/omex-manifest'
+/** The COMBINE archive format of each kind of file an OMEX manifest lists. */
+export const COMBINE_FORMATS = Object.freeze({
+  omex: 'http://identifiers.org/combine.specifications/omex',
+  cellml: 'http://identifiers.org/combine.specifications/cellml',
+  sedml: 'http://identifiers.org/combine.specifications/sed-ml',
+})
 
 /** The reserved units file that holds units made from typed expressions, e.g. `mV/ms`. */
 export const GENERATED_UNITS_FILE = 'generated_units.cellml'

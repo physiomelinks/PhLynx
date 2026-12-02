@@ -423,7 +423,7 @@ function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) 
     outLocalVar.setInterfaceTypeByString('public')
     convComp.addVariable(outLocalVar)
 
-    const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+    const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
       <apply>
         <eq/>
         <ci>${outNewName}</ci>
@@ -515,7 +515,7 @@ function createMultiplyComponent(model, sourceComp, sourceVarName, factor) {
   outputVar.delete()
 
   // MathML: scaled_var = factor * in_var
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${outputVarName}</ci>
@@ -601,7 +601,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
       </apply>`
   }
 
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${sumVarName}</ci>
@@ -690,7 +690,7 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
     rhsMathML = `<apply><minus/>${addsPart}${subsPart}</apply>`
   }
 
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+  const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
     <apply>
       <eq/>
       <ci>${sumVarName}</ci>

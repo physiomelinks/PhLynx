@@ -8,9 +8,8 @@ import { nameExperiment, resolveExperimentColour } from '@physiomelinks/protocol
 import { CLOCK_OFFSET, CLOCK_TIME } from '../simulation/protocolDriverModel'
 import { formatSedNumber } from '../simulation/sedParameters'
 import { SERIES_COLOURS } from '../simulation/seriesSlots'
+import { CELLML_NS, SEDML_NS } from '../../utils/constants'
 import {
-  CELLML_NAMESPACE,
-  SEDML_NAMESPACE,
   algorithmElement,
   ci,
   cn,
@@ -284,7 +283,7 @@ export function buildProtocolSedml({
     ),
   ]
 
-  const document = element('sedML', { xmlns: SEDML_NAMESPACE, 'xmlns:cellml': CELLML_NAMESPACE, level: '1', version: '4' }, [
+  const document = element('sedML', { xmlns: SEDML_NS, 'xmlns:cellml': CELLML_NS, level: '1', version: '4' }, [
     element('listOfModels', {}, [element('model', { id: MODEL_ID, language: 'urn:sedml:language:cellml.2_0', source: SEDML_MODEL })]),
     element('listOfSimulations', {}, simulationElements),
     element('listOfTasks', {}, [...taskElements, ...repeatedTasks]),

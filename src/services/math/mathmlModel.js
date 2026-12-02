@@ -5,10 +5,9 @@
  */
 import { CellMLTextParser, applyVariableDefinitions } from 'cellml-text-editor'
 
+import { CELLML_NS, MATHML_NS } from '../../utils/constants'
 import { parseXml } from '../../utils/xmlDom'
 
-const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
-const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'
 const XMLNS_NS = 'http://www.w3.org/2000/xmlns/'
 const XML_HEADER = '<?xml version="1.0" encoding="UTF-8"?>\n'
 

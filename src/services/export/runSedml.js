@@ -5,9 +5,8 @@
  */
 import { buildUniformTimeCourse, formatSedNumber } from '../simulation/sedParameters'
 import { SERIES_COLOURS, SLOT_COUNT } from '../simulation/seriesSlots'
+import { CELLML_NS, SEDML_NS } from '../../utils/constants'
 import {
-  CELLML_NAMESPACE,
-  SEDML_NAMESPACE,
   algorithmElement,
   ci,
   element,
@@ -132,7 +131,7 @@ export function buildRunSedml({ settings, isSteadyState, needsNlaSolver = false,
     .sort((a, b) => a - b)
     .map((slot) => style(`style${slot}`, { line: { type: 'solid', color: writeColour(SERIES_COLOURS.light[slot]) } }))
 
-  const document = element('sedML', { xmlns: SEDML_NAMESPACE, 'xmlns:cellml': CELLML_NAMESPACE, level: '1', version: '4' }, [
+  const document = element('sedML', { xmlns: SEDML_NS, 'xmlns:cellml': CELLML_NS, level: '1', version: '4' }, [
     element('listOfModels', {}, [element('model', { id: MODEL_ID, language: 'urn:sedml:language:cellml.2_0', source: RUN_SEDML_MODEL })]),
     element('listOfSimulations', {}, [simulation]),
     element('listOfTasks', {}, [element('task', { id: TASK_ID, modelReference: MODEL_ID, simulationReference: 'sim' })]),

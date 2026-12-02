@@ -5,12 +5,10 @@ import { buildManifestXml, unitsFileLocation } from './export/omex'
 import { buildSimulationJson } from './export/simulation'
 import { resolveParamsForIdExport } from './simulation/paramsForId'
 
-import { PHLYNX_PROJECT_VERSION } from '../utils/constants'
+import { COMBINE_FORMATS, PHLYNX_PROJECT_VERSION } from '../utils/constants'
 
 import { useOmexStore } from '../stores/omexStore.js'
 
-const CELLML_FORMAT = 'http://identifiers.org/combine.specifications/cellml'
-const SEDML_FORMAT = 'http://identifiers.org/combine.specifications/sed-ml'
 
 // A MathML derivative, as every ODE has.
 const DERIVATIVE = /<(?:[\w-]+:)?diff\s*\/>/
@@ -96,9 +94,9 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   }
 
   const manifestEntries = [
-    { location: 'document.sedml', format: SEDML_FORMAT, master: true },
-    { location: cellmlFileName, format: CELLML_FORMAT },
-    ...Array.from(unitsFiles.keys(), (location) => ({ location, format: CELLML_FORMAT })),
+    { location: 'document.sedml', format: COMBINE_FORMATS.sedml, master: true },
+    { location: cellmlFileName, format: COMBINE_FORMATS.cellml },
+    ...Array.from(unitsFiles.keys(), (location) => ({ location, format: COMBINE_FORMATS.cellml })),
     { location: 'flow-snapshot.json', format: 'application/x.vnd.phlynx-flow+json' },
     { location: 'changes.json', format: 'application/x.vnd.phlynx-changes+json' },
   ]
@@ -112,7 +110,7 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   const moduleFiles = (addInfo.moduleFiles ?? []).filter(({ location }) => !reservedLocations.has(location))
   for (const file of moduleFiles) {
     reservedLocations.add(file.location)
-    manifestEntries.push({ location: file.location, format: CELLML_FORMAT })
+    manifestEntries.push({ location: file.location, format: COMBINE_FORMATS.cellml })
   }
 
   const annotationFiles = (addInfo.annotationFiles ?? []).filter(({ location }) => !reservedLocations.has(location))

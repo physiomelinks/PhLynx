@@ -1,5 +1,6 @@
 import { buildAlgorithm, buildUniformTimeCourse } from '../simulation/sedParameters'
 import { escapeXml } from '../../utils/escape'
+import { SEDML_NS } from '../../utils/constants'
 
 /**
  * Writes the SED-ML simulation for a model without ODEs: a steady state, solved once, as libOpenCOR writes it.
@@ -40,7 +41,7 @@ ${parameters}
  */
 export function generateSedmlData(simData, cellmlFileName = 'model.cellml', { isSteadyState = false } = {}) {
   return `<?xml version="1.0" encoding="UTF-8"?>
-<sedML xmlns="http://sed-ml.org/sed-ml/level1/version4" level="1" version="4">
+<sedML xmlns="${SEDML_NS}" level="1" version="4">
   <listOfModels>
     <model id="model1" language="urn:sedml:language:cellml" source="${escapeXml(cellmlFileName)}">
     </model>

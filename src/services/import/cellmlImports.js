@@ -9,8 +9,8 @@
 import { getLibCellML, loggerMessages } from '../../utils/cellml'
 import { childElements, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { flattenImportedUnitsInBackground } from '../libcellml/cellmlImport'
+import { XLINK_NS } from '../../utils/constants'
 
-const XLINK_NS = 'http://www.w3.org/1999/xlink'
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i
 
 /**

@@ -6,7 +6,7 @@
  */
 import JSZip from 'jszip'
 
-import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS } from '../../utils/constants'
+import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS, XLINK_NS } from '../../utils/constants'
 import {
   generateFlattenedModel,
   getLibCellML,
@@ -24,7 +24,6 @@ import { childElements, elementsWithId, parseXml, removeNode, serializeXml } fro
 import { uniqueName } from '../../utils/identifiers'
 
 export const MODULAR_MAIN_FILE = 'model.cellml'
-const XLINK_NS = 'http://www.w3.org/1999/xlink'
 const XMLNS_NS = 'http://www.w3.org/2000/xmlns/'
 const STANDARD = new Set(STANDARD_UNITS)
 
