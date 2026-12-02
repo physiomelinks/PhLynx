@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
-import createLibOpenCOR from '@opencor/libopencor'
+import fs from 'node:fs'
+import path from 'node:path'
+import { createNodeLibOpenCOR } from '../helpers/libopencor.js'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
+import { parseCellMLConnections } from '../../../src/services/import/parseCellmlConnections.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'
 import { createSimulationSession } from '../../../src/services/simulation/engine.js'
 import { createFamily, createSweep, familyValues, resolveSweepTarget, splitFamily, sweepValues } from '../../../src/services/simulation/sweep.js'
 import { buildVariableMapping } from '../../../src/services/simulation/variableMapping.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
-import { extractVoiAndParametersFromModel, generateFlattenedModel } from '../../../src/utils/cellml.js'
+import { extractVoiAndParametersFromModel, generateFlattenedModel, processCellMLData } from '../../../src/utils/cellml.js'
 import { BASELINE_SIMULATION_SETTINGS } from '../../../src/utils/constants.js'
+import { patchUnderscoreTagSelectors } from '../helpers/happyDom.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 const UNITS = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="units">
@@ -87,14 +91,38 @@ const ALGEBRAIC_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="le
   </component>
 </model>`
 
+// s = x + y and s = 3 leave x on no left side, as a bond graph's junctions do, so libcellml solves
+// it as a nonlinear system.
+// dq/dt = x gives it an ODE to run.
+const DAE_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" xmlns:cellml="http://www.cellml.org/cellml/2.0#" name="pair">
+  <units name="per_second"><unit units="second" exponent="-1"/></units>
+  <component name="pair">
+    <variable name="t" units="second" interface="public"/>
+    <variable name="q" units="dimensionless" initial_value="q_init" interface="public"/>
+    <variable name="q_init" units="dimensionless" interface="public"/>
+    <variable name="x" units="per_second" interface="public"/>
+    <variable name="y" units="per_second" interface="public"/>
+    <variable name="s" units="per_second" interface="public"/>
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/><apply><diff/><bvar><ci>t</ci></bvar><ci>q</ci></apply><ci>x</ci></apply>
+      <apply><eq/><ci>y</ci><cn cellml:units="per_second">1</cn></apply>
+      <apply><eq/><ci>s</ci><apply><plus/><ci>x</ci><ci>y</ci></apply></apply>
+      <apply><eq/><ci>s</ci><cn cellml:units="per_second">3</cn></apply>
+    </math>
+  </component>
+</model>`
+// What bg2cellml makes of a mechanical RLC bond graph (rdf_error.celldl in celldl2cellml): its junctions
+// leave the inductor's acceleration and the junction velocity on no left side.
+const RLC_DAE_XML = fs.readFileSync(path.resolve(__dirname, '../fixtures/bg2cellml/rlc_dae.cellml'), 'utf8')
+
 /** A component's variables connected to the environment's in a flattened model, as `environment → component` names. */
 const connectedToVoi = (text, component) => {
-  const connection = text.match(new RegExp(`<connection component_1="environment" component_2="${component}">([\\s\\S]*?)</connection>`))?.[1] ?? ''
+  const connection = text.match(new RegExp(`<connection component_1="phlynx_environment" component_2="${component}">([\\s\\S]*?)</connection>`))?.[1] ?? ''
   return [...connection.matchAll(/<map_variables variable_1="([^"]+)" variable_2="([^"]+)"\/>/g)].map((match) => `${match[1]} → ${match[2]}`)
 }
 
 /** The environment's variable in a flattened model: its name and units. */
-const environmentVoi = (text) => text.match(/<component name="environment">\s*<variable name="([^"]+)" units="([^"]+)"/)?.slice(1, 3)
+const environmentVoi = (text) => text.match(/<component name="phlynx_environment" id="phlynx_autogen_environment_0001">\s*<variable name="([^"]+)" units="([^"]+)"/)?.slice(1, 3)
 
 describe('variables of integration and algebraic systems in the flattened model', () => {
   let store
@@ -104,7 +132,7 @@ describe('variables of integration and algebraic systems in the flattened model'
 
   beforeAll(async () => {
     ;({ instance: libcellml } = await ensureLibCellmlReady())
-    libOpenCOR = await createLibOpenCOR()
+    libOpenCOR = await createNodeLibOpenCOR()
   }, 120000)
 
   beforeEach(() => {
@@ -138,7 +166,7 @@ describe('variables of integration and algebraic systems in the flattened model'
     const tau = await flatten([buildNode('decay', TAU_XML, { k: '1', q_init: '1' })])
     expect(environmentVoi(tau)).toEqual(['tau', 'second'])
     expect(connectedToVoi(tau, 'decay')).toEqual(['tau → tau'])
-    expect(extractVoiAndParametersFromModel(tau, {}).voi).toMatchObject({ name: 'tau', componentName: 'environment' })
+    expect(extractVoiAndParametersFromModel(tau, {}).voi).toMatchObject({ name: 'tau', componentName: 'phlynx_environment' })
 
     const t = await flatten([buildNode('fill', T_XML, { k: '1', q_init: '0' })])
     expect(environmentVoi(t)).toEqual(['t', 'second'])
@@ -154,7 +182,7 @@ describe('variables of integration and algebraic systems in the flattened model'
 
   it('names a module’s variable of integration whose units can’t join the environment’s, rather than leaving it out (#713)', async () => {
     const nodes = [buildNode('beam', DISTANCE_XML, { k: '2', y_init: '1' }), buildNode('fill', T_XML, { k: '1', q_init: '0' })]
-    const message = "Variables of integration in units that can't join environment/x (metre): fill.t (second)."
+    const message = "Variables of integration in units that can't join phlynx_environment/x (metre): fill.t (second)."
     await expect(flatten(nodes)).rejects.toThrow(message)
     // The simulator builds without checking, and still gets the reason.
     expect(() => generateFlattenedModel(nodes, [], store, [], { check: false })).toThrow(message)
@@ -169,7 +197,7 @@ describe('variables of integration and algebraic systems in the flattened model'
     try {
       const settings = { ...BASELINE_SIMULATION_SETTINGS, endingPoint: 1, pointInterval: 0.5 }
       const results = await session.run({ settings }).promise
-      expect(results.voi).toMatchObject({ name: 'environment/x', unit: 'metre' })
+      expect(results.voi).toMatchObject({ name: 'phlynx_environment/x', unit: 'metre' })
       expect([...results.voi.values]).toEqual([0, 0.5, 1])
       const y = [...results.variables.get('beam/y').values]
       expect(y[2]).toBeCloseTo(Math.exp(-2), 5)
@@ -178,13 +206,30 @@ describe('variables of integration and algebraic systems in the flattened model'
     }
   }, 60000)
 
+  it('names its environment apart from modules called environment or phlynx_environment, and imports them back as modules', async () => {
+    const text = await flatten([buildNode('environment', T_XML, { k: '1', q_init: '0' }), buildNode('phlynx_environment', TAU_XML, { k: '1', q_init: '1' })])
+    expect(text).toMatch(/<component name="environment"[ >]/)
+    expect(text).toMatch(/<component name="phlynx_environment"[ >]/)
+    expect(text).toMatch(/<component name="phlynx_environment_1" id="phlynx_autogen_environment_0001">\s*<variable name="t" units="second"/)
+    expect(extractVoiAndParametersFromModel(text, {}).voi).toMatchObject({ name: 't', componentName: 'phlynx_environment_1' })
+
+    const restoreSelectors = patchUnderscoreTagSelectors()
+    try {
+      const names = parseCellMLConnections(text, 'clash.cellml').nodes.map((node) => node.data.name)
+      expect(names).toEqual(expect.arrayContaining(['environment', 'phlynx_environment']))
+      expect(names).not.toContain('phlynx_environment_1')
+    } finally {
+      restoreSelectors()
+    }
+  })
+
   it('builds a model without ODEs as an algebraic system, with no environment', async () => {
     const node = buildNode('lever', ALGEBRAIC_XML, { a: '3', t: '2' })
     expect(node.data.variables.find((row) => row.name === 't').type).toBe('constant')
 
     // The build analyses the model, so it would throw were anything left unknown.
     const text = await flatten([node])
-    expect(text).not.toMatch(/<component name="environment"/)
+    expect(text).not.toMatch(/phlynx_environment/)
     expect(extractVoiAndParametersFromModel(text, {}).voi).toBeNull()
   })
 
@@ -272,6 +317,45 @@ describe('variables of integration and algebraic systems in the flattened model'
         [1, [0, 1, 2]],
         [2, [0, 2, 4]],
       ])
+    } finally {
+      session.dispose()
+    }
+  }, 60000)
+
+  it('types the variables a DAE solves implicitly as computed, and solves them in libOpenCOR', async () => {
+    const node = buildNode('pair', DAE_XML, { q_init: '0' })
+    const types = Object.fromEntries(node.data.variables.map((row) => [row.name, row.type]))
+    expect(types).toMatchObject({ s: 'variable', x: 'variable', y: 'variable', q_init: 'constant' })
+
+    const text = await flatten([node])
+    const session = createSimulationSession({ module: libOpenCOR, cellml: text })
+    try {
+      const results = await session.run({ settings: { ...BASELINE_SIMULATION_SETTINGS, endingPoint: 1, pointInterval: 0.5 } }).promise
+      expect([...results.variables.get('pair/x').values][0]).toBeCloseTo(2, 6)
+      expect([...results.variables.get('pair/y').values][0]).toBeCloseTo(1, 6)
+      expect([...results.variables.get('pair/q').values][2]).toBeCloseTo(2, 6)
+    } finally {
+      session.dispose()
+    }
+  }, 60000)
+
+  it('runs a bond graph DAE from bg2cellml, with its parameters keeping their values', async () => {
+    const processed = processCellMLData(RLC_DAE_XML)
+    expect(processed.type).toBe('success')
+    const extracted = Object.fromEntries(processed.components[0].variables.map((row) => [row.name, row.type]))
+    expect(extracted).toMatchObject({ a_L_m_L: 'variable', v_m_1: 'variable', C_q_m_C: 'constant' })
+    store.addUnitsFile({ componentFile: 'rlc.cellml', model: processed.units.model })
+    store.addMathFile('rlc.cellml', processed.components)
+    const mathRef = 'rlc.cellml:main'
+    const rows = reconcileRows(analyzeMathXml(store.availableMath.get(mathRef)), [], { defaults: store.getMathDefaults(mathRef) })
+    const types = Object.fromEntries(rows.map((row) => [row.name, row.type]))
+    expect(types).toMatchObject({ a_L_m_L: 'variable', v_m_1: 'variable', C_q_m_C: 'constant', L_L_m_L: 'constant', R_R_m_R: 'constant' })
+
+    const node = { id: 'rlc', type: 'instanceNode', data: { name: 'rlc', mathRef, variables: rows, ports: [] } }
+    const session = createSimulationSession({ module: libOpenCOR, cellml: await flatten([node]) })
+    try {
+      const results = await session.run({ settings: { ...BASELINE_SIMULATION_SETTINGS, endingPoint: 1, pointInterval: 0.5 } }).promise
+      expect(results.voi.values).toHaveLength(3)
     } finally {
       session.dispose()
     }

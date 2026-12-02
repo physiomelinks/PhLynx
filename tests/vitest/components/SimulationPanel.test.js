@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
@@ -13,6 +13,7 @@ vi.mock('../../../src/composables/useSimulation', async () => {
 vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
 
 const SimulationPanel = (await import('../../../src/components/simulation/SimulationPanel.vue')).default
+const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')
 
 const PAGE_BUTTON = 'button[aria-label="Open the simulation page"]'
 
@@ -47,7 +48,7 @@ function mountWith(component, { props = {}, router }) {
     attachTo: document.body,
     global: {
       plugins: [PrimeVue, router],
-      directives: { tooltip: {} },
+      directives: { tooltip: {}, hint: {} },
       stubs: { SimulationPlot: true, FeaturePlot: true, SimulationControls: true },
     },
   })
@@ -57,40 +58,57 @@ describe('SimulationPanel', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => (document.body.innerHTML = ''))
 
-  it('opens the simulation page from the sidebar', async () => {
+  it('offers no simulation page button, in the sidebar or the instance editor', async () => {
+    const router = await buildRouter()
+    for (const props of [{}, { instanceId: 'a' }]) {
+      const wrapper = mountWith(SimulationPanel, { props, router })
+      expect(wrapper.find(PAGE_BUTTON).exists()).toBe(false)
+      wrapper.unmount()
+    }
+  })
+
+  it('names the scope only in its switch’s tooltip, in the sidebar and the instance editor', async () => {
+    const router = await buildRouter()
+    for (const props of [{}, { instanceId: 'a' }]) {
+      const wrapper = mountWith(SimulationPanel, { props, router })
+      expect(wrapper.find('.toolbar-scope').text()).toBe('')
+      wrapper.unmount()
+    }
+  })
+
+  it('shows the selection plot only in the physiological view, and never in the instance editor', async () => {
     const router = await buildRouter()
     const wrapper = mountWith(SimulationPanel, { router })
-    await wrapper.find(PAGE_BUTTON).trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('simulation')
-    wrapper.unmount()
-  })
+    expect(wrapper.find('#panel-selection-plot-title').exists()).toBe(false)
 
-  it('doesn’t offer the simulation page in the instance editor', async () => {
-    const router = await buildRouter()
-    const wrapper = mountWith(SimulationPanel, { props: { instanceId: 'a' }, router })
-    expect(wrapper.find(PAGE_BUTTON).exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('gives the focus back to the page button on returning from the page', async () => {
-    const router = await buildRouter()
-    const isPanelShown = ref(true)
-    // Kept alive, as the workspace is behind the simulation page.
-    const Host = defineComponent({
-      setup: () => () => h(KeepAlive, null, () => (isPanelShown.value ? h(SimulationPanel) : h('div', 'page'))),
-    })
-    const wrapper = mountWith(Host, { router })
-    const button = wrapper.find(PAGE_BUTTON).element
-    button.focus()
-    await wrapper.find(PAGE_BUTTON).trigger('click')
-    isPanelShown.value = false
+    useViewModeStore().mode = 'bio'
     await nextTick()
-    expect(document.activeElement).not.toBe(button)
+    expect(wrapper.find('#panel-selection-plot-title').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="auto-plot-selection"]').exists()).toBe(true)
+    expect(wrapper.find('.panel-selection-hint').text()).toMatch(/^Select a protein/)
+    wrapper.unmount()
 
-    isPanelShown.value = true
-    await flushPromises()
-    expect(document.activeElement).toBe(button)
+    const editor = mountWith(SimulationPanel, { props: { instanceId: 'a' }, router })
+    expect(editor.find('#panel-selection-plot-title').exists()).toBe(false)
+    editor.unmount()
+  })
+
+  it('hides the workspace’s plots while the physiological view plots its selection', async () => {
+    const router = await buildRouter()
+    const wrapper = mountWith(SimulationPanel, { router })
+    expect(wrapper.find('.panel-empty').exists()).toBe(true)
+
+    useViewModeStore().mode = 'bio'
+    await nextTick()
+    expect(wrapper.find('.panel-empty').exists()).toBe(false)
+
+    await wrapper.find('[data-testid="auto-plot-selection"] input').setValue(false)
+    await nextTick()
+    expect(wrapper.find('.panel-empty').exists()).toBe(true)
+
+    useViewModeStore().mode = 'diagram'
+    await nextTick()
+    expect(wrapper.find('.panel-empty').exists()).toBe(true)
     wrapper.unmount()
   })
 })

@@ -4,6 +4,8 @@ import { resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isBlank } from '../../utils/variables'
+import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
+import { findModule } from '../../utils/namespaces'
 
 /**
  * Builds an instance's variables from its math analysis, keeping the module's configured values
@@ -60,7 +62,20 @@ export function buildInstance(
   }
 }
 
-function buildInstances(instanceRefs, availableModules, getMathAnalysis, currentNodes, progressCallback, getMathDefaults) {
+/**
+ * Builds an instance node for each instance array row, seeded with its parameter set: the row's `parameterisation`,
+ * else its module's default.
+ */
+function buildInstances(
+  instanceRefs,
+  availableModules,
+  getMathAnalysis,
+  currentNodes,
+  progressCallback,
+  getMathDefaults,
+  getParameterSet,
+  preferredNamespace
+) {
   const pendingInstances = []
   let nodeId = getNextNodeId(currentNodes.map((n) => n.id))
 
@@ -69,8 +84,18 @@ function buildInstances(instanceRefs, availableModules, getMathAnalysis, current
       progressCallback(index, instanceRefs.length, instanceRef.name)
     }
 
-    const module = availableModules.get(`${instanceRef.module_type}:${instanceRef.module_subtype}`)
-    if (!module) {
+    const { module, ambiguous } = findModule(
+      availableModules,
+      instanceRef.module_type,
+      instanceRef.module_subtype,
+      preferredNamespace
+    )
+    if (ambiguous.length) {
+      console.warn(
+        `Module "${instanceRef.name}" (${instanceRef.module_type}:${instanceRef.module_subtype}) ` +
+          `is defined in several namespaces: ${ambiguous.join(', ')}`
+      )
+    } else if (!module) {
       console.warn(
         `No config found for module "${instanceRef.name}" ` +
           `(module_type: ${instanceRef.module_type}, module_subtype: ${instanceRef.module_subtype})`
@@ -92,9 +117,9 @@ function buildInstances(instanceRefs, availableModules, getMathAnalysis, current
 
     const mathAnalysis = module ? getMathAnalysis?.(module.mathRef) ?? null : null
     const mathDefaults = (module && getMathDefaults?.(module.mathRef)) ?? new Map()
-    pendingInstances.push(
-      buildInstance(nodeId, instanceRef.name, nodeType, module, handles, position, mathAnalysis, mathDefaults)
-    )
+    const instance = buildInstance(nodeId, instanceRef.name, nodeType, module, handles, position, mathAnalysis, mathDefaults)
+    const seedRef = module && seedRefFor(module, instanceRef.parameterisation)
+    pendingInstances.push(seedInstance(instance, (seedRef && getParameterSet?.(module.mathRef, seedRef)) || null))
 
     nodeId = getNextNodeId([nodeId])
   })
@@ -200,13 +225,29 @@ function buildEdges(instanceRefs, pendingInstances) {
   return pendingEdges
 }
 
+/**
+ * Builds the nodes and edges an instance array describes.
+ *
+ * @param {Array<Object>} instanceRefs - Instance array rows.
+ * @param {Map<string, Object>} availableModules
+ * @param {Function} getMathAnalysis
+ * @param {Array} currentNodes
+ * @param {Function} [progressCallback]
+ * @param {(mathRef: string) => Map<string, string>} [getMathDefaults]
+ * @param {(mathRef: string, ref: string) => Object|null} [getParameterSet] - Gives the set an instance is seeded with.
+ * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
+ *   preferred where several namespaces define a row's type and subtype (see findModule).
+ * @returns {{pendingInstances: Array, pendingEdges: Array}}
+ */
 export function buildWorkflowGraph(
   instanceRefs,
   availableModules,
   getMathAnalysis,
   currentNodes,
   progressCallback = null,
-  getMathDefaults = null
+  getMathDefaults = null,
+  getParameterSet = null,
+  preferredNamespace = null
 ) {
   const pendingInstances = buildInstances(
     instanceRefs,
@@ -214,7 +255,9 @@ export function buildWorkflowGraph(
     getMathAnalysis,
     currentNodes,
     progressCallback,
-    getMathDefaults
+    getMathDefaults,
+    getParameterSet,
+    preferredNamespace
   )
   const pendingEdges = buildEdges(instanceRefs, pendingInstances)
   return { pendingInstances, pendingEdges }

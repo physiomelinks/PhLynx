@@ -1,6 +1,6 @@
 <template>
   <ConfirmDialog group="app-confirm">
-    <template #container="{ message, acceptCallback, rejectCallback }">
+    <template #container="{ message, acceptCallback, rejectCallback, closeCallback }">
       <div class="confirm-container">
         <div class="confirm-body">
           <i :class="['confirm-icon', getIcon(message.severity)]" :style="{ color: getIconColor(message.severity) }" />
@@ -13,21 +13,95 @@
             <div class="confirm-message">
               {{ message.message }}
             </div>
+
+            <!-- A prompt's field: a list to pick from, or text with suggestions, where Enter accepts. -->
+            <div v-if="message.input" class="confirm-input">
+              <Select
+                v-if="message.input.choices"
+                v-model="message.input.value"
+                :options="message.input.choices"
+                optionLabel="label"
+                optionValue="value"
+                class="confirm-input-field"
+                autofocus
+              />
+              <template v-else>
+                <InputText
+                  v-model="message.input.value"
+                  class="confirm-input-field"
+                  :list="message.input.suggestions?.length ? 'confirm-input-suggestions' : undefined"
+                  autofocus
+                  @keydown.enter.prevent="acceptCallback"
+                />
+                <datalist v-if="message.input.suggestions?.length" id="confirm-input-suggestions">
+                  <option v-for="suggestion in message.input.suggestions" :key="suggestion" :value="suggestion" />
+                </datalist>
+              </template>
+              <small v-if="message.input.hint?.(message.input.value)" class="confirm-input-hint">
+                {{ message.input.hint(message.input.value) }}
+              </small>
+            </div>
+
+            <!-- A choice's "remember this" box: what the caller does with it is its own -->
+            <label v-if="message.remember" class="confirm-remember">
+              <Checkbox v-model="message.remember.checked" binary data-testid="confirm-remember" />
+              <span>{{ message.remember.label }}</span>
+            </label>
+
+            <!-- Issues that name an element link to it: following one closes the dialog first. -->
+            <ul v-if="message.issues?.length" class="confirm-issues">
+              <li v-for="issue in message.issues" :key="issue.key">
+                <button
+                  v-if="issue.elementId && message.onIssue"
+                  type="button"
+                  class="confirm-issue-link"
+                  :data-element-id="issue.elementId"
+                  :title="`Show ${issue.label} in the diagram`"
+                  @click="
+                    () => {
+                      message.onIssue(issue)
+                      closeCallback()
+                    }
+                  "
+                >
+                  {{ issue.label }}
+                </button>
+                <span v-else-if="issue.label" class="confirm-issue-label">{{ issue.label }}</span>
+                {{ issue.message }}
+              </li>
+            </ul>
           </div>
         </div>
 
         <div class="confirm-actions">
+          <!-- With isRejectDefault, rejecting is the primary, focused action, and accepting the secondary one. -->
           <Button
             v-if="message.rejectLabel"
             :label="message.rejectLabel"
-            severity="secondary"
-            outlined
+            :severity="message.isRejectDefault ? undefined : 'secondary'"
+            :outlined="!message.isRejectDefault"
+            :autofocus="!!message.isRejectDefault"
             @click="rejectCallback"
+          />
+
+          <!-- A third action (choose), resolved before the dialog closes, so closing doesn't reject it. It's the
+               primary, focused action, so Enter takes it and never the accept action beside it. -->
+          <Button
+            v-if="message.extraLabel"
+            :label="message.extraLabel"
+            autofocus
+            @click="
+              () => {
+                message.extra?.()
+                closeCallback()
+              }
+            "
           />
 
           <Button
             :label="message.acceptLabel || 'OK'"
             :severity="getButtonSeverity(message.severity)"
+            :outlined="!!message.isRejectDefault || !!message.extraLabel"
             @click="acceptCallback"
           />
         </div>
@@ -39,6 +113,9 @@
 <script setup lang="ts">
 import ConfirmDialog from 'primevue/confirmdialog'
 import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
+import InputText from 'primevue/inputtext'
+import Select from 'primevue/select'
 
 function getIcon(severity?: string) {
   switch (severity) {
@@ -95,6 +172,31 @@ function getButtonSeverity(severity?: string) {
 </script>
 
 <style scoped>
+.confirm-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.confirm-remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 0.875rem;
+  color: var(--p-text-color);
+  cursor: pointer;
+}
+
+.confirm-input-field {
+  width: 100%;
+}
+
+.confirm-input-hint {
+  color: var(--p-text-muted-color);
+}
+
 .confirm-container {
   width: min(92vw, 420px);
   border-radius: 8px;
@@ -131,6 +233,46 @@ function getButtonSeverity(severity?: string) {
   font-size: 0.875rem;
   white-space: pre-wrap;
   color: var(--p-text-muted-color, #52525b);
+}
+
+.confirm-issues {
+  max-height: 14rem;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  color: var(--p-text-muted-color, #52525b);
+}
+
+.confirm-issues li + li {
+  margin-top: 4px;
+}
+
+.confirm-issue-link,
+.confirm-issue-label {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.confirm-issue-link {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--p-primary-color);
+  cursor: pointer;
+}
+
+.confirm-issue-link:hover {
+  text-decoration: underline;
+}
+
+.confirm-issue-link:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: 2px;
 }
 
 .confirm-actions {

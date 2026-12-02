@@ -1,7 +1,7 @@
 [
   {
     "module_type": "arterial_simple",
-    "module_subtype": "vp",
+    "module_subtype": "vp_aortic_root",
     "module_format": "cellml",
     "component_file": "BG_modules.cellml",
     "component_type": "vp_simple_type",
@@ -32,6 +32,24 @@
         "m3",
         null,
         "variable"
+      ]
+    ]
+  },
+  {
+    "module_type": "arterial_simple",
+    "module_subtype": "vp_venous_ivc",
+    "module_format": "cellml",
+    "component_file": "BG_modules.cellml",
+    "component_type": "vp_simple_type",
+    "entrance_ports": [],
+    "exit_ports": [],
+    "general_ports": [],
+    "variables_and_units": [
+      [
+        "C",
+        "m3_per_J",
+        null,
+        "constant"
       ]
     ]
   }

@@ -2,10 +2,19 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { useLibraryStore } from './libraryStore'
 import { parseMathRef, parseModuleRef } from '../utils/config'
+import { baseNameOf, namespaceOfFileKey } from '../utils/namespaces'
 
+/**
+ * Labels a grouping for the library: its stem, spaced, and the format of a grouping not of CellML, e.g.
+ * `User Modules (CellDL)` for `User_Modules.celldl`.
+ *
+ * @param {string} fileName - A grouping.
+ * @returns {string}
+ */
 function formatDisplayLabel(fileName) {
   if (!fileName) return ''
-  return fileName.replace(/\.cellml$/i, '').replace(/_/g, ' ')
+  const label = fileName.replace(/\.(cellml|celldl)$/i, '').replace(/_/g, ' ')
+  return /\.celldl$/i.test(fileName) ? `${label} (CellDL)` : label
 }
 
 export const useLibraryProxyStore = defineStore('libraryProxy', () => {
@@ -55,13 +64,20 @@ export const useLibraryProxyStore = defineStore('libraryProxy', () => {
       }
       cards.sort((a, b) => a.label.localeCompare(b.label))
 
+      // Labelled by file name, with the namespace beside it, so same-named files of different namespaces sit together.
       result.push({
         componentFile,
-        label: formatDisplayLabel(componentFile),
+        label: formatDisplayLabel(baseNameOf(componentFile)),
+        namespace: namespaceOfFileKey(componentFile),
         cards
       })
     }
-    result.sort((a, b) => a.label.localeCompare(b.label))
+    result.sort(
+      (a, b) =>
+        a.label.localeCompare(b.label) ||
+        (a.namespace ?? '').localeCompare(b.namespace ?? '') ||
+        a.componentFile.localeCompare(b.componentFile)
+    )
 
     return result
   })

@@ -2,10 +2,12 @@
  * Scoped models: a selection of instances, the couplings between them, and the inspection modules that
  * reach them, flattened on their own. The whole model is the scope of every node.
  */
-import { resolveBoundaryValues } from '../export/boundaryValues'
+import { resolveBoundaryValues, storeOptions, unitOptions } from '../export/boundaryValues'
 import { generateFlattenedModel } from '../../utils/cellml'
+import { generateFlattenedModelInBackground } from '../libcellml/modelBuilding'
 import { cyrb53 } from '../../utils/misc'
 import { couplingConflicts, variableTypes } from '../../utils/multiport'
+import { couplingUnitConflicts } from '../../utils/couplingUnits'
 import { getHandleId } from '../../utils/handles'
 import { HANDLE_VARIANT } from '../../utils/constants'
 import { isEmpty } from '../../utils/variables'
@@ -114,17 +116,27 @@ function findLostSumTerms(scope) {
 }
 
 /**
- * Lists the coupling problems the build rejects inside a scope: ports whose variables can't pair.
+ * Lists the coupling problems the build rejects inside a scope: ports whose variables can't pair, or pair
+ * variables whose units have different dimensions.
  *
  * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} libraryStore - Provides unitDefinitions.
  * @returns {string[]}
  */
-function findCouplingConflicts(scope) {
-  const nameOf = (id) => scope.nodes.find((node) => node.id === id)?.data?.name ?? id
+function findCouplingConflicts(scope, libraryStore) {
+  const nodeOf = (id) => scope.nodes.find((node) => node.id === id)
+  const nameOf = (id) => nodeOf(id)?.data?.name ?? id
+  const cache = new Map()
   const conflicts = []
   for (const edge of scope.internalEdges) {
+    const sourceRows = nodeOf(edge.source)?.data?.variables
+    const targetRows = nodeOf(edge.target)?.data?.variables
     for (const { sourcePort, targetPort } of edge.data?.couplings ?? []) {
-      for (const conflict of couplingConflicts(sourcePort, targetPort)) {
+      const portConflicts = couplingConflicts(sourcePort, targetPort)
+      const pairConflicts = portConflicts.length
+        ? portConflicts
+        : couplingUnitConflicts(sourcePort, targetPort, sourceRows, targetRows, libraryStore?.unitDefinitions, cache)
+      for (const conflict of pairConflicts) {
         conflicts.push(`Cannot connect "${nameOf(edge.source)}" to "${nameOf(edge.target)}": ${conflict}`)
       }
     }
@@ -137,25 +149,26 @@ function findCouplingConflicts(scope) {
  * doesn't concern it, so it gives null rather than throwing.
  *
  * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} libraryStore - Provides unitDefinitions.
  * @returns {ReturnType<typeof resolveBoundaryValues>|null}
  */
-function resolveWholeBoundaryValues(scope) {
+function resolveWholeBoundaryValues(scope, libraryStore) {
   try {
-    return resolveBoundaryValues(scope.allNodes, scope.allEdges)
+    return resolveBoundaryValues(scope.allNodes, scope.allEdges, null, unitOptions(libraryStore))
   } catch {
     return null
   }
 }
 
 /**
- * Checks a scope before it is flattened. Missing values, conflicts, incomplete nodes and boundary conditions
- * coupled only to each other in the whole model stop the build; lost Sum terms, trimmed inspection modules,
- * boundary conditions falling back to their own value and boundary conditions set to 0 for want of one are
- * warnings, since the scope still builds. A boundary condition the run itself supplies, as a sweep does, isn't set to 0
+ * Checks a scope before it is flattened. Missing values, conflicts, variables set more than once, incomplete nodes
+ * and boundary conditions coupled only to each other in the whole model stop the build; lost Sum terms, trimmed
+ * inspection modules, boundary conditions falling back to their own value and boundary conditions set to 0 for want of
+ * one are warnings, since the scope still builds. A boundary condition the run itself supplies, as a sweep does, isn't set to 0
  * for long, so it isn't warned about.
  *
  * @param {ReturnType<typeof resolveScope>} scope
- * @param {Object} libraryStore - Provides availableMath and getGlobalConstant(name).
+ * @param {Object} libraryStore - Provides availableMath, unitDefinitions and getGlobalConstant(name).
  * @param {{suppliedKeys?: Set<string>}} [options] - `suppliedKeys`: the `nodeId::name` of the boundary conditions the
  *   run gives values of its own.
  * @returns {{canBuild: boolean, errors: string[], incompleteNodes: Array, missingValues: Array, conflicts: string[],
@@ -183,9 +196,13 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
   if (!scope.nodes.length) errors.push('Select at least one instance to simulate.')
 
   try {
-    const scoped = resolveBoundaryValues(scope.nodes, scope.internalEdges)
-    conflicts = [...scoped.conflicts, ...findCouplingConflicts(scope)]
-    const whole = resolveWholeBoundaryValues(scope)
+    const scoped = resolveBoundaryValues(scope.nodes, scope.internalEdges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
+    conflicts = [
+      ...scoped.conflicts,
+      ...scoped.overdetermined.map(({ message }) => message),
+      ...findCouplingConflicts(scope, libraryStore),
+    ]
+    const whole = resolveWholeBoundaryValues(scope, libraryStore)
 
     // Boundary conditions coupled only to each other in the whole model, which export rejects too.
     const wholeBcOnly = new Set((whole?.bcOnly ?? []).flatMap(({ keys }) => keys))
@@ -238,10 +255,11 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
  *
  * @param {Array<Object>} nodes
  * @param {Array<Object>} edges
+ * @param {Object} [libraryStore] - Provides unitDefinitions.
  * @returns {Array<Object>}
  */
-function zeroUnsuppliedBoundaries(nodes, edges) {
-  const { missing } = resolveBoundaryValues(nodes, edges)
+function zeroUnsuppliedBoundaries(nodes, edges, libraryStore) {
+  const { missing } = resolveBoundaryValues(nodes, edges, null, unitOptions(libraryStore))
   if (!missing.size) return nodes
   return nodes.map((node) => {
     const names = missing.get(node.id)
@@ -273,6 +291,8 @@ export function applyParameterOverrides(scope, libraryStore, { rows = new Map(),
         availableMath: libraryStore.availableMath,
         availableUnits: libraryStore.availableUnits,
         getMathAnalysis: libraryStore.getMathAnalysis,
+        getMathSource: libraryStore.getMathSource,
+        unitDefinitions: libraryStore.unitDefinitions,
         getGlobalConstant: (name) => {
           const constant = libraryStore.getGlobalConstant(name)
           return globals.has(name) ? { ...constant, value: String(globals.get(name)) } : constant
@@ -294,11 +314,41 @@ export function applyParameterOverrides(scope, libraryStore, { rows = new Map(),
  * @throws {Error} When the scope can't be flattened; run checkScope first for a readable report.
  */
 export function buildScopedModel(scope, libraryStore, options = {}) {
+  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
+  return generateFlattenedModel(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
+}
+
+/**
+ * Flattens a scope as buildScopedModel does, in the libCellML worker.
+ *
+ * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} libraryStore
+ * @param {{check?: boolean}} [options]
+ * @returns {Promise<string>} The flattened CellML model; rejects as buildScopedModel throws.
+ */
+export async function buildScopedModelInBackground(scope, libraryStore, options = {}) {
+  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
+  return generateFlattenedModelInBackground(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
+}
+
+/**
+ * The inputs a scope's model is built from, for generateFlattenedModel or buildModularModel.
+ *
+ * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} [libraryStore] - Provides unitDefinitions.
+ * @returns {{ nodes: Array, edges: Array, inspectionModules: Array, options: { allowBcOnly: boolean } }}
+ * @throws {Error} When the scope has no instances.
+ */
+export function scopedModelInputs(scope, libraryStore) {
   if (!scope.nodes.length) throw new Error('Select at least one instance to simulate.')
-  const nodes = zeroUnsuppliedBoundaries(scope.nodes, scope.internalEdges)
   // Boundary conditions the cut leaves coupled only to each other use their own value; checkScope stops those
   // coupled so in the whole model.
-  return generateFlattenedModel(nodes, scope.internalEdges, libraryStore, scope.inspectionModules, { allowBcOnly: true, ...options })
+  return {
+    nodes: zeroUnsuppliedBoundaries(scope.nodes, scope.internalEdges, libraryStore),
+    edges: scope.internalEdges,
+    inspectionModules: scope.inspectionModules,
+    options: { allowBcOnly: true },
+  }
 }
 
 /**

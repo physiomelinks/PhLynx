@@ -170,7 +170,7 @@ import SelectButton from 'primevue/selectbutton'
 
 import InfoTip from './InfoTip.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
-import { resolveBoundaryValues } from '../../services/export/boundaryValues'
+import { resolveBoundaryValues, unitOptions } from '../../services/export/boundaryValues'
 import { resolveScope } from '../../services/simulation/scopedModel'
 import {
   createFamily,
@@ -216,7 +216,8 @@ const settingsStore = useSimulationSettingsStore()
 // What the header's info says: what a sweep does, how its reading works, and what an export makes of it.
 const ABOUT =
   'Run the model at each value of one parameter, and plot against it: solved once each, or with differential ' +
-  'equations, a time course each, read between the plots’ Start and End. Play runs it with the toolbar’s Sweep on. ' +
+  'equations, a time course each, read between the plots’ Start and End. Run plays it with the Sweep tab on. ' +
+  'A slider’s sweep button sweeps its parameter across the slider’s range, or draws a curve for each of its values. ' +
   'To step from a holding value and read the peak, use a protocol. Web OpenCOR can’t run sweeps, so an export solves ' +
   'or simulates the model once, at the parameter’s own value.'
 
@@ -234,7 +235,7 @@ const isBoundarySweep = computed(() => [sweep.value, sweep.value?.family].some((
 const scope = computed(() => (isAdding.value || isBoundarySweep.value ? resolveScope(scopeIds.value, props.nodes, edges.value) : null))
 // The boundary conditions nothing connected in the scope supplies, whose own values a sweep can vary. For the whole
 // model, this also leaves out what export ignores.
-const boundaryValues = computed(() => (scope.value ? resolveBoundaryValues(scope.value.nodes, scope.value.internalEdges) : null))
+const boundaryValues = computed(() => (scope.value ? resolveBoundaryValues(scope.value.nodes, scope.value.internalEdges, null, unitOptions(libraryStore)) : null))
 const unsupplied = computed(() => boundaryValues.value?.unsupplied ?? new Set())
 const ignored = computed(() => boundaryValues.value?.ignored ?? new Map())
 

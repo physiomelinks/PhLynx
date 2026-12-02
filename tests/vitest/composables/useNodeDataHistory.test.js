@@ -18,9 +18,11 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
     edges,
     findNode: (id) => nodes.value.find((node) => node.id === id),
     findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    updateNodeData: (id, patch) => {
+    updateNodeData: (id, update, options = { replace: false }) => {
       const node = nodes.value.find((candidate) => candidate.id === id)
-      if (node) node.data = { ...node.data, ...patch }
+      if (!node) return
+      const patch = typeof update === 'function' ? update(node) : update
+      node.data = options.replace ? patch : { ...node.data, ...patch }
     },
   }),
 }))
@@ -64,6 +66,18 @@ describe('useNodeDataHistory', () => {
 
     await history.redo()
     expect(findNode('a').data.name).toBe('renamed')
+  })
+
+  it('removes a key on undo that the edit added', async () => {
+    const setCategory = (value) =>
+      recordEdit({ type: 'set-node-category', nodeIds: ['a'], keys: ['domainType'], apply: () => (findNode('a').data = { ...findNode('a').data, domainType: value }) })
+    expect(await setCategory('highlight')).toBe(true)
+
+    await history.undo()
+    expect('domainType' in findNode('a').data).toBe(false)
+
+    await history.redo()
+    expect(findNode('a').data.domainType).toBe('highlight')
   })
 
   it('records nothing when the edit changes nothing', async () => {
@@ -110,6 +124,26 @@ describe('useNodeDataHistory', () => {
 
     await history.undo()
     expect(findNode('a').data.name).toBe('loaded')
+  })
+
+  it('records the edge fields given by edgeKeys, removing an added one on undo', async () => {
+    const restyle = () => {
+      const edge = edges.value[0]
+      edge.data = { ...edge.data, appearance: { width: 'thick' } }
+    }
+    expect(await recordEdit({ type: 'edit-appearance', nodeIds: [], keys: [], edgeIds: ['e'], edgeKeys: ['appearance'], apply: restyle })).toBe(true)
+
+    await history.undo()
+    expect(edges.value[0].data).toEqual({ couplings: [{ from: 'k', to: 'k' }] })
+
+    await history.redo()
+    expect(edges.value[0].data.appearance).toEqual({ width: 'thick' })
+    expect(edges.value[0].data.couplings).toEqual([{ from: 'k', to: 'k' }])
+  })
+
+  it('records only couplings by default, so an appearance change alone is no step', async () => {
+    const restyle = () => (edges.value[0].data = { ...edges.value[0].data, appearance: { arrow: 'none' } })
+    expect(await recordEdit({ type: 'edit-connection', nodeIds: [], keys: [], edgeIds: ['e'], apply: restyle })).toBe(false)
   })
 
   it('applies nothing when one of the step’s nodes has changed since', async () => {
@@ -186,6 +220,21 @@ describe('useNodeDataHistory', () => {
     await history.undo()
     expect(edges.value[0].data.couplings).toEqual([{ from: 'k', to: 'k' }])
     expect(findNode('a').data.ports).toEqual([{ label: 'p', variables: ['k'] }])
+  })
+
+  it('brings back the placement mark an edit by hand clears, and clears it again on redo', async () => {
+    edges.value[0].data = { ...edges.value[0].data, placement: 'across' }
+    await recordEdit({
+      type: 'edit-connection',
+      nodeIds: ['a', 'b'],
+      keys: ['ports'],
+      edgeIds: ['e'],
+      apply: () => (edges.value[0].data = { ...edges.value[0].data, couplings: [], placement: false }),
+    })
+    await history.undo()
+    expect(edges.value[0].data).toEqual({ couplings: [{ from: 'k', to: 'k' }], placement: 'across' })
+    await history.redo()
+    expect(edges.value[0].data).toEqual({ couplings: [], placement: false })
   })
 
   it('undoes a constant an edit added only while no row uses it', async () => {

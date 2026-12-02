@@ -1,7 +1,15 @@
 import { defineStore } from 'pinia'
 import { parseLayout } from 'cellml-text-editor'
-import { ref, computed, markRaw } from 'vue'
+import { ref, computed, markRaw, shallowReactive, watch } from 'vue'
 import { normaliseConfig, buildModule, parseMathRef, uniqueModuleRef } from '../utils/config'
+import {
+  baseNameOf,
+  moduleRefOf,
+  resolveComponentFile,
+  namespaceOfFileKey,
+  namespaceOfModuleRef,
+} from '../utils/namespaces'
+import { areModelsEquivalentInBackground } from '../services/libcellml/modelQueries'
 import {
   AFFINE_UNIT_CONVERSIONS,
   GENERATED_UNITS_FILE,
@@ -14,8 +22,12 @@ import { expandUnits, extractUnitDefinitions, extractUnitNames, mergeUnitDefinit
 import { unitsModelXml } from '../utils/unitExpression'
 import { analyzeMathXml } from '../services/math/analyzeMath'
 import { analyzeBatchInBackground, analyzeInBackground } from '../services/math/mathWorkerClient'
+import { NO_FINDINGS } from '../services/math/checkMath'
+import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
+import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
+import { parseSidecar } from '../services/annotations/sidecar'
 
 function mergeIntoStore(newModules, target) {
   const moduleMap = new Map(target.map((mod) => [mod.componentFile, mod]))
@@ -57,8 +69,24 @@ export const useLibraryStore = defineStore('library', () => {
   // mathRef -> TextLayout: the comments, blank lines and typed statements the math XML can't hold.
   const mathLayouts = ref(new Map())
 
+  // mathRef -> MathSource: the document a math's CellML is generated from. A math with none is CellML.
+  const mathSources = ref(new Map())
+
   // mathRef -> MathAnalysis. Non-reactive, since analyses are large and only read imperatively.
   const availableMathAnalysis = markRaw(new Map())
+  // mathRef -> what checkModel finds in it; checked when asked for, and dropped when the math or units change.
+  const mathChecks = shallowReactive(new Map())
+
+  // mathRef -> the module's sidecar RDF text, saved as written. Its parse is a cache, never saved.
+  const moduleAnnotations = ref(new Map())
+  // mathRef -> { text, math, sidecar }. Non-reactive; annotationParses counts each math's filled entries, so the
+  // sync accessor's readers recompute once that math's parse lands, and only theirs.
+  const parsedModuleAnnotations = markRaw(new Map())
+  // mathRef -> { text, math, promise, settled }
+  const pendingAnnotationParses = new Map()
+  const annotationParses = shallowReactive(new Map())
+  // Maths whose parse has landed but whose readers are not told yet (see announceParses).
+  const landedAnnotationParses = new Set()
 
   // --- ACTIONS ---
   function resetGlobalConstants() {
@@ -111,8 +139,14 @@ export const useLibraryStore = defineStore('library', () => {
     availableUnits.value = []
     mathDefaults.value.clear()
     mathLayouts.value.clear()
+    mathSources.value.clear()
     availableMathAnalysis.clear()
     pendingAnalysis.clear()
+    mathChecks.clear()
+    moduleAnnotations.value.clear()
+    parsedModuleAnnotations.clear()
+    pendingAnnotationParses.clear()
+    landedAnnotationParses.clear()
   }
 
   function createMathHash(math) {
@@ -165,7 +199,18 @@ export const useLibraryStore = defineStore('library', () => {
 
   // --- SETTERS ---
 
-  function addConfigFile(filename, configs) {
+  /**
+   * Adds the modules of a config file, in a namespace: qualified by it, on the math of that namespace.
+   *
+   * @param {string} filename - The config file's key.
+   * @param {Object[]} configs
+   * @param {Object} [options]
+   * @param {string|null} [options.namespace] - The namespace to load into; by default the file key's.
+   * @param {boolean} [options.replace] - Replace modules already under the same refs, as when the user
+   *   chose to overwrite a namespace's clashes; otherwise the loaded ones stay.
+   * @returns {number} How many modules were added or replaced.
+   */
+  function addConfigFile(filename, configs, { namespace = namespaceOfFileKey(filename), replace = false } = {}) {
     let totalAdded = 0
 
     if (!configs || !Array.isArray(configs)) {
@@ -177,9 +222,132 @@ export const useLibraryStore = defineStore('library', () => {
         return totalAdded
       }
 
-      if (addModule(normaliseConfig(config))) totalAdded++
+      const module = configModule(config, namespace)
+      if (replace && availableModules.value.has(module.moduleRef)) {
+        replaceModule(module)
+        totalAdded++
+      } else if (addModule(module)) {
+        totalAdded++
+      }
     })
     return totalAdded
+  }
+
+  /** Keys of every CellML file with math or units in the library. */
+  function loadedFileKeys() {
+    const keys = new Set(availableUnits.value.map((file) => file.componentFile))
+    for (const mathRef of availableMath.value.keys()) keys.add(parseMathRef(mathRef).componentFile)
+    return keys
+  }
+
+  /**
+   * The module a config gives in a namespace, on the file its `component_file` names there.
+   *
+   * @param {Object} config
+   * @param {string|null} namespace
+   * @returns {Object}
+   */
+  function configModule(config, namespace) {
+    const componentFile = resolveComponentFile(namespace || null, config.component_file)
+    return normaliseConfig({ ...config, component_file: componentFile }, { namespace: namespace || null })
+  }
+
+  /**
+   * Every namespace with files or modules in the library; none is not one.
+   *
+   * @returns {Set<string>}
+   */
+  function loadedNamespaces() {
+    const namespaces = new Set()
+    for (const key of loadedFileKeys()) {
+      const namespace = namespaceOfFileKey(key)
+      if (namespace) namespaces.add(namespace)
+    }
+    for (const moduleRef of availableModules.value.keys()) {
+      const namespace = namespaceOfModuleRef(moduleRef)
+      if (namespace) namespaces.add(namespace)
+    }
+    return namespaces
+  }
+
+  /**
+   * The namespaces ('' for none) holding any of the named files: where a config naming them, or a
+   * file of parameters for their modules, fits.
+   *
+   * @param {Iterable<string>} fileNames - Bare file names, such as a config's `component_file`s.
+   * @returns {Set<string>}
+   */
+  function namespacesWithFiles(fileNames) {
+    const names = new Set([...fileNames].filter(Boolean).map(baseNameOf))
+    const namespaces = new Set()
+    for (const key of loadedFileKeys()) {
+      if (names.has(baseNameOf(key))) namespaces.add(namespaceOfFileKey(key) ?? '')
+    }
+    return namespaces
+  }
+
+  /**
+   * Finds what incoming files would change in the library: math, units or configs under keys the
+   * library already has, with different content. Nothing is changed. Each clash carries both
+   * versions, for whatever shows the user the difference.
+   *
+   * @param {Object} incoming
+   * @param {Array<{ key: string, components: Array<{ name: string, math: string }> }>} [incoming.mathFiles]
+   * @param {Array<{ key: string, model: string }>} [incoming.unitsFiles]
+   * @param {Array<{ key: string, configs: Object[], namespace?: string|null }>} [incoming.configFiles] - namespace
+   *   is where the configs load, by default their key's.
+   * @returns {Promise<Array<{ kind: 'math'|'units'|'module', key: string, existing: any, incoming: any }>>} Models are
+   *   compared in the libCellML worker.
+   */
+  async function findClashes({ mathFiles = [], unitsFiles = [], configFiles = [] } = {}) {
+    const mathClashes = mathFiles.flatMap(({ key, components }) =>
+      (components ?? []).map(async (component) => {
+        const mathRef = `${key}:${component.name}`
+        const stored = availableMath.value.get(mathRef)
+        if (stored === undefined) return null
+        const { math, values } = separateParameters(component.math)
+        const sameDefaults = sameValues(getMathDefaults(mathRef), values)
+        if (sameDefaults && (await areModelsEquivalentInBackground(stored, math))) return null
+        return {
+          kind: 'math',
+          key: mathRef,
+          existing: { math: stored, defaults: getMathDefaults(mathRef) },
+          incoming: { math, defaults: values },
+        }
+      })
+    )
+    const unitsClashes = unitsFiles.map(async ({ key, model }) => {
+      const stored = availableUnits.value.find((file) => file.componentFile === key)
+      if (!stored || !model || (await areModelsEquivalentInBackground(stored.model, model))) return null
+      return { kind: 'units', key, existing: stored.model, incoming: model }
+    })
+    const clashes = (await Promise.all([...mathClashes, ...unitsClashes])).filter(Boolean)
+
+    for (const { key, configs, namespace = namespaceOfFileKey(key) } of configFiles) {
+      for (const config of configs ?? []) {
+        if (!config?.component_file) continue
+        const module = configModule(config, namespace)
+        const moduleRef = module.moduleRef
+        const stored = availableModules.value.get(moduleRef)
+        if (!stored) continue
+        if (!sameModuleConfig(stored, module)) clashes.push({ kind: 'module', key: moduleRef, existing: stored, incoming: module })
+      }
+    }
+
+    return clashes
+  }
+
+  function sameValues(a, b) {
+    if (a.size !== b.size) return false
+    for (const [name, value] of a) if (b.get(name) !== value) return false
+    return true
+  }
+
+  /** Whether two modules made from configs say the same: the same math, ports, variables and parameterisation. */
+  function sameModuleConfig(a, b) {
+    const comparable = ({ mathRef, ports, variables, defaultParameterisation }) =>
+      JSON.stringify(detachReactivity({ mathRef, ports, variables, defaultParameterisation: defaultParameterisation ?? null }))
+    return comparable(a) === comparable(b)
   }
 
   /**
@@ -253,6 +421,7 @@ export const useLibraryStore = defineStore('library', () => {
    */
   function scheduleMathAnalysis(mathRef, math) {
     availableMathAnalysis.delete(mathRef)
+    mathChecks.delete(mathRef)
     pendingAnalysis.set(mathRef, math)
     if (!isAnalysisFlushScheduled) {
       isAnalysisFlushScheduled = true
@@ -324,6 +493,17 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
+   * Replaces the values that came with a math, e.g. to keep a module's defaults when its source regenerates it.
+   *
+   * @param {string} mathRef
+   * @param {Map<string, string>} defaults
+   */
+  function setMathDefaults(mathRef, defaults) {
+    if (defaults.size) mathDefaults.value.set(mathRef, new Map(defaults))
+    else mathDefaults.value.delete(mathRef)
+  }
+
+  /**
    * Gets the text layout saved with a math.
    *
    * @param {string} mathRef
@@ -342,6 +522,134 @@ export const useLibraryStore = defineStore('library', () => {
   function setMathLayout(mathRef, layout) {
     if (layout) mathLayouts.value.set(mathRef, layout)
     else mathLayouts.value.delete(mathRef)
+  }
+
+  /**
+   * Gets the source a math's CellML is generated from.
+   *
+   * @param {string} mathRef
+   * @returns {{ format: string, document: string|null, documentUri: string } | null} Null for CellML math.
+   */
+  function getMathSource(mathRef) {
+    return mathSources.value.get(mathRef) ?? null
+  }
+
+  /**
+   * Saves the source a math's CellML is generated from, or removes it when the source is null.
+   *
+   * @param {string} mathRef
+   * @param {ReturnType<typeof getMathSource>} source
+   */
+  function setMathSource(mathRef, source) {
+    if (source) mathSources.value.set(mathRef, source)
+    else mathSources.value.delete(mathRef)
+  }
+
+  /**
+   * Gets the id of the format a math is authored in (see services/moduleFormats).
+   *
+   * @param {string} mathRef
+   * @returns {string}
+   */
+  function getMathFormat(mathRef) {
+    return mathSources.value.get(mathRef)?.format ?? DEFAULT_MODULE_FORMAT
+  }
+
+  /**
+   * Gets a math's sidecar RDF text.
+   *
+   * @param {string} mathRef
+   * @returns {string|null}
+   */
+  function getModuleAnnotations(mathRef) {
+    return moduleAnnotations.value.get(mathRef) ?? null
+  }
+
+  /**
+   * Saves a math's sidecar RDF text, or removes it when the text is empty or null.
+   *
+   * @param {string} mathRef
+   * @param {string|null} text
+   */
+  function setModuleAnnotations(mathRef, text) {
+    if (typeof text === 'string' && text.trim()) moduleAnnotations.value.set(mathRef, text)
+    else moduleAnnotations.value.delete(mathRef)
+    parsedModuleAnnotations.delete(mathRef)
+  }
+
+  /**
+   * Gets a parse cached for the sidecar and math as they are now.
+   *
+   * @param {string} mathRef
+   * @returns {{ text: string, math: string|undefined, sidecar: Object }|null}
+   */
+  function currentAnnotationParse(mathRef) {
+    const cached = parsedModuleAnnotations.get(mathRef)
+    const isCurrent =
+      cached && cached.text === moduleAnnotations.value.get(mathRef) && cached.math === availableMath.value.get(mathRef)
+    return isCurrent ? cached : null
+  }
+
+  /**
+   * Gets a math's parsed sidecar if ensureModuleAnnotations has parsed it for the current text and math.
+   * Reactive: readers recompute when a parse lands.
+   *
+   * @param {string} mathRef
+   * @returns {Object|null} From parseSidecar.
+   */
+  function getParsedModuleAnnotations(mathRef) {
+    void annotationParses.get(mathRef)
+    return currentAnnotationParse(mathRef)?.sidecar ?? null
+  }
+
+  /**
+   * Tells the readers of the maths whose parses have landed, once no other parse is still running: parses started
+   * together, as when a workspace or view loads every sidecar, then recompute what reads them once, not once each.
+   */
+  function announceParses() {
+    if ([...pendingAnnotationParses.values()].some((pending) => !pending.settled)) return
+    for (const mathRef of landedAnnotationParses) annotationParses.set(mathRef, (annotationParses.get(mathRef) ?? 0) + 1)
+    landedAnnotationParses.clear()
+  }
+
+  /**
+   * Parses a math's sidecar against its math and caches the result. A parse that a later edit makes stale is
+   * returned to its caller but not cached.
+   *
+   * @param {string} mathRef
+   * @returns {Promise<Object|null>} From parseSidecar, or null when the math has no sidecar.
+   */
+  async function ensureModuleAnnotations(mathRef) {
+    const text = moduleAnnotations.value.get(mathRef)
+    if (text === undefined) return null
+    const math = availableMath.value.get(mathRef)
+    const cached = currentAnnotationParse(mathRef)
+    if (cached) return cached.sidecar
+
+    const pending = pendingAnnotationParses.get(mathRef)
+    if (pending?.text === text && pending.math === math) return pending.promise
+
+    const entry = { text, math, promise: null, settled: false }
+    const promise = parseSidecar(text, { mathRef, cellml: math }).then(
+      (sidecar) => {
+        entry.settled = true
+        if (pendingAnnotationParses.get(mathRef) === entry) pendingAnnotationParses.delete(mathRef)
+        if (moduleAnnotations.value.get(mathRef) === text && availableMath.value.get(mathRef) === math) {
+          parsedModuleAnnotations.set(mathRef, { text, math, sidecar: markRaw(sidecar) })
+          landedAnnotationParses.add(mathRef)
+        }
+        announceParses()
+        return sidecar
+      },
+      (error) => {
+        entry.settled = true
+        announceParses()
+        throw error
+      }
+    )
+    entry.promise = promise
+    pendingAnnotationParses.set(mathRef, entry)
+    return promise
   }
 
   /**
@@ -364,7 +672,7 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
-   * Removes math with its defaults, layout and analysis, marking its modules as stubs.
+   * Removes math with its defaults, layout, source and analysis, marking its modules as stubs.
    *
    * @param {string} mathRef
    */
@@ -373,7 +681,10 @@ export const useLibraryStore = defineStore('library', () => {
 
     mathDefaults.value.delete(mathRef)
     mathLayouts.value.delete(mathRef)
+    mathSources.value.delete(mathRef)
+    setModuleAnnotations(mathRef, null)
     pendingAnalysis.delete(mathRef)
+    mathChecks.delete(mathRef)
     if (!availableMath.value.has(mathRef)) return
 
     removeMathHashEntry(mathRef, mathRefHash.value.get(mathRef))
@@ -387,18 +698,26 @@ export const useLibraryStore = defineStore('library', () => {
    * Gets a copy of everything stored for a math, for restoreMathEntry.
    *
    * @param {string} mathRef
-   * @returns {{ math: string, defaults: Map<string, string>, layout: Object|null } | null} Null if there is no such math.
+   * @returns {{ math: string, defaults: Map<string, string>, layout: Object|null, source: Object|null,
+   *   annotations: string|null } | null} Null if there is no such math.
    */
   function getMathEntry(mathRef) {
     const math = availableMath.value.get(mathRef)
     if (math === undefined) return null
     const layout = getMathLayout(mathRef)
-    return { math, defaults: new Map(getMathDefaults(mathRef)), layout: layout && detachReactivity(layout) }
+    const source = getMathSource(mathRef)
+    return {
+      math,
+      defaults: new Map(getMathDefaults(mathRef)),
+      layout: layout && detachReactivity(layout),
+      source: source && detachReactivity(source),
+      annotations: getModuleAnnotations(mathRef),
+    }
   }
 
   /**
-   * Puts a math back as getMathEntry found it, replacing its defaults and layout, or removes it
-   * when the entry is null.
+   * Puts a math back as getMathEntry found it, replacing its defaults, layout, source and sidecar, or removes it
+   * when the entry is null. An entry without an annotations field keeps the sidecar.
    *
    * @param {string} mathRef
    * @param {ReturnType<typeof getMathEntry>} entry
@@ -410,9 +729,23 @@ export const useLibraryStore = defineStore('library', () => {
     if (entry.defaults.size) mathDefaults.value.set(mathRef, new Map(entry.defaults))
     else mathDefaults.value.delete(mathRef)
     setMathLayout(mathRef, entry.layout && detachReactivity(entry.layout))
+    setMathSource(mathRef, entry.source && detachReactivity(entry.source))
+    if ('annotations' in entry) setModuleAnnotations(mathRef, entry.annotations)
     addMathHashEntry(mathRef, entry.math)
     updateStubStatus(mathRef)
     scheduleMathAnalysis(mathRef, entry.math)
+  }
+
+  /**
+   * Gets the ref createModuleForMath would give a module for math.
+   *
+   * @param {string} mathRef
+   * @returns {string}
+   */
+  function defaultModuleRef(mathRef) {
+    const { componentFile, componentName } = parseMathRef(mathRef)
+    const wanted = moduleRefOf(componentName, 'default', namespaceOfFileKey(componentFile))
+    return uniqueModuleRef(wanted, mathRef, (ref) => availableModules.value.get(ref))
   }
 
   /**
@@ -422,17 +755,19 @@ export const useLibraryStore = defineStore('library', () => {
    * @param {Object} [options]
    * @param {Array} [options.ports] - The module's ports, else none.
    * @param {Array} [options.variables] - The module's rows, else the math's variables.
+   * @param {Object} [options.source] - What made the module, such as the instance it is its own config of (see
+   *   configOwnership).
    * @returns {string|null} The module's ref, or null for protected math.
    */
-  function createModuleForMath(mathRef, { ports, variables } = {}) {
+  function createModuleForMath(mathRef, { ports, variables, source } = {}) {
     if (PROTECTED_MATH_REFS.has(mathRef)) return null
 
-    const { componentName } = parseMathRef(mathRef)
-    const moduleRef = uniqueModuleRef(`${componentName}:default`, mathRef, (ref) => availableModules.value.get(ref))
+    const moduleRef = defaultModuleRef(mathRef)
     const module = variables
       ? { moduleRef, mathRef, ports: [], variables }
-      : buildModule(moduleRef, mathRef, availableMath.value.get(mathRef))
+      : buildModule(moduleRef, mathRef, availableMath.value.get(mathRef), getMathDefaults(mathRef))
     if (ports) module.ports = ports
+    if (source) module.source = source
     addModule(module)
     return moduleRef
   }
@@ -458,6 +793,20 @@ export const useLibraryStore = defineStore('library', () => {
     })
     availableCollections.value.delete(oldMathRef)
     availableCollections.value.set(newMathRef, existingSet)
+  }
+
+  /**
+   * Replaces a stored module in place, moving it to its math's collection if that changed.
+   *
+   * @param {Object} module
+   */
+  function replaceModule(module) {
+    const existing = availableModules.value.get(module.moduleRef)
+    if (!existing) return addModule(module)
+    if (existing.mathRef !== module.mathRef) moveModule(module.moduleRef, existing.mathRef, module.mathRef)
+    if (availableMath.value.has(module.mathRef) || module.mathRef === GHOST_MATH_REF) delete module.isStub
+    else module.isStub = true
+    availableModules.value.set(module.moduleRef, module)
   }
 
   /**
@@ -526,6 +875,23 @@ export const useLibraryStore = defineStore('library', () => {
       }
     }
 
+    if (Array.isArray(state.moduleAnnotations)) {
+      // Only [mathRef, text] entries are kept: anything else can't be a sidecar.
+      for (const entry of state.moduleAnnotations) {
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
+          setModuleAnnotations(entry[0], entry[1])
+        }
+      }
+    }
+
+    if (state.mathSources) {
+      // A malformed source is skipped, leaving its math as plain CellML.
+      for (const [mathRef, source] of state.mathSources) {
+        const checked = checkMathSource(source)
+        if (checked) mathSources.value.set(mathRef, checked)
+      }
+    }
+
     if (state.availableModules) {
       mergeIn(new Map(state.availableModules), availableModules.value)
     }
@@ -544,13 +910,29 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   // TODO - move to a storage of units - currently store entire units files.
-  function addUnitsFile(payload) {
+  /**
+   * Adds a units file, or replaces the model of the file already under its name.
+   *
+   * @param {{ componentFile: string, model: string }} payload
+   * @param {{ replace?: boolean }} [options] - replace: false keeps a file already under the name, so a built-in
+   *   units file never displaces a workspace's own one.
+   */
+  function addUnitsFile(payload, { replace = true } = {}) {
     const existingFile = availableUnits.value.find((f) => f.componentFile === payload.componentFile) // SMELL - units files also called component files
     if (existingFile) {
-      existingFile.model = payload.model
+      if (replace) existingFile.model = payload.model
     } else {
       availableUnits.value.push(payload)
     }
+  }
+
+  /**
+   * Removes a units file.
+   *
+   * @param {string} componentFile
+   */
+  function removeUnitsFile(componentFile) {
+    availableUnits.value = availableUnits.value.filter((f) => f.componentFile !== componentFile)
   }
 
   /**
@@ -582,6 +964,9 @@ export const useLibraryStore = defineStore('library', () => {
       globalConstants: Array.from(globalConstants.value.entries()),
       mathDefaults: Array.from(mathDefaults.value.entries(), ([mathRef, values]) => [mathRef, Array.from(values)]),
       mathLayouts: Array.from(mathLayouts.value.entries()),
+      mathSources: Array.from(mathSources.value.entries()),
+      // Until the format version that records sidecars, a library without any saves as before.
+      ...(moduleAnnotations.value.size ? { moduleAnnotations: Array.from(moduleAnnotations.value.entries()) } : {}),
     }
   }
 
@@ -597,6 +982,42 @@ export const useLibraryStore = defineStore('library', () => {
 
   /** Every library units definition, the first of each name winning. Derived, so never saved. */
   const unitDefinitions = computed(() => mergeUnitDefinitions(availableUnits.value.map((file) => file.model)))
+
+  const pendingMathChecks = new Set()
+
+  // A units file added, edited or removed can change whether any math is valid or balances.
+  watch(unitDefinitions, () => mathChecks.clear())
+
+  /**
+   * Gets what checkModel finds in a math: whether it's valid CellML on its own, and which equations' units don't
+   * balance. The first call for a math checks it in a worker and finds nothing; reactive callers update when the
+   * check lands.
+   *
+   * @param {string} mathRef
+   * @returns {{ invalid: string[], imbalances: string[] }} libCellML's descriptions.
+   */
+  function getMathCheck(mathRef) {
+    const found = mathChecks.get(mathRef)
+    if (found) return found
+    const math = availableMath.value.get(mathRef)
+    if (!math || pendingMathChecks.has(mathRef)) return NO_FINDINGS
+
+    pendingMathChecks.add(mathRef)
+    const definitions = unitDefinitions.value
+    checkMathInBackground(math, definitions)
+      .catch((err) => {
+        console.error(`Failed to check the math of "${mathRef}":`, err)
+        return NO_FINDINGS
+      })
+      .then((result) => {
+        pendingMathChecks.delete(mathRef)
+        const isCurrent = availableMath.value.get(mathRef) === math && unitDefinitions.value === definitions
+        // Edited while it was checked: nothing reactive changed for the node to ask again, so check the new math.
+        if (isCurrent) mathChecks.set(mathRef, result)
+        else getMathCheck(mathRef)
+      })
+    return NO_FINDINGS
+  }
 
   /** Each units name's SI base-unit expansion, for display. Derived, so never saved. */
   const unitExpansions = computed(() => expandUnits(availableUnits.value.map((file) => file.model)))
@@ -624,6 +1045,7 @@ export const useLibraryStore = defineStore('library', () => {
     mathHashIndex,
     availableModules,
     availableUnits,
+    moduleAnnotations,
 
     // Derived State 
     globalVariables,
@@ -635,17 +1057,23 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Actions
     addConfigFile,
+    findClashes,
+    loadedNamespaces,
+    namespacesWithFiles,
     addModule,
     addMathFile,
     createModuleForMath,
+    defaultModuleRef,
     addMath,
     addUnitsFile,
+    removeUnitsFile,
     addGeneratedUnits,
     assignGlobalConstant,
     createMathHash,
     resetGlobalConstants,
     loadState,
     removeModule,
+    replaceModule,
     removeCollection,
     removeGlobalConstant,
     removeMath,
@@ -657,9 +1085,18 @@ export const useLibraryStore = defineStore('library', () => {
     getMathRefsByHash,
     getMathAnalysis,
     ensureMathAnalysis,
+    getMathCheck,
     getMathDefaults,
+    setMathDefaults,
     getMathLayout,
     setMathLayout,
+    getMathSource,
+    setMathSource,
+    getMathFormat,
+    getModuleAnnotations,
+    setModuleAnnotations,
+    ensureModuleAnnotations,
+    getParsedModuleAnnotations,
 
     // Query
     getGlobalConstant,

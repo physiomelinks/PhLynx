@@ -2,11 +2,12 @@
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import PrimeVue from 'primevue/config'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EditorView } from '@codemirror/view'
 import { CellMLTextParser } from 'cellml-text-editor'
 
 import CellMLTextEditor from '../../../src/components/CellMLTextEditor.vue'
+import { deferSelectionChange } from '../helpers/happyDom.js'
 
 const modelWith = (rightHandSide) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m">
   <component name="c">
@@ -24,6 +25,11 @@ const DEFINITIONS = [
 ]
 
 let wrapper
+let restoreSelectionChange
+beforeAll(() => {
+  restoreSelectionChange = deferSelectionChange()
+})
+afterAll(() => restoreSelectionChange())
 afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
@@ -166,5 +172,21 @@ describe('CellMLTextEditor', () => {
     clickAt(text.indexOf('x'), { detail: 2 })
     vi.runAllTimers()
     expect(wrapper.emitted('variable-click')).toBeUndefined()
+  })
+
+  it('shows the math read-only, still lets Simple Mode be switched, and reports clicked variables', async () => {
+    await mountEditor(modelWith('<apply><plus/><ci>x</ci><ci>x</ci></apply>'), { readonly: true })
+    expect(isEditable()).toBe(false)
+    const toggle = wrapper.findComponent({ name: 'ToggleSwitch' })
+    expect(toggle.props('disabled')).toBeFalsy()
+    toggle.vm.$emit('update:modelValue', true)
+    expect(wrapper.emitted('update:simple')).toEqual([[true]])
+
+    const text = changes()[0].text
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mockLayout()
+    clickAt(text.indexOf('x'))
+    vi.runAllTimers()
+    expect(wrapper.emitted('variable-click')).toEqual([['x']])
   })
 })

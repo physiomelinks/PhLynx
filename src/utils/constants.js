@@ -2,7 +2,7 @@ import { MarkerType } from '@vue-flow/core'
 
 export const DEFAULT_PROJECT_NAME = 'phlynx-project'
 export const PHLYNX_PROJECT_IDENTIFIER = 'phlynx-project'
-export const PHLYNX_PROJECT_VERSION = '1.2.0'
+export const PHLYNX_PROJECT_VERSION = '1.4.0'
 
 export const SOURCE_HANDLE_TYPE = 'source'
 export const TARGET_HANDLE_TYPE = 'target'
@@ -14,7 +14,12 @@ export const NUM_GHOST_HANDLES_LEFT_RIGHT = 5
 export const NUM_GHOST_HANDLES_TOP_BOT = 7
 export const HANDLE_SPACING = 25
 
+/** How wide a resizable panel's drag handle is, in pixels, beside the width the panel reports. */
+export const PANEL_RESIZE_HANDLE_WIDTH = 6
+
+// Groupings new modules go in, by format: a label in each math reference, not a file (see services/userModules).
 export const USER_MODULES_FILE = 'User_Modules.cellml'
+export const CELLDL_USER_MODULES_FILE = 'User_Modules.celldl'
 export const NEW_INSTANCE_MODULE_REF = 'new_module:phlynx'
 export const DEFAULT_CELLML_FILE_NAME = 'model.cellml'
 
@@ -32,11 +37,25 @@ export const edgeLineOptions = {
     strokeWidth: 5,
   },
 }
+
+/** Stroke widths of a connection, by its `width` appearance. */
+export const EDGE_WIDTHS = Object.freeze({ thin: 2.5, normal: 5, thick: 8 })
+/** Arrowhead sizes of a connection in flow units, by its `arrow` appearance; medium is the original size. */
+export const ARROW_SIZES = Object.freeze({ small: 45, medium: 62.5, large: 85 })
+/** A connection's corners: smoothstep rounds them, step keeps them square. */
+export const EDGE_PATHS = Object.freeze(['smoothstep', 'step'])
+/** A connection's appearance where its `edge.data.appearance` has no value. */
+export const BUILT_IN_EDGE_APPEARANCE = Object.freeze({ path: 'smoothstep', arrow: 'medium', width: 'normal' })
+
 export const FLOW_IDS = {
   MAIN: 'main-flow-editor',
   MACRO: 'macro-builder-editor',
   EDGE: 'edge-conn-flow',
+  BIO: 'bio-flow-editor',
 }
+
+/** The faded dot grid behind the diagram and physiological views. */
+export const BACKGROUND_DOTS = { size: 2, gap: 20, patternColor: '#BDBDBD' }
 
 export const PARAMETER_TYPE_OPTIONS = [
   { value: 'constant', label: 'constant' },
@@ -48,6 +67,21 @@ export const PARAMETER_TYPE_OPTIONS = [
 
 export const PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME = 'global_parameters'
 export const PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME = 'instance_parameters'
+// The component an export adds to hold the variable of integration.
+export const PHLYNX_ENVIRONMENT_COMPONENT_NAME = 'phlynx_environment'
+// The components an export adds, by name and id. A name gets a suffix when a module already uses it, so the id is
+// what identifies the component.
+export const PHLYNX_GENERATED_COMPONENTS = Object.freeze({
+  environment: { name: PHLYNX_ENVIRONMENT_COMPONENT_NAME, id: 'phlynx_autogen_environment_0001' },
+  globalParameters: { name: PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME, id: 'phlynx_autogen_global_parameters_0001' },
+  instanceParameters: { name: PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME, id: 'phlynx_autogen_instance_parameters_0001' },
+  summations: { name: 'generated_summations', id: 'phlynx_autogen_summations_0001' },
+  multiplications: { name: 'generated_multiplications', id: 'phlynx_autogen_multiplications_0001' },
+  inspectionModules: { name: 'inspection_modules', id: 'phlynx_autogen_inspection_modules_0001' },
+  affineUnitConversions: { name: 'affine_unit_conversions', id: 'phlynx_autogen_affine_unit_conversions_0001' },
+})
+export const PHLYNX_ENVIRONMENT_COMPONENT_ID = PHLYNX_GENERATED_COMPONENTS.environment.id
+export const PHLYNX_GENERATED_COMPONENT_IDS = new Set(Object.values(PHLYNX_GENERATED_COMPONENTS).map(({ id }) => id))
 
 export const INSTANCE_PARAMETER_COMPONENT_NAMES = new Set(['model_parameters', PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME])
 export const GLOBAL_PARAMETER_COMPONENT_NAMES = new Set([PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME])
@@ -120,7 +154,6 @@ export const STANDARD_UNITS = [
     'weber',
 ]
 
-export const EXCLUDED_COMPONENTS = new Set(['environment'])
 export const TIME_UNITS = new Set(['second', 'millisecond', 'microsecond', 'minute', 'hour', 'ms', 's'])
 export const TIME_NAMES = new Set(['time', 't'])
 
@@ -164,17 +197,12 @@ export const PORT_TYPE_OPTIONS = [
   { value: 'exit_ports',     label: 'O' },  
 ]
 
-export const MULTIPORT_OPTIONS = [
-  { value: 'True',  label: 'True'  },
-  { value: 'Sum',   label: 'Sum'   },
-  { value: 'None',  label: 'None'  },
-]
-
 /*--- Folder and File Handling ---*/
 export const IMPORT_KEYS = {
   INSTANCE_ARRAY: 'instanceArray',
   MODULE_CONFIG: 'moduleConfig',
   CELLML_FILE: 'cellMLFile',
+  CELLDL_FILE: 'cellDLFile',
   PARAMETER: 'parameter',
   TURTLE: 'turtle',
   OMEX: 'omex',
@@ -187,11 +215,12 @@ export const SEND_KEYS = {
 }
 
 export const IMPORT_LABELS = {
-  INSTANCE_ARRAY: 'Instance Array (.csv)',
+  INSTANCE_ARRAY: 'Instance Array (.json, .csv)',
   MODULE_CONFIG: 'Module Configurations (.json)',
   CELLML_FILE: 'CellML File (.cellml or .xml)',
-  PARAMETER: 'Parameters (.csv)',
-  TURTLE: 'Annotations (.ttl)',
+  CELLDL_FILE: 'CellDL Diagram (.celldl)',
+  PARAMETER: 'Parameters (.json, .csv)',
+  TURTLE: 'Module Annotations (.ttl)',
   OMEX: 'COMBINE Archive (OMEX)',
 }
 
@@ -239,7 +268,7 @@ export const OMEX_FILE_TYPES = [
   },
 ]
 
-export const RELEVANT_EXTENSIONS = new Set(['.csv', '.json', '.omex', '.cellml', '.xml'])
+export const RELEVANT_EXTENSIONS = new Set(['.csv', '.json', '.omex', '.cellml', '.xml', '.celldl'])
 export const DB_NAME = 'phlynx-import'
 export const STORE_NAME = 'handles'
 export const HANDLE_KEY = 'importFolderHandle'
@@ -257,6 +286,7 @@ export const BASELINE_SIMULATION_SETTINGS = {
   solver: 'CVODE',
   // The solver settings, as sedParameters.js's DEFAULT_SOLVER_SETTINGS.
   timeStep: 0.0,
-  tolerance: 1e-7,
+  relativeTolerance: 1e-7,
+  absoluteTolerance: 1e-7,
   maxSteps: 500,
 }

@@ -2,14 +2,13 @@ import JSZip from 'jszip'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import { generateOmexArchive } from '../../../src/services/compress.js'
+import { buildOpenCorUrl, generateOmexArchive, OPENCOR_URL_LIMIT } from '../../../src/services/compress.js'
 import { buildSimulationJson, SIM_STEPS } from '../../../src/services/export/simulation.js'
 import { rehydrateSimulationConfig } from '../../../src/services/import/simulation.js'
 
+const omexStore = vi.hoisted(() => ({ preservedExtras: [] }))
 vi.mock('../../../src/stores/omexStore.js', () => ({
-  useOmexStore: () => ({
-    preservedExtras: [],
-  }),
+  useOmexStore: () => omexStore,
 }))
 
 async function readArchive(blob) {
@@ -18,6 +17,7 @@ async function readArchive(blob) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  omexStore.preservedExtras = []
 })
 
 describe('generateOmexArchive', () => {
@@ -137,7 +137,7 @@ describe('generateOmexArchive', () => {
           timeStep: 1,
           pointInterval: 1,
           solver: 'CVODE',
-          tolerance: 1e-7,
+          relativeTolerance: 1e-7,
           maxSteps: 500,
         },
       },
@@ -185,7 +185,7 @@ describe('generateOmexArchive', () => {
           timeStep: 1,
           pointInterval: 1,
           solver: 'CVODE',
-          tolerance: 1e-7,
+          relativeTolerance: 1e-7,
           maxSteps: 500,
         },
         plotConfig: {
@@ -317,5 +317,53 @@ describe('generateOmexArchive', () => {
     const paramsForIdCsv = await archive.file('params_for_id.csv').async('string')
     expect(paramsForIdCsv).toContain('membrane,gNa,const,0.1,10,')
     expect(manifestXml).toContain('<content location="params_for_id.csv" format="text/csv"/>')
+  })
+
+  describe('units files', () => {
+    const CELLML = 'http://identifiers.org/combine.specifications/cellml'
+    const units = (name) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="${name}"/>`
+    const archiveWith = async (unitsFiles) =>
+      readArchive(
+        await generateOmexArchive({ blob: new Blob(['<model/>']) }, '{}', {}, { cellmlFileName: 'model.cellml', unitsFiles, extractedData: { voi: null, mappedParameters: {} } })
+      )
+
+    it('writes each library units file under units/, as non-master CellML', async () => {
+      const archive = await archiveWith([
+        { componentFile: 'units.cellml', model: units('built_in') },
+        { componentFile: 'generated_units.cellml', model: units('generated') },
+      ])
+      const manifestXml = await archive.file('manifest.xml').async('string')
+
+      expect(await archive.file('units/units.cellml').async('string')).toBe(units('built_in'))
+      expect(await archive.file('units/generated_units.cellml').async('string')).toBe(units('generated'))
+      expect(manifestXml).toContain(`<content location="units/units.cellml" format="${CELLML}"/>`)
+      expect(manifestXml).toContain(`<content location="units/generated_units.cellml" format="${CELLML}"/>`)
+      expect(manifestXml.match(/master="true"/g)).toHaveLength(1)
+    })
+
+    it('writes a units file once, over a preserved extra at its location', async () => {
+      omexStore.preservedExtras = [{ location: 'units/units.cellml', format: CELLML, payload: units('stale') }]
+      const archive = await archiveWith([{ componentFile: 'units.cellml', model: units('current') }])
+      const manifestXml = await archive.file('manifest.xml').async('string')
+
+      expect(await archive.file('units/units.cellml').async('string')).toBe(units('current'))
+      expect(manifestXml.match(/units\/units\.cellml/g)).toHaveLength(1)
+    })
+  })
+})
+
+describe('sending to Web OpenCOR', () => {
+  it('deflates the archive, so its link stays short', async () => {
+    const cellml = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="big">${'<component name="c" />'.repeat(5000)}</model>`
+    const blob = await generateOmexArchive({ blob: new Blob([cellml]) }, JSON.stringify({}), {}, { cellmlFileName: 'model.cellml', extractedData: {} })
+
+    const zip = await readArchive(blob)
+    expect(zip.file('model.cellml')._data.compression.magic).toBe('\x08\x00')
+    expect(blob.size).toBeLessThan(cellml.length / 10)
+  })
+
+  it('builds the Web OpenCOR link, or none when it is longer than every browser opens', () => {
+    expect(buildOpenCorUrl('data:application/zip;base64,UEsF')).toBe('https://opencor.ws/app/?opencor://openFile/#data:application/zip;base64,UEsF')
+    expect(buildOpenCorUrl(`data:application/zip;base64,${'A'.repeat(OPENCOR_URL_LIMIT)}`)).toBeNull()
   })
 })

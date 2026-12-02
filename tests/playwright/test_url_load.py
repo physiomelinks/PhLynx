@@ -7,15 +7,17 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
+    from .fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
+    from fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
 
 
 MANIFEST_PATTERN = "**/manifests/vitalworkshop.json"
 
 
 def delay_manifest(route):
-    # Hold the manifest back so libCellML is always ready first, reproducing the URL load race.
+    # Hold the manifest back so the built-in library always loads first, reproducing the URL load race.
     time.sleep(3)
     route.continue_()
 
@@ -27,24 +29,17 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
+            use_default_timeouts(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, delay_manifest)
-
-            with open(os.path.join(RESOURCE_PATH, "workspace-json.base64")) as f:
-                workspace_json = f.read().strip()
-
-            page.goto(BASE_URL + f"?open=workspace_json#{workspace_json}")
+            page.goto(workspace_url())
 
             # ---------- START -----------
-            page.get_by_text("SN_varicositycell_modules.cellmlvar_SN").click()
-            expect(page.get_by_text("SN_varicositycell_modules.cellmlvar_SN")).to_be_visible()
-            expect(page.get_by_text("SN_axoncell_modules.cellmlaxon_SN")).to_be_visible()
-            expect(page.get_by_text("SN_somacell_modules.cellmlsoma_SN")).to_be_visible()
-            expect(page.get_by_role("main")).to_contain_text("var_SN")
-            expect(page.get_by_role("main")).to_contain_text("axon_SN")
-            expect(page.get_by_role("main")).to_contain_text("soma_SN")
-            expect(page.locator(".vue-flow__edge-interaction").first).to_be_visible()
-            expect(page.locator("svg:nth-child(3) > .vue-flow__edge > .vue-flow__edge-interaction")).to_be_visible()
+            # The instances come once the built-in library has loaded.
+            expect(node(page, CHAIN_NODES[0])).to_be_visible(timeout=APP_READY_TIMEOUT)
+            for name in CHAIN_NODES:
+                expect(node(page, name)).to_be_visible()
+            expect(page.locator(".vue-flow__edge-interaction")).to_have_count(2)
             page.close()
             # ----------- END ------------
 
@@ -56,19 +51,16 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
+            use_default_timeouts(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, lambda route: route.abort())
-
-            with open(os.path.join(RESOURCE_PATH, "workspace-json.base64")) as f:
-                workspace_json = f.read().strip()
-
-            page.goto(BASE_URL + f"?open=workspace_json#{workspace_json}")
+            page.goto(workspace_url())
 
             # ---------- START -----------
-            expect(page.get_by_text("SN_varicositycell_modules.cellmlvar_SN")).to_be_visible()
-            expect(page.get_by_role("main")).to_contain_text("var_SN")
-            expect(page.get_by_role("main")).to_contain_text("axon_SN")
-            expect(page.get_by_role("main")).to_contain_text("soma_SN")
+            # The instances come once the built-in library has loaded.
+            expect(node(page, CHAIN_NODES[0])).to_be_visible(timeout=APP_READY_TIMEOUT)
+            for name in CHAIN_NODES:
+                expect(node(page, name)).to_be_visible()
             page.close()
             # ----------- END ------------
 
@@ -80,6 +72,7 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
+            use_default_timeouts(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, delay_manifest)
 
@@ -89,8 +82,9 @@ class TestLoadViaUrl(unittest.TestCase):
             page.goto(BASE_URL + f"?open=omex#{workspace_omex}")
 
             # ---------- START -----------
+            # A real archive, PhLynx's export of the SN model: the instances come once the built-in library has loaded.
+            expect(page.get_by_text("SN_varicositycell_modules.cellmlvar_SN")).to_be_visible(timeout=APP_READY_TIMEOUT)
             page.get_by_text("SN_varicositycell_modules.cellmlvar_SN").click()
-            expect(page.get_by_text("SN_varicositycell_modules.cellmlvar_SN")).to_be_visible()
             expect(page.get_by_text("SN_axoncell_modules.cellmlaxon_SN")).to_be_visible()
             expect(page.get_by_text("SN_somacell_modules.cellmlsoma_SN")).to_be_visible()
             expect(page.locator("svg:nth-child(3) > .vue-flow__edge > .vue-flow__edge-interaction")).to_be_visible()
@@ -107,11 +101,11 @@ class TestLoadViaUrl(unittest.TestCase):
             expect(page.get_by_test_id("param-default-C")).to_have_value("10");
             expect(page.get_by_test_id("param-max-C")).to_have_value("11");
             dialog.get_by_role("tab", name="Solver").click()
-            expect(page.get_by_test_id("sim-initial-point")).to_have_value("0 s");
-            expect(page.get_by_test_id("sim-starting-point")).to_have_value("0 s");
-            expect(page.get_by_test_id("sim-ending-point")).to_have_value("20 s");
-            expect(page.get_by_test_id("sim-point-interval")).to_have_value("0.001 s");
-            page.get_by_role("button", name="Save").click()
+            expect(page.get_by_test_id("sim-initial-point")).to_have_value("0");
+            expect(page.get_by_test_id("sim-starting-point")).to_have_value("0");
+            expect(page.get_by_test_id("sim-ending-point")).to_have_value("20");
+            expect(page.get_by_test_id("sim-point-interval")).to_have_value("0.001");
+            dialog.get_by_role("button", name="Save", exact=True).click()
             page.locator(".vue-flow__pane").click()
             # ----------- END ------------
 
