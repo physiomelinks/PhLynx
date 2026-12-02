@@ -10,8 +10,8 @@
  * @typedef {{name: string, value: string, units: string, data_reference: string}} GlobalValue
  */
 import { escapeHtml } from '../escape'
-import { applyParameterValues } from '../parameters'
-import { seedVariables } from './seed'
+import { applyParameterValues } from './applyValues'
+import { paramWithValue, seedVariables } from './seed'
 import { otherSetUsers } from './instanceSet'
 import { plural, listWithMore } from '../text'
 
@@ -19,12 +19,12 @@ import { plural, listWithMore } from '../text'
 const MAX_LISTED = 5
 
 /**
- * Gives a Param as `applyParameterValues` takes it, or undefined while it needs a value.
+ * A row's value as its text, trimmed; '' for none.
  *
- * @param {Param|undefined} param
- * @returns {{value: string, data_reference: string}|undefined}
+ * @param {*} value
+ * @returns {string}
  */
-const valueOf = (param) => (param && param.value !== null ? param : undefined)
+const trimmedValue = (value) => String(value ?? '').trim()
 
 /**
  * Applies parameter values to one node's rows, warning where units differ.
@@ -35,15 +35,15 @@ const valueOf = (param) => (param && param.value !== null ? param : undefined)
  */
 function applyToNode(node, params, changes) {
   for (const row of node.data.variables) {
-    const param = valueOf(params.get(row.name.trim()))
+    const param = paramWithValue(params.get(row.name.trim()))
     if (param && param.units && row.units && param.units !== row.units.trim()) {
       changes.warnings.push(`${node.data.name}.${row.name.trim()} units ${param.units} ≠ ${row.units.trim()}`)
     }
   }
-  const result = applyParameterValues(node.data.variables, (name) => valueOf(params.get(name)))
+  const result = applyParameterValues(node.data.variables, (name) => paramWithValue(params.get(name)))
   if (result.updated || result.skipped.length) changes.variablesById.set(node.id, result.variables)
   node.data.variables.forEach((row, index) => {
-    const from = String(row.value ?? '').trim()
+    const from = trimmedValue(row.value)
     const to = result.variables[index].value
     if (to !== from) changes.changed.push({ nodeId: node.id, nodeName: node.data.name, name: row.name.trim(), from, to })
   })
@@ -98,8 +98,8 @@ export function planSetsForNodes(nodes, targets) {
     if (variables === node.data.variables) continue
     changes.variablesById.set(node.id, variables)
     node.data.variables.forEach((row, index) => {
-      const from = String(row.value ?? '').trim()
-      const to = String(variables[index].value ?? '').trim()
+      const from = trimmedValue(row.value)
+      const to = trimmedValue(variables[index].value)
       if (to !== from) changes.changed.push({ nodeId: node.id, nodeName: node.data.name, name: row.name.trim(), from, to })
     })
   }
@@ -150,7 +150,7 @@ export function planGlobals(globals, getGlobalConstant, usedNames = null) {
     const global = { name, value: param.value, units: param.units, data_reference: param.data_reference }
     const current = getGlobalConstant(name)
     if (!current) added.push(global)
-    else if (String(current.value ?? '').trim() !== param.value) changed.push({ ...global, from: String(current.value ?? '') })
+    else if (trimmedValue(current.value) !== param.value) changed.push({ ...global, from: String(current.value ?? '') })
   }
   return { added, changed }
 }
@@ -169,7 +169,7 @@ export function planSetApply(rows, set) {
   const changes = []
   const next = rows.map((row, index) => {
     const after = seeded[index]
-    const from = String(row.value ?? '').trim()
+    const from = trimmedValue(row.value)
     if (after === row || (row.type === 'global_constant' && from !== '')) return row
     if (after.value !== from) changes.push({ name: row.name.trim(), from, to: after.value })
     return after

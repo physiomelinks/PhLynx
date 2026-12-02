@@ -60,7 +60,7 @@ const isGroup = (value) => isObject(value) && !isLeaf(value) && Object.values(va
  * @param {*} value
  * @returns {string|null}
  */
-function valueText(value) {
+function fileValueText(value) {
   if (value === null || value === undefined) return null
   const text = String(value).trim()
   return EMPTY_VALUES.has(text) ? null : text
@@ -80,7 +80,7 @@ function toParam(entry, skip = CSV_COLUMNS) {
     extra[key] = typeof field === 'object' ? JSON.stringify(field) : String(field)
   }
   return {
-    value: valueText(entry.value),
+    value: fileValueText(entry.value),
     units: String(entry.units ?? '').trim(),
     data_reference: String(entry.data_reference ?? '').trim(),
     extra,

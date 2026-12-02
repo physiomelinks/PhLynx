@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../../../src/utils/parameters.js'
+import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../../../src/utils/parameters/applyValues.js'
 
 const row = (name, type, value = '', units = 'mM') => ({ name, type, value, units, data_reference: '' })
 const node = (id, variables) => ({ id, data: { name: id, variables } })

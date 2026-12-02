@@ -4,7 +4,7 @@
  * circulatory_autogen), and a computed row's value is not applied.
  */
 
-import { listWithMore } from './text'
+import { listWithMore } from '../text'
 
 /** Most skipped rows a message names. */
 const MAX_NAMED_SKIPPED = 3

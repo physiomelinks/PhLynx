@@ -1,7 +1,7 @@
 import { useDefaultParametersStore, toParamSet } from '../stores/defaultParametersStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { applyInstancesToNodes, planGlobals, planSetApply, planSetsForNodes, setApplyConfirmation } from '../utils/parameters/apply'
-import { applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
+import { applyParametersToNodes, skippedParametersMessage } from '../utils/parameters/applyValues'
 import { csvToModuleFile } from '../utils/parameters/parse'
 import { chooseTargetNamespace } from '../services/import/namespaceImport'
 import { namespaceOfFileKey } from '../utils/namespaces'

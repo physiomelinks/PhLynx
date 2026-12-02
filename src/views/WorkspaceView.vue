@@ -796,7 +796,7 @@ import {
 } from '../utils/constants'
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
-import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
+import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters/applyValues'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
