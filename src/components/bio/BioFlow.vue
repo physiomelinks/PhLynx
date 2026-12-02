@@ -620,7 +620,7 @@ import { useViewModeStore } from '../../stores/viewModeStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
 import { BACKGROUND_DOTS, FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../../utils/constants'
 import { notify } from '../../utils/notify'
-import { legacyDownload } from '../../utils/save'
+import { downloadJson } from '../../utils/save'
 import { sanitiseName } from '../../utils/identifiers'
 import { plural, joinWithAnd } from '../../utils/text'
 
@@ -3027,7 +3027,7 @@ function savePiecesAsTemplate() {
     pieces,
   }
   const { filename, text } = templateFile(template)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
   if (pieces.length < piecesStore.pieces.length) {
     notify.info({ title: 'Images left out', message: 'A template can’t hold images, so they were left out of it.' })
   }
@@ -3072,7 +3072,7 @@ function addTemplateMenu(at) {
 /** Downloads one of the user's templates as a file anyone can load. */
 function saveTemplate(template) {
   const { filename, text } = templateFile(template)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
 }
 
 // ── Skin libraries ─────────────────────────────────────────────────────
@@ -3099,7 +3099,7 @@ async function onSkinLibraryFile(event) {
 /** Downloads a skin library as a file anyone can load. */
 function saveSkinLibraryFile(library) {
   const { filename, text } = skinLibraryFile(library)
-  legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+  downloadJson(filename, text)
 }
 
 /** Loading, saving and removing the user's own skin libraries. */

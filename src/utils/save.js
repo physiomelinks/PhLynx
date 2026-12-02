@@ -56,6 +56,14 @@ export const legacyDownload = (filename, blob) => {
 }
 
 /**
+ * Downloads JSON text as a file, as legacyDownload does.
+ *
+ * @param {string} filename - Including its extension.
+ * @param {string} text - The JSON, already written.
+ */
+export const downloadJson = (filename, text) => legacyDownload(filename, new Blob([text], { type: 'application/json' }))
+
+/**
  * Open the browser's native "Save As" file picker dialog.
  * Uses the File System Access API (showSaveFilePicker).
  * Only works in browsers that support this API (Chrome, Edge).
@@ -164,7 +172,7 @@ export const getFileHandle = async (baseName, fileTypes, suffix) => {
  * @param {string} baseName - Base filename without extension (used for legacy download)
  * @param {string} suffix - File extension (e.g., ".json")
  * @returns {Promise<Object>} Result object with:
- *   - success: boolean - Always true if no errors thrown
+ *   - success: boolean - Always true if no errors thrown, even when writeFileHandle reports the write was aborted
  *   - savedName: string - The clean filename that was saved (without extension)
  *   - method: 'system'|'legacy' - Which save method was used
  * @example
