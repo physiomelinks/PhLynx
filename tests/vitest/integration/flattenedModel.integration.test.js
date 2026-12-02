@@ -12,11 +12,22 @@ import { generateFlattenedModel } from '../../../src/utils/cellml.js'
 import { multiportSummary } from '../../../src/utils/multiport.js'
 import { interpretUnitExpression } from '../../../src/utils/unitExpression.js'
 import { resolveBoundaryValues } from '../../../src/services/export/boundaryValues.js'
-import { applyParameterOverrides, buildScopedModel, checkScope, resolveScope } from '../../../src/services/simulation/scopedModel.js'
+import {
+  applyParameterOverrides,
+  checkScope,
+  resolveScope,
+  scopedModelInputs,
+} from '../../../src/services/simulation/scopedModel.js'
 import { buildVariableMapping, mapInspectionModules, mappingKey, readNodeSeries } from '../../../src/services/simulation/variableMapping.js'
 import { setNodePlotVariables } from '../../../src/services/simulation/plotSelections.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { syntheticCase } from '../helpers/syntheticWorkspaces/index.js'
+
+/** Flattens a scope on the main thread, as the libCellML worker does for a run. */
+function buildScopedModel(scope, libraryStore, options = {}) {
+  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
+  return generateFlattenedModel(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
+}
 
 const MATH_REF = 'file:decay'
 // dx/dt = g - k * x. The initialiser is private, as math saved before variables were always public may have.

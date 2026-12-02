@@ -12,7 +12,7 @@ import { mappingKey } from './variableMapping'
 // counts too, but only while nothing connected supplies one (see isSweepableRow).
 const SWEEPABLE_TYPES = new Set(['constant', 'global_constant'])
 
-export const DEFAULT_SWEEP_POINTS = 51
+const DEFAULT_SWEEP_POINTS = 51
 export const MAX_SWEEP_POINTS = 1000
 // A family draws a curve per value, each in a colour of its own.
 export const MAX_FAMILY_VALUES = 8

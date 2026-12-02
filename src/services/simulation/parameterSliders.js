@@ -73,36 +73,6 @@ export function createSliderDefinition(node, row, getGlobalConstant) {
 }
 
 /**
- * Builds one row per slidable variable across the nodes, carrying any existing slider's settings.
- *
- * @param {Array<Object>} nodes
- * @param {Map<string, Object>} selectedByKey - Existing selections by key.
- * @param {Function} getGlobalConstant
- * @returns {Array<Object>} Rows sorted by node name, then parameter name.
- */
-export function buildParameterScanRows(nodes, selectedByKey, getGlobalConstant) {
-  const rows = []
-  for (const node of nodes || []) {
-    if (!node?.data?.name) continue
-    for (const variable of node.data.variables || []) {
-      if (!isSlidableRow(variable)) continue
-      const definition = createSliderDefinition(node, variable, getGlobalConstant)
-      const existing = selectedByKey.get(definition.key)
-      rows.push({
-        ...definition,
-        selected: existing?.selected ?? false,
-        default: existing?.default ?? definition.default,
-        min: existing?.min ?? definition.min,
-        max: existing?.max ?? definition.max,
-        step: existing?.step ?? null,
-        label: existing?.label ?? definition.label,
-      })
-    }
-  }
-  return rows.sort((a, b) => a.nodeName.localeCompare(b.nodeName) || a.parameterName.localeCompare(b.parameterName))
-}
-
-/**
  * Adds or replaces a slider definition.
  *
  * @param {Object} scanConfig - parameterScanConfig.

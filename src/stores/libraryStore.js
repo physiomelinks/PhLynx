@@ -1018,10 +1018,6 @@ export const useLibraryStore = defineStore('library', () => {
     return new Set([...definitions].filter(([, parts]) => !parts.length).map(([name]) => name))
   })
 
-  function hasUnits(name) {
-    return availableUnitNames.value.has(name)
-  }
-
   return {
     // State
     availableCollections,
@@ -1064,7 +1060,6 @@ export const useLibraryStore = defineStore('library', () => {
     cleanupUnusedGlobalConstants,
     findMathRefByMath,
     getMathHashByRef,
-    getMathRefsByHash,
     getMathAnalysis,
     ensureMathAnalysis,
     getMathCheck,
@@ -1082,7 +1077,6 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Query
     getGlobalConstant,
-    hasUnits,
     getState,
   }
 })

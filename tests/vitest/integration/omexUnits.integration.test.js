@@ -69,7 +69,7 @@ describe('OMEX units files round trip', () => {
     const { added } = await registerArchiveUnits(await JSZip.loadAsync(archivePayload), result.otherCellmls, store)
 
     expect(added).toEqual(['user_units.cellml'])
-    expect(store.hasUnits('per_fortnight')).toBe(true)
+    expect(store.availableUnitNames.has('per_fortnight')).toBe(true)
     // Named once, not again on each round trip.
     const registered = store.availableUnits.find((file) => file.componentFile === 'user_units.cellml').model
     expect(registered).toMatch(/name="OnlyUnitsFrom_user_units"/)

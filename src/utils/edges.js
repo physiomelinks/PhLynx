@@ -443,25 +443,6 @@ export function checkAndClaimCouplings(sourceNodeId, targetNodeId, couplings, us
   return { valid: conflicts.length === 0, conflicts }
 }
 
-/**
- * Builds the Set of already-consumed single-connection port keys from the
- * existing edges in the graph. Call this before validating a new connection.
- *
- * @param {Array} edges  VueFlow edges array (each must have edge.data.couplings)
- * @returns {Set<string>}
- */
-export function buildUsedPortKeys(edges) {
-  const used = new Set()
-  for (const edge of edges) {
-    const couplings = edge.data?.couplings ?? []
-    for (const { sourcePort, targetPort } of couplings) {
-      if (isSingleConnection(sourcePort)) used.add(portKey(edge.source, sourcePort))
-      if (isSingleConnection(targetPort)) used.add(portKey(edge.target, targetPort))
-    }
-  }
-  return used
-}
-
 // --- Internal helpers --------------------------------------------------------
 
 /**

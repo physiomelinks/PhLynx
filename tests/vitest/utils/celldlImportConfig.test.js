@@ -5,7 +5,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { IMPORT_KEYS, IMPORT_LABELS } from '../../../src/utils/constants.js'
-import { getImportConfig, hasRelevantExtension, isCelldl } from '../../../src/utils/import.js'
+import { getImportConfig, hasRelevantExtension } from '../../../src/utils/import.js'
 import { parseForRole } from '../../../src/utils/importBatch.js'
 
 const RC = fs.readFileSync(path.resolve(__dirname, '../fixtures/celldl/rc.celldl'), 'utf8')
@@ -39,12 +39,13 @@ describe('CellDL import config', () => {
   })
 })
 
-describe('isCelldl', () => {
-  it("finds CellDL's metadata element, with either quote", () => {
-    expect(isCelldl(RC)).toBe(true)
-    expect(isCelldl("<svg><metadata data-x='1' id='celldl-rdf-metadata'></metadata></svg>")).toBe(true)
-    expect(isCelldl('<svg><metadata id="other"></metadata></svg>')).toBe(false)
-    expect(isCelldl('<metadata id="celldl-rdf-metadata"/>')).toBe(false)
-    expect(isCelldl(null)).toBe(false)
+describe('telling a CellDL document', () => {
+  const isCelldl = async (text) => (await parseForRole(file('x.celldl', text), [field])).data === text
+
+  it("finds CellDL's metadata element, with either quote", async () => {
+    expect(await isCelldl(RC)).toBe(true)
+    expect(await isCelldl("<svg><metadata data-x='1' id='celldl-rdf-metadata'></metadata></svg>")).toBe(true)
+    expect(await isCelldl('<svg><metadata id="other"></metadata></svg>')).toBe(false)
+    expect(await isCelldl('<metadata id="celldl-rdf-metadata"/>')).toBe(false)
   })
 })

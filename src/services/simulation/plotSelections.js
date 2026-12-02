@@ -9,7 +9,7 @@
  * @param {number} index
  * @returns {string}
  */
-export function makeGroupId(index) {
+function makeGroupId(index) {
   return `plot-${index + 1}`
 }
 
@@ -92,45 +92,6 @@ export function buildPlotConfig(groups, selections) {
  */
 export function isPlottableRow(row) {
   return Boolean(row?.name)
-}
-
-/**
- * Builds one row per plottable variable across the nodes, carrying any existing selection's group.
- *
- * @param {Array<Object>} nodes - Workspace nodes.
- * @param {Map<string, Object>} selectedByKey - Existing selections by key.
- * @returns {Array<Object>} Rows sorted by node name, then variable name.
- */
-export function buildPlotVariableRows(nodes, selectedByKey) {
-  const rows = []
-
-  for (const node of nodes || []) {
-    if (!node?.data?.name) continue
-    for (const variable of node.data.variables || []) {
-      if (!isPlottableRow(variable)) continue
-
-      const key = `${node.id}::${variable.name}`
-      const existing = selectedByKey.get(key)
-
-      rows.push({
-        key,
-        nodeId: node.id,
-        nodeName: node.data.name,
-        variableName: variable.name,
-        units: variable.units || '',
-        type: variable.type || 'variable',
-        plot: existing?.plot ?? false,
-        groupId: existing?.groupId ?? null,
-        selected: false,
-      })
-    }
-  }
-
-  return rows.sort((a, b) => {
-    const nodeDiff = a.nodeName.localeCompare(b.nodeName)
-    if (nodeDiff !== 0) return nodeDiff
-    return a.variableName.localeCompare(b.variableName)
-  })
 }
 
 /**

@@ -36,7 +36,7 @@ export const readInspectionOutputId = (nodeId) => (isInspectionNodeId(nodeId) ? 
  * @param {Array<Object>} inspectionModules
  * @returns {Object|null}
  */
-export const findInspectionModule = (nodeId, inspectionModules) =>
+const findInspectionModule = (nodeId, inspectionModules) =>
   isInspectionNodeId(nodeId) ? inspectionModules?.find((module) => module.id === nodeId.slice(INSPECTION_NODE_PREFIX.length)) ?? null : null
 
 /**

@@ -300,7 +300,6 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     trackedRuns,
     isLiveRunVisible,
     trackBlocker,
-    canTrackRun,
     trackRun,
     removeTrackedRun,
     removeAllTrackedRuns,

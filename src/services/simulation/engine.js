@@ -535,36 +535,3 @@ export function createSimulationSession({ module: loc, cellml }) {
 
   return { run, describe, dispose }
 }
-
-/**
- * Simulates a CellML model once with the given settings, in a session of its own.
- *
- * @param {Object} options
- * @param {Object} options.module - The libOpenCOR module (see libopencorLoader.js).
- * @param {string} options.cellml - The flattened CellML model.
- * @param {Object} options.settings - Simulation settings (simulationSettingsStore.simulationSettings).
- * @param {Function} [options.onProgress] - Called with the progress, from 0 to 1.
- * @returns {{promise: Promise<Object>, stop: Function}} As a session's run.
- */
-export function startSimulation({ module, cellml, settings, onProgress = () => {} }) {
-  let current = null
-  let isStopped = false
-  const promise = (async () => {
-    await Promise.resolve()
-    const session = createSimulationSession({ module, cellml })
-    try {
-      current = session.run({ settings, onProgress })
-      if (isStopped) current.stop()
-      return await current.promise
-    } finally {
-      session.dispose()
-    }
-  })()
-  return {
-    promise,
-    stop: () => {
-      isStopped = true
-      current?.stop()
-    },
-  }
-}

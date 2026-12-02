@@ -17,7 +17,7 @@ export const RUN_DASHES = [
 ]
 
 /** A tracked run's lines show at this opacity, under the live run's. */
-export const TRACKED_RUN_ALPHA = 0.6
+const TRACKED_RUN_ALPHA = 0.6
 
 /**
  * Gets a run's dash.

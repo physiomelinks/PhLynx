@@ -249,7 +249,7 @@ function instanceArrayResult(data, libraryStore) {
  * @param {Object} [libraryStore]
  * @returns {Promise<{ data: Object[], completionStatus: Object|null }>}
  */
-export const parseInstanceArrayJson = (file, libraryStore = null) => {
+const parseInstanceArrayJson = (file, libraryStore = null) => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = (e) => {
@@ -372,7 +372,7 @@ const CELLDL_METADATA = /<metadata\b[^>]*\bid\s*=\s*["']celldl-rdf-metadata["']/
  * @param {string} content
  * @returns {boolean}
  */
-export function isCelldl(content) {
+function isCelldl(content) {
   return typeof content === 'string' && /<svg\b/.test(content) && CELLDL_METADATA.test(content)
 }
 
