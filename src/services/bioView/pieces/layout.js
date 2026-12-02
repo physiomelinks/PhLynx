@@ -51,8 +51,17 @@ import {
 } from '../rects.js'
 import { withFolds } from '../shape.js'
 import { contextOfPiece } from '../skinContext.js'
-import { resolveSkin } from '../skinRegistry.js'
-import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
+import { DEFAULT_MEMBRANE_SKIN, resolveSkin } from '../skinRegistry.js'
+import {
+  INNER_INSET,
+  LEAST_SHARE,
+  LIMITS,
+  MODULE_KINDS,
+  ROOM_INSIDE,
+  SIZES,
+  isDefaultZoneLabel,
+  isWithinPiece,
+} from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { pushedClear } from './push.js'
 import { dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
@@ -75,8 +84,6 @@ const ORGANELLE_MIN = Object.freeze({ width: 200, height: 140 })
  * holds, not to the size a cell with no frame is drawn at.
  */
 const FRAMED_MIN = Object.freeze({ width: 3 * CELL_RADIUS, height: 3 * CELL_RADIUS })
-/** How big a compartment standing freely is drawn unless its frame says. */
-const FREE_COMPARTMENT = Object.freeze({ width: 320, height: REGION_HEIGHT })
 /** Room by what stands in a row inside a compartment with no frame of its own, and between two in the row. */
 const ROOM = SYMBOL_HEIGHT / 2 + 36
 /** How far a compartment docked inside a membrane reaches unless it says (it starts INNER_INSET in). */
@@ -626,16 +633,13 @@ export function boundToPieces(pieces, nodes) {
   return { occupants, bound }
 }
 
-/** The kinds of piece that are their module, and go by its name. */
-const NAMED_BY_MODULE = new Set(['compartment', 'membrane', 'tube'])
-
 /** A piece's shown name by its id, given the modules on the sites (see pieceNames). */
 function namesFrom(pieces, occupants, nodes) {
   const nameOfNode = new Map(nodes.map((node) => [node.id, node.data?.name]))
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
   return (id) => {
     const piece = byId.get(id)
-    const module = piece && NAMED_BY_MODULE.has(piece.kind) ? occupants.get(id)?.[0] : null
+    const module = piece && MODULE_KINDS.has(piece.kind) ? occupants.get(id)?.[0] : null
     return (module && nameOfNode.get(module)) || piece?.label
   }
 }
@@ -712,8 +716,6 @@ const widest = (a = NO_OUTSET, b = NO_OUTSET) => ({
 
 /** How many times a layout is done again for docked compartments still too small for what stands in them. */
 const GROW_PASSES = 6
-/** The least share of a side a dock's stretch is taken to be, in working out how long the side must be for it. */
-const LEAST_SHARE = 0.05
 
 /**
  * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
@@ -757,7 +759,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const sitePath = (piece) => (piece.site === false ? null : pieceSiteRef(piece.id))
   /** The line skin a membrane is drawn with (see resolveSkin): a lipid bilayer unless chosen otherwise. */
   const membraneSkinOf = (membrane) =>
-    resolveSkin(contextOfPiece(topology, membrane.id), membrane.skin)?.id ?? 'bilayer'
+    resolveSkin(contextOfPiece(topology, membrane.id), membrane.skin)?.id ?? DEFAULT_MEMBRANE_SKIN
   /** The area skin a compartment or image is drawn with (see resolveSkin), as a piece's skin is kept; null for none. */
   const areaSkinOf = (compartment) => {
     const skin = compartment && resolveSkin(contextOfPiece(topology, compartment.id), compartment.skin)
@@ -1366,7 +1368,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       ? { width: piece.frame.width, height: piece.frame.height }
       : piece.style === 'vessel'
         ? { ...TUBE }
-        : { ...FREE_COMPARTMENT }
+        : { ...SIZES.compartment }
     const inside = standing.has(piece.id)
       ? arrange(piece.id, base.width)
       : { width: 0, zonesNeed: 0, height: 0, zonesHeight: 0 }

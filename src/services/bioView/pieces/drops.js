@@ -7,7 +7,7 @@
 
 import { EMPTY_SPAN } from '../geometry.js'
 import { IMAGE_NEW_SIDE, imageFrameSize } from '../images.js'
-import { ROOM_INSIDE, SIDES, SIZES } from './constants.js'
+import { LEAST_SHARE, ROOM_INSIDE, SIDES, SIZES, fraction } from './constants.js'
 import {
   addCompartment,
   addDock,
@@ -263,7 +263,7 @@ export function stretchAt(scene, membraneId, point) {
 }
 
 /** How far down a compartment dropped into another starts at least: below the other's name, in its corner. */
-const NAME_ROOM = 56
+const BELOW_NAME = 56
 
 /** A frame centred on a point, on the view. */
 const frameAt = (point, size) => ({ x: point.x - size.width / 2, y: point.y - size.height / 2, ...size })
@@ -297,7 +297,7 @@ function frameBeside(point, size, within, scene, hostId) {
     .map((piece) => scene.rects.get(piece.id))
     .filter(Boolean)
   let x = Math.max(within.x + ROOM_INSIDE, point.x - size.width / 2)
-  const y = Math.max(within.y + NAME_ROOM, point.y - size.height / 2)
+  const y = Math.max(within.y + BELOW_NAME, point.y - size.height / 2)
   // Past each it meets, left to right, until it meets none.
   for (const rect of [...others].sort((a, b) => a.x - b.x))
     if (overlaps({ x, y, ...size }, rect, BESIDE_GAP)) x = rect.x + rect.width + BESIDE_GAP
@@ -649,7 +649,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   // The stretch the compartment spans, as far as it is free: it lies across from it.
   const own = scene.rects.get(compartmentId)
   const across = isAcross(side)
-  const along = (value, start, length) => Math.round(((value - start) / length) * 1000) / 1000
+  const along = (value, start, length) => fraction((value - start) / length)
   const spans = own && {
     from: across ? along(own.x, rect.x, rect.width) : along(own.y, rect.y, rect.height),
     to: across ? along(own.x + own.width, rect.x, rect.width) : along(own.y + own.height, rect.y, rect.height),
@@ -661,7 +661,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
   const least = EMPTY_SPAN / (across ? rect.width : rect.height)
   if (from - free.from < least) from = free.from
   if (free.to - to < least) to = free.to
-  const stretch = to - from > 0.05 && from <= at && at <= to ? { from, to } : free
+  const stretch = to - from > LEAST_SHARE && from <= at && at <= to ? { from, to } : free
   return {
     key: `dock|${compartmentId}|${membrane.id}|${side}|${face}|${stretch.from}|${stretch.to}`,
     label:
@@ -724,7 +724,7 @@ export function resolveCarry(scene, id, point, shift) {
     // Rounded outwards, within what is free: rounded short of what an empty span needs, the cell would grow by the
     // few pixels that are missing, and the label would say it grows for a change no one can see.
     const stretch =
-      to - from > 0.05
+      to - from > LEAST_SHARE
         ? {
             from: Math.max(free.from, Math.floor(from * 1000 + 1e-6) / 1000),
             to: Math.min(free.to, Math.ceil(to * 1000 - 1e-6) / 1000),

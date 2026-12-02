@@ -30,7 +30,7 @@ import { OPB } from '../services/annotations/iris'
 // Stacking: the cells and compartments (see structureZ) under everything drawn on them.
 // A membrane is its cell's child, which vue-flow draws one above max(its own, its parent's): -8, over every cell and
 // compartment, so none docked inside it covers its band.
-const Z = { membrane: -9, link: -7, joint: -6, zone: -5, grip: 5 }
+const Z = { membrane: -9, link: -7, joint: -6, zone: -5, edge: -5, grip: 5 }
 
 /**
  * How far below the rest the cells and compartments are drawn, each nesting a layer above what it is in, and a
@@ -618,7 +618,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
       focusable: false,
       updatable: false,
       // Over the cells and compartments (see STRUCTURE_Z), under the proteins and cards drawn on them.
-      zIndex: -5,
+      zIndex: Z.edge,
       // An edge nothing couples is drawn dashed, so a placed but uncoupled neighbour stands out.
       data: { names: couplingNames(edge, byId), uncoupled: !edge.data?.couplings?.length },
     })

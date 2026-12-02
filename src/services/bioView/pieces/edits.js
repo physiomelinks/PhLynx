@@ -4,7 +4,7 @@
  * pieces does (see drops.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, freeId, isWithinPiece } from './constants.js'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fraction, freeId, isWithinPiece } from './constants.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, topologyOf } from './topology.js'
@@ -424,7 +424,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
           ? [(frame.x - left) / box.width, (frame.x + frame.width - left) / box.width]
           : [(frame.y - top) / box.height, (frame.y + frame.height - top) / box.height]
       const docks = SIDES.filter((side) => meets[side]).map((side) => {
-        const [from, to] = along(side).map((value) => clamp(Math.round(value * 1000) / 1000, 0, 1))
+        const [from, to] = along(side).map((value) => clamp(fraction(value), 0, 1))
         const dock = { on: id, side, face: 'inside', from, to }
         sides[side].push({ from, to, member: piece, dock })
         return dock
@@ -447,7 +447,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         docked.forEach((entry, index) => {
           const next = docked[index + 1]
           if (next && next.from > entry.to)
-            entry.to = next.from = Math.round(((entry.to + next.from) / 2) * 1000) / 1000
+            entry.to = next.from = fraction((entry.to + next.from) / 2)
         })
         if (docked.length) {
           docked[0].from = 0
@@ -589,7 +589,7 @@ export function addFold(pieces, { membrane, side, at }) {
   const id = freeId('fold', ids)
   const label = numbered(pieces, 'fold', 'Fold')
   return {
-    pieces: [...writtenPieces(pieces), { id, kind: 'fold', label, membrane, side, at: Math.round(at * 1000) / 1000 }],
+    pieces: [...writtenPieces(pieces), { id, kind: 'fold', label, membrane, side, at: fraction(at) }],
     id,
   }
 }

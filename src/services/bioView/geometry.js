@@ -10,6 +10,7 @@ import { Position } from '@vue-flow/core'
 
 import { CELL_RADIUS, FACET_INSET, SYMBOL_WIDTH, LABEL_GAP, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
 import { EPITHELIAL_SHAPE, facetById } from './shape.js'
+import { LEAST_SHARE } from './pieces/constants.js'
 
 export { CELL_RADIUS, FACET_INSET, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
 
@@ -257,7 +258,7 @@ const isPartSpan = (facet) =>
   Number.isFinite(facet?.from) && Number.isFinite(facet?.to) && (facet.from > 0 || facet.to < 1)
 
 /** How much of a side a fold's mouth keeps clear, from its middle each way: its own width and its proteins' room. */
-const MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
+export const FOLD_MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
 
 /**
  * How much of a side a neck's pocket keeps clear, from its middle each way: each body's end is a cell's, its proteins
@@ -278,7 +279,7 @@ function mouthsAlong(rect, shape, edge) {
   return [
     ...shape.facets
       .filter((facet) => facet.fold === edge)
-      .map((fold) => ({ at: foldPocket(rect, fold).at, half: MOUTH_HALF })),
+      .map((fold) => ({ at: foldPocket(rect, fold).at, half: FOLD_MOUTH_HALF })),
     ...(shape.necks ?? [])
       .filter((neck) => neck.edge === edge)
       .map((neck) => ({ at: neckPocket(rect, neck).at, half: NECK_MOUTH_HALF, neck: neck.at })),
@@ -441,7 +442,7 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
     return proteins + spare + Math.max(SLOT_PITCH / 2 + SYMBOL_WIDTH, spare)
   }
   // A span that takes only a stretch of its side needs the whole side long enough for its row to fit that stretch.
-  const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(0.05, facet.to - facet.from) : 1)
+  const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(LEAST_SHARE, facet.to - facet.from) : 1)
   // An empty one with no fold in from its side has its spare in its middle, so it needs only its symbol's room
   // clear of the rounded corners.
   // One along part of a folded side holds its row in its own stretch (see foldedStretch), less a fold's mouth in it;

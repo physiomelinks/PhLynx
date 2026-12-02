@@ -40,12 +40,15 @@ const JOINT_SKINS = Object.freeze([
   jointSkin('dashed-way', 'Dashed way', ['bridge', 'diffusion']),
 ])
 
+/** What a membrane is drawn with when nothing is chosen: a lipid bilayer. */
+export const DEFAULT_MEMBRANE_SKIN = 'bilayer'
+
 /** What each target is drawn with when nothing is chosen and no skin's terms meet its own: none where absent. */
 const DEFAULT_SKINS = Object.freeze({
   protein: 'generic',
   process: 'process',
-  plasmaMembrane: 'bilayer',
-  organelleMembrane: 'bilayer',
+  plasmaMembrane: DEFAULT_MEMBRANE_SKIN,
+  organelleMembrane: DEFAULT_MEMBRANE_SKIN,
   conduit: 'narrowing',
   gapJunction: 'connexon-pair',
   bridge: 'open-way',

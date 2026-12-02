@@ -11,7 +11,10 @@ export const PIECES_SCHEMA_VERSION = 4
 export const PIECE_KINDS = Object.freeze(['compartment', 'membrane', 'tube', 'fold', 'zone', 'image'])
 
 /** Whether a piece stands within a compartment by its `compartment`, as a process zone does, not by its `parent`. */
-export const isWithinPiece = (piece) => piece?.kind === 'zone'
+export const isWithinPiece = (piece) => isWithinKind(piece?.kind)
+
+/** Whether pieces of a kind stand within a compartment (see isWithinPiece). */
+export const isWithinKind = (kind) => kind === 'zone'
 
 /**
  * What a piece stands in, as it is written: a zone's compartment, another's parent; undefined for the canvas, where
@@ -133,3 +136,19 @@ export function freeId(id, taken) {
     if (!taken.has(candidate)) return candidate
   }
 }
+
+/** The least share of a side a stretch or span is given. */
+export const LEAST_SHARE = 0.05
+
+/** How far in from its compartment's corner a process zone is kept, at least: its layout keeps it its margin in. */
+export const ZONE_INSET = 8
+
+/** The pieces that are their module, so always offer its site and are named by it. */
+export const MODULE_KINDS = Object.freeze(new Set(['compartment', 'membrane', 'tube']))
+
+/** A share of a side, rounded to a thousandth, as the pieces keep it. */
+export const fraction = (value) => Math.round(value * 1000) / 1000
+
+/** How near a piece of a kind standing in what `parent` names may come to its corner. */
+export const leastCornerOf = (parent, kind) =>
+  !parent ? LIMITS.at.min : isWithinKind(kind) ? ZONE_INSET : ROOM_INSIDE

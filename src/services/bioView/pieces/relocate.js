@@ -5,7 +5,7 @@
  * drop's apply does (see drops.js). Modules stay on the pieces they are on, which keep their ids.
  */
 
-import { LIMITS, ROOM_INSIDE, containerIdOf, isWithinPiece } from './constants.js'
+import { LIMITS, containerIdOf, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
 import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
@@ -14,8 +14,6 @@ import { dockShapeOf, isLumen, topologyOf } from './topology.js'
 import { isAcross } from '../rects.js'
 import { clamp } from '../../../utils/misc.js'
 
-/** How far in from its compartment's corner a process zone is kept, at least (see moves.js). */
-const ZONE_INSET = 8
 /** How far from what it is moved out of a piece is put. */
 const OUT_GAP = 40
 
@@ -175,7 +173,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
     })
   }
   // Kept in from the top and left of what it stands in, all as far; that grows to hold it at its right and bottom.
-  const low = !parent ? LIMITS.at.min : isWithinPiece({ kind: lifted.kind }) ? ZONE_INSET : ROOM_INSIDE
+  const low = leastCornerOf(parent, lifted.kind)
   const nudge = (axis) => Math.max(0, low - Math.min(...framed.map(({ frame }) => frame[axis])))
   const [dx, dy] = [nudge('x'), nudge('y')]
   for (const { piece, frame } of framed) {
@@ -311,7 +309,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
  */
 export function outOf(pieces, id, nameOf) {
   const lifted = liftedWith(pieces, id, nameOf)
-  if (lifted.error || isWithinPiece({ kind: lifted.kind })) return null
+  if (lifted.error || isWithinKind(lifted.kind)) return null
   const within = pieces.find((piece) => piece.id === standingIn(pieces, lifted.root))
   if (!within) return null
   return {

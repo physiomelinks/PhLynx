@@ -46,6 +46,22 @@ function spanOf(rects) {
   }
 }
 
+/**
+ * Where the `index`th protein on no membrane is drawn: in a column left of the cells, a symbol's height and a margin
+ * apart.
+ *
+ * @param {{left: number, top: number}} anchor - The left and top of what the cells take.
+ * @param {number} index
+ * @returns {{x: number, y: number}}
+ */
+export const trayPositionAt = (anchor, index) => ({
+  x: anchor.left - GAP - SYMBOL_WIDTH - GAP,
+  y: anchor.top + index * (SYMBOL_HEIGHT + TRAY_SPACING),
+})
+
+/** The room between proteins on no membrane, one above the other. */
+const TRAY_SPACING = 32
+
 /** How big a tube's room is drawn unless it says. */
 export const TUBE = Object.freeze({ width: 360, height: 120 })
 
@@ -95,7 +111,7 @@ export function layoutPhysiology(allNodes, roles, { placedElsewhere = new Set(),
   }
 
   ids.filter(isProtein).forEach((id, i) => {
-    const at = storedOf(id) ?? { x: anchor.left - GAP - SYMBOL_WIDTH - GAP, y: anchor.top + i * (SYMBOL_HEIGHT + 32) }
+    const at = storedOf(id) ?? trayPositionAt(anchor, i)
     layout.set(id, { kind: 'tray', ...at })
   })
   ids

@@ -603,7 +603,7 @@ import { problemLabel, readTemplateFile, summariseProblems, templateFile } from 
 import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/bioView/links'
 import { isPlaceholder } from '../../services/bioView/placeholders'
 import { isPieceModule, pieceNameOf, piecesByModuleName } from '../../services/bioView/pieces/pairing'
-import { CARD, GAP, processSize } from '../../services/bioView/layout'
+import { CARD, processSize, trayPositionAt } from '../../services/bioView/layout'
 import { CELL_RADIUS } from '../../services/bioView/metrics'
 import useDragAndDrop from '../../composables/useDnD'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
@@ -1569,10 +1569,7 @@ function trayPosition() {
   const left = cells.length ? Math.min(...cells.map((rect) => rect.x)) : 0
   const top = cells.length ? Math.min(...cells.map((rect) => rect.y)) : 0
   const loose = [...layout.value.values()].filter((place) => place.kind === 'tray').length
-  return {
-    x: left - 2 * GAP - SYMBOL_WIDTH,
-    y: top + loose * (SYMBOL_HEIGHT + 32),
-  }
+  return trayPositionAt({ left, top }, loose)
 }
 
 /**

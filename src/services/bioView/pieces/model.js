@@ -35,6 +35,7 @@ import {
   FLUXES,
   IMAGE_REF,
   LIMITS,
+  MODULE_KINDS,
   PIECES_SCHEMA_VERSION,
   PIECE_ID,
   PIECE_KEYS,
@@ -61,9 +62,6 @@ function readRef(raw, field, where, errors) {
   errors.push(`${where}: "${field}" must be a piece's id.`)
   return undefined
 }
-
-/** The pieces that are their module, so always offer its site. */
-const MODULE_KINDS = new Set(['compartment', 'membrane', 'tube'])
 
 /**
  * Copies `site: false`, the only value it may be set to besides true. A compartment, membrane or tube is never

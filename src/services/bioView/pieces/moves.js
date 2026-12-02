@@ -4,8 +4,16 @@
  * coordinates; frames are written from the corner of what a piece stands in.
  */
 
-import { INNER_INSET, LIMITS, ROOM_INSIDE, containerIdOf, freeId, isWithinPiece } from './constants.js'
-import { CELL_RADIUS, FOLD, NECK_MOUTH_HALF, foldPocket, foldPoint } from '../geometry.js'
+import {
+  INNER_INSET,
+  LEAST_SHARE,
+  LIMITS,
+  containerIdOf,
+  fraction,
+  freeId,
+  leastCornerOf,
+} from './constants.js'
+import { CELL_RADIUS, FOLD_MOUTH_HALF, NECK_MOUTH_HALF, foldPocket, foldPoint } from '../geometry.js'
 import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
@@ -15,15 +23,10 @@ import { clamp } from '../../../utils/misc.js'
 import { inwardFrom, isAcross, overlaps } from '../rects.js'
 import { pushedClear } from './push.js'
 
-/** How short a span another's slide may leave it, as a share of its side. */
-const LEAST_SPAN = 0.05
-/** How far in from its compartment's corner a process zone is kept, at least: its layout keeps it its margin in. */
-const INSET = 8
 /** How near a resized piece comes to what stood further from it before it pushes that out of its way. */
 const PUSH_GAP = 40
 
 const round = (value) => Math.round(value)
-const fraction = (value) => Math.round(value * 1000) / 1000
 /** Copies of a validated side's spans, which have their starts and ends filled in, to change. */
 const copySpans = (spans) => spans.map((span) => ({ ...span }))
 
@@ -108,9 +111,6 @@ function pinSiblingZones(raw, piece, rects) {
   }
 }
 
-/** How near a piece standing in what `parent` names may come to its corner. */
-const lowOf = (parent, kind) => (!parent ? LIMITS.at.min : isWithinPiece({ kind }) ? INSET : ROOM_INSIDE)
-
 /**
  * Moves a piece with a frame by how far it was dragged. One standing in a compartment is kept from going out of its
  * top or left; past its right or bottom, the compartment grows to hold it. A cell takes the cells joined to it by gap
@@ -131,7 +131,7 @@ export function moveFrame(pieces, id, delta, rects) {
   const starts = moving.map((each) => frameOf(each, rects))
   if (starts.some((start) => !start)) return null
   // The size drawn now: a membrane's frame is only its least. All go as far, as far as each may.
-  const low = lowOf(containerIdOf(piece), piece.kind)
+  const low = leastCornerOf(containerIdOf(piece), piece.kind)
   const along = (axis) =>
     clamp(
       delta[axis],
@@ -198,7 +198,7 @@ function keepJunctionsTouching(raw, pieces, id, before, after) {
     const piece = raw.find((each) => each.id === other)
     const start = frameOf(piece, before)
     if (!start) continue
-    const low = lowOf(piece.parent, piece.kind)
+    const low = leastCornerOf(piece.parent, piece.kind)
     piece.frame = {
       ...start,
       x: round(clamp(start.x + shift.x, low, LIMITS.at.max)),
@@ -399,7 +399,7 @@ function slidBy(pieces, id, wanted, rect) {
   // Nor so far that a span next to its own is left too short. The validated spans have their starts filled in.
   const spans = copySpans(pieces.find((each) => each.id === dock.on).sides[dock.side])
   const own = spans.findIndex((span) => span.from === from && span.to === to)
-  const room = (span) => (span ? span.to - span.from - LEAST_SPAN : Infinity)
+  const room = (span) => (span ? span.to - span.from - LEAST_SHARE : Infinity)
   const back = Math.min(from - before, own >= 0 ? room(spans[own - 1]) : Infinity)
   const ahead = Math.min(after - to, own >= 0 ? room(spans[own + 1]) : Infinity)
   shift = clamp(shift, -Math.max(0, back), Math.max(0, ahead))
@@ -775,7 +775,7 @@ function mouthRoom(pieces, fold, rect) {
   const low = Math.max(0, ...docks.filter((dock) => dock.to <= mouth.from).map((dock) => dock.to))
   const high = Math.min(1, ...docks.filter((dock) => dock.from >= mouth.to).map((dock) => dock.from))
   const length = isAcross(fold.side) ? rect.width : rect.height
-  const half = (FOLD.width / 2 + FOLD.clearance) / length
+  const half = FOLD_MOUTH_HALF / length
   // A thousandth in, for the mouth's rounding outwards.
   const [least, most] = [Math.ceil((low + half) * 1000) / 1000 + 0.001, Math.floor((high - half) * 1000) / 1000 - 0.001]
   const at = fold.at ?? mouth.from + (mouth.to - mouth.from) / 2
@@ -798,7 +798,7 @@ export function moveFold(pieces, id, point, rects) {
   const rect = fold && rects.get(fold.membrane)
   if (!rect) return null
   const across = isAcross(fold.side)
-  const at = clamp(across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height, 0.05, 0.95)
+  const at = clamp(across ? (point.x - rect.x) / rect.width : (point.y - rect.y) / rect.height, LEAST_SHARE, 1 - LEAST_SHARE)
   fold.at = fraction(clamp(at, ...mouthRoom(pieces, fold, rect)))
   const inward = inwardFrom(rect, fold.side, point)
   // The grip is at the fold's far end, so the fold is as deep as the grip is in.

@@ -208,8 +208,7 @@ export function legArrows(d, head = 0, spacing = ARROW_SPACING) {
   // Which way the curve meets its end: from the last point before it that isn't the end.
   const from = [p2, p1, p0].find((point) => point.x !== p3.x || point.y !== p3.y)
   const run = Math.hypot(p3.x - from.x, p3.y - from.y)
-  const round = (value) => Math.round(value * 10) / 10
-  const after = { x: round(p3.x + ((p3.x - from.x) / run) * head), y: round(p3.y + ((p3.y - from.y) / run) * head) }
+  const after = { x: tenth(p3.x + ((p3.x - from.x) / run) * head), y: tenth(p3.y + ((p3.y - from.y) / run) * head) }
   const track = head > 0 ? `${d} L${after.x},${after.y}` : d
   const total = length + head
   const count = Math.max(1, Math.round(total / spacing))
@@ -246,7 +245,6 @@ export function spreadAlong(items, gap, [low, high]) {
     const previous = order[i - 1]
     at[i] = previous ? Math.max(item.want, at[i - 1] + (previous.size + item.size) / 2 + gap) : item.want
   }
-  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / (values.length || 1)
   let shift = mean(order.map((item) => item.want)) - mean(at)
   const first = at[0] + shift - order[0]?.size / 2
   const last = at[at.length - 1] + shift + order[order.length - 1]?.size / 2
@@ -278,6 +276,10 @@ const TEXT = {
 const box = (x, y, width, height) => ({ x, y, width, height })
 const sum = (values) => values.reduce((total, value) => total + value, 0)
 const mean = (values) => (values.length ? sum(values) / values.length : null)
+/** A value rounded to a tenth, as paths are written. */
+const tenth = (value) => Math.round(value * 10) / 10
+/** A point as a path writes it: each coordinate to a tenth. */
+const pointText = (point) => `${tenth(point.x)},${tenth(point.y)}`
 
 /**
  * The boxes a membrane protein takes: its symbol, and its name (and what it carries) on the cell's side of it.
@@ -1289,19 +1291,7 @@ export function routeSpecies(
   }
   const dependences = read.map(({ id, protein, compartment, species, token }) => {
     const at = cardFace.get(id)
-    return {
-      key: `${protein}::${species}::${compartment}`,
-      protein,
-      compartment,
-      species,
-      d: leg(token, at, false, 2 * DEPENDENCE_END),
-      ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
-      end: {
-        x: at.point.x + at.direction.x * DEPENDENCE_END,
-        y: at.point.y + at.direction.y * DEPENDENCE_END,
-        r: DEPENDENCE_END,
-      },
-    }
+    return dependenceOf({ protein, compartment, species, token }, at)
   })
   for (const dependence of placedDependences) {
     const { protein, compartment, species, place, token, face } = dependence
@@ -1320,19 +1310,7 @@ export function routeSpecies(
         ? spreadOffset(shared.indexOf(dependence), shared.length, arrows?.room)
         : 0
     const at = facePoint(place, face, { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }, facesOf(protein), offset)
-    dependences.push({
-      key: `${protein}::${species}::${compartment}`,
-      protein,
-      compartment,
-      species,
-      d: leg(token, at, false, 2 * DEPENDENCE_END),
-      ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
-      end: {
-        x: at.point.x + at.direction.x * DEPENDENCE_END,
-        y: at.point.y + at.direction.y * DEPENDENCE_END,
-        r: DEPENDENCE_END,
-      },
-    })
+    dependences.push(dependenceOf(dependence, at))
   }
   return { paths, dependences }
 }
@@ -1403,6 +1381,30 @@ export function driftSpecies(species, layout, { moved = new Map(), placed = new 
 }
 
 /**
+ * A dependence as routeSpecies draws it: a leg from its token to where it meets its process card or protein, ending
+ * in a dot rather than an arrow.
+ *
+ * @param {{protein: string, compartment: string, species: string, token: Object}} dependence
+ * @param {{point: Object, direction: Object}} at - Where it meets the card or protein, and which way that faces.
+ * @returns {Object}
+ */
+function dependenceOf({ protein, compartment, species, token }, at) {
+  return {
+    key: `${protein}::${species}::${compartment}`,
+    protein,
+    compartment,
+    species,
+    d: leg(token, at, false, 2 * DEPENDENCE_END),
+    ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
+    end: {
+      x: at.point.x + at.direction.x * DEPENDENCE_END,
+      y: at.point.y + at.direction.y * DEPENDENCE_END,
+      r: DEPENDENCE_END,
+    },
+  }
+}
+
+/**
  * Draws a path's leg between a token's edge and a protein's face, as a curve leaving each square on.
  *
  * @param {Object} token - Its centre and size.
@@ -1415,11 +1417,10 @@ function leg(token, face, toToken, head = 0) {
   // To a protein down a fold: to the fold's mouth as to a face, then down its lumen to the protein.
   if (face.through) {
     const { mouth, lumen } = face.through
-    const round = (point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`
     const curve = leg(token, mouth, toToken)
     return toToken
-      ? `M${round(face.point)} L${round(lumen)} L${round(mouth.point)} ${curve.slice(curve.indexOf('C'))}`
-      : `${curve} L${round(lumen)} L${round(face.point)}`
+      ? `M${pointText(face.point)} L${pointText(lumen)} L${pointText(mouth.point)} ${curve.slice(curve.indexOf('C'))}`
+      : `${curve} L${pointText(lumen)} L${pointText(face.point)}`
   }
   const dx = face.point.x - token.x
   const dy = face.point.y - token.y
@@ -1432,7 +1433,6 @@ function leg(token, face, toToken, head = 0) {
   const reach = Math.min(BEND, Math.hypot(face.point.x - edge.x, face.point.y - edge.y) / 2)
   const nearEdge = { x: edge.x + toward.x * reach, y: edge.y + toward.y * reach }
   const nearFace = { x: face.point.x + face.direction.x * reach, y: face.point.y + face.direction.y * reach }
-  const round = (point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`
   const [start, c1, bend, tip] = toToken
     ? [face.point, nearFace, nearEdge, edge]
     : [edge, nearEdge, nearFace, face.point]
@@ -1444,5 +1444,5 @@ function leg(token, face, toToken, head = 0) {
     y: point.y - ((tip.y - bend.y) / along) * back,
   })
   const [c2, end] = back > 0 ? [shift(bend), shift(tip)] : [bend, tip]
-  return `M${round(start)} C${round(c1)} ${round(c2)} ${round(end)}`
+  return `M${pointText(start)} C${pointText(c1)} ${pointText(c2)} ${pointText(end)}`
 }
