@@ -157,7 +157,22 @@ export function useSimulation() {
     cancelSimulation()
     const token = runToken
     store.startRun(nodeIds)
+    // Once started, the run must end in the store however it goes, or it would show as running for good.
+    try {
+      await runStarted(nodeIds, token)
+    } catch (error) {
+      if (token === runToken) store.failRun('error', { message: error.message, issues: error.issues ?? [] })
+    }
+  }
 
+  /**
+   * Works out and runs a run that `run` has started, failing it in the store when the simulator does.
+   *
+   * @param {string[]|null} nodeIds
+   * @param {number} token - The run's token; a later run changes it.
+   * @returns {Promise<void>}
+   */
+  async function runStarted(nodeIds, token) {
     const scope = resolveCurrentScope(nodeIds)
     // Read once, so a mode switched while the simulator loads can't mix the time course's inputs into a protocol run.
     const isProtocolRun = protocolStore.isActive
