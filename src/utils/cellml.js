@@ -6,6 +6,7 @@ import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
 import { portDisplayName } from './portIdentity.js'
+import { loggerMessages } from './libcellmlLogger.js'
 import { appendChildren, childElements, elementsWithId, parseXml, removeNode, serializeXml, tryParseXml } from './xmlDom.js'
 import {
   ACCESS,
@@ -67,7 +68,7 @@ export function getLibCellML() {
   return _libcellml
 }
 
-export { loggerMessages } from './libcellmlLogger.js'
+export { loggerMessages }
 
 const ENCAPSULATION_OR_GROUP_PATTERN = /<(?:\w+:)?(?:encapsulation|relationship_ref)\b/
 const ENCAPSULATION_PATTERN = /<(?:\w+:)?encapsulation\b|<(?:\w+:)?relationship_ref\b[^>]*\brelationship\s*=\s*["']encapsulation["']/
@@ -158,12 +159,7 @@ export function processCellMLData(cellmlString) {
   }
 
   if (parser.errorCount()) {
-    const issues = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const e = parser.error(i)
-      issues.push({ description: e.description() })
-      e.delete()
-    }
+    const issues = loggerMessages(parser).map((description) => ({ description }))
     parser.delete()
     model.delete()
     return { type: 'parser', issues }
@@ -240,6 +236,23 @@ function isStandardUnit(name) {
 
 function isAffineUnit(name) {
   return Object.hasOwn(AFFINE_UNIT_CONVERSIONS, name)
+}
+
+/**
+ * Adds a new public variable to a component.
+ *
+ * @param {Object} component - A libcellml Component.
+ * @param {string} name
+ * @param {string} units - The units' name.
+ * @returns {Object} The variable, for the caller to free.
+ */
+function addPublicVariable(component, name, units) {
+  const variable = new _libcellml.Variable()
+  variable.setName(name)
+  variable.setUnitsByName(units)
+  variable.setInterfaceTypeByString('public')
+  component.addVariable(variable)
+  return variable
 }
 
 function nextAvailableVarName(component, baseName) {
@@ -409,20 +422,12 @@ function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) 
     // Create uniquely named local variables within the shared component
     const inNewName = nextAvailableVarName(convComp, inVarName)
 
-    const inLocalVar = new _libcellml.Variable()
+    const inLocalVar = addPublicVariable(convComp, inNewName, inUnitName)
     garbageCollector.add(inLocalVar)
-    inLocalVar.setName(inNewName)
-    inLocalVar.setUnitsByName(inUnitName)
-    inLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(inLocalVar)
 
     const outNewName = nextAvailableVarName(convComp, outVarName)
-    const outLocalVar = new _libcellml.Variable()
+    const outLocalVar = addPublicVariable(convComp, outNewName, outUnitName)
     garbageCollector.add(outLocalVar)
-    outLocalVar.setName(outNewName)
-    outLocalVar.setUnitsByName(outUnitName)
-    outLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(outLocalVar)
 
     const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
       <apply>
@@ -497,22 +502,14 @@ function createMultiplyComponent(model, sourceComp, sourceVarName, factor) {
 
   // Input variable — wired to sourceComp
   const inputVarName = nextAvailableVarName(mulComp, `in_${sourceVarName}`)
-  const inputVar = new _libcellml.Variable()
-  inputVar.setName(inputVarName)
-  inputVar.setUnitsByName(unitsName)
-  inputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(inputVar)
+  const inputVar = addPublicVariable(mulComp, inputVarName, unitsName)
   _libcellml.Variable.addEquivalence(inputVar, sourceVar)
   inputVar.delete()
   sourceVar.delete()
 
   // Output variable — left unwired here; caller connects it to its destination
   const outputVarName = nextAvailableVarName(mulComp, `scaled_${sourceVarName}`)
-  const outputVar = new _libcellml.Variable()
-  outputVar.setName(outputVarName)
-  outputVar.setUnitsByName(unitsName)
-  outputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(outputVar)
+  const outputVar = addPublicVariable(mulComp, outputVarName, unitsName)
   outputVar.delete()
 
   // MathML: scaled_var = factor * in_var
@@ -558,11 +555,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
   referenceUnits.delete()
 
   const sumVarName = nextAvailableVarName(sumComp, `sum_of_${sourceVarName}`)
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  sumComp.addVariable(sumVar)
+  const sumVar = addPublicVariable(sumComp, sumVarName, unitsName)
   _libcellml.Variable.addEquivalence(referenceVar, sumVar)
 
   // Create Input Variables in the Sum Component.
@@ -576,11 +569,7 @@ function createSummationComponent(model, sourceComp, sourceVarName, targetCompon
     const localVarName = nextAvailableVarName(sumComp, `op_${targetVarName}`)
     addVarNames.push(localVarName)
 
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
-    opVar.setUnitsByName(unitsName)
-    opVar.setInterfaceTypeByString('public')
-    sumComp.addVariable(opVar)
+    const opVar = addPublicVariable(sumComp, localVarName, unitsName)
 
     const tmpVar = termVars[index]
     _libcellml.Variable.addEquivalence(opVar, tmpVar)
@@ -628,11 +617,7 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
   const unitsName = module.units || 'dimensionless'
   const sumVarName = nextAvailableVarName(inspectionComp, sanitiseCellMLIdentifier(module.name))
 
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  inspectionComp.addVariable(sumVar)
+  const sumVar = addPublicVariable(inspectionComp, sumVarName, unitsName)
   sumVar.delete()
 
   const addVarNames = []
@@ -646,12 +631,9 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
     if (!sourceVar) continue
 
     const localVarName = nextAvailableVarName(inspectionComp, `op_${entry.variableName}`)
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
     const varUnits = entry.units || unitsName
-    opVar.setUnitsByName(model.hasUnitsByName(varUnits) || isStandardUnit(varUnits) ? varUnits : unitsName)
-    opVar.setInterfaceTypeByString('public')
-    inspectionComp.addVariable(opVar)
+    const opUnits = model.hasUnitsByName(varUnits) || isStandardUnit(varUnits) ? varUnits : unitsName
+    const opVar = addPublicVariable(inspectionComp, localVarName, opUnits)
 
     _libcellml.Variable.addEquivalence(opVar, sourceVar)
 
@@ -665,30 +647,19 @@ function createInspectionModuleComponent(model, module, nodeComponentMap) {
     }
   }
 
+  /** One name as itself, several as their sum. */
+  const sumOf = (names) =>
+    names.length === 1 ? `<ci>${names[0]}</ci>` : `<apply><plus/>${names.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
+
   let rhsMathML
   if (addVarNames.length === 0 && subVarNames.length === 0) {
     rhsMathML = `<cn cellml:units="${unitsName}">0</cn>`
   } else if (subVarNames.length === 0) {
-    rhsMathML =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
+    rhsMathML = sumOf(addVarNames)
   } else if (addVarNames.length === 0) {
-    const subSum =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${subSum}</apply>`
+    rhsMathML = `<apply><minus/>${sumOf(subVarNames)}</apply>`
   } else {
-    const addsPart =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    const subsPart =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${addsPart}${subsPart}</apply>`
+    rhsMathML = `<apply><minus/>${sumOf(addVarNames)}${sumOf(subVarNames)}</apply>`
   }
 
   const mathML = `<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">
@@ -752,18 +723,11 @@ function extractUnitsFromMath(multiBlockMathString) {
 }
 
 function handleLoggerErrors(logger, headerMessage, dontThrow = false) {
-  const errMessages = [headerMessage]
+  const messages = loggerMessages(logger).map((description, i) => `[${i + 1}]: ${description}`)
   console.log(headerMessage)
-  for (let i = 0; i < logger.errorCount(); i++) {
-    const error = logger.error(i)
-    console.log(`[${i + 1}]: ${error.description()}`)
-    if (!dontThrow) {
-      errMessages.push(`[${i + 1}]: ${error.description()}`)
-    }
-    error.delete()
-  }
+  messages.forEach((message) => console.log(message))
   if (!dontThrow) {
-    throw new Error(errMessages.join('\n'))
+    throw new Error([headerMessage, ...messages].join('\n'))
   }
 }
 
@@ -791,11 +755,7 @@ function addEnvironmentComponent(model, voiVariables) {
 
   const odeVoiVar = odeVoi.component.variableByName(odeVoi.name)
   const odeVoiUnits = odeVoiVar.units()
-  const voiVar = new _libcellml.Variable()
-  voiVar.setName(odeVoi.name)
-  voiVar.setUnitsByName(odeVoiUnits.name())
-  voiVar.setInterfaceTypeByString('public')
-  environmentComp.addVariable(voiVar)
+  const voiVar = addPublicVariable(environmentComp, odeVoi.name, odeVoiUnits.name())
   odeVoiUnits.delete()
   odeVoiVar.delete()
 
@@ -1454,6 +1414,7 @@ export function generateFlattenedModel(
       if (term) multiPortSums.get(key).terms.push(term)
     }
     const unitsCache = new Map() // for resolveUnits, across the edges' couplings
+    const nodeById = new Map(nodes.map((node) => [node.id, node]))
     for (const edge of edges) {
       // Edges only carry source/target node ids plus resolved coupling data
       // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
@@ -1468,8 +1429,8 @@ export function generateFlattenedModel(
       // (and recomputed on any edit), so ordinal slot assignment is already
       // correct — no need to re-derive from ports here.
       const couplings = edge.data?.couplings ?? []
-      const sourceRows = nodes.find((node) => node.id === edge.source)?.data.variables
-      const targetRows = nodes.find((node) => node.id === edge.target)?.data.variables
+      const sourceRows = nodeById.get(edge.source)?.data.variables
+      const targetRows = nodeById.get(edge.target)?.data.variables
 
       for (const { sourcePort, targetPort } of couplings) {
         const [conflict] = couplingConflicts(sourcePort, targetPort).concat(
@@ -1523,7 +1484,7 @@ export function generateFlattenedModel(
     // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
     for (const [nodeId, varNames] of boundaryValues.emptySums) {
       const component = nodeComponentMap.get(nodeId)
-      const rows = nodes.find((node) => node.id === nodeId)?.data.variables ?? []
+      const rows = nodeById.get(nodeId)?.data.variables ?? []
       for (const varName of varNames) {
         const value = rows.find((row) => row.name === varName)?.value
         const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
@@ -1579,6 +1540,7 @@ export function generateFlattenedModel(
     if (check) {
       validator.validateModel(flattenedModel)
       if (validator.errorCount()) {
+        flattenedModel.delete()
         handleLoggerErrors(validator, `Validator error count: ${validator.errorCount()}`)
       }
 
@@ -1736,12 +1698,7 @@ export function extractComponentsFromCellmlString(cellmlString) {
   const model = parser.parseModel(cellmlString)
 
   if (!model || parser.errorCount() > 0) {
-    const errors = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const error = parser.error(i)
-      errors.push(error.description())
-      error.delete()
-    }
+    const errors = loggerMessages(parser)
     model && model.delete()
     parser.delete()
     return { xml: null, errors }
@@ -2080,7 +2037,7 @@ function collectComponentParameters(sourceComponent) {
       }
  
       eqVar.delete()
-      parentComp.delete()
+      parentComp?.delete()
     }
  
     units.delete()
