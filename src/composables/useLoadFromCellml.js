@@ -61,100 +61,96 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
    * @param {boolean} [options.clear=true] - False adds the new modules to the workspace as it is, keeping its
    *   nodes, settings, constants and Bio pieces, and lays out only the new nodes.
    * @returns {Promise<boolean>} False when the file has no modules to place; the workspace is left as is.
+   * @throws When the graph can't be built or laid out; the caller tells the user, once.
    */
   const loadFromCellML = async (parsedCellmlPayload, componentFile, parameterData = null, { clear = true } = {}) => {
-    try {
-      const { components = [], modules = [], edges = [], cellmlModuleSubtype } = parsedCellmlPayload
-      const parameterComponents = new Set(parsedCellmlPayload.parameterComponents ?? PARAMETER_COMPONENT_NAMES)
+    const { components = [], modules = [], edges = [], cellmlModuleSubtype } = parsedCellmlPayload
+    const parameterComponents = new Set(parsedCellmlPayload.parameterComponents ?? PARAMETER_COMPONENT_NAMES)
 
-      // Keep modules wired only to parameter components (e.g. a one-module export), but only
-      // build edges between modules.
-      const namesWithEdges = new Set(edges.flatMap((e) => [e.source, e.target]))
-      const liveComponents = new Set(
-        components.filter((name) => !parameterComponents.has(name) && namesWithEdges.has(name))
-      )
-      const prunedComponents = components.filter((name) => liveComponents.has(name))
-      const prunedModules = modules.filter((mod) => liveComponents.has(mod.name))
-      const prunedEdges = edges.filter((e) => liveComponents.has(e.source) && liveComponents.has(e.target))
+    // Keep modules wired only to parameter components (e.g. a one-module export), but only
+    // build edges between modules.
+    const namesWithEdges = new Set(edges.flatMap((e) => [e.source, e.target]))
+    const liveComponents = new Set(
+      components.filter((name) => !parameterComponents.has(name) && namesWithEdges.has(name))
+    )
+    const prunedComponents = components.filter((name) => liveComponents.has(name))
+    const prunedModules = modules.filter((mod) => liveComponents.has(mod.name))
+    const prunedEdges = edges.filter((e) => liveComponents.has(e.source) && liveComponents.has(e.target))
 
-      if (prunedComponents.length === 0) {
-        notify.info({
-          title: 'No Connections Found',
-          message: `${componentFile} contains no inter-component connections.`,
-        })
-        return false
-      }
-
-      if (clear) await clearWorkspace({ recordHistory: false })
-
-      if (parameterData) {
-        prunedModules.forEach((mod) => applyParameterTypes(mod, parameterData))
-
-        for (const p of parameterData.globalParameters ?? []) {
-          store.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
-        }
-      }
-
-      prunedModules.forEach((mod) => {
-        store.addModule(mod)
+    if (prunedComponents.length === 0) {
+      notify.info({
+        title: 'No Connections Found',
+        message: `${componentFile} contains no inter-component connections.`,
       })
-
-      const instanceRefs = prunedComponents.map((compName) => {
-        const outInstances = prunedEdges
-          .filter((e) => e.source === compName)
-          .map((e) => e.target)
-          .join(' ')
-
-        const inInstances = prunedEdges
-          .filter((e) => e.target === compName)
-          .map((e) => e.source)
-          .join(' ')
-
-        return {
-          name: compName,
-          module_type: `${compName}`,
-          module_subtype: cellmlModuleSubtype,
-          out_instances: outInstances,
-          inp_instances: inInstances,
-        }
-      })
-
-      const result = buildWorkflowGraph(
-        instanceRefs,
-        store.availableModules,
-        store.getMathAnalysis,
-        currentNodes.value,
-        null,
-        store.getMathDefaults
-      )
-
-      const layoutPromise = prepareLayout(
-        appearanceStore.withConnectionDefaults(result.pendingEdges),
-        null,
-        result.pendingInstances.length,
-        clear ? null : new Set(result.pendingInstances.map((node) => node.id))
-      )
-      const history = useFlowHistoryStore()
-      history.startBatch()
-      try {
-        addNodes(result.pendingInstances)
-      } finally {
-        history.endBatch()
-      }
-
-      await layoutPromise
-
-      trackEvent('cellml_connection_load', {
-        category: 'CellML',
-        action: 'load_from_cellml_connections',
-        label: `Components: ${prunedComponents.length}, Edges: ${prunedEdges.length}`,
-        file_type: 'cellml',
-      })
-      return true
-    } catch (error) {
-      notify.error({ message: `Failed to load CellML connections: ${error.message}` })
-      throw error
+      return false
     }
+
+    if (clear) await clearWorkspace({ recordHistory: false })
+
+    if (parameterData) {
+      prunedModules.forEach((mod) => applyParameterTypes(mod, parameterData))
+
+      for (const p of parameterData.globalParameters ?? []) {
+        store.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
+      }
+    }
+
+    prunedModules.forEach((mod) => {
+      store.addModule(mod)
+    })
+
+    const instanceRefs = prunedComponents.map((compName) => {
+      const outInstances = prunedEdges
+        .filter((e) => e.source === compName)
+        .map((e) => e.target)
+        .join(' ')
+
+      const inInstances = prunedEdges
+        .filter((e) => e.target === compName)
+        .map((e) => e.source)
+        .join(' ')
+
+      return {
+        name: compName,
+        module_type: `${compName}`,
+        module_subtype: cellmlModuleSubtype,
+        out_instances: outInstances,
+        inp_instances: inInstances,
+      }
+    })
+
+    const result = buildWorkflowGraph(
+      instanceRefs,
+      store.availableModules,
+      store.getMathAnalysis,
+      currentNodes.value,
+      null,
+      store.getMathDefaults
+    )
+
+    const layoutPromise = prepareLayout(
+      appearanceStore.withConnectionDefaults(result.pendingEdges),
+      null,
+      result.pendingInstances.length,
+      clear ? null : new Set(result.pendingInstances.map((node) => node.id))
+    )
+    const history = useFlowHistoryStore()
+    history.startBatch()
+    try {
+      addNodes(result.pendingInstances)
+    } finally {
+      history.endBatch()
+    }
+
+    await layoutPromise
+
+    trackEvent('cellml_connection_load', {
+      category: 'CellML',
+      action: 'load_from_cellml_connections',
+      label: `Components: ${prunedComponents.length}, Edges: ${prunedEdges.length}`,
+      file_type: 'cellml',
+    })
+    return true
   }
 
   return { loadFromCellML }

@@ -312,7 +312,7 @@ describe('useLoadFromCellML', () => {
     expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
   })
 
-  it('ends the history batch even when addNodes throws, then notifies and rethrows', async () => {
+  it('ends the history batch even when addNodes throws, and rethrows for the caller to report', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.addNodes.mockImplementation(() => {
       throw new Error('boom')
@@ -324,11 +324,11 @@ describe('useLoadFromCellML', () => {
 
     expect(mocks.history.startBatch).toHaveBeenCalledTimes(1)
     expect(mocks.history.endBatch).toHaveBeenCalledTimes(1)
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: boom' })
+    expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.trackEvent).not.toHaveBeenCalled()
   })
 
-  it('notifies and rethrows when clearing the workspace fails', async () => {
+  it('rethrows, without a notice of its own, when clearing the workspace fails', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.clearWorkspace.mockRejectedValue(new Error('clear failed'))
 
@@ -336,7 +336,7 @@ describe('useLoadFromCellML', () => {
       loadFromCellML({ components: ['a', 'b'], edges: [{ source: 'a', target: 'b' }] }, 'f')
     ).rejects.toThrow('clear failed')
 
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: clear failed' })
+    expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.addNodes).not.toHaveBeenCalled()
   })
 })

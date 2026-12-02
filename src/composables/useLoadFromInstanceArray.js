@@ -101,7 +101,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
         label: `Error: ${error.message}`,
         file_type: 'instance_array',
       })
-      notify.error({ message: `Failed to load workflow: ${error.message}` })
+      // The caller tells the user, once.
       throw error
     }
   }

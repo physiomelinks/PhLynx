@@ -335,7 +335,11 @@ export function useCellmlDrop({
 
       if (cellmlFiles.length > 0) {
         const label = cellmlFiles.length === 1 ? cellmlFiles[0].name : `${cellmlFiles.length} CellML files`
-        await withLoadingIndicator(`Loading ${label}...`, () => loadCellMLFiles(cellmlFiles))
+        try {
+          await withLoadingIndicator(`Loading ${label}...`, () => loadCellMLFiles(cellmlFiles))
+        } catch (error) {
+          notify.error({ title: 'Import Failed', message: error.message })
+        }
       }
 
       if (omexFiles.length > 0) {

@@ -60,4 +60,14 @@ describe('useLoadFromInstanceArray', () => {
 
     expect(mocks.notify.warning).not.toHaveBeenCalled()
   })
+
+  it('rethrows a failure for the caller to report, without a notice of its own', async () => {
+    mocks.buildWorkflowGraph.mockImplementation(() => {
+      throw new Error('boom')
+    })
+
+    await expect(useLoadFromInstanceArray().loadFromInstanceArray({ instances: [{ name: 'a' }] })).rejects.toThrow('boom')
+
+    expect(mocks.notify.error).not.toHaveBeenCalled()
+  })
 })

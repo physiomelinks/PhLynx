@@ -686,12 +686,14 @@ describe('useCellmlDrop', () => {
       expect(afterAsking).toBe('Loading big.cellml...')
     })
 
-    it('clears the indicator when the load throws', async () => {
+    it('clears the indicator and says why when the load throws', async () => {
       deps.loadFromCellML.mockRejectedValue(new Error('boom'))
 
-      await expect(drop.onDrop(makeEvent({ files: [file('big.cellml')] }))).rejects.toThrow('boom')
+      await drop.onDrop(makeEvent({ files: [file('big.cellml')] }))
 
       expect(drop.dropLoadingMessage.value).toBe('')
+      expect(notify.error).toHaveBeenCalledTimes(1)
+      expect(notify.error).toHaveBeenCalledWith({ title: 'Import Failed', message: 'boom' })
     })
 
     it('turns away another file drop while one is loading', async () => {
