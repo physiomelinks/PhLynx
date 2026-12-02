@@ -20,7 +20,7 @@ import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { TURTLE_FORMAT, sidecarLocation } from './annotationsRdf'
 import { unitsFileLocation } from './omex'
 import { flatFileNames } from '../../utils/namespaces'
-import { childElements, elementsWithId, parseXml, removeNode } from '../../utils/xmlDom'
+import { childElements, elementsWithId, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { uniqueName } from '../../utils/identifiers'
 
 export const MODULAR_MAIN_FILE = 'model.cellml'
@@ -210,7 +210,6 @@ function unitsImportsXml(imported) {
  */
 function moduleFile(location, maths, flatUnits, names, sources) {
   const libcellml = getLibCellML()
-  const serializer = new XMLSerializer()
   const components = maths.map((math, index) => {
     const doc = parseXml(math)
     const component = childElements(doc.documentElement, 'component')[0]
@@ -219,7 +218,7 @@ function moduleFile(location, maths, flatUnits, names, sources) {
       const type = variable.getAttribute('interface')
       if (type !== 'public' && type !== 'public_and_private') variable.setAttribute('interface', 'public')
     }
-    return serializer.serializeToString(component)
+    return serializeXml(component)
   })
 
   const units = new Map()
@@ -240,7 +239,7 @@ function moduleFile(location, maths, flatUnits, names, sources) {
       // Units' ids, which no module sidecar points at, could repeat the components' ones.
       const copy = definition.cloneNode(true)
       for (const el of [copy, ...elementsWithId(copy)]) el.removeAttribute('id')
-      units.set(name, serializer.serializeToString(copy))
+      units.set(name, serializeXml(copy))
       pending.push(...childElements(definition, 'unit').map((unit) => unit.getAttribute('units')))
     } else if (AFFINE_UNIT_CONVERSIONS[name]) {
       // As the flattened model masks it, before stripCelsiusToArbitraryUnit.
@@ -301,7 +300,7 @@ function mainModel(flatDoc, imports, sources) {
     removeNode(units)
   }
   model.insertBefore(fragment, model.firstChild)
-  return reprint(getLibCellML(), new XMLSerializer().serializeToString(flatDoc))
+  return reprint(getLibCellML(), serializeXml(flatDoc))
 }
 
 /** Prints CellML through libCellML, one element per line. */

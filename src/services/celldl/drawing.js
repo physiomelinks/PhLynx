@@ -3,6 +3,7 @@
  */
 
 import { joinWithAnd } from '../../utils/text'
+import { parseXml } from '../../utils/xmlDom'
 
 /**
  * Finds the elements a CellDL document doesn't draw: those without an SVG element of their id, or whose group
@@ -14,9 +15,9 @@ import { joinWithAnd } from '../../utils/text'
  * @returns {string[]} Those it doesn't draw, in the order given.
  */
 export function undrawnElements(document, ids) {
-  const svg = new DOMParser().parseFromString(document, 'image/svg+xml')
+  const svg = parseXml(document, 'image/svg+xml')
   return ids.filter((id) => {
-    const element = svg.getElementById(id)
+    const element = svg?.getElementById(id)
     if (!element) return true
     // The editor centres an element on its group's first child.
     const isGroup = element.localName === 'g'

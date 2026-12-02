@@ -1,4 +1,5 @@
 import { readSolverSettings } from '../simulation/sedParameters'
+import { tryParseXml } from '../../utils/xmlDom'
 
 /**
  * Reads the solver settings of a time course's algorithm.
@@ -27,11 +28,9 @@ export function extractSimData(sedmlData) {
   }
 
   if (sedmlData) {
-    const parser = new DOMParser()
-    const doc = parser.parseFromString(sedmlData, 'application/xml')
-    const parseError = doc.querySelector('parsererror')
-    if (parseError) {
-      throw new Error(`Failed to parse SED-ML XML: ${parseError.textContent}`)
+    const { doc, error } = tryParseXml(sedmlData)
+    if (error !== null) {
+      throw new Error(`Failed to parse SED-ML XML: ${error}`)
     }
 
     const sedmlElement = doc.documentElement

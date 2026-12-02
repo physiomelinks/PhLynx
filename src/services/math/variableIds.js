@@ -5,7 +5,7 @@
  */
 import { CELLML_NS } from '../../utils/constants'
 import { getLibCellML } from '../../utils/cellml'
-import { parseXml } from '../../utils/xmlDom'
+import { elementsWithId, parseXml, serializeXml } from '../../utils/xmlDom'
 
 const MAX_ATTEMPTS = 1000
 
@@ -32,7 +32,7 @@ export function listElementIds(math) {
   const doc = parseMath(math)
   if (!doc) return new Set()
   return new Set(
-    Array.from(doc.getElementsByTagName('*'))
+    elementsWithId(doc)
       .map((element) => element.getAttribute('id'))
       .filter(Boolean)
   )
@@ -94,7 +94,7 @@ export function applyVariableIds(math, nameToId, { componentId = null } = {}) {
   const [component] = elementsOf(doc, 'component')
   if (component) setId(component, componentId)
   elementsOf(doc, 'variable').forEach((variable) => setId(variable, nameToId.get(variable.getAttribute('name'))))
-  return isChanged ? new XMLSerializer().serializeToString(doc) : math
+  return isChanged ? serializeXml(doc) : math
 }
 
 /**
@@ -213,10 +213,10 @@ export function carryVariableIds(fromMath, toMath, renames = new Map()) {
 export function stripIds(math) {
   const doc = parseMath(math)
   if (!doc) return math
-  const withIds = Array.from(doc.getElementsByTagName('*')).filter((element) => element.hasAttribute('id'))
+  const withIds = elementsWithId(doc)
   if (!withIds.length) return math
   withIds.forEach((element) => element.removeAttribute('id'))
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**

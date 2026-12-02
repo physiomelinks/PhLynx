@@ -17,6 +17,7 @@ import {
   TIME_UNITS,
 } from '../../utils/constants'
 import { isNumericLiteral } from '../../utils/variables'
+import { tryParseXml } from '../../utils/xmlDom'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -130,11 +131,9 @@ function findSharedConstants(mappings, ownedVars, constantValues) {
 }
 
 export function parseCellMLConnections(cellmlContent, componentFile) {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(cellmlContent, 'application/xml')
-  const parseError = doc.querySelector('parsererror')
-  if (parseError) {
-    throw new Error(`Failed to parse CellML XML: ${parseError.textContent}`)
+  const { doc, error } = tryParseXml(cellmlContent)
+  if (error !== null) {
+    throw new Error(`Failed to parse CellML XML: ${error}`)
   }
 
   const randomStr = Math.random().toString(36).slice(2, 11)

@@ -451,6 +451,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
   const skip = includeWarnings ? exclude : `${exclude}, ${SVG_WARNING_SELECTOR}`
   const doc = root.ownerDocument
   const win = doc.defaultView
+  const serializer = new win.XMLSerializer()
   const colour = createColourResolver(doc)
   const measureCtx = doc.createElement('canvas').getContext('2d')
   const bounds = new Bounds()
@@ -501,7 +502,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
           if (value === null) copy.removeAttribute(name)
           else copy.setAttribute(name, value)
         }
-        return new win.XMLSerializer().serializeToString(copy).replace(/ xmlns="[^"]*"/, '')
+        return serializer.serializeToString(copy).replace(/ xmlns="[^"]*"/, '')
       })
       if (shapes.length && viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
         marker = {
@@ -732,7 +733,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
       getStyle: (element) => win.getComputedStyle(element),
       colour,
       idPrefix,
-      serialise: (element) => new win.XMLSerializer().serializeToString(element),
+      serialise: (element) => serializer.serializeToString(element),
     })
     if (!content) return
     const clips = !isOverlay && style.overflow !== 'visible'

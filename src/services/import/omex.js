@@ -3,6 +3,7 @@ import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { isModuleConfigFile, isPhlynxFlowSnapshotFile, isSimulationJsonFile } from './omexClassifiers'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
+import { parseXml } from '../../utils/xmlDom'
 
 // Where exports made before libOpenCOR resolved imports kept a flattened copy of the modular model, which their SED-ML
 // runs. Read only, to load those archives.
@@ -51,8 +52,8 @@ export function validateCellmlEntries(cellmlEntries, modelSources = []) {
  * @returns {string[]}
  */
 export function readSedmlModelSources(sedmlText, sedmlLocation) {
-  const document = new DOMParser().parseFromString(sedmlText, 'application/xml')
-  if (document.getElementsByTagName('parsererror')[0]) return []
+  const document = parseXml(sedmlText)
+  if (!document) return []
 
   const folder = sedmlLocation.includes('/') ? sedmlLocation.slice(0, sedmlLocation.lastIndexOf('/') + 1) : ''
   return Array.from(document.getElementsByTagName('*'))
@@ -73,8 +74,8 @@ export function readSedmlModelSources(sedmlText, sedmlLocation) {
  * @returns {Set<string>}
  */
 export function readComponentImports(cellmlText, cellmlLocation) {
-  const document = new DOMParser().parseFromString(cellmlText, 'application/xml')
-  if (document.getElementsByTagName('parsererror')[0]) return new Set()
+  const document = parseXml(cellmlText)
+  if (!document) return new Set()
 
   const folder = cellmlLocation.includes('/') ? cellmlLocation.slice(0, cellmlLocation.lastIndexOf('/') + 1) : ''
   return new Set(
@@ -158,10 +159,9 @@ export const importOmexFile = async (payload, updateProgress) => {
   }
 
   const manifestText = await manifestFile.async('string')
-  const manifestDocument = new DOMParser().parseFromString(manifestText, 'application/xml')
-  const parserError = manifestDocument.getElementsByTagName('parsererror')[0]
+  const manifestDocument = parseXml(manifestText)
 
-  if (parserError) {
+  if (!manifestDocument) {
     throw new Error('Invalid OMEX file: manifest.xml is not valid XML')
   }
 

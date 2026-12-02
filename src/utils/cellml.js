@@ -6,7 +6,7 @@ import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
 import { portDisplayName } from './portIdentity.js'
-import { appendChildren, childElements, elementsWithId, parseXml, removeNode, tryParseXml } from './xmlDom.js'
+import { appendChildren, childElements, elementsWithId, parseXml, removeNode, serializeXml, tryParseXml } from './xmlDom.js'
 import {
   STANDARD_UNITS,
   AFFINE_UNIT_CONVERSIONS,
@@ -880,8 +880,7 @@ export function splitWideMath(math) {
   }
 
   if (!isChanged) return math
-  const serializer = new XMLSerializer()
-  return childElements(doc.documentElement).map((element) => serializer.serializeToString(element)).join('\n')
+  return childElements(doc.documentElement).map(serializeXml).join('\n')
 }
 
 /**
@@ -928,8 +927,7 @@ function prioritizeEnvironmentComponent(xmlString) {
   }
 
   // Serialize back to string.
-  const serializer = new XMLSerializer()
-  const updatedXmlString = serializer.serializeToString(doc)
+  const updatedXmlString = serializeXml(doc)
 
   // Pretty print using libCellML to ensure valid formatting.
   const parserCellML = new _libcellml.Parser(true)
@@ -1042,7 +1040,7 @@ export function prefixIdAttributes(xmlString, instanceName, idVariables = []) {
     }
     if (variable.hasAttribute('id')) variableIds.set(name, variable.getAttribute('id'))
   }
-  return { xml: new XMLSerializer().serializeToString(doc), idMap, variableIds }
+  return { xml: serializeXml(doc), idMap, variableIds }
 }
 
 /**
@@ -1057,7 +1055,7 @@ export function stripIdAttributes(xmlString) {
   const doc = parseXml(xmlString)
   if (!doc) return xmlString
   elementsWithId(doc).forEach((el) => el.removeAttribute('id'))
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -1113,8 +1111,7 @@ export function stripCelsiusToArbitraryUnit(xmlString) {
     if (units?.value === CELSIUS_UNIT_NAME) units.value = 'dimensionless'
   }
 
-  const serializer = new XMLSerializer()
-  return serializer.serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -1816,7 +1813,7 @@ export function uniqueComponentIds(componentModels) {
       el.setAttribute('id', next)
     }
     elements.forEach((el) => used.add(el.getAttribute('id')))
-    models.push(idMap.size ? new XMLSerializer().serializeToString(doc) : xml)
+    models.push(idMap.size ? serializeXml(doc) : xml)
     idMaps.push(idMap)
   }
   return { models, idMaps }
@@ -1932,7 +1929,7 @@ export function renameModelComponent(modelString, fromName, toName) {
   renameAttribute('map_components', 'component_2')
   renameAttribute('connection', 'component_1')
   renameAttribute('connection', 'component_2')
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
