@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { escapeXml } from '../../utils/escape'
 
 /**
  * Where an export writes a library units file, which its modular model imports units from: `units/` and the file's
@@ -21,7 +22,7 @@ export function buildManifestXml(entries) {
   const contentLines = entries
     .map(
       (entry) =>
-        `  <content location="${escapeAttribute(entry.location)}" format="${escapeAttribute(entry.format)}"${entry.master ? ' master="true"' : ''}/>`
+        `  <content location="${escapeXml(entry.location, { apostrophes: false })}" format="${escapeXml(entry.format, { apostrophes: false })}"${entry.master ? ' master="true"' : ''}/>`
     )
     .join('\n')
 
@@ -33,9 +34,3 @@ ${contentLines}
 `
 }
 
-const ATTRIBUTE_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }
-
-/** Escapes text for a double-quoted XML attribute. */
-function escapeAttribute(value) {
-  return String(value).replace(/[&<>"]/g, (c) => ATTRIBUTE_ESCAPES[c])
-}

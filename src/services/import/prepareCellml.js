@@ -1,5 +1,5 @@
 import { hoistEncapsulatedComponentsInBackground } from '../libcellml/cellmlImport'
-import { escapeHtml } from '../../utils/importBatch'
+import { escapeHtml } from '../../utils/escape'
 import { notify } from '../../utils/notify'
 import { createMapSource, describeImportIssues, inlineUnitsImports } from './cellmlImports'
 import { plural } from '../../utils/text'

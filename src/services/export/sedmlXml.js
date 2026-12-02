@@ -3,6 +3,7 @@
  * shared by a protocol's run and a time course's.
  */
 import { buildAlgorithm, formatSedNumber } from '../simulation/sedParameters'
+import { escapeXml } from '../../utils/escape'
 
 export const SEDML_NAMESPACE = 'http://sed-ml.org/sed-ml/level1/version4'
 export const CELLML_NAMESPACE = 'http://www.cellml.org/cellml/2.0#'
@@ -21,15 +22,6 @@ const LINE_THICKNESS = '1.5'
 export const element = (name, attributes = {}, children = []) => ({ name, attributes, children })
 
 /**
- * Escapes text for XML, between tags or in a double-quoted attribute (so XPaths keep their single quotes).
- *
- * @param {*} text
- * @returns {string}
- */
-const escapeXml = (text) =>
-  String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-
-/**
  * Writes an element and its children, indented two spaces a level.
  *
  * @param {Object} node - From element.
@@ -40,9 +32,9 @@ export function writeElement({ name, attributes, children }, depth = 0) {
   const indent = '  '.repeat(depth)
   const written = Object.entries(attributes)
     .filter(([, value]) => value != null)
-    .map(([key, value]) => ` ${key}="${escapeXml(value)}"`)
+    .map(([key, value]) => ` ${key}="${escapeXml(value, { apostrophes: false })}"`)
     .join('')
-  if (typeof children === 'string') return `${indent}<${name}${written}>${escapeXml(children)}</${name}>`
+  if (typeof children === 'string') return `${indent}<${name}${written}>${escapeXml(children, { apostrophes: false })}</${name}>`
   const kept = children.filter(Boolean)
   if (!kept.length) return `${indent}<${name}${written}/>`
   return [`${indent}<${name}${written}>`, ...kept.map((child) => writeElement(child, depth + 1)), `${indent}</${name}>`].join('\n')

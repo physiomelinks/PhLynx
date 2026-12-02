@@ -12,6 +12,7 @@ import { writtenPieces } from './model.js'
 import { freeId } from './stamp.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, topologyOf } from './topology.js'
+import { escapeRegExp } from '../../../utils/escape.js'
 
 /** How near a compartment's edge must be to its enclosure's to count as meeting it. */
 const MEETS = 2
@@ -27,7 +28,7 @@ const taken = (pieces) => new Set(pieces.map((piece) => piece.id))
  * use, so a label is never given twice, even once an earlier one has gone.
  */
 function numbered(pieces, kind, base) {
-  const pattern = new RegExp(`^${base.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')}(?: (\\d+))?$`)
+  const pattern = new RegExp(`^${escapeRegExp(base)}(?: (\\d+))?$`)
   const numbers = pieces
     .filter((piece) => piece.kind === kind)
     .map((piece) => piece.label.match(pattern))
@@ -123,7 +124,7 @@ export function mergeFreeSpans(pieces, occupied) {
   let merged = false
   for (const membrane of raw.filter((piece) => piece.kind === 'membrane' && piece.sides)) {
     const validated = pieces.find((piece) => piece.id === membrane.id)
-    const name = membrane.label.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
+    const name = escapeRegExp(membrane.label)
     const made = new RegExp(`^(Membrane|${name}) \\(.+\\)$`)
     for (const side of SIDES) {
       const spans = validated.sides[side]?.map((span) => ({ ...span }))

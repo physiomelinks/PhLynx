@@ -3,7 +3,7 @@
  * template back out. The user's own library itself lives in the template library store.
  */
 
-import { escapeHtml } from '../../utils/importBatch.js'
+import { escapeHtml } from '../../utils/escape.js'
 import { bareTemplateId } from './localIds.js'
 import { writtenTemplate } from './pieces/model.js'
 

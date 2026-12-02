@@ -1,5 +1,5 @@
 import { buildAlgorithm, buildUniformTimeCourse } from '../simulation/sedParameters'
-import { escapeXml } from './svg'
+import { escapeXml } from '../../utils/escape'
 
 /**
  * Writes the SED-ML simulation for a model without ODEs: a steady state, solved once, as libOpenCOR writes it.

@@ -3,7 +3,7 @@ import { processCellMLDataInBackground } from '../services/libcellml/cellmlImpor
 import { fileKeyFromPath } from './namespaces'
 import { normaliseConfig, parseMathRef } from './config'
 import { extensionOf } from './import'
-import { escapeHtml } from './html'
+import { escapeHtml } from './escape'
 import { plural, listWithMore } from './text'
 
 const MAX_LISTED = 5
@@ -154,8 +154,6 @@ export function requiredCellMLFilenames(status) {
 export function providesMissingModule(configs, status) {
   return configs.some((config) => status.missingResources.modules.has(`${config.module_type}:${config.module_subtype}`))
 }
-
-export { escapeHtml }
 
 function formatList(items) {
   return listWithMore(items.map(escapeHtml), MAX_LISTED, { more: ' …and ' })

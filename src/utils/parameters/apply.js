@@ -9,7 +9,7 @@
  *   that change, listed in `changed`.
  * @typedef {{name: string, value: string, units: string, data_reference: string}} GlobalValue
  */
-import { escapeHtml } from '../importBatch'
+import { escapeHtml } from '../escape'
 import { applyParameterValues } from '../parameters'
 import { seedVariables } from './seed'
 import { otherSetUsers } from './instanceSet'

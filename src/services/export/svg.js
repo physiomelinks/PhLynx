@@ -11,6 +11,8 @@
  * exported matches what is on screen, including the node colour theme and dark mode.
  */
 
+import { escapeXml } from '../../utils/escape'
+
 /** Interactive UI that has no place in a figure. */
 export const SVG_EXCLUDE_SELECTOR = [
   'button',
@@ -37,19 +39,6 @@ export const SVG_ICONS = {
 }
 
 const ELLIPSIS = '…'
-
-/**
- * @param {*} value
- * @returns {string} Text safe in SVG content and attribute values.
- */
-export function escapeXml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
 
 /**
  * @param {number} value

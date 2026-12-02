@@ -1,6 +1,6 @@
 import ToastEventBus from 'primevue/toasteventbus'
 
-import { escapeHtml } from './html'
+import { escapeHtml } from './escape'
 
 const notifyDuration = (type) => {
   return type === 'info' || type === 'success' ? 1500 : type === 'warning' || type === 'warn' ? 3000 : 4000
