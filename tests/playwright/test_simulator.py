@@ -12,7 +12,7 @@ except ImportError:
     from fixtures import CHAIN_NODES, use_default_timeouts, workspace_url
 
 
-# Automated browsers skip the isolation service worker unless they opt in (see index.html).
+# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
 OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
 # Gives the page importAppModule('/src/...'), for in-page scripts to use in place of import('/src/...'). Once the dev
 # server has hot-reloaded a module it serves it as /src/...?t=<time>, and the browser counts each URL as its own

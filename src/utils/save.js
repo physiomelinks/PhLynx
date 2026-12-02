@@ -6,7 +6,6 @@
  * stripExtension("report.docx") // returns "report"
  * stripExtension("archive.tar.gz") // returns "archive.tar"
  */
-
 export const stripExtension = (filename) => {
   const lastDot = filename.lastIndexOf('.')
   return lastDot > 0 ? filename.substring(0, lastDot) : filename

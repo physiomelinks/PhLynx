@@ -50,7 +50,7 @@ export function patchBioView(bioView, patch) {
 export const whole = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })
 
 /**
- * The nodes in one row of a template's slot site as now drawn, in slot order.
+ * The nodes in one row of a slot site as now drawn, in slot order.
  *
  * @param {Map<string, Object>} layout
  * @param {string} ref - The site.
@@ -64,7 +64,7 @@ function rowOf(layout, ref) {
 }
 
 /**
- * Renumbers a template slot row with one node gone from it.
+ * Renumbers a slot row with one node gone from it.
  *
  * @param {Map<string, Object>} layout
  * @param {string|null} ref
@@ -93,11 +93,11 @@ function cardsRect(slots, size) {
 }
 
 /**
- * Gives every template site as somewhere to drop: each slot of a facet or process area, taken (a drop goes
+ * Gives every site of the pieces as somewhere to drop: each slot of a facet or process area, taken (a drop goes
  * before its occupant) or spare (a drop goes last), and each area: a process area, a cell's membrane (the ring
  * along its outline), a cell's inside and a compartment.
  *
- * @param {Array<Object>} sites - From layoutPhysiology.
+ * @param {Array<Object>} sites - From layoutPieces.
  * @param {string|null} [dragged] - A node being dragged: it leaves its own row, so the row's slots are where
  *   the rest are drawn and dropping it back where it was is no move.
  * @returns {Array<Object>} Each { type: 'slot'|'area', ref, role, kind, label, occupant, occupants, key } with,
@@ -286,7 +286,7 @@ export function nearestSite(targets, point, snap = 60, { areas = true, membrane 
 }
 
 /**
- * Plans binding a node to a template site. On a slot it takes that slot and the rest of the row moves along;
+ * Plans binding a node to a site of the pieces. On a slot it takes that slot and the rest of the row moves along;
  * on a process area it goes at the end of the row. A one-module site's occupant is left for the caller to delete in
  * the same step (see replacedOccupant): a compartment, membrane or tube is its module, so the one there is replaced,
  * never set loose. The row the node left closes up.
@@ -335,7 +335,7 @@ export function replacedOccupant(site, id) {
 const UNBOUND = Object.freeze(Object.fromEntries(['site', 'order', ...RETIRED_KEYS].map((key) => [key, undefined])))
 
 /**
- * Plans unbinding a node from its template site: its row closes up, and it is drawn as its annotations say, at the
+ * Plans unbinding a node from its site: its row closes up, and it is drawn as its annotations say, at the
  * given position.
  *
  * @param {Object} options
@@ -371,7 +371,7 @@ export function planRelayout(bioViews) {
 }
 
 /**
- * The nodes a node dropped on a template site connects to: whatever occupies the sites next to it.
+ * The nodes a node dropped on a site connects to: whatever occupies the sites next to it.
  *
  * @param {Array<Object>} targets - From dropSites.
  * @param {Array<{ref: string, relation: string}>} neighbours - The neighbouring sites (see topologyOf().neighbours).

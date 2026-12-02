@@ -20,22 +20,22 @@
  * -------------------------------------
  * When a label appears more than once under the same portType (e.g. a heart
  * module with three entrance "vessel_port" slots), the Nth occurrence is
- * assigned to the Nth neighbour in the space-separated module list:
+ * assigned to the Nth neighbour in the space-separated instance list:
  *
- *   out_modules:  "a_0 a_1"          <- a_0 is index 0, a_1 is index 1
+ *   out_instances:  "a_0 a_1"        <- a_0 is index 0, a_1 is index 1
  *   exit vessel_ports: [slot0, slot1] <-  slot0 couples to a_0, slot1 to a_1
  *
- * The same logic applies on the target side via inp_modules.
+ * The same logic applies on the target side via inp_instances.
  *
  * resolvePortCouplings therefore needs both indices so it can pick the correct
  * occurrence of each repeated label.
  *
  * Non-multiport constraint
  * ------------------------
- * A port with multiport === 'None' (Python None serialised as a string,
- * used as the default in buildPorts when multi_port is absent) may only
- * participate in ONE conduit edge across the entire graph. Any other truthy
- * value for multiport means the port is unrestricted.
+ * A port whose multiportType is 'None' (Python None serialised as a string,
+ * which config.js also reads an absent multi_port as) may only participate
+ * in ONE conduit edge across the entire graph (see isSingleConnection). Any
+ * other value means the port is unrestricted.
  */
 
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from './constants'
@@ -79,7 +79,7 @@ export function getId(edgeIds, prefix = 'edge_') {
 /**
  * Returns true when a portLabel entry is single-connection (non-multiport).
  *
- * buildPorts sets multiportType to `p.multi_port ?? 'None'`, so:
+ * config.js reads a config's multi_port into multiportType ('None' when absent), so:
  *   'None'               → single-connection (Python None serialised as string)
  *   null / undefined / false → single-connection (absent or falsy)
  *   any other truthy value   → multiport (unrestricted)
@@ -94,8 +94,8 @@ export function isSingleConnection(port) {
  *
  * For each compatible (source portType, target portType, label) group, the
  * correct occurrence is selected by ordinal index:
- *   - sourceIndex: position of the target module instance in the source's out_modules list
- *   - targetIndex: position of the source module instance in the target's inp_modules list
+ *   - sourceIndex: position of the target module instance in the source's out_instances list
+ *   - targetIndex: position of the source module instance in the target's inp_instances list
  *
  * Within each (portType, label) group on a given side, occurrences are ordered
  * as they appear in ports (which mirrors the config file order). The Nth
@@ -131,7 +131,7 @@ export function isSingleConnection(port) {
  * @param {Object} [options]
  * @param {Array} [options.stored] - The edge's current couplings, whose single-connection slots it keeps.
  * @param {Set<Object>} [options.held] - Single-connection ports of either node other edges couple (see heldPorts).
- * @returns {Array<{ sourcePortLabel: Object, targetPortLabel: Object }>}
+ * @returns {Array<{ sourcePort: Object, targetPort: Object }>}
  */
 export function resolvePortCouplings(
   sourcePorts,

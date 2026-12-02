@@ -4,11 +4,11 @@ import { FLOW_IDS } from "./constants"
 const { getNodes } = useVueFlow(FLOW_IDS.MAIN)
 
 /**
- * Generates a unique instance name based on the instance data and existing names.
+ * Generates a unique instance name from a name and the names already taken.
  *
- * @param {*} instanceData - The instance to generate a unqiue name for.
- * @param {*} existingNames - A set of existing names to check against.
- * @returns {string} A unique instance name.
+ * @param {string} currentName - The name wanted.
+ * @param {Set<string>} existingNames - The names already taken.
+ * @returns {string} The name, or it with the first free `_<n>` suffix.
  */
 export function generateUniqueInstanceName(currentName, existingNames) {
   let finalName = currentName
@@ -25,6 +25,8 @@ export function generateUniqueInstanceName(currentName, existingNames) {
 /**
  * Generates a unique node ID for drag-and-drop nodes.
  *
+ * @param {Array<string>} nodeIds - The ids already taken.
+ * @param {string} [prefix='dndnode_']
  * @returns {string} Unique node ID.
  */
 export function getId(nodeIds, prefix = 'dndnode_') {

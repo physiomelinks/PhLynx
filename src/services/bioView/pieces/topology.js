@@ -337,8 +337,8 @@ function buildTopology(pieces) {
   const kindOf = (path) => (spanByPath.has(path) ? 'span' : byId.get(path)?.kind)
 
   /**
-   * The pairs of offered sites that are neighbours: [a, b, how b lies to a, how a lies to b, context]. Built as
-   * template sites' neighbours were, so today's connection rules read them unchanged.
+   * The pairs of offered sites that are neighbours: [a, b, how b lies to a, how a lies to b, context], in the shape
+   * the connection rules read.
    */
   const pairs = []
   const pair = (a, b, toA, toB, context = {}) => {

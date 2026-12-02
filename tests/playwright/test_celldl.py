@@ -16,7 +16,7 @@ except ImportError:
     from fixtures import use_default_timeouts
 
 
-# Automated browsers skip the isolation service worker unless they opt in (see index.html).
+# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
 OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
 APP_MOUNT_TIMEOUT = 60000
 DIAGRAM_TIMEOUT = 90000

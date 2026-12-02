@@ -84,17 +84,17 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     sliderValues.value = next
   }
 
-  /**
-   * Records a run starting. A rerun of the same scope keeps showing the previous results until it finishes.
-   *
-   * @param {string[]|null} nodeIds
-   */
   // Whether play runs the canvas selection or the whole model; the session's choice, never saved.
   const scopeMode = ref('model')
   // Whether play runs the sweep (see services/simulation/sweep.js) rather than one run; the session's choice, never
   // saved, as the protocol's is (protocolStore.isProtocolMode). Only one of them is on at once.
   const isSweepMode = ref(false)
 
+  /**
+   * Records a run starting. A rerun of the same scope keeps showing the previous results until it finishes.
+   *
+   * @param {string[]|null} nodeIds
+   */
   function startRun(nodeIds) {
     const isSameScope = JSON.stringify(nodeIds) === JSON.stringify(scopeNodeIds.value)
     status.value = 'running'

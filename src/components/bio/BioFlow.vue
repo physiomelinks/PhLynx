@@ -2492,10 +2492,6 @@ function imageMenu(piece) {
 }
 
 /**
- * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
- * it (folds, process zones, tubes), each with what goes with it.
- */
-/**
  * What a cell's membrane's own menu offers of its piece: whether the stretch of it under the pointer takes proteins
  * (see stretchSiteMenu), its skin, and Remove as its cell's menu has it.
  *
@@ -2561,6 +2557,10 @@ function setStretchSite(path, on) {
   return keepEdit(result.pieces, 'bio-pieces-site', 'Could not change what it takes')
 }
 
+/**
+ * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
+ * it (folds, process zones, tubes), each with what goes with it.
+ */
 function removeMenu(place, piece) {
   const remove = (ids, label) => ({ label, command: () => removeThesePieces(ids) })
   const item = { label: 'Remove', icon: 'pi pi-minus-circle' }
@@ -2687,13 +2687,13 @@ const isTemplateTile = (tile) => tile?.kind === 'template'
 /** A tile that previews where it would go: one of the five pieces, or a template's pieces. */
 const isPreviewedTile = (tile) => isPieceTile(tile) || isTemplateTile(tile)
 const carriedTile = computed(() => [draggedTile.value, armedTile.value].find(isPreviewedTile) ?? null)
-/** The pieces and where each is drawn, read once while a piece is carried. */
 /** The pieces are found and previewed laid out as the view draws them, with the modules on them. */
 const sceneOptions = () => {
   const { nodes, widthOf } = pieceLayoutOptions.value
   return { nodes, widthOf }
 }
 
+/** The pieces and where each is drawn, read once while a piece is carried. */
 const pieceScene = computed(() => (carriedTile.value ? dropScene(piecesStore.pieces, sceneOptions()) : null))
 /** What the carried piece would do where the pointer is: { key, label | invalid, highlights, ghosts }. */
 const piecePreview = shallowRef(null)
@@ -2811,7 +2811,6 @@ function growthNote(ghosts) {
   return notes.filter(Boolean).join('; ') || null
 }
 
-/** The label that follows a carried piece: what it would do there, or why it can't go there. */
 /** How wide a vessel's ghost is either side of its way, as BioConduit draws it, and room for the label's line. */
 const VESSEL_HALF = 34
 const LABEL_LINE = 28
@@ -2842,6 +2841,7 @@ function tubeGhostBottom(ghosts, point) {
   return hit.length ? Math.max(...hit.map((box) => box.y + box.height)) : null
 }
 
+/** The label that follows a carried piece: what it would do there, or why it can't go there. */
 const pieceLabel = computed(() => {
   if (!piecePreview.value || !piecePointer.value) return null
   const { x, y, zoom } = viewport.value
@@ -3444,8 +3444,8 @@ function onModuleDragLeave(event) {
 }
 
 /**
- * Adds a library module dropped here: into the membrane slot or onto the template site it was dropped on, as
- * one step, or where it was dropped, asking what it is. Files dropped here go on to the workspace.
+ * Takes a drop on the view: pictures from the desktop become images, a palette tile its piece, and a library module
+ * goes where placeModuleAt puts it. Other files dropped here go on to the workspace.
  */
 async function onModuleDrop(event) {
   if (isImageFileDrag(event) || hasDroppedPictures(event)) {
@@ -3691,7 +3691,8 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
   box-shadow: none;
 }
 
-/* Species mode: over the cells and regions (-10, -20), under the proteins and their names; only its tokens are hit */
+/* Species mode: over the cells and regions (see STRUCTURE_Z in useBioNodes), under the proteins and their names; only
+   its tokens are hit */
 .bio-species {
   position: absolute;
   z-index: -5;
@@ -3846,13 +3847,13 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
   background: color-mix(in srgb, var(--p-primary-color) 14%, transparent);
 }
 
-/* Out of the column, against the species button's right side */
 /* A palette tile is armed: the next click on the view places it */
 .bio-flow-root--placing :deep(.vue-flow__pane),
 .bio-flow-root--placing :deep(.vue-flow__node) {
   cursor: crosshair;
 }
 
+/* Out of the column, against the species button's right side */
 .bio-species-menu-button {
   position: absolute;
   left: 100%;

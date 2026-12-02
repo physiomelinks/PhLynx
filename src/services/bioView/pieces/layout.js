@@ -48,7 +48,7 @@ import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 /** The key a piece's place has in the view's layout. */
 export const pieceKey = (id) => `pc:${id}`
 
-/** The instance a site of the pieces is named under, as a template instance's sites are. */
+/** The instance every site of the pieces is named under. */
 export const PIECES_INSTANCE = 'pieces'
 
 /** A site of the pieces, as a node's bioView names it. */
@@ -729,7 +729,7 @@ export function siteRolesOf(pieces, nodes) {
  * @returns {{places: Map<string, Object>, rects: Map<string, Object>, sites: Array<Object>}} places: by pieceKey, or
  *   by the node on a piece that takes one module, and the nodes bound to sites (a protein, a process card, a tube's
  *   module, a membrane's); rects: piece id -> where it is drawn (a bulk has its membrane's); sites: every site, as
- *   layoutPhysiology gives a template's, for the drop prompts.
+ *   the drop prompts read them.
  */
 export function layoutPieces(pieces, options) {
   const grown = { depths: new Map(), floors: new Map(), outsets: new Map(), gaps: new Map(), folds: new Map() }
@@ -2028,8 +2028,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (edge === 'left') return { x: rect.x, y }
     return { x: rightOf(rect), y }
   }
-  // A piece that takes one module is drawn as that module's node once one is on it, as a template's piece is; a
-  // membrane as its cell, keyed by what is on its bulk.
+  // A piece that takes one module is drawn as that module's node once one is on it; a membrane as its cell, keyed
+  // by what is on its bulk.
   const occupantOf = (path) => occupants.get(path)?.[0] ?? null
   const cellKeyOf = (membraneId) => occupantOf(topology.bulkOf(membraneId)) ?? pieceKey(membraneId)
   /** The key of the place a compartment is drawn by: its membrane's cell for a bulk, else its own. */

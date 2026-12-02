@@ -344,10 +344,11 @@ const NAME_DROP = 12
 /**
  * Where a cell's name is drawn: in its upper-left corner inside the membrane, moved in from it until clear of the
  * proteins (with their names), process zones and cards drawn there; failing that, likewise in its lower-left,
- * and failing both, right in the lower-left. (An empty template cell's is centred by BioCell, with its hint.)
+ * and failing both, right in the lower-left. (An empty cell's is centred by BioCell, with its hint.)
  *
  * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
  * @returns {Object|null} Its box, or nothing for a cell with no name.
  */
@@ -556,12 +557,13 @@ export function regionNameAt(regionId, layout, labelOf = () => undefined) {
 const HINT_STEP = 8
 
 /**
- * Where an empty template cell's name and its "Drop a module" hint are drawn: where cellHint puts them, or, if
+ * Where an empty cell's name and its "Drop a module" hint are drawn: where cellHint puts them, or, if
  * that would cover a protein or its name (with what it carries), the nearest clear spot between the cell's process
  * areas and its facets' bands, so a drop on the hint still goes to the cell itself.
  *
  * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
  * @returns {{x: number, y: number}|null} Their centre, in the cell's own coordinates, or nothing for a cell with no
  *   hint.
@@ -602,13 +604,14 @@ export const FACET_LABEL_OFFSET = 14
 const FACET_LABEL_STEP = 4
 
 /**
- * Where a template cell's facets are named: each just outside its edge, beside the membrane. A name starts in the
+ * Where a cell's facets are named: each just outside its edge, beside the membrane. A name starts in the
  * middle of its edge and moves along it, either way and past its corners if need be, to the nearest spot clear of
  * the proteins' symbols (any cell's), the facets named before it, the other cells and the regions' names; failing
  * that, clear of this cell's proteins and facet names only; failing both, in the middle.
  *
  * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
  * @returns {Array<{facetId: string, label: string, edge: string, x: number, y: number, width: number,
  *   height: number}>} Each name's box, in the cell's own coordinates, in the order of the cell's facetLabels.
@@ -695,7 +698,8 @@ function regionNameBox(place, name, at = null) {
  * that stick into it.
  *
  * @param {string} nodeId - The compartment's.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - A node's name, and for a protein
  *   what it carries.
  * @returns {Array<Object>} Boxes.
@@ -1062,7 +1066,8 @@ function cardFaces(legs) {
  * Places the network's tokens: the part of the species layout a run doesn't change.
  *
  * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Object} [options]
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - A node's name, and for a
  *   protein what it carries, so tokens keep clear of them.
@@ -1179,7 +1184,8 @@ export function chipOrder(tokens, key, along) {
  * that follows a run.
  *
  * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Array<Object>} tokens - From placeSpeciesTokens.
  * @param {Object} [options]
  * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors.
@@ -1353,7 +1359,7 @@ export function routeSpecies(
  *
  * @param {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}|null} species - The tokens
  *   from placeSpeciesTokens, with the paths and dependences routeSpecies drew between them.
- * @param {Map<string, Object>} layout - From layoutPhysiology, as the species were laid out over.
+ * @param {Map<string, Object>} layout - The view's places, as the species were laid out over.
  * @param {Object} [drift]
  * @param {Map<string, {x: number, y: number}>} [drift.moved] - Cell or region id -> how far it has moved.
  * @param {Map<string, {x: number, y: number}>} [drift.placed] - Token key -> where its centre is now.

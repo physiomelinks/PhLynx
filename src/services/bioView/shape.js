@@ -48,8 +48,8 @@ export function withFolds(shape, drawnAs) {
 }
 
 /**
- * The shape of an epithelial cell: the geometry the cells a module owns (not built from pieces) are drawn with, and
- * that annotations name the sides of.
+ * The shape of an epithelial cell, whose facets annotations name the sides of: the shape the geometry functions take
+ * when given none.
  */
 export const EPITHELIAL_SHAPE = shapeOf({
   facets: [

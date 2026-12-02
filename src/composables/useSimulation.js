@@ -111,6 +111,8 @@ export function useSimulation() {
    * sweeps.
    *
    * @param {ReturnType<typeof resolveScope>} scope
+   * @param {{rows: Map<string, number>, globals: Map<string, number>}} overrides - The slider values it runs with
+   *   (see selectRunOverrides).
    * @returns {string}
    */
   const signRun = (scope, overrides) =>

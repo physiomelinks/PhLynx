@@ -1,5 +1,5 @@
 /**
- * The links a module dropped on a template site makes with the modules on the sites next to it, and the port
+ * The links a module dropped on a site of the pieces makes with the modules on the sites next to it, and the port
  * couplings each link gives its edge. A link is typed:
  * - 'across': through a membrane, outside → protein → inside;
  * - 'flow': along a conduit, upstream → downstream (no built-in template lays one out yet);
@@ -177,7 +177,7 @@ export function siteLabel(site, nameOf = (id) => id) {
 }
 
 /**
- * The label a drop on a template site shows: the site, the neighbours it couples to, and, when the dropped module
+ * The label a drop on a site shows: the site, the neighbours it couples to, and, when the dropped module
  * or a neighbour has no ports, that those edges are placed but not coupled.
  *
  * @param {string} siteLabel
