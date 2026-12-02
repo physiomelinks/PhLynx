@@ -154,6 +154,8 @@ async function startEditing(e) {
 }
 
 function saveEdit() {
+  // Unmounting the field can fire a late blur, so ignore commits once editing has ended.
+  if (!isEditing.value) return
   const name = editingValue.value.trim()
 
   if (!name) {
