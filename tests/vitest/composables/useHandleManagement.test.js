@@ -6,27 +6,30 @@ import { useHandleManagement } from '../../../src/composables/useHandleManagemen
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { HANDLE_VARIANT } from '../../../src/utils/constants.js'
 
-const { nodes, edges, updateNodeInternals } = vi.hoisted(() => ({
-  nodes: { value: [] },
-  edges: { value: [] },
-  updateNodeInternals: vi.fn(),
-}))
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
+const { nodes, edges, updateNodeInternals, flowOf, current } = vi.hoisted(() => {
+  const updateNodeInternals = vi.fn()
+  /** A flow's store, as useVueFlow gives it, over its own nodes and edges. */
+  const flowOf = (id, nodes, edges) => ({
+    id,
     getNodes: nodes,
     nodes,
     edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    updateNodeData: (id, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
+    findNode: (nodeId) => nodes.value.find((node) => node.id === nodeId),
+    updateNodeData: (nodeId, update, options = { replace: false }) => {
+      const node = nodes.value.find((candidate) => candidate.id === nodeId)
       if (!node) return
       const patch = typeof update === 'function' ? update(node) : update
       node.data = options.replace ? patch : { ...node.data, ...patch }
     },
     updateNodeInternals,
-  }),
+  })
+  // `flow`, when set, is the flow useVueFlow gives instead of the main one.
+  return { nodes: { value: [] }, edges: { value: [] }, updateNodeInternals, flowOf, current: { flow: null } }
+})
+
+vi.mock('@vue-flow/core', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useVueFlow: () => current.flow ?? flowOf('main', nodes, edges),
 }))
 
 const handle = (uid, side, slotIndex, variant = HANDLE_VARIANT.GHOST) => ({ uid, side, slotIndex, variant, type: 'port', name: uid })
@@ -267,6 +270,28 @@ describe('useHandleManagement', () => {
       await api.revertPendingGhostIfUnused()
 
       expect(variantOf('n1', 'l0')).toBe(HANDLE_VARIANT.DEFAULT)
+    })
+
+    it('keeps a ghost pending in each flow apart, reverting each in its own flow', async () => {
+      const macroNodes = { value: [{ id: 'n1', data: { handles: [handle('l0', 'left', 0)] } }] }
+      current.flow = flowOf('macro', macroNodes, { value: [] })
+      let macro
+      try {
+        macro = useHandleManagement()
+      } finally {
+        current.flow = null
+      }
+      const macroVariant = () => macroNodes.value[0].data.handles[0].variant
+
+      // A ghost left pending on the canvas, as a right-click on it leaves it, then one begun in the macro builder.
+      api.beginGhostActivation('n1', 'l0')
+      macro.beginGhostActivation('n1', 'l0')
+      await new Promise((resolve) => setTimeout(resolve))
+      await macro.revertPendingGhostIfUnused()
+      await api.revertPendingGhostIfUnused()
+
+      expect(macroVariant()).toBe(HANDLE_VARIANT.GHOST)
+      expect(variantOf('n1', 'l0')).toBe(HANDLE_VARIANT.GHOST)
     })
   })
 })
