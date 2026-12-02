@@ -107,9 +107,12 @@ export const AUTOSCROLL_SPEED = 10  // max px per frame
 export const CONNECT_AUTOSCROLL_ZONE = 60
 export const CONNECT_AUTOSCROLL_SPEED = 12
 
+/**
+ * The port types a coupling's target may have, by its source's port type. An entrance port is never a source, so it
+ * has no entry: the source types are this table's keys.
+ */
 export const TARGET_COMPATIBLE = {
-  entrance_ports: new Set(['general_ports']),
-  exit_ports:    new Set(['entrance_ports', 'general_ports']),
+  exit_ports: new Set(['entrance_ports', 'general_ports']),
   general_ports: new Set(['entrance_ports', 'exit_ports', 'general_ports']),
 }
 export const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'

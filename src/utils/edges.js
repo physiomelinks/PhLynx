@@ -38,7 +38,7 @@
  * other value means the port is unrestricted.
  */
 
-import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from './constants'
+import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS, TARGET_COMPATIBLE } from './constants'
 import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity } from './portIdentity'
 import { canKeepCoupling } from './ports'
 import { nextSequentialId } from './identifiers'
@@ -48,13 +48,7 @@ import { isSame } from './misc'
 const ANNOTATION_MEANING = ['property', 'species', 'location', 'role']
 
 /** portTypes that may appear on the source (outgoing) side of a coupling. */
-const SOURCE_COMPATIBLE_TYPES = new Set(['exit_ports', 'general_ports'])
-
-/** Valid target portTypes for each source portType. */
-const TARGET_COMPATIBLE_TYPES = {
-  exit_ports: new Set(['entrance_ports', 'general_ports']),
-  general_ports: new Set(['entrance_ports', 'exit_ports', 'general_ports']),
-}
+const SOURCE_COMPATIBLE_TYPES = new Set(Object.keys(TARGET_COMPATIBLE))
 
 /**
  * Generates a unique edge ID.
@@ -143,7 +137,7 @@ export function resolvePortCouplings(
   for (const [groupKey, srcSlots] of sourceGroups) {
     const [srcPortType, label] = groupKey.split('\x00')
     if (!label.trim()) continue
-    const validTargetTypes = TARGET_COMPATIBLE_TYPES[srcPortType]
+    const validTargetTypes = TARGET_COMPATIBLE[srcPortType]
 
     // Group matching target ports by (portType, label)
     const targetGroups = groupByTypeAndLabel(activePorts(targetPorts), validTargetTypes)
