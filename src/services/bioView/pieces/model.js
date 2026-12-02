@@ -533,13 +533,34 @@ export function validatePieces(raw) {
 export function writtenPieces(pieces) {
   return JSON.parse(JSON.stringify(pieces)).map((piece) => {
     if (piece.kind !== 'membrane' || !piece.sides) return piece
-    for (const [side, spans] of Object.entries(piece.sides)) {
-      piece.sides[side] = spans.map(({ from, to, ...span }, index) =>
-        index === spans.length - 1 ? span : { ...span, to },
-      )
-    }
+    for (const [side, spans] of Object.entries(piece.sides)) piece.sides[side] = writtenSpans(spans)
     return piece
   })
+}
+
+/**
+ * A side's spans as a template writes them, from a membrane's validated spans: each with its `to` but the last, and
+ * none with its `from`.
+ *
+ * @param {ReadonlyArray<Object>} spans
+ * @returns {Array<Object>} New span objects.
+ */
+export const writtenSpans = (spans) =>
+  spans.map(({ from, to, ...span }, index) => (index === spans.length - 1 ? span : { ...span, to }))
+
+/**
+ * Sets the stretch of its side a raw dock runs along, leaving out an end that is the side's own (0 or 1), as a
+ * template writes a dock.
+ *
+ * @param {Object} dock - Raw, changed in place.
+ * @param {number} from
+ * @param {number} to
+ */
+export function setStretch(dock, from, to) {
+  dock.from = from
+  dock.to = to
+  if (!dock.from) delete dock.from
+  if (dock.to === 1) delete dock.to
 }
 
 /**

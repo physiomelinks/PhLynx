@@ -19,7 +19,6 @@ const ZONE_INSET = 8
 /** How far from what it is moved out of a piece is put. */
 const OUT_GAP = 40
 
-const copy = writtenPieces
 const round = (value) => Math.round(value)
 const fail = (error) => ({ pieces: null, id: null, error })
 
@@ -147,7 +146,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
   if (full) return fail(full)
   const corner = parent ? rects.get(parent) : { x: 0, y: 0 }
   if (!corner) return fail('That compartment has no place yet.')
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const root = raw.find((piece) => piece.id === lifted.root)
   if (root.kind === 'compartment') letGo(raw, root)
   leaveBehind(raw, lifted.ids)
@@ -219,7 +218,7 @@ export function dockPiece(pieces, id, { on, side, face, from = 0, to = 1 }, rect
     return fail(`${lifted.label} can’t run across the mouth of a fold inside the membrane.`)
   }
   const bulk = topologyOf(pieces).bulkOf(on)
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const root = raw.find((piece) => piece.id === id)
   const membrane = raw.find((piece) => piece.id === on)
   // As far as it was seen to reach, where it was docked already: not the strip that ran in under a membrane.

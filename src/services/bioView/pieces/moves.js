@@ -10,7 +10,7 @@ import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { topologyOf } from './topology.js'
 import { freeId } from './stamp.js'
-import { writtenPieces } from './model.js'
+import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { clamp } from '../../../utils/misc.js'
 import { bottomOf, inwardFrom, isAcross, overlaps, rightOf } from '../rects.js'
 
@@ -21,8 +21,6 @@ const INSET = 8
 /** How near a resized piece comes to what stood further from it before it pushes that out of its way. */
 const PUSH_GAP = 40
 
-// Written as a template writes them, so they validate without warnings about the spans' filled-in starts.
-const copy = writtenPieces
 const round = (value) => Math.round(value)
 const fraction = (value) => Math.round(value * 1000) / 1000
 /** Copies of a validated side's spans, which have their starts and ends filled in, to change. */
@@ -145,7 +143,7 @@ const lowOf = (parent, kind) => (!parent ? LIMITS.at.min : isWithinPiece({ kind 
  * @returns {Array<Object>|null} Null where it can't move so.
  */
 export function moveFrame(pieces, id, delta, rects) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece || !frameOf(piece, rects)) return null
   const group = piece.kind === 'membrane' ? topologyOf(pieces).junctionGroupOf(id) : [id]
@@ -329,7 +327,7 @@ function pushBeside(beside, piece, before, now, pushed = new Map()) {
  * @returns {Array<Object>|null}
  */
 export function resizeFrame(pieces, id, rect, rects, { rectsOf, pushed } = {}) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece) return null
   const corner = cornerOf(piece, rects)
@@ -362,7 +360,7 @@ export function resizeFrame(pieces, id, rect, rects, { rectsOf, pushed } = {}) {
  * @returns {Array<Object>|null} Null for a piece with no frame.
  */
 export function fitToContents(pieces, id, { sizeOf } = {}) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece?.frame) return null
   piece.frame = { ...piece.frame, width: LIMITS.size.min, height: LIMITS.size.min }
@@ -394,13 +392,13 @@ export function slideDock(pieces, id, delta, rects, options = {}) {
   if (!rect) return null
   const length = isAcross(piece.docks[0].side) ? rect.width : rect.height
   const wanted = fraction((isAcross(piece.docks[0].side) ? delta.x : delta.y) / length)
-  if (!wanted) return copy(pieces)
+  if (!wanted) return writtenPieces(pieces)
   // Never so far as to change the cell's size: the spans it squeezes stop it at the room they need.
   const keeps = sizeKeeper(options, piece.docks[0].on, rect, (shift) => slidBy(pieces, id, shift, rect))
   const most = fraction(wanted > 0 ? 1 : -1)
   const limit = furthestKept(0, most, keeps)
   const shift = wanted > 0 ? Math.min(wanted, limit) : Math.max(wanted, limit)
-  return shift ? slidBy(pieces, id, shift, rect) : copy(pieces)
+  return shift ? slidBy(pieces, id, shift, rect) : writtenPieces(pieces)
 }
 
 /**
@@ -408,7 +406,7 @@ export function slideDock(pieces, id, delta, rects, options = {}) {
  * it may go that way (see slideDock).
  */
 function slidBy(pieces, id, wanted, rect) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   const [dock] = piece.docks
   const from = dock.from ?? 0
@@ -431,10 +429,7 @@ function slidBy(pieces, id, wanted, rect) {
   const ahead = Math.min(after - to, own >= 0 ? room(spans[own + 1]) : Infinity)
   shift = clamp(shift, -Math.max(0, back), Math.max(0, ahead))
   const next = { from: fraction(from + shift), to: fraction(to + shift) }
-  dock.from = next.from
-  dock.to = next.to
-  if (!dock.from) delete dock.from
-  if (dock.to === 1) delete dock.to
+  setStretch(dock, next.from, next.to)
   // Its span moves with it: the one before ends where it starts, and the one after starts where it ends.
   let moved = spans
   if (own >= 0) {
@@ -450,10 +445,7 @@ function slidBy(pieces, id, wanted, rect) {
     moved = slideSpans(spans, from, to, fraction(next.from - from), docksHere, raw)
     if (!moved) return null
   }
-  // Written as a template writes spans: each with its end, the last running to the end of the side.
-  membrane.sides[dock.side] = moved.map(({ from: _, to: end, ...span }, index) =>
-    index === moved.length - 1 ? span : { ...span, to: end },
-  )
+  membrane.sides[dock.side] = writtenSpans(moved)
   holdSize(membrane, rect)
   return raw
 }
@@ -516,7 +508,7 @@ function slideSpans(spans, from, to, shift, others, raw) {
  * @returns {Array<Object>|null}
  */
 export function setDepth(pieces, id, depth) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece?.docks?.length) return null
   piece.depth = round(clamp(depth, LIMITS.depth.min, LIMITS.depth.max))
@@ -747,7 +739,7 @@ export function stretchDock(pieces, id, end, point, rects, options = {}) {
   const [low, high] =
     end === 'to' ? [Math.min(was, inner), Math.max(was, reach)] : [Math.min(was, reach), Math.max(was, inner)]
   const pointed = fraction(clamp((across ? point.x - rect.x : point.y - rect.y) / length, low, high))
-  if (pointed === was) return copy(pieces)
+  if (pointed === was) return writtenPieces(pieces)
   // Nor so as to change the cell's size: it stops where a stretch either side of it has no more than the room it
   // needs, as the layout reckons it (its proteins', what stands in it, a neck's), the cell as big as it is now.
   const keeps = sizeKeeper(options, first.on, rect, (value) => stretchedTo(pieces, id, end, value, rect))
@@ -764,10 +756,10 @@ export function stretchDock(pieces, id, end, point, rects, options = {}) {
   // that span opens no shorter than the least stretch.
   const isOpening = (pointed - was) * growth < 0 && !keeps(fraction(was - growth * 0.001))
   const from = isOpening ? fraction(was - growth * least) : was
-  if ((pointed - from) * (from - was) < 0 || !keeps(from)) return copy(pieces)
+  if ((pointed - from) * (from - was) < 0 || !keeps(from)) return writtenPieces(pieces)
   const limit = furthestKept(from, short, keeps)
   const value = pointed > was ? Math.min(pointed, limit) : Math.max(pointed, limit)
-  return value === was ? copy(pieces) : stretchedTo(pieces, id, end, value, rect)
+  return value === was ? writtenPieces(pieces) : stretchedTo(pieces, id, end, value, rect)
 }
 
 /** How much of its stretch of its side a cleft by a fold keeps facing the fold's wall, at least. */
@@ -811,7 +803,7 @@ function stretchedTo(pieces, id, end, value, rect) {
   const growth = end === 'to' ? 1 : -1
   const was = end === 'from' ? (first.from ?? 0) : (first.to ?? 1)
   const carried = abuttingDocks(pieces, id, stretching.docks, end)
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const own = raw.find((each) => each.id === id)
   const membrane = raw.find((each) => each.id === first.on)
   const validated = byId.get(first.on)
@@ -820,11 +812,8 @@ function stretchedTo(pieces, id, end, value, rect) {
       .flat()
       .map((span) => span.id),
   )
-  const setEnd = (dock, which, at) => {
-    dock[which] = at
-    if (which === 'from' && !at) delete dock.from
-    if (which === 'to' && at === 1) delete dock.to
-  }
+  const setEnd = (dock, which, at) =>
+    setStretch(dock, which === 'from' ? at : (dock.from ?? 0), which === 'to' ? at : (dock.to ?? 1))
   const indexOf = (dock) => (byId.get(id).docks ?? []).indexOf(dock)
   for (const dock of stretching.docks) setEnd(own.docks[indexOf(dock)], end, value)
   // Carried: the end it abuts moves too.
@@ -882,10 +871,6 @@ function holdSize(membrane, rect) {
   membrane.frame.height = Math.max(membrane.frame.height, Math.ceil(rect.height))
 }
 
-/** A side's spans as a template writes them: each with its end, the last running to the end of the side. */
-const writtenSpans = (spans) =>
-  spans.map(({ from: _, to, ...span }, index) => (index === spans.length - 1 ? span : { ...span, to }))
-
 /**
  * How far along its side a fold may go (`at`, low and high) with its mouth kept within the stretch it is in now
  * between the compartments docked inside along that side (see foldMouths). Where its mouth lies across one already,
@@ -923,7 +908,7 @@ function mouthRoom(pieces, fold, rect) {
  * @returns {Array<Object>|null}
  */
 export function moveFold(pieces, id, point, rects) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const fold = raw.find((each) => each.id === id)
   const rect = fold && rects.get(fold.membrane)
   if (!rect) return null
@@ -945,7 +930,7 @@ export function moveFold(pieces, id, point, rects) {
  * @returns {Array<Object>|null}
  */
 export function bendTube(pieces, id, point) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const tube = raw.find((each) => each.id === id)
   if (tube?.kind !== 'tube') return null
   if (point) tube.bends = [{ x: round(point.x), y: round(point.y) }]
@@ -961,7 +946,7 @@ export function bendTube(pieces, id, point) {
  * @returns {Array<Object>|null}
  */
 export function reverseTube(pieces, id) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const tube = raw.find((each) => each.id === id)
   if (tube?.kind !== 'tube') return null
   tube.ends = [tube.ends[1], tube.ends[0]]
@@ -982,7 +967,7 @@ export function reverseTube(pieces, id) {
  * @returns {Array<Object>|null} Null where it would join a compartment to itself.
  */
 export function reattachTube(pieces, id, end, compartment, flux) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const tube = raw.find((each) => each.id === id)
   if (tube?.kind !== 'tube' || tube.ends[1 - end] === compartment) return null
   tube.ends[end] = compartment
