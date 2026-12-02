@@ -79,15 +79,16 @@ MAP_WORKSPACE_RESULTS = """async () => {
   const vueFlowUrl = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@vue-flow_core.js'))
   const { useVueFlow } = await import(vueFlowUrl)
   const { nodes, edges } = useVueFlow('main-flow-editor')
-  const { resolveScope, buildScopedModel } = await importAppModule('/src/services/simulation/scopedModel.js')
+  const { resolveScope, scopedModelInputs } = await importAppModule('/src/services/simulation/scopedModel.js')
   const { buildVariableMapping, mappingKey } = await importAppModule('/src/services/simulation/variableMapping.js')
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
-  const { loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
   const scope = resolveScope(null, nodes.value, edges.value, [])
-  // buildScopedModel runs libCellML on this thread, which loads it only on demand.
+  // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
   const libcellml = await loadLibCellML()
-  const cellml = await buildScopedModel(scope, useLibraryStore()).text()
+  const inputs = scopedModelInputs(scope, useLibraryStore())
+  const cellml = await generateFlattenedModel(inputs.nodes, inputs.edges, useLibraryStore(), inputs.inspectionModules, inputs.options).text()
   const settings = { initialPoint: 0, startingPoint: 0, endingPoint: 1, pointInterval: 0.1 }
   const results = await (await whenLibOpenCORReady()).startSimulation({ cellml, settings }).promise
   const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
@@ -110,15 +111,17 @@ COMPARE_WITH_EXPORT = """async () => {
   const vueFlowUrl = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@vue-flow_core.js'))
   const { useVueFlow } = await import(vueFlowUrl)
   const { nodes, edges } = useVueFlow('main-flow-editor')
-  const { resolveScope, buildScopedModel } = await importAppModule('/src/services/simulation/scopedModel.js')
+  const { resolveScope, scopedModelInputs } = await importAppModule('/src/services/simulation/scopedModel.js')
   const { generateOmexArchive } = await importAppModule('/src/services/compress.js')
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
   const settings = __SETTINGS__
   const scope = resolveScope(null, nodes.value, edges.value, [])
-  // buildScopedModel runs libCellML on this thread, which loads it only on demand.
-  await (await importAppModule('/src/utils/cellml.js')).loadLibCellML()
-  const blob = buildScopedModel(scope, useLibraryStore())
+  // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
+  const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  await loadLibCellML()
+  const inputs = scopedModelInputs(scope, useLibraryStore())
+  const blob = generateFlattenedModel(inputs.nodes, inputs.edges, useLibraryStore(), inputs.inspectionModules, inputs.options)
   const inApp = await (await whenLibOpenCORReady()).startSimulation({ cellml: await blob.text(), settings }).promise
 
   const omex = await generateOmexArchive({ blob }, '{}', { simulationSettings: settings, plotConfig: {}, parameterScanConfig: {} },
