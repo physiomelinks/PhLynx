@@ -506,6 +506,7 @@ import {
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -1172,7 +1173,6 @@ function applyBulk(field, value) {
   bulkNote.value = `${done}${skip}.`
 }
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 // ── Species ─────────────────────────────────────────────────────────────────
 const speciesSuggestions = ref([])

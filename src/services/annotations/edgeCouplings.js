@@ -7,6 +7,7 @@
 
 import { findPort, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
 import { annotatedMatches, couplingsFromMatches, isLocatedNode } from './couple.js'
+import { plural } from '../../utils/text'
 
 const isManualCoupling = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
 const hasAnnotatedPorts = (node) => (node?.data?.ports ?? []).some(isAnnotatedPort)
@@ -138,5 +139,5 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
 export function drivenSummary(changed) {
   const switched = changed.filter((change) => change.kind === 'switched').length
   if (!switched) return null
-  return `${switched} connection${switched === 1 ? '' : 's'} now use${switched === 1 ? 's' : ''} annotation ports.`
+  return `${plural(switched, 'connection')} now use${switched === 1 ? 's' : ''} annotation ports.`
 }

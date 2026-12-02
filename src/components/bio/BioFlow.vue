@@ -622,6 +622,7 @@ import { BACKGROUND_DOTS, FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../../utils/
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { sanitiseName } from '../../utils/identifiers'
+import { plural, joinWithAnd } from '../../utils/text'
 
 const props = defineProps({
   /** Adds an instance of a library module with this bioView, and gives its node id (see WorkspaceView). */
@@ -2801,7 +2802,7 @@ function growthNote(ghosts) {
   const said = (type, one, many) => {
     const names = ghosts.filter((ghost) => ghost.type === type).map((ghost) => ghost.label)
     if (!names.length) return null
-    const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+    const listed = joinWithAnd(names)
     return `${listed} ${names.length > 1 ? many : one}`
   }
   const notes = [
@@ -3090,7 +3091,7 @@ async function onSkinLibraryFile(event) {
     notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
     return
   }
-  const count = `${library.skins.length} skin${library.skins.length === 1 ? '' : 's'}`
+  const count = plural(library.skins.length, 'skin')
   if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings), html: true })
   else notify.success({ title: `Loaded ${library.name}`, message: `${count} added to the Skin menus.` })
 }

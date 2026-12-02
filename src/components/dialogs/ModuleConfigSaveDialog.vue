@@ -50,6 +50,7 @@ import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
 
 import { moduleRefLabel } from '../../utils/namespaces'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -72,7 +73,7 @@ const choice = ref('new')
 const updateHint = computed(() => {
   const count = props.otherCount
   if (count === 0) return 'No other instances use it; instances added from it later take the change.'
-  return `Also changes the ${count} other instance${count !== 1 ? 's' : ''} using it, keeping their values.`
+  return `Also changes the ${plural(count, 'other instance')} using it, keeping their values.`
 })
 
 watch(

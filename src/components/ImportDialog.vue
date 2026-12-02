@@ -116,7 +116,7 @@
 
             <div v-if="field.limit" class="field-hint">
               <i class="pi pi-info-circle" />
-              Up to {{ field.limit }} file{{ field.limit === 1 ? '' : 's' }} allowed
+              Up to {{ plural(field.limit, 'file') }} allowed
             </div>
           </div>
         </div>
@@ -263,6 +263,7 @@ import {
 } from '../utils/namespaces'
 import { chooseTargetNamespace, configNamespace, planNamespaceImport } from '../services/import/namespaceImport'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   modelValue: Boolean,
@@ -987,7 +988,7 @@ function summarise(result) {
  * @param {boolean} [options.isSelection] - True for files picked with a field's Select button.
  */
 function importBatch(entries, options = {}) {
-  const text = `Sorting ${entries.length} file${entries.length === 1 ? '' : 's'}…`
+  const text = `Sorting ${plural(entries.length, 'file')}…`
   return withBusy(text, () =>
     withImportLock(async () => {
       try {

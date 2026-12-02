@@ -395,9 +395,9 @@
               <Tag v-if="parsedQuery.mode === 'var'" value="var" severity="secondary" rounded />
               <span v-if="matchCount !== null" class="search-match-count">
                 <template v-if="parsedQuery.mode === 'var'">
-                  {{ matchCount }} instance{{ matchCount !== 1 ? 's' : '' }}
+                  {{ plural(matchCount, 'instance') }}
                 </template>
-                <template v-else>{{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}</template>
+                <template v-else>{{ plural(matchCount, 'match', 'matches') }}</template>
               </span>
               <div v-if="matchCount >= 1" class="search-nav-buttons">
                 <Button
@@ -801,6 +801,7 @@ import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
 import { saveWithDialog, stripExtension } from '../utils/save'
+import { plural } from '../utils/text'
 
 const workspaceFileInput = ref(null)
 
@@ -923,17 +924,16 @@ const notifyMultiFileResults = (
 ) => {
   const succeeded = results.filter((r) => r.ok)
   const failed = results.length - succeeded.length
-  const fileWord = (n) => `${n} file${n !== 1 ? 's' : ''}`
 
   if (succeeded.length > 0 && failed === 0) {
-    notify.success({ title: successTitle, message: `Loaded from ${fileWord(succeeded.length)}.` })
+    notify.success({ title: successTitle, message: `Loaded from ${plural(succeeded.length, 'file')}.` })
   } else if (succeeded.length > 0) {
     notify.warning({
       title: partialTitle,
-      message: `Loaded from ${fileWord(succeeded.length)}. ${fileWord(failed)} failed.`,
+      message: `Loaded from ${plural(succeeded.length, 'file')}. ${plural(failed, 'file')} failed.`,
     })
   } else {
-    notify.error({ title: failTitle, message: `Failed to load all ${fileWord(failed)}.` })
+    notify.error({ title: failTitle, message: `Failed to load all ${plural(failed, 'file')}.` })
   }
 }
 
@@ -1312,19 +1312,17 @@ const loadCellMLData = async (
       if (componentCount > 0 && unitsCount > 0) {
         notify.success({
           title: 'CellML File Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} and ${unitsCount} unit${
-            unitsCount !== 1 ? 's' : ''
-          } from ${filename}.`,
+          message: `Loaded ${plural(componentCount, 'component')} and ${plural(unitsCount, 'unit')} from ${filename}.`,
         })
       } else if (componentCount > 0) {
         notify.success({
           title: 'CellML Components Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} from ${filename}.`,
+          message: `Loaded ${plural(componentCount, 'component')} from ${filename}.`,
         })
       } else if (unitsCount > 0) {
         notify.success({
           title: 'CellML Units Loaded',
-          message: `Loaded ${unitsCount} unit${unitsCount !== 1 ? 's' : ''} from ${filename}.`,
+          message: `Loaded ${plural(unitsCount, 'unit')} from ${filename}.`,
         })
       } else {
         notify.info({
@@ -1347,7 +1345,7 @@ const loadCellMLData = async (
     if (shouldNotify) {
       notify.error({
         title: 'CellML Load Error',
-        message: `${result.issues.length} issue${result.issues.length !== 1 ? 's' : ''} found in ${filename}.`,
+        message: `${plural(result.issues.length, 'issue')} found in ${filename}.`,
       })
     }
     console.error('CellML import issues:', result.issues)
@@ -1984,7 +1982,7 @@ async function onInstanceEditConfirm(save) {
   }
   notify.success({
     title: 'CellML Updated',
-    message: `Updated ${updatedCount} node${updatedCount !== 1 ? 's' : ''} to ${save.mathRef.split(':').pop()}.`,
+    message: `Updated ${plural(updatedCount, 'node')} to ${save.mathRef.split(':').pop()}.`,
   })
 }
 
@@ -2140,7 +2138,7 @@ function onOpenInspectionModuleDialog(module = null) {
 
 function handleCreateInspectionModule(payload) {
   const variableCount = payload.variables.length
-  const variableLabel = `${variableCount} variable${variableCount === 1 ? '' : 's'}`
+  const variableLabel = plural(variableCount, 'variable')
 
   if (payload.id) {
     inspectionModuleStore.updateModule(payload.id, payload)

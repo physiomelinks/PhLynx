@@ -243,6 +243,7 @@ import {
 } from '../../services/celldl/elementTable'
 import { isEmpty } from '../../utils/variables'
 import { notify } from '../../utils/notify'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   /** The tab's rows (buildElementTable). */
@@ -276,7 +277,6 @@ try {
 }
 
 // ── Toolbar ─────────────────────────────────────────────────────────────────
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 const chips = computed(() => {
   const list = []
   if (props.table.unsetCount) {

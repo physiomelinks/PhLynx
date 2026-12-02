@@ -10,6 +10,7 @@ import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { baseNameOf, fileSafeNamespace, flatFileNames, namespaceOfFileKey } from '../../utils/namespaces'
+import { listWithMore } from '../../utils/text'
 
 // CA adds this component when a heart has one venous input; it comes from CA's built-in BG modules.
 const ZERO_FLOW_MATH_REF = 'BG_modules.cellml:zero_flow'
@@ -25,9 +26,7 @@ const STANDARD = new Set(STANDARD_UNITS)
  * @returns {string}
  */
 export function listNamed(items) {
-  const named = items.slice(0, MAX_NAMED)
-  const more = items.length - named.length
-  return more > 0 ? `${named.join(', ')} and ${more} more` : named.join(', ')
+  return listWithMore(items, MAX_NAMED)
 }
 
 /**

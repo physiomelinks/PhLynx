@@ -91,7 +91,7 @@
                           severity="info"
                           rounded
                           class="mlc__badge"
-                          :value="`${card.modules?.length} module${card.modules?.length !== 1 ? 's' : ''}`"
+                          :value="plural(card.modules?.length, 'module')"
                         />
                         
                         <Button
@@ -211,6 +211,7 @@ import ModulePreviewDialog from './ModulePreviewDialog.vue'
 import { GHOST_MODULE_REF, NEW_MODULE_REF } from '../utils/constants.js'
 import { moduleRefLabel } from '../utils/namespaces'
 import { useNamespaceRename } from '../composables/useNamespaceRename'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   selectable: { type: Boolean, default: false },

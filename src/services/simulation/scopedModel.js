@@ -10,6 +10,7 @@ import { couplingUnitConflicts } from '../../utils/couplingUnits'
 import { getHandleId } from '../../utils/handles'
 import { HANDLE_VARIANT } from '../../utils/constants'
 import { isEmpty } from '../../utils/variables'
+import { plural } from '../../utils/text'
 
 /**
  * Resolves a selection of nodes into a scope. Edges with both ends selected are kept; edges with one
@@ -373,7 +374,6 @@ export function buildScopeSignature(scope, libraryStore) {
  */
 export function summariseScopeReport(report) {
   const variable = ({ nodeName, variableName }) => `"${nodeName}.${variableName}"`
-  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
   const errors = [
     ...report.errors,

@@ -28,6 +28,7 @@ import { reattachTube } from './moves.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
+import { joinWithAnd } from '../../../utils/text'
 
 /** The kinds of piece the palette offers, in its order. */
 export const PIECE_TILES = Object.freeze([
@@ -422,7 +423,7 @@ function resolveMembrane(scene, point) {
   }
   const group = topology.tubeGroupOf(target.id)
   const names = group.map((id) => shown(scene, scene.byId.get(id)))
-  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]
+  const listed = joinWithAnd(names)
   return {
     key: `membrane|enclose|${target.id}`,
     label: `Encloses ${listed}`,

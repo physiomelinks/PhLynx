@@ -259,6 +259,7 @@ import { useModuleConfigPrompt } from '../composables/useModuleConfigPrompt'
 import { useCouplingContext } from '../composables/useCouplingContext'
 import { usePortDrag } from '../composables/usePortDrag'
 import { useConnectionAutoscroll } from '../composables/useConnectionAutoscroll'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -665,7 +666,7 @@ async function handleConfirm() {
       const shown = payload.couplings.length
       const choice = await choose({
         header: 'Stored couplings differ',
-        message: `Replace the ${stored} stored coupling${stored === 1 ? '' : 's'} with the ${shown} shown (what export uses)?`,
+        message: `Replace the ${plural(stored, 'stored coupling')} with the ${shown} shown (what export uses)?`,
         severity: 'warning',
         acceptLabel: 'Replace',
         rejectLabel: 'Keep stored',

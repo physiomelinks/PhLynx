@@ -10,7 +10,7 @@
     <p v-else-if="!isReady" class="docs-search-results-status">Searching…</p>
     <template v-else>
       <p class="docs-search-results-status">
-        {{ results.length }} result{{ results.length !== 1 ? 's' : '' }}<template v-if="pageCount > 1">
+        {{ plural(results.length, 'result') }}<template v-if="pageCount > 1">
           across {{ pageCount }} pages</template
         >
       </p>
@@ -55,6 +55,7 @@ import { computed, ref, watchEffect } from 'vue'
 import { useDocsSearch } from '../../composables/useDocsSearch'
 import { docsPage } from '../../utils/docsMenu'
 import { sectionLocation } from '../../utils/docsSearch'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   query: { type: String, default: '' },

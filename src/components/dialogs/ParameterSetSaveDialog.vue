@@ -56,6 +56,7 @@ import { computed, ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -86,10 +87,10 @@ const updateHint = computed(() => {
   const files = props.ownerName || props.isOwn ? '' : ' Your files are not changed; exports write the updated set.'
   const count = props.otherCount
   if (count === 0) return `No other instances use it.${files}`
-  const instances = `the ${count} other instance${count !== 1 ? 's' : ''} using it`
+  const instances = `the ${plural(count, 'other instance')} using it`
   if (!props.changes.length) return `Also tags ${instances}, whose values already match.${files}`
   const values = props.changes.length
-  return `Also changes ${values} value${values !== 1 ? 's' : ''} on ${instances}, listed below.${files}`
+  return `Also changes ${plural(values, 'value')} on ${instances}, listed below.${files}`
 })
 
 watch(

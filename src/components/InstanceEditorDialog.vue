@@ -574,9 +574,7 @@
         <div
           v-if="siblingCount > 0"
           class="apply-all-checkbox"
-          :title="`Ticked, math changes also reach the ${siblingCount} other instance${
-            siblingCount !== 1 ? 's' : ''
-          } using ${componentName} from ${componentFile}. Unticked, this instance's math is saved as a new component. Parameter values only change here, and a change to ports or variable types asks first.`"
+          :title="`Ticked, math changes also reach the ${plural(siblingCount, 'other instance')} using ${componentName} from ${componentFile}. Unticked, this instance's math is saved as a new component. Parameter values only change here, and a change to ports or variable types asks first.`"
         >
           <Checkbox v-model="applyToAll" binary inputId="applyToAll" />
           <label for="applyToAll">
@@ -753,6 +751,7 @@ import {
   otherSetUsers,
 } from '../utils/parameters/instanceSet'
 import { parameterSetOptions, pickedRef } from '../utils/parameters/sets'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -1486,7 +1485,6 @@ const ISSUE_MATCHERS = {
 /** The CellDL tab's issues, as chips for the collapsed rail. */
 const celldlIssueChips = computed(() => {
   const { unsetCount, clashCount } = celldlTable.value
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
   return [
     unsetCount && { key: 'unset', kind: 'units', icon: 'pi-exclamation-circle', count: unsetCount, label: `${plural(unsetCount, 'row')} to set` },
     clashCount && { key: 'clash', kind: 'units', icon: 'pi-clone', count: clashCount, label: `${plural(clashCount, 'name')} clashing` },
@@ -1497,7 +1495,6 @@ const issueChips = computed(() => {
   if (isCelldlModule.value) return celldlIssueChips.value
   const rows = parameterRows.value
   const count = (fn) => rows.filter(fn).length
-  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   const missingUnits = count(ISSUE_MATCHERS.units)
   const missingValues = count(ISSUE_MATCHERS.values)
@@ -2304,7 +2301,6 @@ async function buildAnnotationText(mathRef, math, draft, onWarning) {
 async function confirmDroppedCouplings(save) {
   const dropped = await findDroppedCouplings(save)
   if (!dropped.couplings) return true
-  const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
   return confirm({
     header: 'Remove Couplings?',
     message: `Removes ${plural(dropped.couplings, 'coupling')} on ${plural(dropped.connections, 'connection')}.`,
@@ -2569,7 +2565,7 @@ async function handleMathOverwrite(name, { file = newComponentFile(), mathRef = 
   if (!applyToAll.value && sharedWith.length > 0) {
     const count = sharedWith.length
     const renamed = await promptComponentSaveAs(
-      `${count} other instance${count !== 1 ? 's' : ''} use${count !== 1 ? '' : 's'} ${name}. ` +
+      `${plural(count, 'other instance')} use${count !== 1 ? '' : 's'} ${name}. ` +
         'Name a new component for this instance’s math, or tick “Apply math changes to all” to change them all.',
       { file, isTaken: isSharedComponentNameTaken }
     )
@@ -2578,7 +2574,7 @@ async function handleMathOverwrite(name, { file = newComponentFile(), mathRef = 
   // Siblings switching to other existing math change too.
   const switching = mathRef !== props.mathRef && applyToAll.value ? siblings.value : []
   const count = new Set([...sharedWith, ...switching]).size
-  const affects = count > 0 ? ` This will affect ${count} other instance${count === 1 ? '' : 's'}.` : ''
+  const affects = count > 0 ? ` This will affect ${plural(count, 'other instance')}.` : ''
   const choice = await choose({
     header: 'Overwrite Math?',
     message: `"${name}" already exists.${affects} Overwrite it, or save your changes as a new component?`,

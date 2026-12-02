@@ -17,6 +17,7 @@ import {
   INSTANCE_PARAMETER_COMPONENT_NAMES,
   GLOBAL_PARAMETER_COMPONENT_NAMES,
 } from './constants.js'
+import { listWithMore } from './text'
 
 let _libcellml = null
 let libcellmlLoading = null
@@ -966,19 +967,6 @@ function ensurePublicInterface(variable) {
   variable.setInterfaceTypeByString('public')
 }
 
-/**
- * Joins the first items of a list for an error message, saying how many more there are.
- *
- * @param {string[]} items
- * @param {number} max - How many to show.
- * @param {string} [separator=', ']
- * @returns {string} e.g. `a, b and 3 more`.
- */
-function listWithMore(items, max, separator = ', ') {
-  const more = items.length > max ? ` and ${items.length - max} more` : ''
-  return `${items.slice(0, max).join(separator)}${more}`
-}
-
 function addVariableToParameterComponent(model, variable, parameterComponent, parameterData) {
   let sourceVar = parameterComponent.variableByName(parameterData.name)
 
@@ -1464,7 +1452,7 @@ export function generateFlattenedModel(
 
     if (unresolvedUnits.size) {
       const listed = [...unresolvedUnits].map(([name, users]) => `${name} (used by ${listWithMore([...users], 3)})`)
-      throw new Error(`Units no units file defines: ${listWithMore(listed, 3, '; ')}.`)
+      throw new Error(`Units no units file defines: ${listWithMore(listed, 3, { separator: '; ' })}.`)
     }
 
     // ----------------------------------

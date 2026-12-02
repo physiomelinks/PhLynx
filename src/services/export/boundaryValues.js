@@ -21,6 +21,7 @@ import { isBlank, isNumericLiteral } from '../../utils/variables'
 import { variableTypes } from '../../utils/multiport'
 import { portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
+import { joinWithAnd } from '../../utils/text'
 
 const keyOf = (nodeId, name) => `${nodeId}::${name}`
 // How a generated component computes a variable from its inputs, for messages.
@@ -31,8 +32,6 @@ const VALUE_TYPES = new Set([...VALUE_REQUIRED_TYPES, 'boundary_condition'])
 
 // How close two numbers, relative to the larger, must be to count as one value: 0.14 M × 1000 isn't exactly 140 mM.
 const RELATIVE_TOLERANCE = 1e-9
-const listedNames = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0])
-
 /**
  * Checks whether values given to equivalent variables agree. Numbers are compared as numbers, so 1 and 1.0 agree, and
  * values in different units are first converted to SI base units, so 140 mM and 0.14 M agree but 140 mM and 140 M
@@ -54,14 +53,14 @@ export function compareValues(entries, definitions = new Map()) {
   const values = entries.map(({ value }) => String(value ?? '').trim())
   if (!values.every(isNumericLiteral)) {
     if (new Set(values).size > 1) return result(false)
-    return mixedUnits ? result(false, `${listedNames(units.map((name) => name || 'no units'))} differ`) : result(true)
+    return mixedUnits ? result(false, `${joinWithAnd(units.map((name) => name || 'no units'))} differ`) : result(true)
   }
 
   let numbers = values.map(Number)
   if (mixedUnits) {
     const cache = new Map()
     const expansions = entries.map(({ units }) => resolveUnits(cleanName(units), definitions, cache))
-    const shown = listedNames(units.map((name) => name || 'no units'))
+    const shown = joinWithAnd(units.map((name) => name || 'no units'))
     if (expansions.some((expansion) => !expansion || expansion.affine)) return result(false, `${shown} can't be compared`)
     if (!expansions.every((expansion) => sameDimensions(expansion, expansions[0]))) {
       return result(false, `${shown} measure different things`)
@@ -285,7 +284,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     !drivenKeys.has(key) && row.type === 'variable' && (mathComputed.get(nodeId)?.has(row.name) ?? true)
   /** How many equations set a member: its own math's, and each generated component's. */
   const equationsOf = (member) => (equations.get(member.key)?.size ?? 0) + ownMath(member)
-  const listed = listedNames
+  const listed = joinWithAnd
   /** Compares members' values as numbers, in a common unit where their units differ. */
   const compare = (members) =>
     compareValues(

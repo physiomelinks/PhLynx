@@ -2,6 +2,7 @@ import { hoistEncapsulatedComponentsInBackground } from '../libcellml/cellmlImpo
 import { escapeHtml } from '../../utils/importBatch'
 import { notify } from '../../utils/notify'
 import { createMapSource, describeImportIssues, inlineUnitsImports } from './cellmlImports'
+import { plural } from '../../utils/text'
 
 /**
  * Inlines the units imports of CellML files loaded together, looking each import up among the
@@ -43,7 +44,7 @@ export async function resolveCellmlImports(files) {
   if (componentImports.length) {
     const lines = componentImports.map(
       ({ file, components }) =>
-        `${escapeHtml(file)}: ${components.length} imported component${components.length === 1 ? '' : 's'} left out`
+        `${escapeHtml(file)}: ${plural(components.length, 'imported component')} left out`
     )
     notify.info({
       title: 'Component Imports Not Supported Yet',

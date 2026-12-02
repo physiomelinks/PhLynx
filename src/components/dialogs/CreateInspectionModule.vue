@@ -83,7 +83,7 @@
             <div v-if="nodeSearchOpen && nodeSearch" class="search-suffix-content">
               <div class="search-suffix-header">
                 <span class="search-match-count">
-                  {{ matchingNodeOptions.length }} match{{ matchingNodeOptions.length !== 1 ? 'es' : '' }}
+                  {{ plural(matchingNodeOptions.length, 'match', 'matches') }}
                 </span>
               </div>
               <ul v-if="matchingNodeOptions.length > 0" class="search-match-list">
@@ -226,6 +226,7 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 
 import SanitisedInput from '../SanitisedInput.vue'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   modelValue: Boolean,

@@ -2,6 +2,8 @@
  * Checks a CellDL document has what the CellDL editor needs to open it, beyond the BG-RDF bg2cellml reads.
  */
 
+import { joinWithAnd } from '../../utils/text'
+
 /**
  * Finds the elements a CellDL document doesn't draw: those without an SVG element of their id, or whose group
  * is empty. The CellDL editor can't open such a document, though bg2cellml, which reads only its metadata,
@@ -29,7 +31,7 @@ export function undrawnElements(document, ids) {
  * @returns {{ message: string, severity: 'error', stage: 'diagram' }}
  */
 export function undrawnError(ids) {
-  const listed = ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${ids.at(-1)}` : ids[0]
+  const listed = joinWithAnd(ids)
   return {
     message: `The diagram has no drawing of ${listed}, so the CellDL editor can't open it`,
     severity: 'error',

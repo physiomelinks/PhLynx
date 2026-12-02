@@ -12,6 +12,7 @@ import { FLOW_IDS } from '../utils/constants'
 import { offsetEdgeData } from '../utils/edgeRoute'
 import { readFileAsText } from '../utils/misc'
 import { notify } from '../utils/notify'
+import { plural } from '../utils/text'
 
 /** How far right the workspace moves when a dropped file is added to it, clear of the new import. */
 const RESTORE_OFFSET_X = 1500
@@ -247,25 +248,24 @@ export function useCellmlDrop({
       const failed = results.length - succeeded.length
       const totalModules = succeeded.reduce((sum, r) => sum + r.moduleCount, 0)
       const totalUnits = succeeded.reduce((sum, r) => sum + r.unitsCount, 0)
-      const fileWord = (n) => `${n} file${n !== 1 ? 's' : ''}`
       const summary = [
-        totalModules > 0 ? `${totalModules} module${totalModules !== 1 ? 's' : ''}` : '',
-        totalUnits > 0 ? `${totalUnits} unit${totalUnits !== 1 ? 's' : ''}` : '',
+        totalModules > 0 ? plural(totalModules, 'module') : '',
+        totalUnits > 0 ? plural(totalUnits, 'unit') : '',
       ]
         .filter(Boolean)
         .join(' and ')
       if (succeeded.length > 0 && failed === 0) {
         notify.success({
           title: 'CellML Files Loaded',
-          message: `Loaded ${summary} from ${fileWord(succeeded.length)}.`,
+          message: `Loaded ${summary} from ${plural(succeeded.length, 'file')}.`,
         })
       } else if (succeeded.length > 0) {
         notify.warning({
           title: 'Partial Import',
-          message: `Loaded ${summary} from ${fileWord(succeeded.length)}. ${fileWord(failed)} failed.`,
+          message: `Loaded ${summary} from ${plural(succeeded.length, 'file')}. ${plural(failed, 'file')} failed.`,
         })
       } else {
-        notify.error({ title: 'Import Failed', message: `Failed to load all ${fileWord(failed)}.` })
+        notify.error({ title: 'Import Failed', message: `Failed to load all ${plural(failed, 'file')}.` })
       }
     }
 

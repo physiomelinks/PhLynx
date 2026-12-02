@@ -4,6 +4,7 @@ import { fileKeyFromPath } from './namespaces'
 import { normaliseConfig, parseMathRef } from './config'
 import { extensionOf } from './import'
 import { escapeHtml } from './html'
+import { plural, listWithMore } from './text'
 
 const MAX_LISTED = 5
 
@@ -156,13 +157,8 @@ export function providesMissingModule(configs, status) {
 
 export { escapeHtml }
 
-function pluralise(count, noun) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
 function formatList(items) {
-  const shown = items.slice(0, MAX_LISTED).map(escapeHtml).join(', ')
-  return items.length > MAX_LISTED ? `${shown} …and ${items.length - MAX_LISTED} more` : shown
+  return listWithMore(items.map(escapeHtml), MAX_LISTED, { more: ' …and ' })
 }
 
 /** Groups `{ name, reason }` items into one line per distinct reason. */
@@ -201,9 +197,9 @@ export function buildBatchSummary({
 }) {
   const lines = []
   const addedParts = []
-  if (placed.length) addedParts.push(pluralise(placed.length, 'file'))
+  if (placed.length) addedParts.push(plural(placed.length, 'file'))
   if (autoFill?.count) {
-    addedParts.push(`${pluralise(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
+    addedParts.push(`${plural(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
   }
   if (addedParts.length) lines.push(`Added ${addedParts.join(' and ')}.`)
 

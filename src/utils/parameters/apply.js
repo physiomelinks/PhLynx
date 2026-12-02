@@ -13,6 +13,7 @@ import { escapeHtml } from '../importBatch'
 import { applyParameterValues } from '../parameters'
 import { seedVariables } from './seed'
 import { otherSetUsers } from './instanceSet'
+import { plural, listWithMore } from '../text'
 
 /** Most names a report line lists. */
 const MAX_LISTED = 5
@@ -219,8 +220,7 @@ export const setApplyConfirmation = (paramRef, changes) => ({
  * @returns {string}
  */
 function listed(names) {
-  const shown = names.slice(0, MAX_LISTED).join(', ')
-  return names.length > MAX_LISTED ? `${shown} and ${names.length - MAX_LISTED} more` : shown
+  return listWithMore(names, MAX_LISTED)
 }
 
 /**
@@ -230,7 +230,7 @@ function listed(names) {
  * @returns {string}
  */
 const useLabel = ({ ref, nodeName, count }) =>
-  `${nodeName}${nodeName === ref ? '' : ` from ${ref}`} (${count} value${count === 1 ? '' : 's'})`
+  `${nodeName}${nodeName === ref ? '' : ` from ${ref}`} (${plural(count, 'value')})`
 
 /**
  * Says how many sets wait for the configs that link them to their math, and which.
@@ -273,7 +273,7 @@ export function buildParametersReport(results, links = [], applied = null) {
   if (linked.length) lines.push(`Parameter sets: ${listed(linked.map(({ mathRef, ref }) => `${ref} (${mathRef})`))}`)
   if (count) {
     const to = uses.length ? ` to ${listed(uses.map(useLabel))}` : ''
-    lines.push(`Applied ${count} value${count === 1 ? '' : 's'}${to}.`)
+    lines.push(`Applied ${plural(count, 'value')}${to}.`)
   }
   if (defaultOnly.length) {
     lines.push(`Library defaults only, as no instance of their math is named after them: ${listed(defaultOnly)}.`)

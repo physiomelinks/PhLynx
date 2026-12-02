@@ -112,6 +112,7 @@ import { useCelldlEditorHost } from '../../composables/useCelldlEditorHost'
 import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
 import { variableForElement } from '../../services/celldl/elements'
 import { issueItems } from '../../services/celldl/issues'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   /** The instance's variable rows, which an element's variable must have to be plotted. */
@@ -147,7 +148,6 @@ const liveState = computed(() => {
   return result.warnings.length ? 'warnings' : 'ok'
 })
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 const liveStatus = computed(() => {
   const result = live.result.value
