@@ -54,6 +54,7 @@ import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
 import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './moves.js'
+import { pushedClear } from './push.js'
 import { dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
@@ -551,17 +552,9 @@ function makeRoom(framed, rel, stood = rel) {
         const [rb, fb] = [rel.get(b.id), frames.get(b.id)]
         if (b === a || overlaps(fa, fb)) continue
         if (pushed.has(a.id)) {
-          const gap = {
-            x: Math.min(DOCK_CLEARANCE, fb.x - rightOf(fa)),
-            y: Math.min(DOCK_CLEARANCE, fb.y - bottomOf(fa)),
-          }
-          // As near as the other may come either way; it is in the way where it is nearer both ways.
-          const reach = { ...ra, width: ra.width + Math.max(0, gap.x), height: ra.height + Math.max(0, gap.y) }
-          if (!overlaps(reach, rb)) continue
-          const right = gap.x >= 0 ? rightOf(reach) - rb.x : Infinity
-          const down = gap.y >= 0 ? bottomOf(reach) - rb.y : Infinity
-          if (right === Infinity && down === Infinity) continue
-          rel.set(b.id, right <= down ? { ...rb, x: rb.x + right } : { ...rb, y: rb.y + down })
+          const clear = pushedClear(fa, ra, fb, rb, DOCK_CLEARANCE)
+          if (!clear) continue
+          rel.set(b.id, clear)
           pushed.add(b.id)
         } else {
           if (!overlaps(ra, rb)) continue
