@@ -64,7 +64,7 @@ import {
 } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { pushedClear } from './push.js'
-import { dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
+import { dockFormOf, dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
 /** The key a piece's place has in the view's layout. */
@@ -974,10 +974,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
    */
   const dockedInside = new Map()
   for (const compartment of ofKind('compartment')) {
-    const [first] = compartment.docks ?? []
-    if (!first || byId.get(first.on)?.kind !== 'membrane') continue
-    if (!compartment.docks.every((dock) => dock.face === 'inside' && dock.side && dock.on === first.on)) continue
-    dockedInside.set(first.on, [...(dockedInside.get(first.on) ?? []), compartment])
+    const { within } = dockFormOf(compartment, byId)
+    if (within) dockedInside.set(within, [...(dockedInside.get(within) ?? []), compartment])
   }
   /**
    * What each compartment docked inside a membrane takes of its cell, from the cell's corner, as big as `size`: where
@@ -1480,11 +1478,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
    * @returns {Object|null} Its rect; null for one docked outside, to a fold, or to more than one membrane.
    */
   function membraneWithin(compartment) {
-    const [first] = compartment.docks
-    const isWithin = compartment.docks.every(
-      (dock) => dock.face === 'inside' && dock.on === first.on && byId.get(dock.on)?.kind === 'membrane',
-    )
-    return isWithin ? (rects.get(first.on) ?? null) : null
+    const { within } = dockFormOf(compartment, byId)
+    return within ? (rects.get(within) ?? null) : null
   }
   /**
    * The gap between the wall of a fold a compartment is docked into and the side of a membrane it is docked out from,
@@ -1632,11 +1627,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     // face each other: just the gap between them.
     let rect = foldGap(compartment) ?? sideGap(compartment) ?? boxOf(parts)
     // A band out along whole top or bottom sides runs on past their ends, as a fluid over cells does.
-    const isBand =
-      face === 'outside' &&
-      sides.size === 1 &&
-      isAcross([...sides][0]) &&
-      compartment.docks.every((dock) => dock.side && dock.from === 0 && dock.to === 1)
+    const form = dockFormOf(compartment, byId)
+    const isBand = form.band && isAcross([...form.sides][0]) && form.whole
     if (isBand) rect = { ...rect, x: rect.x - BAND_OVERRUN, width: rect.width + 2 * BAND_OVERRUN }
     // Within a membrane: kept INNER_INSET in from all of it, as each dock's stretch runs on to the membrane at its
     // ends, and rounded where it reaches the membrane's corners as the membrane is.
@@ -1950,10 +1942,8 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const [dock] = docks
     const rect = rects.get(compartment.id)
     if (!dock.side || !rect) return null
-    const isSpread = docks.every(
-      (each) => each.side && each.face === 'outside' && byId.get(each.on)?.kind === 'membrane',
-    )
-    if (docks.length > 1 && (!isSpread || foldGap(compartment) || sideGap(compartment))) return null
+    const { spread } = dockFormOf(compartment, byId)
+    if (docks.length > 1 && (!spread || foldGap(compartment) || sideGap(compartment))) return null
     const edge = dock.face === 'outside' ? dock.side : OPPOSITE[dock.side]
     const { x, y } = middleOf(rect)
     if (edge === 'top') return { x, y: rect.y }

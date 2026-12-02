@@ -16,7 +16,7 @@ import {
 import { CELL_RADIUS, FOLD_MOUTH_HALF, NECK_MOUTH_HALF, foldPocket, foldPoint } from '../geometry.js'
 import { fluxBetween, isDefaultTubeName, splitSpans, tubeName } from './edits.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
-import { topologyOf } from './topology.js'
+import { dockFormOf, topologyOf } from './topology.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { clamp } from '../../../utils/misc.js'
@@ -507,7 +507,7 @@ export function reachTo(pieces, id, point, rects) {
   const docks = piece?.docks ?? []
   const [first] = docks
   if (!first?.side) return null
-  if (docks.length > 1 && !docks.every((dock) => dock.side && dock.face === 'outside')) return null
+  if (docks.length > 1 && !dockFormOf(piece, new Map(pieces.map((each) => [each.id, each]))).spread) return null
   const outs = docks
     .filter((dock) => dock.side === first.side)
     .map((dock) => {

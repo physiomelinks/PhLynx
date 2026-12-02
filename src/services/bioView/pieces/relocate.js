@@ -10,7 +10,7 @@ import { cutStretch, refluxTubes, rehomeLumens } from './edits.js'
 import { seenRect } from './layout.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
-import { dockShapeOf, isLumen, topologyOf } from './topology.js'
+import { dockFormOf, isLumen, topologyOf } from './topology.js'
 import { isAcross } from '../rects.js'
 import { clamp } from '../../../utils/misc.js'
 
@@ -280,21 +280,18 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const docks = compartment?.docks ?? []
   if (!docks.length) return null
   const name = nameOf?.(id) || compartment.label
-  const shape = dockShapeOf(compartment, byId)
+  const { shape, host, face, sides, band } = dockFormOf(compartment, byId)
   const holdsZones =
     shape === 'gap' || (shape === 'ring' && docks.some((dock) => isAcross(dock.side)))
   if (holdsZones && kind === 'zone') return null
   const holds = holdsZones ? 'can hold only process zones' : 'can’t hold other pieces'
-  const isOutside = docks.every((dock) => dock.face === 'outside')
-  const sides = new Set(docks.map((dock) => dock.side))
-  const hosts = new Set(docks.map((dock) => dock.on))
   const between = `${name} lies between what it is against, and ${holds}.`
   if (isLumen(compartment, byId)) return `${name} fills a fold, and can’t hold other pieces.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
-  if (!isOutside && docks.some((dock) => dock.face === 'outside')) return between
+  if (!face) return between
   // Along the same side of several cells it is a band over them, which reaches as far out as it needs to.
-  if (hosts.size > 1) return isOutside && sides.size === 1 ? null : between
-  if (isOutside && sides.size > 1) return `${name} runs round its cell, and ${holds}.`
+  if (!host) return band ? null : between
+  if (face === 'outside' && sides.size > 1) return `${name} runs round its cell, and ${holds}.`
   return null
 }
 
