@@ -17,6 +17,7 @@ import { parseMathRef } from '../utils/config'
 import { extractUnitDefinitions } from '../utils/units'
 import { unitsModelXml } from '../utils/unitExpression'
 import { parseXml } from '../utils/xmlDom'
+import { mathRefOf } from '../utils/namespaces'
 
 const STANDARD = new Set(STANDARD_UNITS)
 
@@ -66,7 +67,7 @@ export function newComponentGrouping(mathRef, { isDiagram = false } = {}) {
  */
 export function diagramSaveRef(mathRef, name = null) {
   if (!mathRef) return null
-  return `${newComponentGrouping(mathRef, { isDiagram: true })}:${name || parseMathRef(mathRef).componentName}`
+  return mathRefOf(newComponentGrouping(mathRef, { isDiagram: true }), name || parseMathRef(mathRef).componentName)
 }
 
 /**

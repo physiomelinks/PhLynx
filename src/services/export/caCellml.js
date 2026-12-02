@@ -9,7 +9,7 @@ import { combineComponentModelsInBackground } from '../libcellml/modelQueries'
 import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
-import { baseNameOf, fileSafeNamespace, flatFileNames, namespaceOfFileKey } from '../../utils/namespaces'
+import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey } from '../../utils/namespaces'
 import { listWithMore } from '../../utils/text'
 import { uniqueName } from '../../utils/identifiers'
 
@@ -139,7 +139,7 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
     if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(componentFile, componentName)
   }
 
-  const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => `${file}:${type}`))
+  const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => mathRefOf(file, type)))
   const missing = mathRefs.filter((mathRef) => !libraryStore.availableMath.has(mathRef))
   if (missing.length) throw new Error(`No math in the library for ${listNamed(missing)}.`)
 
@@ -149,7 +149,7 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
   const tagOf = (file) =>
     flatNames.get(file) === baseNameOf(file) ? groupingTag(baseNameOf(file)) : namespaceTag(namespaceOfFileKey(file))
   const renamedComponents = renameClashingComponents(typesByFile, tagOf)
-  const exportNames = new Map(renamedComponents.map(({ file, from, to }) => [`${file}:${from}`, to]))
+  const exportNames = new Map(renamedComponents.map(({ file, from, to }) => [mathRefOf(file, from), to]))
   const renames = new Map([...typesByFile.keys()].map((file) => [file, caModuleFileName(flatNames.get(file))]))
   const taken = new Map()
   for (const [file, name] of renames) {
@@ -157,7 +157,7 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
     taken.set(name, file)
   }
   for (const entry of moduleConfig) {
-    entry.component_type = exportNames.get(`${entry.component_file}:${entry.component_type}`) ?? entry.component_type
+    entry.component_type = exportNames.get(mathRefOf(entry.component_file, entry.component_type)) ?? entry.component_type
     entry.component_file = renames.get(entry.component_file)
   }
 
@@ -165,11 +165,11 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
   const usedUnits = new Set()
   const idRenames = new Map()
   for (const [file, types] of typesByFile) {
-    const refs = [...types].map((type) => `${file}:${type}`)
+    const refs = [...types].map((type) => mathRefOf(file, type))
     const { models: maths, idMaps } = uniqueComponentIds(refs.map((ref) => libraryStore.availableMath.get(ref)))
     refs.forEach((ref, i) => idMaps[i].size && idRenames.set(ref, idMaps[i]))
     maths.forEach((math) => unitsUsedBy(math).forEach((name) => usedUnits.add(name)))
-    const names = [...types].map((type) => exportNames.get(`${file}:${type}`))
+    const names = [...types].map((type) => exportNames.get(mathRefOf(file, type)))
     // The model's name can't hold "component": CA copies from the first line that does.
     files.set(renames.get(file), await combineComponentModelsInBackground('modules', maths, names))
   }

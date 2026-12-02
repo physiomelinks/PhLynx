@@ -110,6 +110,30 @@ export function moduleRefOf(moduleType, moduleSubtype, namespace = null) {
 }
 
 /**
+ * Builds a math ref: the file a component is in, and its name.
+ *
+ * @param {string} file - The file's library key.
+ * @param {string} component
+ * @returns {string} `file:component`.
+ */
+export function mathRefOf(file, component) {
+  return `${file}:${component}`
+}
+
+/**
+ * Splits a math ref into its file and component, at the last ':'. A file key never holds ':' (see fileKeyOf), nor
+ * does a CellML component name, so a ref PhLynx makes has only the one.
+ *
+ * @param {string} mathRef - `file:component`.
+ * @returns {{ file: string, component: string }|null} Null when either part is missing.
+ */
+export function splitMathRef(mathRef) {
+  const index = typeof mathRef === 'string' ? mathRef.lastIndexOf(':') : -1
+  if (index <= 0 || index === mathRef.length - 1) return null
+  return { file: mathRef.slice(0, index), component: mathRef.slice(index + 1) }
+}
+
+/**
  * The namespace a module ref is qualified by.
  *
  * @param {string} moduleRef

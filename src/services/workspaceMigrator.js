@@ -12,6 +12,7 @@ import { isBlank, isNumericLiteral } from '../utils/variables'
 import { analyzeMathXml } from './math/analyzeMath'
 import { getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
+import { mathRefOf } from '../utils/namespaces'
 
 function mergeVariables(oldData, nodeName, paramLookup) {
   const typeLookup = {}
@@ -111,7 +112,7 @@ function convertNode(node, newId, paramLookup, uidMap, moduleRefByConfig, connec
 
   const newData = {
     name: nodeName,
-    mathRef: `${sourceFile}:${componentName}`,
+    mathRef: mathRefOf(sourceFile, componentName),
     // Legacy nodes don't keep their module's type, so it is found from the config they were made from.
     moduleRef:
       moduleRefByConfig.get(legacyConfigKey(sourceFile, componentName, oldData.configIndex)) ?? `${moduleType}:${bcType}`,
@@ -264,7 +265,7 @@ function extractComponentsToMathRefs(availableModules) {
 
     if (result.xml && Array.isArray(result.xml)) {
       for (const component of result.xml) {
-        const mathRefKey = `${collection.filename}:${component.name}`
+        const mathRefKey = mathRefOf(collection.filename, component.name)
         newAvailableMath[mathRefKey] = component.math
       }
     }
@@ -298,7 +299,7 @@ function extractModulesToModuleRefs(availableModules) {
         const componentFile = config.module_file
         const componentName = config.module_type
 
-        const mathRef = `${componentFile}:${componentName}`
+        const mathRef = mathRefOf(componentFile, componentName)
         const moduleRef = uniqueModuleRef(`${moduleType}:${moduleSubtype}`, mathRef, (ref) => newAvailableModules[ref])
         moduleRefByConfig.set(legacyConfigKey(modules.sourceFile, modules.componentName, configIndex), moduleRef)
         if (newAvailableModules[moduleRef]) return

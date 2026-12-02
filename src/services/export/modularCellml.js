@@ -19,7 +19,7 @@ import { renameSidecar } from '../annotations/sidecarEdit'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { TURTLE_FORMAT, sidecarLocation } from './annotationsRdf'
 import { unitsFileLocation } from './omex'
-import { flatFileNames } from '../../utils/namespaces'
+import { flatFileNames, mathRefOf } from '../../utils/namespaces'
 import { childElements, elementsWithId, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { uniqueName } from '../../utils/identifiers'
 
@@ -107,7 +107,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
     const names = [...maths.keys()]
     const { models, idMaps } = uniqueComponentIds([...maths.values()])
     files.push({ location: folder + location, text: moduleFile(location, models, flatUnits, names, units) })
-    for (const [i, name] of names.entries()) await addSidecar(`${componentFile}:${name}`, `${location}:${name}`, idMaps[i])
+    for (const [i, name] of names.entries()) await addSidecar(mathRefOf(componentFile, name), mathRefOf(location, name), idMaps[i])
   }
   for (const { name, componentFile, componentName } of sharedInstances) {
     imports.set(name, { href: locationOf.get(componentFile), componentRef: componentName })
@@ -116,7 +116,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
     const location = claim(`${source.componentName}_${source.name}`)
     files.push({ location: folder + location, text: moduleFile(location, [source.xml], flatUnits, [source.componentName], units) })
     imports.set(source.name, { href: location, componentRef: source.componentName })
-    await addSidecar(source.mathRef, `${location}:${source.componentName}`)
+    await addSidecar(source.mathRef, mathRefOf(location, source.componentName))
   }
 
   const main = mainModel(flatDoc, imports, units)

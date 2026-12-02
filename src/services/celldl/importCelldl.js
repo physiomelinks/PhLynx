@@ -5,6 +5,7 @@
 import { CELLDL_USER_MODULES_FILE, PROTECTED_MATH_REFS } from '../../utils/constants.js'
 import { parseMathRef } from '../../utils/config.js'
 import { cleanName, getUniqueName } from '../../utils/identifiers.js'
+import { mathRefOf } from '../../utils/namespaces.js'
 import { groupingUnitsAfterSave } from '../userModules.js'
 import { convertCelldl, knownUnitsForModule } from './convert.js'
 import { mintDocumentUri } from './documentUri.js'
@@ -29,7 +30,7 @@ export function celldlImportNames(filename, libraryStore) {
   const componentName = getUniqueName(cleanName(stem) || 'celldl', {
     has: (name) => taken.has(name.toLowerCase()),
   })
-  return { componentName, mathRef: `${CELLDL_USER_MODULES_FILE}:${componentName}` }
+  return { componentName, mathRef: mathRefOf(CELLDL_USER_MODULES_FILE, componentName) }
 }
 
 /**

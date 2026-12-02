@@ -130,6 +130,7 @@ import { useHandleManagement } from '../composables/useHandleManagement'
 import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 
 import '../assets/vueflownode.css'
+import { splitMathRef } from '../utils/namespaces'
 
 const { id: flowId, addEdges, edges, removeEdges, updateNodeData, updateNodeInternals, nodes, viewport } = useVueFlow()
 // A ghost handle is previewed as active from the press that starts a connection; vue-flow starts one, and ends it
@@ -177,9 +178,9 @@ function openInstanceEditor(defaultTab = 'parameters') {
 }
 
 // Computed, so the card follows a save that moves the node to new math.
-const componentName = computed(() => props.data.mathRef.split(':')[1])
+const componentName = computed(() => splitMathRef(props.data.mathRef)?.component)
 
-const mathFile = computed(() => props.data.mathRef.split(':')[0])
+const mathFile = computed(() => splitMathRef(props.data.mathRef)?.file)
 
 // The node stores a category key; the active theme decides its colour (none when the theme lacks it).
 const categoryStyle = computed(() => themeCategoryStyle(nodeThemeStore.activeTheme, props.data.domainType))

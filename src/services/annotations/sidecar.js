@@ -19,6 +19,7 @@ import {
   isFlowProperty,
   splitSubject,
 } from './iris.js'
+import { splitMathRef, mathRefOf } from '../../utils/namespaces'
 
 export const SIDECAR_BASE_IRI = 'https://phlynx.invalid/modules/'
 
@@ -223,7 +224,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
   const warnings = []
   const warn = (subject, message) => warnings.push(subject ? { subject, message } : { message })
 
-  const [expectedFile, expectedComponent] = mathRef ? mathRef.split(':') : [null, null]
+  const { file: expectedFile = null, component: expectedComponent = null } = splitMathRef(mathRef) ?? {}
   const named = graph.subjectsOf().filter((term) => term.termType === 'NamedNode')
   const parts = new Map(named.map((term) => [term.value, splitSubject(term.value)]))
 
@@ -243,7 +244,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
 
   const file = componentSubject ? parts.get(componentSubject.value).file : expectedFile
   const componentName = componentSubject ? parts.get(componentSubject.value).fragment : expectedComponent
-  const resolvedMathRef = mathRef ?? (file && componentName ? `${file}:${componentName}` : null)
+  const resolvedMathRef = mathRef ?? (file && componentName ? mathRefOf(file, componentName) : null)
   if (expectedFile && file && file !== expectedFile) {
     warn(componentSubject?.value, `The component's file '${file}' is not '${expectedFile}'.`)
   }

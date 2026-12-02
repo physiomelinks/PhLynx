@@ -18,6 +18,7 @@ import {
 } from '../../utils/constants'
 import { isNumericLiteral } from '../../utils/variables'
 import { tryParseXml } from '../../utils/xmlDom'
+import { mathRefOf } from '../../utils/namespaces'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -291,7 +292,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     }
     
     const moduleRef = `${compName}:${cellmlModuleSubtype}`
-    const mathRef = `${componentFile}:${compName}`
+    const mathRef = mathRefOf(componentFile, compName)
 
     // C. Build Vue Flow Node
     nodes.push({
