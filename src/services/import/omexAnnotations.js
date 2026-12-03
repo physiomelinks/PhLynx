@@ -9,7 +9,7 @@ import {
   RDF_XML_FORMAT,
   TURTLE_FORMAT,
   mathRefFromSidecarLocation,
-} from '../export/annotationsRdf.js'
+} from '../annotations/archiveLocations.js'
 import { variableNamesOf } from '../annotations/nodeData.js'
 import { reconcileAnnotatedPorts } from '../annotations/ports.js'
 

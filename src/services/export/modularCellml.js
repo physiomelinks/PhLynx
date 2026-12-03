@@ -17,7 +17,7 @@ import {
 import { parseMathRef } from '../../utils/config'
 import { renameSidecar } from '../annotations/sidecarEdit'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
-import { TURTLE_FORMAT, sidecarLocation } from './annotationsRdf'
+import { TURTLE_FORMAT, sidecarLocation } from '../annotations/archiveLocations'
 import { unitsFileLocation } from './omexManifest'
 import { flatFileNames, mathRefOf } from '../../utils/namespaces'
 import { childElements, elementsWithId, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'

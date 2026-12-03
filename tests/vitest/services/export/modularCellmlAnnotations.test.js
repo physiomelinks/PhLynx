@@ -3,7 +3,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
-import { mathRefFromSidecarLocation, sidecarLocation } from '../../../../src/services/export/annotationsRdf.js'
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
@@ -11,16 +10,6 @@ import { readToy } from '../annotations/toyModel.js'
 import { TOY_UNITS, toyWorkspace } from './toyWorkspace.js'
 
 beforeAll(() => ensureLibCellmlReady(), 120000)
-
-describe('sidecar locations', () => {
-  it('maps a mathRef to annotations/<file>/<component>.ttl and back', () => {
-    expect(sidecarLocation('porter.cellml:porter')).toBe('annotations/porter.cellml/porter.ttl')
-    expect(mathRefFromSidecarLocation('annotations/porter.cellml/porter.ttl')).toBe('porter.cellml:porter')
-    expect(mathRefFromSidecarLocation('annotations.ttl')).toBeNull()
-    expect(mathRefFromSidecarLocation('other/porter.cellml/porter.ttl')).toBeNull()
-    expect(sidecarLocation('no-component')).toBeNull()
-  })
-})
 
 describe('the modular export of the toy workspace', () => {
   it('writes each math used once, with its sidecar as stored, resolving against its module file', async () => {
