@@ -60,4 +60,25 @@ describe('useMacroGenerator', () => {
     expect(edges.value).toHaveLength(1)
     expect(edges.value[0].data).toEqual({})
   })
+
+  it("gives each copy its own variables, ports and handles, so changing one copy's leaves the others' alone", () => {
+    const data = {
+      name: 'a',
+      variables: [{ name: 'v', value: '1' }],
+      ports: [{ label: 'p', variables: ['v'] }],
+      handles: [{ id: 'h', slot: 0 }],
+    }
+    const macro = { flow: { nodes: [{ id: 'a', type: 'moduleNode', position: { x: 0, y: 0 }, data }], edges: [] }, repeatCount: 2 }
+
+    useMacroGenerator().processMacroGeneration(macro)
+    const [first, second] = nodes.value
+    first.data.variables[0].value = '2'
+    first.data.ports[0].variables.push('w')
+    first.data.handles[0].slot = 3
+
+    expect(second.data.variables).toEqual([{ name: 'v', value: '1' }])
+    expect(second.data.ports).toEqual([{ label: 'p', variables: ['v'] }])
+    expect(second.data.handles).toEqual([{ id: 'h', slot: 0 }])
+    expect(data.variables[0].value).toBe('1')
+  })
 })

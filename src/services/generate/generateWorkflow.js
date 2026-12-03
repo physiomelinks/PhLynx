@@ -2,6 +2,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { useWorkspaceAppearanceStore } from '../../stores/workspaceAppearanceStore'
 import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
 import { getUniqueName } from '../../utils/identifiers'
+import { detachReactivity } from '../../utils/reactivity'
 
 // Helper to get the bounding width of the macro graph
 function getGraphWidth(nodes) {
@@ -100,8 +101,9 @@ export function useMacroGenerator() {
 
         newNodes.push({
           id: newId,
+          // A copy of its own: Vue Flow keeps a node's data as given, so copies would otherwise share its arrays.
           data: {
-            ...node.data,
+            ...detachReactivity(node.data),
             name: finalName,
           },
           type: node.type,
