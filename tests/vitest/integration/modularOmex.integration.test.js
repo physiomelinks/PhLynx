@@ -6,7 +6,7 @@ import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { generateOmexArchive } from '../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../src/services/export/omex.js'
 import { buildModularModel } from '../../../src/services/export/modularCellml.js'
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'

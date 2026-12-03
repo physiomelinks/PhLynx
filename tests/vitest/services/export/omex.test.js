@@ -2,12 +2,13 @@ import JSZip from 'jszip'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import { buildOpenCorUrl, generateOmexArchive, OPENCOR_URL_LIMIT } from '../../../src/services/compress.js'
-import { buildSimulationJson, SIM_STEPS } from '../../../src/services/export/simulation.js'
-import { rehydrateSimulationConfig } from '../../../src/services/import/simulation.js'
+import { buildOpenCorUrl, OPENCOR_URL_LIMIT } from '../../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
+import { buildSimulationJson, SIM_STEPS } from '../../../../src/services/export/simulation.js'
+import { rehydrateSimulationConfig } from '../../../../src/services/import/simulation.js'
 
 const omexStore = vi.hoisted(() => ({ preservedExtras: [] }))
-vi.mock('../../../src/stores/omexStore.js', () => ({
+vi.mock('../../../../src/stores/omexStore.js', () => ({
   useOmexStore: () => omexStore,
 }))
 

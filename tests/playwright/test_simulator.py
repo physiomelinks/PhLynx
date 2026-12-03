@@ -113,7 +113,7 @@ COMPARE_WITH_EXPORT = """async () => {
   const { useVueFlow } = await import(vueFlowUrl)
   const { nodes, edges } = useVueFlow('main-flow-editor')
   const { resolveScope, scopedModelInputs } = await importAppModule('/src/services/simulation/scopedModel.js')
-  const { generateOmexArchive } = await importAppModule('/src/services/compress.js')
+  const { generateOmexArchive } = await importAppModule('/src/services/export/omex.js')
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
   const settings = __SETTINGS__

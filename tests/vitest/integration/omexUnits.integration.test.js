@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'
-import { generateOmexArchive } from '../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../src/services/export/omex.js'
 import { importOmexFile, registerArchiveUnits } from '../../../src/services/import/omex.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../src/utils/cellml.js'

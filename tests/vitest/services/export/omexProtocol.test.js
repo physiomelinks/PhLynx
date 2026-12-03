@@ -2,10 +2,10 @@ import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { generateOmexArchive } from '../../../src/services/compress.js'
-import { useOmexStore } from '../../../src/stores/omexStore.js'
-import { useProtocolStore } from '../../../src/stores/protocolStore.js'
-import { BASELINE_SIMULATION_SETTINGS } from '../../../src/utils/constants.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
+import { useOmexStore } from '../../../../src/stores/omexStore.js'
+import { useProtocolStore } from '../../../../src/stores/protocolStore.js'
+import { BASELINE_SIMULATION_SETTINGS } from '../../../../src/utils/constants.js'
 
 const DOCUMENT = { protocol_info: { pre_times: [0], sim_times: [[1]], params_to_change: { 'soma_SN/g_M': [[0.01]] } }, data_items: [] }
 
