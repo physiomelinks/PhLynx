@@ -21,6 +21,7 @@ import { tryParseXml } from '../../utils/xmlDom'
 import { mathRefOf } from '../../utils/namespaces'
 import { unionFind } from '../../utils/unionFind'
 import { edgeIdBetween } from '../../utils/edges'
+import { cyrb53 } from '../../utils/misc'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -310,8 +311,9 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     throw new Error(`Failed to parse CellML XML: ${error}`)
   }
 
-  const randomStr = Math.random().toString(36).slice(2, 11)
-  const cellmlModuleSubtype = `cellml_import_${randomStr}`
+  // Named from the file's name and content, so importing the same file again gives the same subtype (and reuses its
+  // modules), while another file, even of the same name, gets its own.
+  const cellmlModuleSubtype = `cellml_import_${cyrb53(`${componentFile}\n${cellmlContent}`).toString(36)}`
 
   const { excludedComponents, excludedVarNames, parameterComponents } = readEnvironment(doc)
   const { variableInfo, ownedVars, constantValues } = readComponents(doc)
