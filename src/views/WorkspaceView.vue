@@ -683,6 +683,7 @@ import { useOmexStore } from '../stores/omexStore'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 
 import { importOmexFile, extractOmexArchive, readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
+import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
 import { withAnnotationData } from '../services/annotations/nodeData'
 import { drivenSummary } from '../services/annotations/edgeCouplings'
@@ -1681,21 +1682,28 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
         libraryStore.assignGlobalConstant(name, value, units, data_reference)
       }
     }
-  } else if (result.files?.moduleConfig) {
-    // Second best scenario: if we don't have a flow snapshot, we can still load the CellML file and module configuration to build the workspace.
-    const moduleConfigFile = archive.file(result.files.moduleConfig)
-    console.warn('------------------------------------------')
-    console.warn(
-      'This case is not fully implemented yet, but we will load the CellML file but the module configuration is not currently used to build the workspace.'
-    )
-    console.warn('moduleConfigFile', moduleConfigFile)
-    const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
-    const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
-    await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
-    const parameters = await loadParametersFromCellMLInBackground(importedCellml)
-    if (!(await loadFromCellML(cellmlPayload, result.files.cellml))) {
-      throw new Error(`${result.files.cellml} has no modules to place.`)
+  } else if (result.files?.study) {
+    // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
+    // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
+    const study = await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
+    await registerStudyLibrary(study, {
+      loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
+      libraryStore,
+      defaultParameters: defaultParametersStore,
+    })
+    await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
+    if (study.parameters) {
+      // The study's globals win over those the parameterisations seeded, without asking.
+      for (const [name, { value, units, data_reference }] of study.parameters.globals) {
+        libraryStore.assignGlobalConstant(name, value, units, data_reference, true)
+      }
+      const applied = await loadParametersData({ ...study.parameters, globals: new Map() }, study.parametersName, {
+        notify: false,
+        record: false,
+      })
+      study.warnings.push(...(applied.warnings ?? []))
     }
+    if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
   } else {
     // Last, and not great, scenario: if we don't have a flow snapshot or module configuration, we can still load the CellML file to build the workspace.
     const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
