@@ -190,6 +190,38 @@ export function extractUnitDefinitions(modelXml) {
   return definitions
 }
 
+/**
+ * Closes a list of units names over their definitions: each name found, then each units those are defined in
+ * terms of, and so on.
+ *
+ * @param {Iterable<string>} names - Where to start.
+ * @param {(name: string) => Array<{ units: string }>|undefined} lookup - A name's definition parts; undefined
+ *   when it has none to give.
+ * @param {object} [options]
+ * @param {(name: string) => boolean} [options.skip] - Names not to look up or follow, such as built-in units.
+ * @param {boolean} [options.depthFirst=false] - Follow the last name found first rather than the first; the order
+ *   decides the order of the definitions found.
+ * @returns {{ units: Map<string, Array<Object>>, missing: string[] }} The definitions found, in the order found, and
+ *   the names `lookup` had none for, in the order met.
+ */
+export function closeUnits(names, lookup, { skip = () => false, depthFirst = false } = {}) {
+  const units = new Map()
+  const missing = []
+  const pending = [...names]
+  while (pending.length) {
+    const name = depthFirst ? pending.pop() : pending.shift()
+    if (units.has(name) || missing.includes(name) || skip(name)) continue
+    const parts = lookup(name)
+    if (!parts) {
+      missing.push(name)
+      continue
+    }
+    units.set(name, parts)
+    pending.push(...parts.map((part) => part.units))
+  }
+  return { units, missing }
+}
+
 /** Splits a multiplier into an exact power of ten, when it is one, and what's left. */
 function splitPowerOfTen(multiplier) {
   const power = Math.round(Math.log10(Math.abs(multiplier)))

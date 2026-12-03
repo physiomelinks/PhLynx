@@ -14,7 +14,7 @@ import {
 } from '../utils/constants'
 import { getCellmlAttributeNode } from '../utils/cellml'
 import { parseMathRef } from '../utils/config'
-import { extractUnitDefinitions } from '../utils/units'
+import { closeUnits, extractUnitDefinitions } from '../utils/units'
 import { unitsModelXml } from '../utils/unitExpression'
 import { parseXml } from '../utils/xmlDom'
 import { mathRefOf } from '../utils/namespaces'
@@ -113,19 +113,13 @@ export function unitsUsedBy(math) {
 export function keptGroupingUnits(libraryStore, mathRef) {
   const { componentFile } = parseMathRef(mathRef)
   const entry = libraryStore.availableUnits.find((file) => file.componentFile === componentFile)
-  const kept = new Map()
-  if (!entry) return kept
+  if (!entry) return new Map()
   const definitions = extractUnitDefinitions(entry.model)
-  const pending = []
+  const used = []
   for (const [ref, math] of libraryStore.availableMath) {
-    if (ref !== mathRef && parseMathRef(ref).componentFile === componentFile) pending.push(...unitsUsedBy(math))
+    if (ref !== mathRef && parseMathRef(ref).componentFile === componentFile) used.push(...unitsUsedBy(math))
   }
-  while (pending.length) {
-    const name = pending.pop()
-    if (kept.has(name) || !definitions.has(name)) continue
-    kept.set(name, definitions.get(name))
-    pending.push(...definitions.get(name).map((part) => part.units))
-  }
+  const { units: kept } = closeUnits(used, (name) => definitions.get(name), { depthFirst: true })
   return kept
 }
 

@@ -8,6 +8,7 @@ import { uniqueComponentIds } from '../../utils/cellml'
 import { combineComponentModelsInBackground } from '../libcellml/modelQueries'
 import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'
+import { closeUnits } from '../../utils/units'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey } from '../../utils/namespaces'
 import { compareText, listWithMore } from '../../utils/text'
@@ -176,21 +177,12 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
 
   // Units are defined in terms of other units, which the file needs too.
   const definitions = libraryStore.unitDefinitions
-  const units = new Map()
-  const missingUnits = []
   // CA's generated glue components use these whatever the components use, when they're defined.
-  const pending = [...usedUnits, ...CA_GLUE_UNITS.filter((name) => definitions.has(name))]
-  while (pending.length) {
-    const name = pending.shift()
-    if (units.has(name) || STANDARD.has(name) || missingUnits.includes(name)) continue
-    const parts = definitions.get(name)
-    if (!parts) {
-      missingUnits.push(name)
-      continue
-    }
-    units.set(name, parts)
-    pending.push(...parts.map((part) => part.units))
-  }
+  const { units, missing: missingUnits } = closeUnits(
+    [...usedUnits, ...CA_GLUE_UNITS.filter((name) => definitions.has(name))],
+    (name) => definitions.get(name),
+    { skip: (name) => STANDARD.has(name) }
+  )
   files.set(`${fileName}_units.cellml`, unitsModelXml(units, 'units'))
 
   return { files, missingUnits, renamedComponents, idRenames }

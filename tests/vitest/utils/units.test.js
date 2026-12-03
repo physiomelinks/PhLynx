@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { STANDARD_UNITS } from '../../../src/utils/constants'
 import { processCellMLData } from '../../../src/utils/cellml'
 import { areUnitsModelsEquivalent, expandUnits, extractUnitDefinitions, formatUnitExpansion } from '../../../src/utils/units'
-import { unitSuggestions } from '../../../src/utils/units'
+import { closeUnits, unitSuggestions } from '../../../src/utils/units'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 const NAMES = ['millivolt', 'millisecond', 'mV_per_ms', 'mV', 'mL_per_s', 'second', 'per_second']
@@ -367,5 +367,38 @@ describe('areUnitsModelsEquivalent', () => {
   it('tells apart different definitions', () => {
     expect(areUnitsModelsEquivalent(A, B.replace('exponent="-1"', 'exponent="-2"'))).toBe(false)
     expect(areUnitsModelsEquivalent(A, null)).toBe(false)
+  })
+})
+
+describe('closeUnits', () => {
+  const definitions = new Map([
+    ['a', [{ units: 'b' }, { units: 'c' }]],
+    ['b', [{ units: 'd' }]],
+    ['c', [{ units: 'second' }]],
+    ['d', []],
+  ])
+  const lookup = (name) => definitions.get(name)
+
+  it('follows each definition to the units it is made of, breadth first by default', () => {
+    const { units, missing } = closeUnits(['a'], lookup, { skip: (name) => name === 'second' })
+    expect([...units.keys()]).toEqual(['a', 'b', 'c', 'd'])
+    expect(missing).toEqual([])
+  })
+
+  it('follows the last units found first when asked', () => {
+    const { units } = closeUnits(['a'], lookup, { skip: (name) => name === 'second', depthFirst: true })
+    expect([...units.keys()]).toEqual(['a', 'c', 'b', 'd'])
+  })
+
+  it('lists the names it has no definition for once each, in the order met', () => {
+    const { units, missing } = closeUnits(['x', 'a', 'x'], lookup)
+    expect([...units.keys()]).toEqual(['a', 'b', 'c', 'd'])
+    expect(missing).toEqual(['x', 'second'])
+  })
+
+  it('neither looks up nor follows a skipped name', () => {
+    const looked = []
+    closeUnits(['a'], (name) => (looked.push(name), lookup(name)), { skip: (name) => name === 'b' })
+    expect(looked).toEqual(['a', 'c', 'second'])
   })
 })
