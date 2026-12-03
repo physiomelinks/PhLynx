@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     getMathAnalysis: 'analysis',
     getMathDefaults: 'defaults',
   },
-  history: { startBatch: vi.fn(), endBatch: vi.fn() },
   order: [],
 }))
 
@@ -26,7 +25,6 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
   useVueFlow: () => ({ nodes: mocks.currentNodes, addNodes: mocks.addNodes }),
 }))
 vi.mock('../../../src/stores/libraryStore', () => ({ useLibraryStore: () => mocks.store }))
-vi.mock('../../../src/stores/historyStore', () => ({ useFlowHistoryStore: () => mocks.history }))
 vi.mock('../../../src/utils/notify', () => ({ notify: mocks.notify }))
 vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: mocks.trackEvent }) }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({
@@ -89,7 +87,7 @@ describe('useLoadFromCellML', () => {
     expect(mocks.useWorkflowLayout).toHaveBeenCalledWith({ fitViewParams })
   })
 
-  it('registers modules, builds instance refs from edges, adds nodes in a history batch and lays out', async () => {
+  it('registers modules, builds instance refs from edges, arms the layout, then adds nodes', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     const a = mod('a')
     const b = mod('b')
@@ -108,8 +106,6 @@ describe('useLoadFromCellML', () => {
       mocks.order.push('layout-start')
     })
     mocks.addNodes.mockImplementation(() => mocks.order.push('addNodes'))
-    mocks.history.startBatch.mockImplementation(() => mocks.order.push('start'))
-    mocks.history.endBatch.mockImplementation(() => mocks.order.push('end'))
 
     await loadFromCellML(payload, 'model.cellml')
 
@@ -128,7 +124,7 @@ describe('useLoadFromCellML', () => {
     )
     expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, null)
     expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
-    expect(mocks.order).toEqual(['layout-start', 'start', 'addNodes', 'end'])
+    expect(mocks.order).toEqual(['layout-start', 'addNodes'])
     expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
       category: 'CellML',
       action: 'load_from_cellml_connections',
@@ -315,7 +311,7 @@ describe('useLoadFromCellML', () => {
     expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
   })
 
-  it('ends the history batch even when addNodes throws, and rethrows for the caller to report', async () => {
+  it('rethrows for the caller to report when addNodes throws', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.addNodes.mockImplementation(() => {
       throw new Error('boom')
@@ -325,8 +321,6 @@ describe('useLoadFromCellML', () => {
       loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'f')
     ).rejects.toThrow('boom')
 
-    expect(mocks.history.startBatch).toHaveBeenCalledTimes(1)
-    expect(mocks.history.endBatch).toHaveBeenCalledTimes(1)
     expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.trackEvent).not.toHaveBeenCalled()
   })

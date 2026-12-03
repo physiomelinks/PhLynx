@@ -1,12 +1,10 @@
 import { useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
-import { useFlowHistoryStore } from '../stores/historyStore'
 import { notify } from '../utils/notify'
 import { useGtm } from './useGtm'
-import { useClearWorkspace } from '../composables/useClearWorkspace'
-import { buildWorkflowGraph, leftOutConnectionsNotice } from '../services/import/buildWorkflow'
-import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
-import { useWorkflowLayout } from './useWorkflowLayout'
+import { useClearWorkspace } from './useClearWorkspace'
+import { buildWorkflowGraph } from '../services/import/buildWorkflow'
+import { usePlaceWorkflow } from './usePlaceWorkflow'
 import { PARAMETER_COMPONENT_NAMES } from '../utils/constants'
 
 function applyParameterTypes(mod, parameterData) {
@@ -44,12 +42,11 @@ function applyParameterTypes(mod, parameterData) {
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options applied after layout.
  */
 export function useLoadFromCellML({ fitViewParams } = {}) {
-  const { nodes: currentNodes, addNodes } = useVueFlow()
+  const { nodes: currentNodes } = useVueFlow()
   const store = useLibraryStore()
-  const appearanceStore = useWorkspaceAppearanceStore()
   const { trackEvent } = useGtm()
   const { clearWorkspace } = useClearWorkspace()
-  const { prepareLayout } = useWorkflowLayout({ fitViewParams })
+  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams })
 
   /**
    * Replaces the workspace with the modules and connections parsed from a CellML file, or adds them beside it.
@@ -128,23 +125,9 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
       store.getMathDefaults
     )
 
-    const layoutPromise = prepareLayout(
-      appearanceStore.withConnectionDefaults(result.pendingEdges),
-      null,
-      result.pendingInstances.length,
-      clear ? null : new Set(result.pendingInstances.map((node) => node.id))
-    )
-    const history = useFlowHistoryStore()
-    history.startBatch()
-    try {
-      addNodes(result.pendingInstances)
-    } finally {
-      history.endBatch()
-    }
-
-    await layoutPromise
-    const leftOut = leftOutConnectionsNotice(result.warnings)
-    if (leftOut) notify.warning(leftOut)
+    await placeWorkflow(result, {
+      nodeIds: clear ? null : new Set(result.pendingInstances.map((node) => node.id)),
+    })
 
     trackEvent('cellml_connection_load', {
       category: 'CellML',

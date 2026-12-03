@@ -2,26 +2,23 @@ import { useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { extractGlobalConstants } from '../utils/variables'
-import { useFlowHistoryStore } from '../stores/historyStore'
 import { useGtm } from './useGtm'
-import { useClearWorkspace } from '../composables/useClearWorkspace'
-import { buildWorkflowGraph, leftOutConnectionsNotice } from '../services/import/buildWorkflow'
-import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
+import { useClearWorkspace } from './useClearWorkspace'
+import { buildWorkflowGraph } from '../services/import/buildWorkflow'
 import { notify } from '../utils/notify'
-import { useWorkflowLayout } from './useWorkflowLayout'
+import { usePlaceWorkflow } from './usePlaceWorkflow'
 
 /**
  * @param {object} [options]
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options applied after layout.
  */
 export function useLoadFromInstanceArray({ fitViewParams } = {}) {
-  const { nodes, addNodes } = useVueFlow()
+  const { nodes } = useVueFlow()
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
-  const appearanceStore = useWorkspaceAppearanceStore()
   const { trackEvent } = useGtm()
   const { clearWorkspace } = useClearWorkspace()
-  const { prepareLayout } = useWorkflowLayout({ fitViewParams })
+  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams })
 
   /**
    * Replaces the workspace with the instances an instance array describes.
@@ -69,26 +66,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
         )
       }
 
-      // 1. Prepare the layout promise chain
-      const layoutPromise = prepareLayout(
-        appearanceStore.withConnectionDefaults(result.pendingEdges),
-        progressCallback,
-        result.pendingInstances.length
-      )
-
-      // 2. Add nodes as a single undoable batch so this import is not split into
-      //    separate node and edge history entries.
-      useFlowHistoryStore().startBatch()
-      try {
-        addNodes(result.pendingInstances)
-      } finally {
-        useFlowHistoryStore().endBatch()
-      }
-
-      // 3. Await the layout completion
-      await layoutPromise
-      const leftOut = leftOutConnectionsNotice(result.warnings)
-      if (leftOut) notify.warning(leftOut)
+      await placeWorkflow(result, { progressCallback })
 
       trackEvent('workflow_load_action', {
         category: 'Workflow',
