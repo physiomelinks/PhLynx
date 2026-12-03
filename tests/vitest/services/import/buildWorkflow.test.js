@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildWorkflowGraph } from '../../../../src/services/import/buildWorkflow.js'
+import { buildWorkflowGraph, leftOutConnectionsNotice } from '../../../../src/services/import/buildWorkflow.js'
 
 const MATH_REF = 'compartment.cellml:compartment'
 const param = (value) => ({ value, units: 'mM', data_reference: '', extra: {} })
@@ -94,8 +94,17 @@ describe('buildWorkflowGraph edges left out', () => {
     const { pendingEdges, warnings } = buildWorkflowGraph(rows, modules, () => null, [])
 
     expect(pendingEdges).toEqual([])
-    expect(warnings).toEqual(['No compatible port label matches between "a" and "b" — conduit edge skipped.'])
+    expect(warnings).toEqual(['a → b: no ports with matching labels.'])
     expect(warn).toHaveBeenCalledWith(`[buildEdges] ${warnings[0]}`)
     warn.mockRestore()
+  })
+})
+
+describe('leftOutConnectionsNotice', () => {
+  it('lists the connections left out, five at most, and says nothing when none were', () => {
+    expect(leftOutConnectionsNotice([])).toBeNull()
+    const notice = leftOutConnectionsNotice(Array.from({ length: 7 }, (_, i) => `c${i}`))
+    expect(notice.title).toBe('Connections Left Out')
+    expect(notice.message).toBe("7 connections in the file couldn't be made:\nc0\nc1\nc2\nc3\nc4\n…and 2 more")
   })
 })

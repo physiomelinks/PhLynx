@@ -6,6 +6,7 @@ import { getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isBlank } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
+import { listWithMore, plural } from '../../utils/text'
 
 /**
  * Builds an instance's variables from its math analysis, keeping the module's configured values
@@ -186,7 +187,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!sourceHandle || !targetHandle) {
-        skip(`Could not find matching handles between "${instanceRef.name}" and "${targetName}" — skipping.`)
+        skip(`${instanceRef.name} → ${targetName}: neither has a handle for the other.`)
         return
       }
 
@@ -204,7 +205,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (couplings.length === 0) {
-        skip(`No compatible port label matches between "${instanceRef.name}" and "${targetName}" — conduit edge skipped.`)
+        skip(`${instanceRef.name} → ${targetName}: no ports with matching labels.`)
         return
       }
 
@@ -218,7 +219,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!valid) {
-        skip(`Conduit "${instanceRef.name}" -> "${targetName}" rejected:\n` + conflicts.map((c) => `  • ${c}`).join('\n'))
+        skip(`${instanceRef.name} → ${targetName}: ${conflicts.join(' ')}`)
         return
       }
 
@@ -241,6 +242,23 @@ function buildEdges(instanceRefs, pendingInstances) {
   return { pendingEdges, warnings }
 }
 
+// Connections listed in a notice before the rest are counted.
+const MAX_LISTED_CONNECTIONS = 5
+
+/**
+ * The notice of the connections an import left out (buildWorkflowGraph's `warnings`).
+ *
+ * @param {string[]} warnings
+ * @returns {{title: string, message: string}|null} Null when none were left out.
+ */
+export function leftOutConnectionsNotice(warnings) {
+  if (!warnings?.length) return null
+  return {
+    title: 'Connections Left Out',
+    message: `${plural(warnings.length, 'connection')} in the file couldn't be made:\n${listWithMore(warnings, MAX_LISTED_CONNECTIONS, { separator: '\n', more: '\n…and ' })}`,
+  }
+}
+
 /**
  * Builds the nodes and edges an instance array describes.
  *
@@ -254,8 +272,8 @@ function buildEdges(instanceRefs, pendingInstances) {
  * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
  *   preferred where several namespaces define a row's type and subtype (see findModule).
  * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[], warnings: string[]}} `problems` names
- *   the rows left out because the library has no one module for them; `warnings` the edges left out, and why (only
- *   logged to the console so far).
+ *   the rows left out because the library has no one module for them; `warnings` the edges left out, and why (see
+ *   leftOutConnectionsNotice).
  */
 export function buildWorkflowGraph(
   instanceRefs,

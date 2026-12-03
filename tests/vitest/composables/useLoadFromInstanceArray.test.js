@@ -21,7 +21,10 @@ vi.mock('../../../src/composables/useClearWorkspace', () => ({
 vi.mock('../../../src/composables/useWorkflowLayout', () => ({
   useWorkflowLayout: () => ({ prepareLayout: mocks.prepareLayout }),
 }))
-vi.mock('../../../src/services/import/buildWorkflow', () => ({ buildWorkflowGraph: mocks.buildWorkflowGraph }))
+vi.mock('../../../src/services/import/buildWorkflow', async (importOriginal) => ({
+  ...(await importOriginal()),
+  buildWorkflowGraph: mocks.buildWorkflowGraph,
+}))
 
 import { useLoadFromInstanceArray } from '../../../src/composables/useLoadFromInstanceArray.js'
 
@@ -59,6 +62,22 @@ describe('useLoadFromInstanceArray', () => {
     await useLoadFromInstanceArray().loadFromInstanceArray({ instances: [{ name: 'a' }] })
 
     expect(mocks.notify.warning).not.toHaveBeenCalled()
+  })
+
+  it('tells the user which connections were left out, once the import is laid out', async () => {
+    mocks.buildWorkflowGraph.mockReturnValue({
+      pendingInstances: [{ id: 'n1', data: {} }],
+      pendingEdges: [],
+      problems: [],
+      warnings: ['a → b: no ports with matching labels.'],
+    })
+
+    await useLoadFromInstanceArray().loadFromInstanceArray({ instances: [{ name: 'a' }] })
+
+    expect(mocks.notify.warning).toHaveBeenCalledWith({
+      title: 'Connections Left Out',
+      message: "1 connection in the file couldn't be made:\na → b: no ports with matching labels.",
+    })
   })
 
   it('rethrows a failure for the caller to report, without a notice of its own', async () => {

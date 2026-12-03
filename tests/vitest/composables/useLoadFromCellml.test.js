@@ -38,7 +38,10 @@ vi.mock('../../../src/composables/useWorkflowLayout', () => ({
     return { prepareLayout: mocks.prepareLayout }
   },
 }))
-vi.mock('../../../src/services/import/buildWorkflow', () => ({ buildWorkflowGraph: mocks.buildWorkflowGraph }))
+vi.mock('../../../src/services/import/buildWorkflow', async (importOriginal) => ({
+  ...(await importOriginal()),
+  buildWorkflowGraph: mocks.buildWorkflowGraph,
+}))
 
 import { useLoadFromCellML } from '../../../src/composables/useLoadFromCellml.js'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'

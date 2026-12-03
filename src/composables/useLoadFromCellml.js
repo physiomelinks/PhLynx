@@ -4,7 +4,7 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { notify } from '../utils/notify'
 import { useGtm } from './useGtm'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
-import { buildWorkflowGraph } from '../services/import/buildWorkflow'
+import { buildWorkflowGraph, leftOutConnectionsNotice } from '../services/import/buildWorkflow'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { useWorkflowLayout } from './useWorkflowLayout'
 import { PARAMETER_COMPONENT_NAMES } from '../utils/constants'
@@ -143,6 +143,8 @@ export function useLoadFromCellML({ fitViewParams } = {}) {
     }
 
     await layoutPromise
+    const leftOut = leftOutConnectionsNotice(result.warnings)
+    if (leftOut) notify.warning(leftOut)
 
     trackEvent('cellml_connection_load', {
       category: 'CellML',
