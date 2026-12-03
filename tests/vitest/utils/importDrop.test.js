@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
-import { filesFromDataTransfer } from '../../../src/utils/import.js'
+import { filesFromDataTransfer, isIgnoredPath } from '../../../src/utils/import.js'
 
 function fileEntry(name, { fail = false } = {}) {
   const file = { name }
@@ -206,5 +206,19 @@ describe('filesFromDataTransfer', () => {
       const result = await filesFromDataTransfer({ files: [await zipOf(REPO)] })
       expect(result).toHaveLength(2)
     })
+  })
+})
+
+describe('isIgnoredPath', () => {
+  it('leaves out hidden files and folders and node_modules', () => {
+    expect(isIgnoredPath(['.git'])).toBe(true)
+    expect(isIgnoredPath(['repo', 'node_modules', 'x.cellml'])).toBe(true)
+    expect(isIgnoredPath(['repo', 'CellML', 'x.cellml'])).toBe(false)
+  })
+
+  it('leaves out only the names given beside hidden ones', () => {
+    expect(isIgnoredPath(['__MACOSX', 'x.cellml'])).toBe(false)
+    expect(isIgnoredPath(['__MACOSX', 'x.cellml'], ['__MACOSX'])).toBe(true)
+    expect(isIgnoredPath(['node_modules'], ['__MACOSX'])).toBe(false)
   })
 })
