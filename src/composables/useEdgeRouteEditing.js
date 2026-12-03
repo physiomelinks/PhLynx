@@ -14,6 +14,7 @@ import {
   withEdgeWaypoints,
 } from '../utils/edgeRoute'
 import { isSame } from '../utils/misc'
+import { FLOW_IDS } from '../utils/constants'
 
 /** Screen pixels within which a dragged segment lines up with a handle or another bend. */
 const SNAP_PIXELS = 6
@@ -83,11 +84,12 @@ export function routeEdgesAroundModules({ findEdge, findNode, nodes, history }, 
  * Lets the user reshape a selected coupling edge by dragging its segments, draw.io style.
  *
  * @param {Object} props - The edge component's props.
+ * @param {string} [flowId=FLOW_IDS.MAIN]
  * @returns {{ route: ComputedRef, handles: ComputedRef, isEditing: ComputedRef, startDrag: Function }}
  *   route is the polyline to draw while dragging (else null); handles are the segment midpoints.
  */
-export function useEdgeRouteEditing(props) {
-  const { findEdge, getSelectedEdges, screenToFlowCoordinate, viewport } = useVueFlow()
+export function useEdgeRouteEditing(props, flowId = FLOW_IDS.MAIN) {
+  const { findEdge, getSelectedEdges, screenToFlowCoordinate, viewport } = useVueFlow(flowId)
   const history = useFlowHistoryStore()
   const { edgeDragOffsets } = useEdgeDragOffsets()
 

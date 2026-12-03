@@ -9,8 +9,15 @@ import { detachReactivity } from '../utils/reactivity'
 // and one left pending in one flow must be reverted there, among its own nodes.
 const pendingGhostReverts = new Map()
 
-export function useHandleManagement() {
-  const { id: flowId, getNodes, updateNodeData, updateNodeInternals, edges } = useVueFlow()
+/**
+ * Switches handles between their default and ghost variants, and previews a ghost handle as active while a
+ * connection is drawn from it.
+ *
+ * @param {string} [flowId] - The flow to act on; by default the one the calling component is in, as nodes drawn in
+ *   the macro builder's flow and in the workspace's both use this.
+ */
+export function useHandleManagement(flowId) {
+  const { id: currentFlowId, getNodes, updateNodeData, updateNodeInternals, edges } = useVueFlow(flowId)
   const historyStore = useFlowHistoryStore()
 
   async function setHandleVariant(nodeId, handleUid, variant, { trackHistory = true } = {}) {
@@ -50,12 +57,12 @@ export function useHandleManagement() {
   }
 
   function beginGhostActivation(nodeId, handleUid) {
-    pendingGhostReverts.set(flowId, { nodeId, handleUid })
+    pendingGhostReverts.set(currentFlowId, { nodeId, handleUid })
     activateHandle(nodeId, handleUid, { trackHistory: false })
   }
 
   function confirmActivation() {
-    pendingGhostReverts.delete(flowId)
+    pendingGhostReverts.delete(currentFlowId)
   }
 
   /**
@@ -87,11 +94,11 @@ export function useHandleManagement() {
   }
 
   async function revertPendingGhostIfUnused() {
-    const pending = pendingGhostReverts.get(flowId)
+    const pending = pendingGhostReverts.get(currentFlowId)
     if (!pending) return
 
     const { nodeId, handleUid } = pending
-    pendingGhostReverts.delete(flowId)
+    pendingGhostReverts.delete(currentFlowId)
 
     await revertHandleIfUnused(nodeId, handleUid, { trackHistory: false })
   }

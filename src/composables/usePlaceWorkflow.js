@@ -3,6 +3,7 @@ import { notify } from '../utils/notify'
 import { leftOutConnectionsNotice } from '../services/import/buildWorkflow'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { useWorkflowLayout } from './useWorkflowLayout'
+import { FLOW_IDS } from '../utils/constants'
 
 /**
  * Puts a graph built by `buildWorkflowGraph` on the canvas: adds its nodes, lays them out, connects its edges and
@@ -11,11 +12,12 @@ import { useWorkflowLayout } from './useWorkflowLayout'
  *
  * @param {object} [options]
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options applied after layout.
+ * @param {string} [flowId=FLOW_IDS.MAIN]
  */
-export function usePlaceWorkflow({ fitViewParams } = {}) {
-  const { addNodes } = useVueFlow()
+export function usePlaceWorkflow({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
+  const { addNodes } = useVueFlow(flowId)
   const appearanceStore = useWorkspaceAppearanceStore()
-  const { prepareLayout } = useWorkflowLayout({ fitViewParams })
+  const { prepareLayout } = useWorkflowLayout({ fitViewParams }, flowId)
 
   /**
    * @param {{ pendingInstances: Object[], pendingEdges: Object[], warnings?: string[] }} result

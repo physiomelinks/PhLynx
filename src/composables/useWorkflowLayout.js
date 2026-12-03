@@ -6,14 +6,16 @@ import { runFcoseLayout } from '../services/layouts/cytoscape'
 import { runRescaleLayout } from '../services/layouts/rescale'
 import { notify } from '../utils/notify'
 import { reorganiseHandles } from '../utils/handles'
+import { FLOW_IDS } from '../utils/constants'
 
 /**
  * Lays out freshly added nodes, then connects edges and fits the view.
  * @param {object} [options]
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options (e.g. padding clear of the library panel).
+ * @param {string} [flowId=FLOW_IDS.MAIN]
  */
-export function useWorkflowLayout({ fitViewParams } = {}) {
-  const { onNodesInitialized, addEdges, updateNodeInternals, fitView } = useVueFlow()
+export function useWorkflowLayout({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
+  const { onNodesInitialized, addEdges, updateNodeInternals, fitView } = useVueFlow(flowId)
   const historyStore = useFlowHistoryStore()
   
   let layoutPending = false

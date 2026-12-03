@@ -2,6 +2,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { extractGlobalConstants } from '../utils/variables'
+import { FLOW_IDS } from '../utils/constants'
 import { useGtm } from './useGtm'
 import { useClearWorkspace } from './useClearWorkspace'
 import { buildWorkflowGraph } from '../services/import/buildWorkflow'
@@ -11,14 +12,15 @@ import { usePlaceWorkflow } from './usePlaceWorkflow'
 /**
  * @param {object} [options]
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options applied after layout.
+ * @param {string} [flowId=FLOW_IDS.MAIN] - The flow loaded into, which is also the one cleared.
  */
-export function useLoadFromInstanceArray({ fitViewParams } = {}) {
-  const { nodes } = useVueFlow()
+export function useLoadFromInstanceArray({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
+  const { nodes } = useVueFlow(flowId)
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
   const { trackEvent } = useGtm()
-  const { clearWorkspace } = useClearWorkspace()
-  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams })
+  const { clearWorkspace } = useClearWorkspace(flowId)
+  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams }, flowId)
 
   /**
    * Replaces the workspace with the instances an instance array describes.

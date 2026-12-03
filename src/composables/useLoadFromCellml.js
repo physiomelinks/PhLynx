@@ -5,7 +5,7 @@ import { useGtm } from './useGtm'
 import { useClearWorkspace } from './useClearWorkspace'
 import { buildWorkflowGraph } from '../services/import/buildWorkflow'
 import { usePlaceWorkflow } from './usePlaceWorkflow'
-import { PARAMETER_COMPONENT_NAMES } from '../utils/constants'
+import { FLOW_IDS, PARAMETER_COMPONENT_NAMES } from '../utils/constants'
 
 function applyParameterTypes(mod, parameterData) {
   const localParams = parameterData.parameters?.[mod.name] ?? []
@@ -40,13 +40,14 @@ function applyParameterTypes(mod, parameterData) {
 /**
  * @param {object} [options]
  * @param {object|import('vue').Ref<object>} [options.fitViewParams] fitView options applied after layout.
+ * @param {string} [flowId=FLOW_IDS.MAIN] - The flow loaded into, which is also the one cleared.
  */
-export function useLoadFromCellML({ fitViewParams } = {}) {
-  const { nodes: currentNodes } = useVueFlow()
+export function useLoadFromCellML({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
+  const { nodes: currentNodes } = useVueFlow(flowId)
   const store = useLibraryStore()
   const { trackEvent } = useGtm()
-  const { clearWorkspace } = useClearWorkspace()
-  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams })
+  const { clearWorkspace } = useClearWorkspace(flowId)
+  const { placeWorkflow } = usePlaceWorkflow({ fitViewParams }, flowId)
 
   /**
    * Replaces the workspace with the modules and connections parsed from a CellML file, or adds them beside it.

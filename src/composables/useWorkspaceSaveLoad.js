@@ -55,6 +55,7 @@ export function useWorkspaceSaveLoad({
   const { trackEvent } = useGtm()
   const historyStore = useFlowHistoryStore()
   const { ensureContext } = useCouplingContext()
+  const { clearWorkspace } = useClearWorkspace()
 
   /**
    * Saves with the native file picker, or opens the save dialog when the browser has none.
@@ -167,8 +168,6 @@ export function useWorkspaceSaveLoad({
    * Restores the application state from a loaded workspace. Errors are rethrown for the caller to report.
    */
   async function applyWorkspaceState(loadedState, { source = 'json' } = {}) {
-    const { clearWorkspace } = useClearWorkspace()
-
     try {
       // Validate the loaded file
       if (!loadedState.flow || !loadedState.store) {
