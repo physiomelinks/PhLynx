@@ -20,6 +20,7 @@ import { isNumericLiteral } from '../../utils/variables'
 import { tryParseXml } from '../../utils/xmlDom'
 import { mathRefOf } from '../../utils/namespaces'
 import { unionFind } from '../../utils/unionFind'
+import { edgeIdBetween } from '../../utils/edges'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -364,7 +365,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     const info = pairInfoMap.get(pairKey)
 
     return {
-      id: `${source}--${target}`,
+      id: edgeIdBetween(source, target),
       source,
       target,
       data: {

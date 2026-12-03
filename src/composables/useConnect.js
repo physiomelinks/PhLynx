@@ -9,7 +9,7 @@ import { linkCouplings } from '../services/bioView/links'
 import { useCouplingContext } from './useCouplingContext'
 import { FLOW_IDS } from '../utils/constants'
 import { facingSides, nodeRect } from '../utils/edgeGeometry'
-import { resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
+import { edgeIdBetween, resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
 import { freeHandle, getHandleId, getHandleUidFromHandleId } from '../utils/handles'
 import { detachReactivity } from '../utils/reactivity'
 import { notify } from '../utils/notify'
@@ -164,7 +164,7 @@ export function useConnect({
     const { from, to } = chosen
     const edge = {
       ...edgeLineOptions,
-      id: `${from.id}--${to.id}`,
+      id: edgeIdBetween(from.id, to.id),
       source: from.id,
       target: to.id,
       // A placement edge says so, so a later move can take it away again (see isPlacementEdge).
@@ -282,7 +282,7 @@ export function useConnect({
     const newEdge = {
       ...connection,
       ...edgeLineOptions,
-      id: `${connection.source}--${connection.target}`,
+      id: edgeIdBetween(connection.source, connection.target),
       // Drawn by hand, so a physiology view move never takes it away (see isPlacementEdge).
       data: withEdgeAppearance(
         { couplings, placement: false },

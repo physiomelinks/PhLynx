@@ -3,7 +3,7 @@ import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
 import { syncInitialiserUnits } from '../utils/variables'
 import { isSoleOwnConfig } from './configOwnership'
-import { buildInstance } from './import/buildWorkflow'
+import { instanceDataFor } from './import/buildWorkflow'
 import { getModuleFormat } from './moduleFormats'
 import { compareText } from '../utils/text'
 
@@ -65,7 +65,7 @@ export function configSignature(entry) {
  */
 export function moduleSignatures(module, analysis, defaults = new Map(), libraryStore) {
   if (!module) return []
-  const dropped = buildInstance(null, '', null, module, [], null, analysis, defaults).data
+  const dropped = instanceDataFor(module, analysis, defaults)
   return [dropped, module].map((config) => configSignature(moduleConfigEntry(config, libraryStore)))
 }
 
@@ -97,7 +97,7 @@ export function isModuleConfig(config, module, analysis) {
   if (!module) return false
   const signature = configSignature(moduleConfigEntry(config))
   if (moduleSignatures(module, analysis).includes(signature)) return true
-  const dropped = buildInstance(null, '', null, module, [], null, analysis).data
+  const dropped = instanceDataFor(module, analysis)
   return [false, true].some((overwrite) => {
     const variables = syncInitialiserUnits(detachReactivity(dropped.variables), { overwrite })
     return configSignature(moduleConfigEntry({ ...dropped, variables })) === signature

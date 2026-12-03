@@ -13,6 +13,7 @@ import { analyzeMathXml } from './math/analyzeMath'
 import { getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
 import { mathRefOf } from '../utils/namespaces'
+import { edgeIdBetween } from '../utils/edges'
 
 function mergeVariables(oldData, nodeName, paramLookup) {
   const typeLookup = {}
@@ -184,7 +185,7 @@ function convertEdge(edge, idMap, uidMap) {
   }))
 
   return {
-    id: `${newSource}--${newTarget}`,
+    id: edgeIdBetween(newSource, newTarget),
     type: edge.type,
     source: newSource,
     target: newTarget,

@@ -62,6 +62,16 @@ export function getId(edgeIds, prefix = 'edge_') {
 }
 
 /**
+ * Names the edge between two nodes, as imports, migrations and connections name it. Saved workspaces keep the id, so
+ * its form mustn't change.
+ *
+ * @param {string} source - The source node's id.
+ * @param {string} target - The target node's id.
+ * @returns {string}
+ */
+export const edgeIdBetween = (source, target) => `${source}--${target}`
+
+/**
  * Returns true when a portLabel entry is single-connection (non-multiport).
  *
  * config.js reads a config's multi_port into multiportType ('None' when absent), so:

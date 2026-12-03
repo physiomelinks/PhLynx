@@ -1,6 +1,6 @@
 import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handles'
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
-import { resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
+import { edgeIdBetween, resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isBlank } from '../../utils/variables'
@@ -61,6 +61,18 @@ export function buildInstance(
     },
   }
 }
+
+/**
+ * Gives the data an instance of a module starts with, before it has a name or handles: what checks against a module's
+ * own configuration and module replacement compare with.
+ *
+ * @param {Object} moduleData
+ * @param {Object|null} [mathAnalysis]
+ * @param {Map<string, string>} [mathDefaults] - From libraryStore.getMathDefaults.
+ * @returns {Object} The node's data.
+ */
+export const instanceDataFor = (moduleData, mathAnalysis = null, mathDefaults = new Map()) =>
+  buildInstance(null, '', null, moduleData, [], null, mathAnalysis, mathDefaults).data
 
 /**
  * Builds an instance node for each instance array row, seeded with its parameter set: the row's `parameterisation`,
@@ -209,7 +221,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       targetInboundCount.set(targetName, targetIndex + 1)
 
       pendingEdges.push({
-        id: `${sourceNode.id}--${targetNode.id}`,
+        id: edgeIdBetween(sourceNode.id, targetNode.id),
         source: sourceNode.id,
         target: targetNode.id,
         sourceHandle: getHandleId(sourceHandle),
