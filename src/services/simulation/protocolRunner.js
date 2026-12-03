@@ -3,7 +3,7 @@
  * another, each later one starting from the states the one before ended with, and joins each experiment's results.
  * Some variables also keep each sub-experiment's own series, as circulatory_autogen records it for its features.
  */
-import { MAX_RESULT_BYTES, SimulationError } from './engine'
+import { SimulationError, assertFitsMemory } from './engine'
 import { buildExperimentTime, joinSegmentValues } from '../protocol/libopencorEngine/protocolPlan.js'
 import { splitReportedName } from '../../utils/variableKeys'
 
@@ -174,9 +174,7 @@ export function runProtocol({ session, plan, settings, targets, baseChanges = []
           const variableCount = experiment.variables.size + 1
           const pointCount = plan.experiments.reduce((total, { pointCount: count }) => total + count, 0)
           const bytes = variableCount * pointCount * Float64Array.BYTES_PER_ELEMENT
-          if (finished.length === 0 && bytes > MAX_RESULT_BYTES) {
-            throw new SimulationError(`The results would need ${(bytes / 1024 ** 3).toFixed(1)} GB of memory. Use fewer points (a larger point interval).`)
-          }
+          if (finished.length === 0) assertFitsMemory(bytes, 'The results')
         }
         joinSegment(experiment, results, segment)
         issues.push(...results.issues)

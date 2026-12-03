@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  assertFitsMemory,
   checkSettings,
   checkTimeCourse,
   countComputedPoints,
@@ -715,5 +716,14 @@ describe('countComputedPoints', () => {
   it('stops at the unfilled points of a time course before zero', () => {
     expect(countComputedPoints(new Float64Array([-10, -9.5, -9, 0, 0]), course(-10, -8, 4))).toBe(3)
     expect(countComputedPoints(new Float64Array([-1, -0.5, 0, 0, 0]), course(-1, 1, 4))).toBe(3)
+  })
+})
+
+describe('assertFitsMemory', () => {
+  it('throws, saying what needs the memory, only past the limit', () => {
+    expect(() => assertFitsMemory(MAX_RESULT_BYTES, 'The results')).not.toThrow()
+    expect(() => assertFitsMemory(2 * 1024 ** 3, 'Each time course')).toThrow(
+      'Each time course would need 2.0 GB of memory. Use fewer points (a larger point interval).'
+    )
   })
 })
