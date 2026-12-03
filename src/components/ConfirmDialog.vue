@@ -117,58 +117,24 @@ import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 
-function getIcon(severity?: string) {
-  switch (severity) {
-    case 'error':
-      return 'pi pi-times-circle'
-
-    case 'warning':
-      return 'pi pi-exclamation-triangle'
-
-    case 'success':
-      return 'pi pi-check-circle'
-
-    default:
-      return 'pi pi-info-circle'
-  }
+// The icon colours read from PrimeVue's own theme tokens (with sensible fallbacks) rather than hardcoded Tailwind
+// palette classes, so they track whatever preset/colors the app is actually themed with, and update automatically
+// with PrimeVue's dark-mode class toggle instead of depending on Tailwind's separate dark: variant config staying in
+// sync with it.
+const SEVERITY_STYLES = {
+  error: { icon: 'pi pi-times-circle', colour: 'var(--p-red-500, #ef4444)', button: 'danger' },
+  warning: { icon: 'pi pi-exclamation-triangle', colour: 'var(--p-orange-500, #f97316)', button: 'warning' },
+  success: { icon: 'pi pi-check-circle', colour: 'var(--p-green-500, #22c55e)', button: 'success' },
+  info: { icon: 'pi pi-info-circle', colour: 'var(--p-blue-500, #3b82f6)', button: 'primary' },
 }
 
-// Reads from PrimeVue's own theme tokens (with sensible fallbacks) rather than
-// hardcoded Tailwind palette classes, so these track whatever preset/colors
-// the app is actually themed with, and update automatically with PrimeVue's
-// dark-mode class toggle instead of depending on Tailwind's separate dark:
-// variant config staying in sync with it.
-function getIconColor(severity?: string) {
-  switch (severity) {
-    case 'error':
-      return 'var(--p-red-500, #ef4444)'
+// Any other severity, or none, shows as info.
+const stylesOf = (severity?: string) =>
+  severity && Object.hasOwn(SEVERITY_STYLES, severity) ? SEVERITY_STYLES[severity] : SEVERITY_STYLES.info
 
-    case 'warning':
-      return 'var(--p-orange-500, #f97316)'
-
-    case 'success':
-      return 'var(--p-green-500, #22c55e)'
-
-    default:
-      return 'var(--p-blue-500, #3b82f6)'
-  }
-}
-
-function getButtonSeverity(severity?: string) {
-  switch (severity) {
-    case 'error':
-      return 'danger'
-
-    case 'warning':
-      return 'warning'
-
-    case 'success':
-      return 'success'
-
-    default:
-      return 'primary'
-  }
-}
+const getIcon = (severity?: string) => stylesOf(severity).icon
+const getIconColor = (severity?: string) => stylesOf(severity).colour
+const getButtonSeverity = (severity?: string) => stylesOf(severity).button
 </script>
 
 <style scoped>
