@@ -5,7 +5,7 @@
 
 import { GO_LOCATIONS, ownPlaceTerm, splitCurie } from './iris.js'
 import { displayLabel } from './labels.js'
-import { GO_CELLULAR_COMPONENT } from '../ontology/ols.js'
+import { GO_CELLULAR_COMPONENT, OLS_ONTOLOGIES } from '../ontology/ols.js'
 
 // UniProt's accession format.
 export const ACCESSION_PATTERN = /^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$/
@@ -23,7 +23,7 @@ const ID_FORMATS = {
 }
 
 // The prefixes OLS can look up.
-const OLS_PREFIXES = new Set(['CHEBI', 'GO'])
+const OLS_PREFIXES = new Set(Object.keys(OLS_ONTOLOGIES))
 
 /**
  * Why a term's id doesn't fit its ontology, e.g. "OPB:0006096 doesn’t fit OPB’s ids, such as OPB:00340".
