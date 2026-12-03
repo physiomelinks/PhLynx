@@ -195,7 +195,6 @@ import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
 
-import { useLibraryProxyStore } from '../stores/libraryProxyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useFlowHistoryStore } from '../stores/historyStore.js'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
@@ -219,7 +218,6 @@ const props = defineProps({
 
 const emit = defineEmits(['select'])
 
-const view = useLibraryProxyStore()
 const store = useLibraryStore()
 const history = useFlowHistoryStore()
 const defaultParameters = useDefaultParametersStore()
@@ -272,9 +270,9 @@ onUnmounted(() => clearTimeout(filterTimeout))
 
 const filteredCollections = computed(() => {
   const q = appliedFilterText.value.toLowerCase().trim()
-  if (!q) return view.groups
+  if (!q) return store.libraryGroups
 
-  return view.groups
+  return store.libraryGroups
     .map((group) => ({
       ...group,
       cards: group.cards.filter(

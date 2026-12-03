@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { parseLayout } from 'cellml-text-editor'
 import { ref, computed, markRaw, shallowReactive, watch } from 'vue'
-import { normaliseConfig, buildModule, parseMathRef, uniqueModuleRef } from '../utils/config'
+import { normaliseConfig, buildModule, parseMathRef, parseModuleRef, uniqueModuleRef } from '../utils/config'
 import {
   baseNameOf,
   moduleRefOf,
@@ -46,6 +46,19 @@ function mergeIntoStore(newModules, target) {
   target.push(...moduleMap.values())
 }
 
+/**
+ * Labels a grouping for the library: its stem, spaced, and the format of a grouping not of CellML, e.g.
+ * `User Modules (CellDL)` for `User_Modules.celldl`.
+ *
+ * @param {string} fileName - A grouping.
+ * @returns {string}
+ */
+function formatDisplayLabel(fileName) {
+  if (!fileName) return ''
+  const label = fileName.replace(/\.(cellml|celldl)$/i, '').replace(/_/g, ' ')
+  return /\.celldl$/i.test(fileName) ? `${label} (CellDL)` : label
+}
+
 function mergeIn(sourceMap, targetMap) {
   for (const [key, value] of sourceMap) {
     targetMap.set(key, value)
@@ -88,6 +101,12 @@ export const useLibraryStore = defineStore('library', () => {
   const annotationParses = shallowReactive(new Map())
   // Maths whose parse has landed but whose readers are not told yet (see announceParses).
   const landedAnnotationParses = new Set()
+
+  // The maps keyed by mathRef that hold nothing other state depends on, so removeMath simply deletes a math's entry
+  // from each and resetState empties them. The stored math, its hashes and analysis go only with stored math, and the
+  // sidecar caches through setModuleAnnotations, so those are handled where they are. A function, as
+  // pendingAnalysis is made further down.
+  const plainMathMaps = () => [mathDefaults.value, mathLayouts.value, mathSources.value, pendingAnalysis, mathChecks]
 
   // --- ACTIONS ---
   function resetGlobalConstants() {
@@ -138,12 +157,8 @@ export const useLibraryStore = defineStore('library', () => {
     availableCollections.value.clear()
     availableModules.value.clear()
     availableUnits.value = []
-    mathDefaults.value.clear()
-    mathLayouts.value.clear()
-    mathSources.value.clear()
+    plainMathMaps().forEach((map) => map.clear())
     availableMathAnalysis.clear()
-    pendingAnalysis.clear()
-    mathChecks.clear()
     moduleAnnotations.value.clear()
     parsedModuleAnnotations.clear()
     pendingAnnotationParses.clear()
@@ -360,11 +375,7 @@ export const useLibraryStore = defineStore('library', () => {
    */
   function addModule(module) {
     // Recomputed every time, since a module put back by undo may carry a stale flag.
-    if (!availableMath.value.has(module.mathRef) && module.mathRef !== GHOST_MATH_REF) {
-      module.isStub = true
-    } else {
-      delete module.isStub
-    }
+    markStub(module)
 
     const existing = availableModules.value.get(module.moduleRef)
     if (!existing) availableModules.value.set(module.moduleRef, module)
@@ -680,12 +691,8 @@ export const useLibraryStore = defineStore('library', () => {
   function removeMath(mathRef) {
     if (PROTECTED_MATH_REFS.has(mathRef)) return
 
-    mathDefaults.value.delete(mathRef)
-    mathLayouts.value.delete(mathRef)
-    mathSources.value.delete(mathRef)
+    plainMathMaps().forEach((map) => map.delete(mathRef))
     setModuleAnnotations(mathRef, null)
-    pendingAnalysis.delete(mathRef)
-    mathChecks.delete(mathRef)
     if (!availableMath.value.has(mathRef)) return
 
     removeMathHashEntry(mathRef, mathRefHash.value.get(mathRef))
@@ -775,13 +782,23 @@ export const useLibraryStore = defineStore('library', () => {
 
   // Move one moduleRef from one mathRef's Set to another
   function moveModule(moduleRef, fromMathRef, toMathRef) {
-    const fromSet = availableCollections.value.get(fromMathRef)
-    if (!fromSet?.has(moduleRef)) return
+    if (!availableCollections.value.get(fromMathRef)?.has(moduleRef)) return
 
-    fromSet.delete(moduleRef)
-    if (fromSet.size === 0) availableCollections.value.delete(fromMathRef)
-
+    leaveCollection(moduleRef, fromMathRef)
     ensureSet(toMathRef).add(moduleRef)
+  }
+
+  /**
+   * Takes a module out of a math's collection, dropping the collection once it is empty.
+   *
+   * @param {string} moduleRef
+   * @param {string} mathRef
+   */
+  function leaveCollection(moduleRef, mathRef) {
+    const set = availableCollections.value.get(mathRef)
+    if (!set) return
+    set.delete(moduleRef)
+    if (set.size === 0) availableCollections.value.delete(mathRef)
   }
 
   /**
@@ -793,8 +810,7 @@ export const useLibraryStore = defineStore('library', () => {
     const existing = availableModules.value.get(module.moduleRef)
     if (!existing) return addModule(module)
     if (existing.mathRef !== module.mathRef) moveModule(module.moduleRef, existing.mathRef, module.mathRef)
-    if (availableMath.value.has(module.mathRef) || module.mathRef === GHOST_MATH_REF) delete module.isStub
-    else module.isStub = true
+    markStub(module)
     availableModules.value.set(module.moduleRef, module)
   }
 
@@ -806,14 +822,20 @@ export const useLibraryStore = defineStore('library', () => {
   function removeModule(moduleRef) {
     if (!availableModules.value.has(moduleRef)) return
 
-    const mathRef = availableModules.value.get(moduleRef).mathRef
-    const set = availableCollections.value.get(mathRef)
-    if (set) {
-      set.delete(moduleRef)
-      if (set.size === 0) availableCollections.value.delete(mathRef)
-    }
+    leaveCollection(moduleRef, availableModules.value.get(moduleRef).mathRef)
 
     availableModules.value.delete(moduleRef)
+  }
+
+  /**
+   * Flags a module as a stub while its math is missing. The ghost module's math is never stored, so it is never one.
+   *
+   * @param {Object} module
+   * @param {string} [mathRef=module.mathRef] - The math it is listed under.
+   */
+  function markStub(module, mathRef = module.mathRef) {
+    if (!availableMath.value.has(mathRef) && mathRef !== GHOST_MATH_REF) module.isStub = true
+    else delete module.isStub
   }
 
   function updateStubStatus(mathRef) {
@@ -821,12 +843,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     availableCollections.value.get(mathRef)?.forEach((moduleRef) => {
       const module = availableModules.value.get(moduleRef)
-      if (!module) return
-      if (availableMath.value.has(mathRef)) {
-        delete module.isStub
-      } else {
-        module.isStub = true
-      }
+      if (module) markStub(module, mathRef)
     })
   }
 
@@ -956,6 +973,68 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   const globalVariables = computed(() => globalConstants.value)
+
+  // The library as LibraryArea lists it, three levels deep:
+  //   componentFile (file of origin)
+  //     -> componentName (one card per type)
+  //          -> Modules (the moduleSubtype siblings, switched via the card's internal selector)
+  const libraryGroups = computed(() => {
+    const byFile = new Map() // componentFile -> Map(componentName -> Modules[])
+
+    for (const [mathRef, moduleRefs] of availableCollections.value) {
+      const { componentFile, componentName } = parseMathRef(mathRef)
+
+      let byComponent = byFile.get(componentFile)
+      if (!byComponent) {
+        byComponent = new Map()
+        byFile.set(componentFile, byComponent)
+      }
+
+      for (const moduleRef of moduleRefs) {
+        const module = availableModules.value.get(moduleRef)
+        if (!module) continue
+
+        const { moduleSubtype } = parseModuleRef(moduleRef)
+
+        let modules = byComponent.get(componentName)
+        if (!modules) {
+          modules = []
+          byComponent.set(componentName, modules)
+        }
+        modules.push({ ...module, moduleSubtype })
+      }
+    }
+
+    const result = []
+    for (const [componentFile, byComponent] of byFile) {
+      const cards = []
+      for (const [componentName, modules] of byComponent) {
+        cards.push({
+          cardKey: `${componentFile}::${componentName}`,
+          componentName,
+          label: componentName,
+          modules
+        })
+      }
+      cards.sort((a, b) => a.label.localeCompare(b.label))
+
+      // Labelled by file name, with the namespace beside it, so same-named files of different namespaces sit together.
+      result.push({
+        componentFile,
+        label: formatDisplayLabel(baseNameOf(componentFile)),
+        namespace: namespaceOfFileKey(componentFile),
+        cards
+      })
+    }
+    result.sort(
+      (a, b) =>
+        a.label.localeCompare(b.label) ||
+        (a.namespace ?? '').localeCompare(b.namespace ?? '') ||
+        a.componentFile.localeCompare(b.componentFile)
+    )
+
+    return result
+  })
   /** The library's new, empty module, which "New Module Here" and the Bio view's Module tile add; null until loaded. */
   const newInstanceModule = computed(() => availableModules.value.get(NEW_MODULE_REF) ?? null)
 
@@ -1031,6 +1110,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Derived State 
     globalVariables,
+    libraryGroups,
     newInstanceModule,
     availableUnitNames,
     unitExpansions,
