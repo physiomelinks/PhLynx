@@ -4,7 +4,7 @@
  */
 import JSZip from 'jszip'
 
-import { buildManifestXml } from './omex'
+import { buildManifestXml } from './omexManifest'
 import { SEDML_MODEL } from './protocolSedml'
 import { COMBINE_FORMATS, ZIP_SMALLEST } from '../../utils/constants'
 

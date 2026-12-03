@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 
 import { generateSedmlData } from './export/sedml'
-import { buildManifestXml, unitsFileLocation } from './export/omex'
+import { buildManifestXml, unitsFileLocation } from './export/omexManifest'
 import { buildSimulationJson } from './export/simulation'
 import { resolveParamsForIdExport } from './simulation/paramsForId'
 
