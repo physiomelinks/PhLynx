@@ -169,17 +169,6 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
   }
 
   /**
-   * Builds the coupling context a save re-checks kept annotated couplings with, and drives edges with.
-   *
-   * @param {Function} sidecarFor - From prepareSidecars.
-   * @param {Array<Object>} contextNodes - The nodes as the save leaves them.
-   * @returns {Object} From buildCouplingContext.
-   */
-  function buildSaveContext(sidecarFor, contextNodes) {
-    return getContext(contextNodes, { sidecarFor })
-  }
-
-  /**
    * Reconciles the side-car ports of the given nodes and recomputes the couplings of every edge touching them from
    * the current ports, keeping which drive a store; edges between placed nodes then couple through annotated ports
    * where both ends have them (see driveEdgesByAnnotations). Call it after changing ports on one or more nodes.
@@ -196,7 +185,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
       edges: edges.value,
       nodeIds,
       sidecarFor,
-      context: buildSaveContext(sidecarFor, nodes.value),
+      context: getContext(nodes.value, { sidecarFor }),
       portChanges,
     })
     ports.forEach((nodePorts, nodeId) => updateNodeData(nodeId, { ports: nodePorts }))
@@ -204,7 +193,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
       if (!couplings.has(edge.id)) return
       edge.data = { ...edge.data, couplings: carryDrivesState(marked.get(edge.id) ?? [], couplings.get(edge.id), { byLabel: true }) }
     })
-    const context = buildSaveContext(sidecarFor, nodes.value)
+    const context = getContext(nodes.value, { sidecarFor })
     // A placement edge the drop left empty, as a new module's are, couples once the module has ports to couple.
     const isAnnotated = (node) => !!libraryStore.getModuleAnnotations(node.data?.mathRef) && placesOf(node, context).length > 0
     const filled = fillPlacementCouplings({ nodes: nodes.value, edges: edges.value, nodeIds, isAnnotated })
@@ -404,25 +393,19 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
       [...libraryStore.availableModules.values()].filter((m) => m.mathRef === save.mathRef).map((m) => m.moduleRef)
     )
     let moduleRef = null
-    let module = null
-    const isUsed = () => nodes.value.some((node) => node.data?.moduleRef === moduleRef)
-    const isStored = () =>
-      libraryStore.availableModules.has(moduleRef) && !!libraryStore.availableCollections.get(save.mathRef)?.has(moduleRef)
+    const added = addedModuleUndo(
+      () => moduleRef,
+      () =>
+        libraryStore.availableModules.has(moduleRef) && !!libraryStore.availableCollections.get(save.mathRef)?.has(moduleRef)
+    )
 
     return {
       created: (ref) => {
         if (!ref || existingRefs.has(ref)) return
         moduleRef = ref
-        module = detachReactivity(libraryStore.availableModules.get(ref))
+        added.capture()
       },
-      library: {
-        isAt: (side) => !moduleRef || (side === 'after' ? isStored() : !isStored() || isUsed()),
-        restore: (side) => {
-          if (!moduleRef) return
-          if (side === 'after') libraryStore.addModule(detachReactivity(module))
-          else if (!isUsed()) libraryStore.removeModule(moduleRef)
-        },
-      },
+      library: added.library,
     }
   }
 
@@ -498,16 +481,32 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
    * @returns {{changed: Function, library: Object}}
    */
   function prepareModuleAdd(moduleRef) {
+    const added = addedModuleUndo(
+      () => moduleRef,
+      () => libraryStore.availableModules.has(moduleRef)
+    )
+    return { changed: added.capture, library: added.library }
+  }
+
+  /**
+   * A module a save added, as a recordEdit `library` entry: undo removes it unless a node still uses it, and redo
+   * puts it back as it was captured.
+   *
+   * @param {() => string|null} moduleRefOf - The module; while null there is nothing to undo.
+   * @param {() => boolean} isStored - Whether the library holds the module as the save left it.
+   * @returns {{capture: Function, library: Object}} Call `capture` once the save has added the module.
+   */
+  function addedModuleUndo(moduleRefOf, isStored) {
     let module = null
-    const isUsed = () => nodes.value.some((node) => node.data?.moduleRef === moduleRef)
-    const isStored = () => libraryStore.availableModules.has(moduleRef)
+    const isUsed = () => nodes.value.some((node) => node.data?.moduleRef === moduleRefOf())
     return {
-      changed: () => (module = detachReactivity(libraryStore.availableModules.get(moduleRef))),
+      capture: () => (module = detachReactivity(libraryStore.availableModules.get(moduleRefOf()))),
       library: {
-        isAt: (side) => (side === 'after' ? isStored() : !isStored() || isUsed()),
+        isAt: (side) => !moduleRefOf() || (side === 'after' ? isStored() : !isStored() || isUsed()),
         restore: (side) => {
+          if (!moduleRefOf()) return
           if (side === 'after') libraryStore.addModule(detachReactivity(module))
-          else if (!isUsed()) libraryStore.removeModule(moduleRef)
+          else if (!isUsed()) libraryStore.removeModule(moduleRefOf())
         },
       },
     }
@@ -827,7 +826,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
       edges: edges.value,
       nodeIds: affectedIds,
       sidecarFor,
-      context: buildSaveContext(sidecarFor, preview),
+      context: getContext(preview, { sidecarFor }),
       portChanges: new Map([[save.id, findSidecarPortChanges(canvasPorts, save.ports)]]),
     })
     return countDroppedCouplings(edges.value, couplings)
