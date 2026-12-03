@@ -76,6 +76,15 @@ describe('useScreenshot', () => {
       expect(filter(nodeWith('vue-flow__edge', 'other'))).toBe(true)
       expect(filter(document.createTextNode('text'))).toBe(true)
     })
+
+    it('leaves the same controls out of a jpeg', async () => {
+      const { capture } = useScreenshot()
+      await capture(document.createElement('div'), { format: 'jpeg' })
+      const { filter } = toJpeg.mock.calls[0][1]
+      expect(filter(nodeWith('vue-flow__minimap'))).toBe(false)
+      expect(filter(nodeWith('vue-flow__controls'))).toBe(false)
+      expect(filter(nodeWith('vue-flow__node'))).toBe(true)
+    })
   })
 
   describe('edge stroke fix-up', () => {

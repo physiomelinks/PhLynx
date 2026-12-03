@@ -48,6 +48,17 @@ export function inlineSvgPaint(el) {
   }
 }
 
+// The canvas's own controls, left out of a bitmap screenshot.
+const SCREENSHOT_LEFT_OUT = ['vue-flow__minimap', 'minimap-toggle', 'vue-flow__controls', 'dropzone-background']
+
+/**
+ * Keeps a node in a bitmap screenshot unless it is one of the canvas's own controls.
+ *
+ * @param {Node} node
+ * @returns {boolean}
+ */
+const leavesOutControls = (node) => !SCREENSHOT_LEFT_OUT.some((name) => node.classList?.contains(name))
+
 export function useScreenshot() {
   const dataUrl = ref('')
   const imgType = ref('png')
@@ -103,7 +114,7 @@ export function useScreenshot() {
   function toJpeg(el, options = { quality: 0.95 }) {
     error.value = null
 
-    return ElToJpg(el, options)
+    return ElToJpg(el, { ...options, filter: leavesOutControls })
       .then((data) => {
         dataUrl.value = data
         imgType.value = 'jpeg'
@@ -121,19 +132,7 @@ export function useScreenshot() {
     const newOptions = {
       quality: 1,
       ...options,
-
-      // remove unwanted visual elements from screenshot
-      filter: (node) => {
-        if (
-          node.classList?.contains('vue-flow__minimap') ||
-          node.classList?.contains('minimap-toggle') ||
-          node.classList?.contains('vue-flow__controls') ||
-          node.classList?.contains('dropzone-background')
-        ) {
-          return false
-        }
-        return true
-      },
+      filter: leavesOutControls,
     }
 
     return ElToPng(el, newOptions)
