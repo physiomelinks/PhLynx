@@ -9,7 +9,7 @@ const { toPng, toJpeg, buildFlowSvg } = vi.hoisted(() => ({
 vi.mock('html-to-image', () => ({ toPng, toJpeg }))
 vi.mock('../../../src/services/export/svg', () => ({ buildFlowSvg }))
 
-import { useScreenshot } from '../../../src/services/useScreenshot.js'
+import { useScreenshot } from '../../../src/composables/useScreenshot.js'
 
 const nodeWith = (...classes) => {
   const n = document.createElement('div')

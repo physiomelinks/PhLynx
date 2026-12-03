@@ -1,7 +1,7 @@
 import { toJpeg as ElToJpg, toPng as ElToPng } from 'html-to-image'
 import { ref } from 'vue'
 
-import { buildFlowSvg } from './export/svg'
+import { buildFlowSvg } from '../services/export/svg'
 
 /** The paint an inline SVG's shapes and text take from stylesheets, which a bitmap export must carry inline. */
 const SVG_PAINT = [

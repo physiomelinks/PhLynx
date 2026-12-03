@@ -741,7 +741,7 @@ import SimulationSettingsIcon from '../components/icons/SimulationSettingsIcon.v
 import ImportIcon from '../components/icons/ImportIcon.vue'
 import ExportIcon from '../components/icons/ExportIcon.vue'
 
-import { useScreenshot } from '../services/useScreenshot'
+import { useScreenshot } from '../composables/useScreenshot'
 import { useMacroGenerator } from '../services/generate/generateWorkflow'
 import { separateNodeParameters } from '../services/workspaceMigrator'
 import { loadWorkspaceFile } from '../services/workspaceFile'
