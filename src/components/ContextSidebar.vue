@@ -373,7 +373,15 @@ let highlightTimeoutId = null
 
 watch(
   () => libraryStore.globalVariables,
-  (map) => {
+  (map, previous) => {
+    // Undo or redo of a global constant changes only the store, so the parameter rows shown take its values in
+    // place. Not on the first run: the rows are built from the store.
+    if (previous) {
+      parameterRows.value.forEach((row) => {
+        if (row.type === 'global_constant' && map.has(row.name)) row.value = map.get(row.name).value
+      })
+    }
+
     const previousNames = new Set(globalConstantRows.value.map((row) => row.name))
 
     globalConstantRows.value = Array.from(map.entries())
@@ -501,17 +509,6 @@ watch(
     if (!variables || variables === lastWrittenVariables) return
     parameterRows.value = buildParameterRows(parameterRowsNode.value)
   }
-)
-
-// Undo or redo of a global constant changes only the store, so refresh the shown values in place.
-watch(
-  () => libraryStore.globalVariables,
-  (map) => {
-    parameterRows.value.forEach((row) => {
-      if (row.type === 'global_constant' && map.has(row.name)) row.value = map.get(row.name).value
-    })
-  },
-  { deep: true }
 )
 
 /**
