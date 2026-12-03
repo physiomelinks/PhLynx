@@ -93,3 +93,16 @@ export const isPhlynxFlowSnapshotFile = async (fileObject) => {
     return false
   }
 }
+
+/**
+ * Whether a file is a CUFLynx study manifest (`<study>_cuflynx_study.json`): an object naming the study and its model.
+ */
+export const isCuflynxStudyFile = async (fileObject) => {
+  if (!fileObject || typeof fileObject.async !== 'function') return false
+  try {
+    const parsed = JSON.parse(await fileObject.async('string'))
+    return !!parsed && typeof parsed.study_name === 'string' && typeof parsed.model === 'string'
+  } catch {
+    return false
+  }
+}

@@ -25,12 +25,13 @@ function readText(payload) {
 }
 
 /**
- * Whether an archive entry's filename looks like a params_for_id file.
+ * Whether an archive entry's filename looks like a params_for_id CSV. A CUFLynx study's calibration steps keep theirs
+ * as JSON, for the step's own model, so those don't match.
  *
  * @param {string} location
  * @returns {boolean}
  */
-export const looksLikeParamsForIdLocation = (location) => /params_for_id/i.test(location.split('/').at(-1))
+export const looksLikeParamsForIdLocation = (location) => /params_for_id.*\.csv$/i.test(location.split('/').at(-1))
 
 /**
  * Finds the params_for_id file among an archive's extra files.
