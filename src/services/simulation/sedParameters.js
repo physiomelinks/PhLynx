@@ -27,8 +27,17 @@ export const MAX_SOLVER_STEPS = 2 ** 31 - 1
 // The KiSAO id of a fixed-step solver's step.
 const FIXED_STEP_KISAO_ID = 'KISAO:0000483'
 
+// The CVODE settings that can be changed, in the order SED-ML has them: each one's KiSAO id, the simulation setting
+// it sets and its name in libOpenCOR.
+const CVODE_SETTINGS = [
+  { kisaoId: 'KISAO:0000209', setting: 'relativeTolerance', name: 'relativeTolerance' },
+  { kisaoId: 'KISAO:0000211', setting: 'absoluteTolerance', name: 'absoluteTolerance' },
+  { kisaoId: 'KISAO:0000415', setting: 'maxSteps', name: 'maximumNumberOfSteps' },
+  { kisaoId: 'KISAO:0000467', setting: 'timeStep', name: 'maximumStep' },
+]
+
 // The KiSAO ids of the CVODE settings that can be changed, with the simulation setting each one sets.
-const CVODE_SETTING_KISAO_IDS = { 'KISAO:0000209': 'relativeTolerance', 'KISAO:0000211': 'absoluteTolerance', 'KISAO:0000415': 'maxSteps', 'KISAO:0000467': 'timeStep' }
+const CVODE_SETTING_KISAO_IDS = Object.fromEntries(CVODE_SETTINGS.map(({ kisaoId, setting }) => [kisaoId, setting]))
 
 // The CVODE settings that can't be changed, as written in SED-ML.
 const FIXED_CVODE_PARAMETERS = [
@@ -143,19 +152,16 @@ export function readSolverSettings(kisaoId, parameters) {
  * @returns {{solver: Object, parameters: Array<{kisaoId: string, name: string, value: string}>}}
  */
 export function buildAlgorithm(settings) {
-  const { solver: solverName, timeStep, relativeTolerance, absoluteTolerance, maxSteps } = resolveSolverSettings(settings)
-  const solver = SOLVERS[solverName]
-  if (!solver) throw new Error(`Unknown solver '${solverName}'.`)
+  const resolved = resolveSolverSettings(settings)
+  const solver = SOLVERS[resolved.solver]
+  if (!solver) throw new Error(`Unknown solver '${resolved.solver}'.`)
   if (solver.isFixedStep) {
-    return { solver, parameters: [{ kisaoId: FIXED_STEP_KISAO_ID, name: 'step', value: formatSedNumber(timeStep) }] }
+    return { solver, parameters: [{ kisaoId: FIXED_STEP_KISAO_ID, name: 'step', value: formatSedNumber(resolved.timeStep) }] }
   }
   return {
     solver,
     parameters: [
-      { kisaoId: 'KISAO:0000209', name: 'relativeTolerance', value: formatSedNumber(relativeTolerance) },
-      { kisaoId: 'KISAO:0000211', name: 'absoluteTolerance', value: formatSedNumber(absoluteTolerance) },
-      { kisaoId: 'KISAO:0000415', name: 'maximumNumberOfSteps', value: formatSedNumber(maxSteps) },
-      { kisaoId: 'KISAO:0000467', name: 'maximumStep', value: formatSedNumber(timeStep) },
+      ...CVODE_SETTINGS.map(({ kisaoId, setting, name }) => ({ kisaoId, name, value: formatSedNumber(resolved[setting]) })),
       ...FIXED_CVODE_PARAMETERS,
     ],
   }

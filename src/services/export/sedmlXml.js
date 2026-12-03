@@ -3,11 +3,14 @@
  * shared by a protocol's run and a time course's.
  */
 import { buildAlgorithm, formatSedNumber } from '../simulation/sedParameters'
-import { MATHML_NS } from '../../utils/constants'
+import { CELLML_NS, MATHML_NS, SEDML_NS } from '../../utils/constants'
 import { escapeXml } from '../../utils/escape'
 
 
 const LINE_THICKNESS = '1.5'
+
+// The model language every SED-ML PhLynx writes names.
+const CELLML_LANGUAGE = 'urn:sedml:language:cellml.2_0'
 
 /**
  * Makes an XML element.
@@ -94,6 +97,19 @@ export function writeColour(colour) {
 export const withUnit = (text, unit) => (unit ? `${text} (${unit})` : text)
 
 /**
+ * Names a plot's y axis by what it shows: its one variable, or the plot with the unit its variables share.
+ *
+ * @param {string} name - The plot's.
+ * @param {Array<{label: string, unit: string}>} items
+ * @returns {string}
+ */
+export function yAxisName(name, items) {
+  if (items.length === 1) return withUnit(items[0].label, items[0].unit)
+  const units = [...new Set(items.map(({ unit }) => unit ?? ''))]
+  return units.length === 1 ? withUnit(name, units[0]) : name
+}
+
+/**
  * Makes a line style.
  *
  * @param {string} id
@@ -129,6 +145,65 @@ export function algorithmElement(settings) {
     ),
   ])
 }
+
+/**
+ * Makes a uniform time course simulation.
+ *
+ * @param {string} id
+ * @param {{initialTime: number, outputStartTime: number, outputEndTime: number, numberOfSteps: number}} timeCourse
+ * @param {Array<Object|null|false>} children - Its algorithms.
+ * @returns {Object}
+ */
+export const timeCourseElement = (id, timeCourse, children) =>
+  element(
+    'uniformTimeCourse',
+    {
+      id,
+      initialTime: formatSedNumber(timeCourse.initialTime),
+      outputStartTime: formatSedNumber(timeCourse.outputStartTime),
+      outputEndTime: formatSedNumber(timeCourse.outputEndTime),
+      numberOfSteps: String(timeCourse.numberOfSteps),
+    },
+    children
+  )
+
+/**
+ * Makes a report with a data set for each data generator.
+ *
+ * @param {Array<{id: string, name: string}>} dataGenerators
+ * @returns {Object}
+ */
+export const reportElement = (dataGenerators) =>
+  element('report', { id: 'report' }, [
+    element(
+      'listOfDataSets',
+      {},
+      dataGenerators.map(({ id, name }) => element('dataSet', { id: `ds_${id}`, label: name, dataReference: id }))
+    ),
+  ])
+
+/**
+ * Makes a SED-ML document running one CellML model. The lists not given are left out; with no data generators there
+ * are no XPaths of model variables, so no `cellml` namespace either.
+ *
+ * @param {Object} options
+ * @param {{id: string, source: string}} options.model
+ * @param {Object[]} options.simulations
+ * @param {Object[]} options.tasks
+ * @param {Object[]} [options.dataGenerators]
+ * @param {Object[]} [options.outputs]
+ * @param {Object[]} [options.styles]
+ * @returns {Object} The sedML element.
+ */
+export const sedmlDocument = ({ model, simulations, tasks, dataGenerators, outputs, styles }) =>
+  element('sedML', { xmlns: SEDML_NS, 'xmlns:cellml': dataGenerators ? CELLML_NS : null, level: '1', version: '4' }, [
+    element('listOfModels', {}, [element('model', { id: model.id, language: CELLML_LANGUAGE, source: model.source })]),
+    element('listOfSimulations', {}, simulations),
+    element('listOfTasks', {}, tasks),
+    dataGenerators && element('listOfDataGenerators', {}, dataGenerators),
+    outputs && element('listOfOutputs', {}, outputs),
+    styles && element('listOfStyles', {}, styles),
+  ])
 
 // libOpenCOR's namespace, for what SED-ML has no place for, such as a time course's NLA solver.
 const LIBOPENCOR_NAMESPACE = 'https://opencor.ws/libopencor'

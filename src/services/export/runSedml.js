@@ -3,20 +3,23 @@
  * variable of integration, or a steady state's single solve, with the results view's plots and a report of what they
  * show.
  */
-import { buildUniformTimeCourse, formatSedNumber } from '../simulation/sedParameters'
+import { buildUniformTimeCourse } from '../simulation/sedParameters'
 import { SERIES_COLOURS, SLOT_COUNT } from '../simulation/seriesSlots'
-import { CELLML_NS, SEDML_NS } from '../../utils/constants'
 import {
   algorithmElement,
   ci,
   element,
   kinsolElement,
   math,
+  reportElement,
+  sedmlDocument,
   style,
+  timeCourseElement,
   variable,
   withUnit,
   writeColour,
   writeDocument,
+  yAxisName,
 } from './sedmlXml'
 
 /** The model the SED-ML runs: the scope as it ran, with the sliders' values. */
@@ -24,19 +27,6 @@ export const RUN_SEDML_MODEL = 'model.cellml'
 
 const MODEL_ID = 'model'
 const TASK_ID = 'task'
-
-/**
- * Names a plot's y axis by what it shows: its one variable, or the plot with the unit its variables share.
- *
- * @param {string} name - The plot's.
- * @param {Array<{label: string, unit: string}>} items
- * @returns {string}
- */
-function yAxisName(name, items) {
-  if (items.length === 1) return withUnit(items[0].label, items[0].unit)
-  const units = [...new Set(items.map(({ unit }) => unit ?? ''))]
-  return units.length === 1 ? withUnit(name, units[0]) : name
-}
 
 /**
  * Builds the SED-ML of a run, with its plots and a report of them.
@@ -57,18 +47,10 @@ export function buildRunSedml({ settings, isSteadyState, needsNlaSolver = false,
     // A single solve, with no course to set. KINSOL solves any algebraic loops; SED-ML asks for an algorithm anyway.
     simulation = element('steadyState', { id: 'sim' }, [kinsolElement()])
   } else {
-    const timeCourse = buildUniformTimeCourse(settings)
-    simulation = element(
-      'uniformTimeCourse',
-      {
-        id: 'sim',
-        initialTime: formatSedNumber(timeCourse.initialTime),
-        outputStartTime: formatSedNumber(timeCourse.outputStartTime),
-        outputEndTime: formatSedNumber(timeCourse.outputEndTime),
-        numberOfSteps: String(timeCourse.numberOfSteps),
-      },
-      [algorithmElement(settings), needsNlaSolver && kinsolElement('nlaAlgorithm')]
-    )
+    simulation = timeCourseElement('sim', buildUniformTimeCourse(settings), [
+      algorithmElement(settings),
+      needsNlaSolver && kinsolElement('nlaAlgorithm'),
+    ])
   }
 
   // A data generator for each variable shown, however many plots show it.
@@ -117,27 +99,19 @@ export function buildRunSedml({ settings, isSteadyState, needsNlaSolver = false,
   }
   traces.forEach((trace) => dataGeneratorOf(trace.name, trace.label))
   const reported = [...dataGenerators.values()]
-  outputs.push(
-    element('report', { id: 'report' }, [
-      element(
-        'listOfDataSets',
-        {},
-        reported.map(({ id, name }) => element('dataSet', { id: `ds_${id}`, label: name, dataReference: id }))
-      ),
-    ])
-  )
+  outputs.push(reportElement(reported))
 
   const styles = [...usedSlots]
     .sort((a, b) => a - b)
     .map((slot) => style(`style${slot}`, { line: { type: 'solid', color: writeColour(SERIES_COLOURS.light[slot]) } }))
 
-  const document = element('sedML', { xmlns: SEDML_NS, 'xmlns:cellml': CELLML_NS, level: '1', version: '4' }, [
-    element('listOfModels', {}, [element('model', { id: MODEL_ID, language: 'urn:sedml:language:cellml.2_0', source: RUN_SEDML_MODEL })]),
-    element('listOfSimulations', {}, [simulation]),
-    element('listOfTasks', {}, [element('task', { id: TASK_ID, modelReference: MODEL_ID, simulationReference: 'sim' })]),
-    element('listOfDataGenerators', {}, reported.map(({ element: generator }) => generator)),
-    element('listOfOutputs', {}, outputs),
-    element('listOfStyles', {}, styles),
-  ])
+  const document = sedmlDocument({
+    model: { id: MODEL_ID, source: RUN_SEDML_MODEL },
+    simulations: [simulation],
+    tasks: [element('task', { id: TASK_ID, modelReference: MODEL_ID, simulationReference: 'sim' })],
+    dataGenerators: reported.map(({ element: generator }) => generator),
+    outputs,
+    styles,
+  })
   return writeDocument(document)
 }
