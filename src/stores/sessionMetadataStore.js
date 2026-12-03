@@ -21,10 +21,8 @@ export const useSessionMetadataStore = defineStore('SessionMetadata', () => {
   }
 
   function loadState(state) {
-
     resetState()
-
-    lastSaveName.value = state.lastSaveName || DEFAULT_PROJECT_NAME
+    lastSaveName.value = state?.lastSaveName || DEFAULT_PROJECT_NAME
   }
 
   // ---- GETTERS ----

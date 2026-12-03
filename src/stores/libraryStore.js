@@ -945,7 +945,7 @@ export const useLibraryStore = defineStore('library', () => {
       ]),
       availableMath: Array.from(availableMath.value.entries()),
       availableModules: Array.from(availableModules.value.entries()),
-      availableUnits: availableUnits.value,
+      availableUnits: [...availableUnits.value],
       globalConstants: Array.from(globalConstants.value.entries()),
       mathDefaults: Array.from(mathDefaults.value.entries(), ([mathRef, values]) => [mathRef, Array.from(values)]),
       mathLayouts: Array.from(mathLayouts.value.entries()),

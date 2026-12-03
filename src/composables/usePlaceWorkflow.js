@@ -31,7 +31,7 @@ export function usePlaceWorkflow({ fitViewParams } = {}) {
       appearanceStore.withConnectionDefaults(result.pendingEdges),
       progressCallback,
       result.pendingInstances.length,
-      nodeIds
+      nodeIds,
     )
     addNodes(result.pendingInstances)
     await layoutPromise

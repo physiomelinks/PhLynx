@@ -1,16 +1,9 @@
 import { useGtm } from './useGtm'
 import { useClearWorkspace } from './useClearWorkspace'
-import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useCouplingContext } from './useCouplingContext'
-import { useBioPiecesStore } from '../stores/bioPiecesStore'
-import { useSkinLibraryStore } from '../stores/skinLibraryStore'
-import { useNodeThemeStore } from '../stores/nodeThemeStore'
+import { useWorkspaceStores } from './useWorkspaceStores'
 import { useFlowHistoryStore } from '../stores/historyStore'
-import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
-import { useLibraryStore } from '../stores/libraryStore'
-import { useOmexStore } from '../stores/omexStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
-import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 import {
   applyDriven,
   driveEdgesByAnnotations,
@@ -19,7 +12,6 @@ import {
   writeNodePorts,
 } from '../services/annotations/edgeCouplings'
 import { dropStaleAnnotatedPorts } from '../services/annotations/reconcileNodes'
-import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { buildWorkspaceFile } from '../services/workspaceFile'
 import { migrateWorkspaceInBackground } from '../services/workspaceMigrator'
 import { JSON_FILE_TYPES } from '../utils/constants'
@@ -58,16 +50,8 @@ export function useWorkspaceSaveLoad({
   recomputeMissingCouplings,
   fillOwedModules,
 }) {
-  const libraryStore = useLibraryStore()
   const sessionMetadataStore = useSessionMetadataStore()
-  const inspectionModuleStore = useInspectionModuleStore()
-  const simulationSettingsStore = useSimulationSettingsStore()
-  const omexStore = useOmexStore()
-  const defaultParametersStore = useDefaultParametersStore()
-  const bioPiecesStore = useBioPiecesStore()
-  const skinLibraryStore = useSkinLibraryStore()
-  const nodeThemeStore = useNodeThemeStore()
-  const appearanceStore = useWorkspaceAppearanceStore()
+  const stores = useWorkspaceStores()
   const { trackEvent } = useGtm()
   const historyStore = useFlowHistoryStore()
   const { ensureContext } = useCouplingContext()
@@ -117,18 +101,7 @@ export function useWorkspaceSaveLoad({
 
   /** The workspace, as a save writes it. */
   function buildSaveState() {
-    return buildWorkspaceFile({
-      flow: toObject(),
-      library: libraryStore,
-      simulation: simulationSettingsStore,
-      inspectionModules: inspectionModuleStore,
-      omex: omexStore,
-      parameters: defaultParametersStore,
-      bioPieces: bioPiecesStore,
-      bioSkins: skinLibraryStore,
-      nodeTheme: nodeThemeStore,
-      appearance: appearanceStore,
-    })
+    return buildWorkspaceFile({ flow: toObject(), ...stores.fileSources() })
   }
 
   /**
@@ -217,15 +190,7 @@ export function useWorkspaceSaveLoad({
       recomputeMissingCouplings()
 
       // Restore Pinia store state.
-      libraryStore.loadState(migratedState.store)
-      simulationSettingsStore.loadState(migratedState.simulation)
-      inspectionModuleStore.loadState(migratedState.inspectionModules)
-      omexStore.loadState(migratedState.workspace)
-      defaultParametersStore.loadState(migratedState.parameters)
-      const piecesDropped = bioPiecesStore.loadState(migratedState.bioPieces)
-      skinLibraryStore.loadState(migratedState.bioSkins)
-      nodeThemeStore.loadState(migratedState.nodeTheme)
-      appearanceStore.loadState(migratedState.appearance)
+      const { piecesDropped } = stores.load(migratedState)
       // After the templates, which place the nodes.
       const driven = await driveLoadedEdges()
       await fillOwedModules?.()
