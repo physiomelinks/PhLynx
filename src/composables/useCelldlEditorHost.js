@@ -947,6 +947,9 @@ function isSameSource(source, other) {
   return source?.document === other?.document && source?.documentUri === other?.documentUri
 }
 
+// The app's host is made by a factory on first use, rather than living in the module as the small shared states
+// (useFloatingViewer) do: it holds an editor and its timers, so it is made only when a pane wants the editor, and
+// tests make their own with createCelldlEditorHost. useLiveCelldlConvert is made the same way.
 let host = null
 
 /**

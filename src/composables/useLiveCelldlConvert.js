@@ -48,8 +48,9 @@ const isSameList = (list, other) => list.length === other.length && list.every((
  *
  * @param {Object} options
  * @param {Object} options.host - The CellDL editor host (createCelldlEditorHost).
- * @param {() => string[]} [options.knownUnits] - The library's units for the converted module to name around; read
- *   reactively, and sent to the worker again only when they change.
+ * @param {(mathRef: string|null) => string[]} [options.knownUnits] - The library's units for the converted module,
+ *   given its math (see setModule), to name around; read reactively, and sent to the worker again only when they
+ *   change.
  * @param {(framework: Object, knownUnits: string[]) => Promise<Object>} [options.createWorker] - Starts
  *   bg2cellml's ConversionWorker.
  * @param {() => Promise<Object>} [options.loadFramework]
@@ -79,6 +80,9 @@ export function createLiveCelldlConvert({
   const latest = shallowRef(null)
   /** The component the CellML is generated as, so it reads as saving would make it. */
   const componentName = ref(undefined)
+  /** The math of the module the diagram is converted for, whose own units its CellML replaces. */
+  const mathRef = ref(null)
+  const unitsNow = () => knownUnits(mathRef.value)
   /**
    * The latest diagram's newest CellML, `{ cellml, componentName, sections }` (bg2cellml's sections), kept through
    * results that have none, e.g. mid-edit; null before its first.
@@ -114,7 +118,7 @@ export function createLiveCelldlConvert({
     const current = generation
     starting ??= (async () => {
       error.value = ''
-      sentUnits = [...knownUnits()]
+      sentUnits = [...unitsNow()]
       const framework = await getFramework()
       if (current !== generation) return
       const conversionWorker = await createWorker(framework, sentUnits)
@@ -123,7 +127,7 @@ export function createLiveCelldlConvert({
       convertLatest = conversionWorker.latest()
       await conversionWorker.ready
       if (current !== generation) return
-      stopUnitsWatch = watch(knownUnits, (units) => {
+      stopUnitsWatch = watch(unitsNow, (units) => {
         if (isSameList(units, sentUnits)) return
         sentUnits = [...units]
         worker?.setDefaults({ knownUnits: sentUnits })
@@ -226,6 +230,17 @@ export function createLiveCelldlConvert({
     componentName.value = name || undefined
   }
 
+  /**
+   * Sets the module the diagram is converted for: its component name and its math, whose own units its CellML
+   * replaces, so aren't known units (knownUnitsForModule).
+   *
+   * @param {{componentName?: string, mathRef?: string|null}} module
+   */
+  function setModule({ componentName: name, mathRef: moduleMathRef } = {}) {
+    setComponentName(name)
+    mathRef.value = moduleMathRef ?? null
+  }
+
   /** Turns live conversion off after the worker failed, until it is next started. */
   function turnOff(e) {
     console.error('Live CellDL conversion is off:', e)
@@ -261,6 +276,7 @@ export function createLiveCelldlConvert({
     start,
     stop,
     setComponentName,
+    setModule,
   }
 }
 
@@ -275,22 +291,11 @@ export function useLiveCelldlConvert() {
   if (live) return live
   const store = useLibraryStore()
   const host = useCelldlEditorHost()
-  const mathRef = ref(null)
   live = createLiveCelldlConvert({
     host,
-    knownUnits: () => knownUnitsForModule(store, mathRef.value),
+    knownUnits: (mathRef) => knownUnitsForModule(store, mathRef),
     isAvailable: getModuleFormat('celldl').isAvailable && typeof Worker !== 'undefined',
   })
-  /**
-   * Sets the module the diagram is converted for: its component name and its math, whose own units its CellML
-   * replaces, so aren't known units (knownUnitsForModule).
-   *
-   * @param {{componentName?: string, mathRef?: string|null}} module
-   */
-  live.setModule = ({ componentName, mathRef: ref } = {}) => {
-    live.setComponentName(componentName)
-    mathRef.value = ref ?? null
-  }
   // A page kept for going back to keeps its worker too.
   window.addEventListener('pagehide', (event) => event.persisted || live.stop())
   return live
