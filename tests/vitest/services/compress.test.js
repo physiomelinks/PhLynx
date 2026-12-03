@@ -162,7 +162,7 @@ describe('generateOmexArchive', () => {
 
     const sedmlDocument = await archive.file('document.sedml').async('string')
     expect(sedmlDocument).toContain(
-      '<model id="model1" language="urn:sedml:language:cellml" source="imported-model.cellml">'
+      '<model id="model1" language="urn:sedml:language:cellml.2_0" source="imported-model.cellml">'
     )
   })
 
@@ -261,7 +261,7 @@ describe('generateOmexArchive', () => {
     const sedmlDocument = await archive.file('document.sedml').async('string')
     expect(sedmlDocument).toContain('<sedML xmlns="http://sed-ml.org/sed-ml/level1/version4" level="1" version="4">')
     expect(sedmlDocument).toContain(
-      '<model id="model1" language="urn:sedml:language:cellml" source="test-model.cellml">'
+      '<model id="model1" language="urn:sedml:language:cellml.2_0" source="test-model.cellml">'
     )
     expect(sedmlDocument).toContain('<task id="task1" modelReference="model1" simulationReference="simulation1"/>')
     expect(sedmlDocument).toContain(

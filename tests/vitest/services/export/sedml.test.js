@@ -9,7 +9,8 @@ import { generateSedmlData } from '../../../../src/services/export/sedml.js'
 const golden = (name) => fs.readFileSync(path.resolve(process.cwd(), 'tests/resources/sedml', name), 'utf8')
 
 describe('generateSedmlData', () => {
-  // Written by the export before its settings moved to sedParameters.js; web OpenCOR reads these.
+  // Written by the export before its settings moved to sedParameters.js (since naming the language CellML 2.0); web
+  // OpenCOR reads these.
   it.each([
     ['baseline.sedml', { pointInterval: 0.01, startingPoint: 0, endingPoint: 10, initialPoint: 0 }, 'model.cellml'],
     ['custom.sedml', { pointInterval: 0.25, startingPoint: 2, endingPoint: 7.1, initialPoint: 1 }, 'circulation.cellml'],
