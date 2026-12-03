@@ -675,7 +675,7 @@ import {
 import { hasPrefix } from '../services/annotations/iris'
 import { editSidecar, renameSidecar } from '../services/annotations/sidecarEdit'
 import { resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues'
-import { confirmPortEditDrives } from '../services/export/drivenStores'
+import { confirmPortEditDrives } from '../services/drivenStoreQuestions'
 import { spreadConfig } from '../services/configSpread'
 import { isSoleOwnConfig, newConfigRef } from '../services/configOwnership'
 import { isModuleConfig } from '../services/moduleConfig'
