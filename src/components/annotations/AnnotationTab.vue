@@ -466,6 +466,7 @@ import { locationText, subjectText } from '../../services/annotations/display'
 import {
   classifyAnnotationRow,
   draftBaseSidecar,
+  draftEditOptions,
   getDraftEntry,
   getDraftKind,
   getDraftSpaceKind,
@@ -1311,11 +1312,8 @@ async function buildExportText() {
   const ids = variableIdsOf(props.cellml)
   const edits = [...props.draft.variables].filter(([name, entry]) => ids.has(name) || entry === null)
   const leftOut = props.draft.variables.size - edits.length
-  const { componentKind, transporter } = getDraftKind(props.draft, null)
   const text = await editSidecar(baseText.value ?? '', props.mathRef, {
-    ...(props.draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: props.draft.spaceKind,
-    variables: new Map(edits),
+    ...draftEditOptions(props.draft, new Map(edits)),
     cellml: props.cellml || undefined,
   })
   return { text, leftOut }

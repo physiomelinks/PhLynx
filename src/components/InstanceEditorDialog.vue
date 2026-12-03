@@ -665,6 +665,7 @@ import {
   classifyAnnotationRow,
   createAnnotationDraft,
   draftBaseSidecar,
+  draftEditOptions,
   getDraftEntry,
   getDraftKind,
   hasDraftEdits,
@@ -2258,9 +2259,7 @@ async function buildAnnotationText(mathRef, math, draft, onWarning) {
     throw new Error('a transporter needs a UniProt accession.')
   }
   return editSidecar(text, mathRef, {
-    ...(draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: draft.spaceKind,
-    variables: draft.variables,
+    ...draftEditOptions(draft),
     cellml: math ?? store.availableMath.get(props.mathRef),
     onWarning,
   })

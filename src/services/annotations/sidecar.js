@@ -15,8 +15,11 @@ import {
   SBO,
   SEMSIM,
   canonicalCurie,
+  curieAsName,
   hasPrefix,
   isFlowProperty,
+  ownPlaceLocation,
+  ownPlaceTerm,
   splitSubject,
 } from './iris.js'
 import { splitMathRef, mathRefOf } from '../../utils/namespaces'
@@ -94,7 +97,7 @@ const SIDE_NAMES = { [GO.extracellularRegion]: 'outside', [GO.cytoplasm]: 'insid
  * @returns {string}
  */
 export function sideName(curie) {
-  return SIDE_NAMES[curie] ?? `side_${curie.replace(/[^A-Za-z0-9]/g, '_')}`
+  return SIDE_NAMES[curie] ?? `side_${curieAsName(curie)}`
 }
 
 /**
@@ -484,11 +487,28 @@ function readPlace(graph, placeTerm, selfIri) {
   if (placeTerm.value === selfIri) return 'self'
   const isNode = placeTerm.termType === 'BlankNode' || isLocalResource(placeTerm.value)
   if (!isNode) return canonicalCurie(placeTerm.value)
+  const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
+  if (ownTerm) return ownPlaceLocation(ownTerm)
   const go = graph.objects(placeTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
-  const partOfSelf = graph.objects(placeTerm, BQBIOL.isPartOf).some((object) => object.value === selfIri)
   if (go.length !== 1 || !isGoPlace(go[0])) return termKey(placeTerm)
-  if (partOfSelf) return `self+${go[0]}`
   return graph.objects(placeTerm, BQBIOL.isPartOf).length ? termKey(placeTerm) : go[0]
+}
+
+/**
+ * The GO term of a place of the module's own: a node the sidecar defines, such as 'local:place_<id>', that is one
+ * GO cellular component and part of the module.
+ *
+ * @param {Object} graph
+ * @param {Object} term - What an entity is bqbiol:isPartOf.
+ * @param {Set<string>} selfIris - The module's own IRIs.
+ * @returns {string|null} The GO CURIE; null when the term is not such a place.
+ */
+export function ownPlaceTermOf(graph, term, selfIris) {
+  const isNode = term.termType === 'BlankNode' || (term.termType === 'NamedNode' && isLocalResource(term.value))
+  if (!isNode || selfIris.has(term.value)) return null
+  const is = graph.objects(term, BQBIOL.is)
+  if (is.length !== 1 || !isGoPlace(canonicalCurie(is[0].value))) return null
+  return graph.objects(term, BQBIOL.isPartOf).some((object) => selfIris.has(object.value)) ? canonicalCurie(is[0].value) : null
 }
 
 /**
@@ -519,7 +539,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   const unknown = is.filter((curie) => !species.includes(curie) && !goTerms.includes(curie))
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
-  const isOwnPlace = isPartOf?.startsWith('self+')
+  const isOwnPlace = ownPlaceTerm(isPartOf) !== null
   if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf)) {
     warn(`Unrecognised bqbiol:isPartOf ${isPartOf}.`)
   }
@@ -530,7 +550,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
     location = isPartOf
     if (goTerms.length) warn(`The GO term ${goTerms[0]} and bqbiol:isPartOf ${isPartOf} disagree.`)
   } else if (isPartOf === 'self') {
-    location = goTerms.length ? `self+${goTerms[0]}` : 'self'
+    location = goTerms.length ? ownPlaceLocation(goTerms[0]) : 'self'
   } else {
     location = goTerms[0] ?? (isGoPlace(isPartOf) ? isPartOf : null)
     if (goTerms.length && isGoPlace(isPartOf) && isPartOf !== goTerms[0]) {

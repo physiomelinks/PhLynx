@@ -13,9 +13,11 @@ import {
   SBO,
   SEMSIM,
   canonicalCurie,
+  curieAsName,
   expandCurie,
   hasPrefix,
   isFlowProperty,
+  ownPlaceTerm,
   splitCurie,
 } from './iris.js'
 import { parseRdf } from './rdf.js'
@@ -26,7 +28,7 @@ import {
   isSideFragment,
   readSidecar,
   selfEntityIri,
-  isLocalResource,
+  ownPlaceTermOf,
   sidecarLocalNamespace,
   sideCurie,
   sideName,
@@ -256,13 +258,7 @@ function isManagedEntityTriple(graph, { predicate, object }, { selfIris, isSide 
  * @param {Set<string>} selfIris
  * @returns {boolean}
  */
-function isOwnPlace(graph, term, selfIris) {
-  const isNode = term.termType === 'BlankNode' || (term.termType === 'NamedNode' && isLocalResource(term.value))
-  if (!isNode || selfIris.has(term.value)) return false
-  const is = graph.objects(term, BQBIOL.is)
-  if (is.length !== 1 || !isGoPlace(canonicalCurie(is[0].value))) return false
-  return graph.objects(term, BQBIOL.isPartOf).some((object) => selfIris.has(object.value))
-}
+const isOwnPlace = (graph, term, selfIris) => ownPlaceTermOf(graph, term, selfIris) !== null
 
 /**
  * Whether a triple on a variable holds its OPB property or its entity link.
@@ -382,9 +378,10 @@ function buildLocatedEntity(species, location, { self, local, sideOf }) {
   if (location === 'self') return partOf({ name: 'self', node: self })
   if (!location) return species.length ? { node: at(null), place: null, triples: speciesOf(at(null)) } : null
 
-  if (location.startsWith('self+')) {
-    const go = canonicalCurie(location.slice('self+'.length))
-    const name = OWN_PLACE_NAMES[go] ?? go.replace(/[^A-Za-z0-9]/g, '_')
+  const ownTerm = ownPlaceTerm(location)
+  if (ownTerm !== null) {
+    const go = canonicalCurie(ownTerm)
+    const name = OWN_PLACE_NAMES[go] ?? curieAsName(go)
     const place = local(name)
     const placeTriples = [triple(place, BQBIOL.is, buildTermNode(go)), triple(place, BQBIOL.isPartOf, self)]
     if (!species.length) return { node: place, place: null, triples: placeTriples }

@@ -5,11 +5,11 @@
  * writes the results.
  */
 
-import { findPort, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
+import { findPort, isAnnotatedCoupling, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
 import { annotatedMatches, couplingsFromMatches, isLocatedNode } from './couple.js'
 import { plural } from '../../utils/text'
 
-const isManualCoupling = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
+const isManualCoupling = (coupling) => !isAnnotatedCoupling(coupling)
 const hasAnnotatedPorts = (node) => (node?.data?.ports ?? []).some(isAnnotatedPort)
 const sameCoupling = (a, b) => samePort(a.sourcePort, b.sourcePort) && samePort(a.targetPort, b.targetPort)
 const clone = (value) => JSON.parse(JSON.stringify(value))

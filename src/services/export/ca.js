@@ -3,7 +3,7 @@ import JSZip from 'jszip'
 import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
 import { PORT_TYPE_OPTIONS, ZIP_SMALLEST } from '../../utils/constants'
-import { isAnnotatedPort } from '../../utils/portIdentity'
+import { isAnnotatedCoupling } from '../../utils/portIdentity'
 import { isBlank } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
 import { configSignature, librarySignatures, moduleConfigEntry } from '../moduleConfig'
@@ -198,11 +198,7 @@ function nodeParameters(node, paramRef, getParameterSet) {
 export function annotatedCouplingEdges(nodes, edges) {
   const names = nodeNamesById(nodes)
   return edges
-    .filter((edge) =>
-      (edge.data?.couplings ?? []).some(
-        ({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)
-      )
-    )
+    .filter((edge) => (edge.data?.couplings ?? []).some(isAnnotatedCoupling))
     .map((edge) => `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`)
 }
 

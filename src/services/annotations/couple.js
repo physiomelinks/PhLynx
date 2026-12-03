@@ -4,17 +4,17 @@
  * Pure: the caller passes the parsed side-cars and the location source as a context.
  */
 
-import { GO } from './iris.js'
+import { GO, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
-import { matchCouplings, pairing, roleOf } from './match.js'
-import { variableNamesOf } from './nodeData.js'
-import { multiportTypeFor, portFor } from './ports.js'
+import { matchCouplings, pairing, roleOf, sameSpecies } from './match.js'
+import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
+import { multiportTypeFor, portFor, portVariable } from './ports.js'
 
 const COMPLEMENTARY_ROLES = { owner: 'reader', reader: 'owner', aggregator: 'contributor', contributor: 'aggregator' }
 // The side-car locations a copied annotation may take, most specific to the instance first.
 const RELATIVE_LOCATIONS = [
   'self',
-  `self+${GO.plasmaMembrane}`,
+  ownPlaceLocation(GO.plasmaMembrane),
   GO.cytoplasm,
   GO.plasmaMembrane,
   GO.extracellularRegion,
@@ -80,14 +80,14 @@ export function quantityOfPort(port, node, context) {
   const annotation = port?.annotation
   if (!annotation?.subject) return null
   const known = variableNamesOf(node?.data)
-  if (known && (port.variables ?? []).some((name) => name && !known.includes(name))) return null
+  if (known && hasUnknownVariable(port, known)) return null
   const entry = sidecarEntry(annotation, node, context)
   const { property, location } = entry ?? annotation
   const species = [...new Set(entry?.species ?? annotation.species ?? [])].sort()
   const role = entry || !annotation.role ? roleOf({ property, location }) : annotation.role
   return {
     instance: node?.id,
-    variable: port.variables?.[0] ?? annotation.variable,
+    variable: portVariable(port),
     subject: annotation.subject,
     property,
     species,
@@ -133,7 +133,7 @@ export function annotationsAgree(portA, nodeA, portB, nodeB, context) {
   const qa = quantityOfPort(portA, nodeA, context)
   const qb = quantityOfPort(portB, nodeB, context)
   if (!qa || !qb || qa.property !== qb.property || COMPLEMENTARY_ROLES[qa.role] !== qb.role) return false
-  return qa.species.length === qb.species.length && qa.species.every((term, index) => term === qb.species[index])
+  return sameSpecies(qa.species, qb.species)
 }
 
 const contributionOf = (port) => port?.annotation?.contribution ?? 0
