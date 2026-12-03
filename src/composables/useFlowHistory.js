@@ -36,30 +36,17 @@ export function useFlowHistory({
 
   const activeInteractionBuffer = new Map()
 
-  const snapshotEdge = (change) => {
-    if (change.type === 'add') {
-      return detachReactivity(change.item)
-    }
-
-    const edge = findEdge(change.id)
-    if (!edge) return null
-
-    // Create a deep copy to break reactivity references
-    return detachReactivity(edge)
+  /**
+   * Copies, without reactivity, the node or edge a change is about: the item an add brings, or the one the flow
+   * holds now, found with `find`; null when it holds none.
+   */
+  const snapshotWith = (find) => (change) => {
+    if (change.type === 'add') return detachReactivity(change.item)
+    const item = find(change.id)
+    return item ? detachReactivity(item) : null
   }
-
-  const snapshotNode = (change) => {
-    if (change.type === 'add') {
-      // For added nodes, snapshot is the node itself
-      return detachReactivity(change.item)
-    }
-
-    const node = findNode(change.id)
-    if (!node) return null
-
-    // Create a deep copy to break reactivity references
-    return detachReactivity(node)
-  }
+  const snapshotEdge = snapshotWith(findEdge)
+  const snapshotNode = snapshotWith(findNode)
 
   const processPositionChange = (c, buffer, moveChanges) => {
     if (c.position === undefined && c.from && buffer.has(c.id)) {
