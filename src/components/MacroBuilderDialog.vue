@@ -109,7 +109,7 @@ import GhostNode from './GhostNode.vue'
 import GhostSetupModal from './GhostSetupDialog.vue'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useGtm } from '../composables/useGtm'
-import useDragAndDrop from '../composables/useDnD'
+import { useInstanceDrop } from '../composables/useDnD'
 import { useHandleManagement } from '../composables/useHandleManagement'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import {
@@ -136,7 +136,7 @@ const { confirm } = useConfirmDialog()
 const { clearWorkspace } = useClearWorkspace(FLOW_IDS.MACRO)
 
 const previousNodes = new Set()
-const { onDrop, isGhostSetupOpen, pendingGhostNodeId } = useDragAndDrop(previousNodes, FLOW_IDS.MACRO)
+const { onDrop, isGhostSetupOpen, pendingGhostNodeId } = useInstanceDrop(previousNodes, FLOW_IDS.MACRO)
 const { trackEvent } = useGtm()
 
 const {

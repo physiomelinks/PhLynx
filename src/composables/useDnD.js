@@ -33,22 +33,26 @@ const state = {
   isDragging: ref(false),
 }
 
-export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
+let isWatching = false
+
+/**
+ * The drag of a library module, shared by the library, the Bio view and every flow it can be dropped on. Holds no
+ * component state, so any number of components can use it.
+ *
+ * @returns {{ draggedType: Ref, isDragOver: Ref<boolean>, isDragging: Ref<boolean>, onDragStart: Function,
+ *   onDragOver: Function, onDragLeave: Function, endDrag: Function }}
+ */
+export function useLibraryDrag() {
   const { draggedType, isDragOver, isDragging } = state
-
-  // A dropped node joins the layout frame of the workspace's nodes, whichever flow it is dropped on. Asked for
-  // first, as the last flow useVueFlow is given becomes the component's own.
-  const { getNodes: getWorkspaceNodes } = useVueFlow(FLOW_IDS.MAIN)
-  const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
   const store = useLibraryStore()
-  const defaultParameters = useDefaultParametersStore()
 
-  const isGhostSetupOpen = ref(false)
-  const pendingGhostNodeId = ref(null)
-
-  watch(isDragging, (dragging) => {
-    document.body.style.userSelect = dragging ? 'none' : ''
-  })
+  // Text isn't selected while dragging. One watcher for every caller, as the state is shared.
+  if (!isWatching) {
+    isWatching = true
+    watch(isDragging, (dragging) => {
+      document.body.style.userSelect = dragging ? 'none' : ''
+    })
+  }
 
   function onDragStart(event, module) {
     if (event.dataTransfer) {
@@ -60,7 +64,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
     isDragging.value = true
     if (module?.mathRef) store.ensureModuleAnnotations(module.mathRef).catch(() => {})
 
-    document.addEventListener('drop', onDragEnd)
+    document.addEventListener('drop', endDrag)
   }
 
   /**
@@ -84,12 +88,35 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
     isDragOver.value = false
   }
 
-  function onDragEnd() {
+  /** Ends the drag: nothing is carried any more. A drop on the document ends it by itself. */
+  function endDrag() {
     isDragging.value = false
     isDragOver.value = false
     draggedType.value = null
-    document.removeEventListener('drop', onDragEnd)
+    document.removeEventListener('drop', endDrag)
   }
+
+  return { draggedType, isDragOver, isDragging, onDragStart, onDragOver, onDragLeave, endDrag }
+}
+
+/**
+ * Builds instance nodes of library modules and adds them to a flow, as a drop of a dragged module does.
+ *
+ * @param {Set<string>} pendingHistoryNodes - Gets the id of each node added, for the caller's history to record.
+ * @param {string} [flowId=FLOW_IDS.MAIN]
+ */
+export function useInstanceDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
+  const { draggedType } = state
+
+  // A dropped node joins the layout frame of the workspace's nodes, whichever flow it is dropped on. Asked for
+  // first, as the last flow useVueFlow is given becomes the component's own.
+  const { getNodes: getWorkspaceNodes } = useVueFlow(FLOW_IDS.MAIN)
+  const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
+  const store = useLibraryStore()
+  const defaultParameters = useDefaultParametersStore()
+
+  const isGhostSetupOpen = ref(false)
+  const pendingGhostNodeId = ref(null)
 
   /**
    * Gives a new node's ports one side-car port per complete annotation of its math.
@@ -229,14 +256,8 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
   }
 
   return {
-    draggedType,
-    isDragOver,
-    isDragging,
     isGhostSetupOpen,
     pendingGhostNodeId,
-    onDragStart,
-    onDragLeave,
-    onDragOver,
     onDrop,
     buildInstanceNode,
     createInstanceNode,

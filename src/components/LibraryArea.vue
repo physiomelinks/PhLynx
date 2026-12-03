@@ -206,7 +206,7 @@ import {
   pickedRef,
   preferredModuleIndex,
 } from '../utils/parameters/sets'
-import useDragAndDrop from '../composables/useDnD'
+import { useLibraryDrag } from '../composables/useDnD'
 import ModulePreviewDialog from './ModulePreviewDialog.vue'
 import { GHOST_MODULE_REF, NEW_MODULE_REF } from '../utils/constants.js'
 import { moduleRefLabel } from '../utils/namespaces'
@@ -224,7 +224,7 @@ const store = useLibraryStore()
 const history = useFlowHistoryStore()
 const defaultParameters = useDefaultParametersStore()
 
-const { onDragStart } = useDragAndDrop()
+const { onDragStart } = useLibraryDrag()
 const { renameNamespace } = useNamespaceRename()
 
 const filterText = ref('')

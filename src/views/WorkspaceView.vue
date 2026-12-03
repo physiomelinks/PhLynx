@@ -683,7 +683,7 @@ import { drivenSummary } from '../services/annotations/edgeCouplings'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
 import { putSlider } from '../services/simulation/parameterSliders'
 
-import useDragAndDrop from '../composables/useDnD'
+import { useInstanceDrop, useLibraryDrag } from '../composables/useDnD'
 import { useHandleManagement } from '../composables/useHandleManagement'
 import { useInstanceSave } from '../composables/useInstanceSave'
 import { useSidecarImport } from '../composables/useSidecarImport'
@@ -863,14 +863,8 @@ const route = useRoute()
 
 const pendingHistoryNodes = new Set()
 
-const {
-  onDragOver: onDragOverModule,
-  onDrop: onDropModule,
-  onDragLeave,
-  isDragOver,
-  buildInstanceNode,
-  createInstanceNode,
-} = useDragAndDrop(pendingHistoryNodes)
+const { onDragOver: onDragOverModule, onDragLeave, isDragOver } = useLibraryDrag()
+const { onDrop: onDropModule, buildInstanceNode, createInstanceNode } = useInstanceDrop(pendingHistoryNodes)
 
 const {
   activateHandle,

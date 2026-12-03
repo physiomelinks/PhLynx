@@ -25,7 +25,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
   }
 })
 
-const { default: useDragAndDrop } = await import('../../../src/composables/useDnD.js')
+const { useInstanceDrop } = await import('../../../src/composables/useDnD.js')
 const { useParametersImport } = await import('../../../src/composables/useParametersImport.js')
 const { prepareCellmlImport } = await import('../../../src/services/import/prepareCellml.js')
 const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
@@ -71,7 +71,7 @@ describe('enterocyte parameter seeding', () => {
     expect(useDefaultParametersStore().getSet('NKA.cellml:NKA', 'NKA')).not.toBeNull()
 
     const module = library.availableModules.get('NKA:NKA')
-    useDragAndDrop(new Set()).createInstanceNode(module, { x: 0, y: 0 })
+    useInstanceDrop(new Set()).createInstanceNode(module, { x: 0, y: 0 })
     const [[node]] = canvas.addNodes.mock.calls
 
     expect(node.data.parameterisation).toBe('NKA')

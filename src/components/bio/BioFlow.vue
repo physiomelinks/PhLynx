@@ -605,7 +605,7 @@ import { dropLabel, hasPorts, isPlacementEdge, siteLabel } from '../../services/
 import { isPlaceholder } from '../../services/bioView/placeholders'
 import { isPieceModule, pieceNameOf, piecesByModuleName } from '../../services/bioView/pieces/pairing'
 import { CARD, processSize, trayPositionAt } from '../../services/bioView/layout'
-import useDragAndDrop from '../../composables/useDnD'
+import { useLibraryDrag } from '../../composables/useDnD'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { useAppSettings } from '../../composables/useAppSettings'
 import { useBioTemplateLibraryStore } from '../../stores/bioTemplateLibraryStore'
@@ -643,7 +643,7 @@ const SNAP_DISTANCE = 60
 // Only this component, outside the bio <VueFlow>, reaches the main flow, so its nodes' handles never do.
 const main = useVueFlow(FLOW_IDS.MAIN)
 // The library's drag state; called before the bio flow's store, as it reaches for the main one.
-const libraryDrag = useDragAndDrop()
+const libraryDrag = useLibraryDrag()
 const history = useFlowHistoryStore()
 const libraryStore = useLibraryStore()
 const templateLibrary = useBioTemplateLibraryStore()
@@ -3463,9 +3463,7 @@ async function onModuleDrop(event) {
   event.preventDefault()
   event.stopPropagation()
   // The library's own end-of-drag listener is on the document, which this drop doesn't reach.
-  libraryDrag.draggedType.value = null
-  libraryDrag.isDragging.value = false
-  libraryDrag.isDragOver.value = false
+  libraryDrag.endDrag()
   draggingId.value = activeTarget.value = pointer.value = null
   libraryScene = null
   clearPiecePreview()

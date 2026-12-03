@@ -6,7 +6,7 @@ import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const onDragStart = vi.fn()
-vi.mock('../../../src/composables/useDnD', () => ({ default: () => ({ onDragStart }) }))
+vi.mock('../../../src/composables/useDnD', () => ({ useLibraryDrag: () => ({ onDragStart }) }))
 
 const { default: LibraryArea } = await import('../../../src/components/LibraryArea.vue')
 const { default: ModulePreviewDialog } = await import('../../../src/components/ModulePreviewDialog.vue')
