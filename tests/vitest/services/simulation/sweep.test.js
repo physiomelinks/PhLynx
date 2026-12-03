@@ -8,6 +8,7 @@ import {
   findBoundarySweepProblem,
   listSweptBoundaries,
   findSweepProblem,
+  isSameParameter,
   isSweepableEntry,
   isSweepableRow,
   MAX_FAMILY_VALUES,
@@ -300,5 +301,15 @@ describe('listSweptBoundaries', () => {
     expect(listSweptBoundaries(null)).toEqual(new Set())
     expect(listSweptBoundaries({ nodeId: 'a', parameterName: 'k', type: 'constant' })).toEqual(new Set())
     expect(listSweptBoundaries({ ...bc, family: { nodeId: 'b', parameterName: 'w', type: 'boundary_condition' } })).toEqual(new Set(['a::v', 'b::w']))
+  })
+})
+
+describe('isSameParameter', () => {
+  it('matches by key, and a global constant by name whichever instance named it', () => {
+    expect(isSameParameter({ type: 'constant', key: 'a::k' }, { type: 'constant', key: 'a::k' })).toBe(true)
+    expect(isSameParameter({ type: 'constant', key: 'a::k' }, { type: 'constant', key: 'b::k' })).toBe(false)
+    const global = (key) => ({ type: 'global_constant', key, parameterName: 'g' })
+    expect(isSameParameter(global('a::g'), global('b::g'))).toBe(true)
+    expect(isSameParameter(global('a::g'), { type: 'constant', key: 'a::g', parameterName: 'g' })).toBe(false)
   })
 })

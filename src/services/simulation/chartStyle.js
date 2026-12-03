@@ -8,7 +8,9 @@ export const CHROME = {
   dark: { text: '#c3c2b7', grid: '#2c2c2a', axis: '#383835', band: 'rgba(195, 194, 183, 0.07)', neutral: '#77766f' },
 }
 
-export const AXIS_FONT = '11px system-ui, -apple-system, "Segoe UI", sans-serif'
+// The charts' typeface: the system's own.
+export const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+export const AXIS_FONT = `11px ${FONT_STACK}`
 // What an axis takes beside its labels: uPlot's ticks (10px) and the gap after them (5px), and a little to spare.
 const AXIS_CHROME_PX = 18
 let measuringContext = null

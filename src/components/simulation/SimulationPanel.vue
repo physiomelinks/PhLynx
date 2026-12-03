@@ -152,6 +152,7 @@ import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
 import { useSelectionPlot } from '../../composables/useSelectionPlot'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { SELECTION_PLOT_ID } from '../../services/bioView/autoPlot'
+import { emptyPlotConfig } from '../../services/simulation/plotSelections'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
 import { readJson, writeJson } from '../../utils/storage'
 
@@ -267,7 +268,7 @@ const selectionPlot = props.instanceId ? null : useSelectionPlot(nodes, edges)
 /** The physiological view is plotting its selection, so the workspace's plots are hidden. */
 const isSelectionMode = computed(() => !!(selectionPlot?.isShown.value && selectionPlot.isOn.value))
 const { charts: selectionPlotCharts } = useSimulationCharts(scopeNodes, {
-  plotConfig: selectionPlot?.plotConfig ?? { groups: [], selections: [] },
+  plotConfig: selectionPlot?.plotConfig ?? emptyPlotConfig(),
 })
 // Only its own plot: the charts of inspection modules and protocols are the workspace's.
 const selectionCharts = computed(() =>

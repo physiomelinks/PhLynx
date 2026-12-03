@@ -7,6 +7,7 @@
 import Papa from 'papaparse'
 
 import { createSliderDefinition, isSlidableRow } from './parameterSliders'
+import { findGlobalConstantNode } from '../../utils/nodes'
 
 export const PARAMS_FOR_ID_COLUMNS = ['vessel_name', 'param_name', 'param_type', 'min', 'max', 'name_for_plotting']
 const GLOBAL_VESSEL_NAME = 'global'
@@ -76,7 +77,7 @@ export function resolveParamsForIdRows(rows, nodes, getGlobalConstant) {
   for (const row of rows) {
     const isGlobal = row.vessel_name.toLowerCase() === GLOBAL_VESSEL_NAME
     const node = isGlobal
-      ? (nodes ?? []).find((candidate) => (candidate.data?.variables ?? []).some((v) => v.name === row.param_name && v.type === 'global_constant'))
+      ? findGlobalConstantNode(nodes ?? [], row.param_name)
       : (nodes ?? []).find((candidate) => candidate.data?.name === row.vessel_name)
     const variable = node?.data?.variables?.find((candidate) => candidate.name === row.param_name)
 

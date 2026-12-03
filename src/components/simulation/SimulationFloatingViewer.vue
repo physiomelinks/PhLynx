@@ -149,7 +149,7 @@
 
     <Popover ref="plotEditor" @show="onEditorShow">
       <div class="viewer-plot-editor">
-        <template v-if="plotId !== INSPECTION_PLOT">
+        <template v-if="plotId !== INSPECTION_PLOT.id">
           <div class="viewer-editor-head">
             <h3 class="viewer-editor-title">Variables on {{ shownPlotName }}</h3>
             <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Close" @click="plotEditor.hide()" />
@@ -280,7 +280,8 @@ import SliderList from './SliderList.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
 import { useFloatingViewer } from '../../composables/useFloatingViewer'
 import { useOverflowMenu } from '../../composables/useOverflowMenu'
-import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT, useSimulationCharts } from '../../composables/useSimulationCharts'
+import { useSimulationCharts } from '../../composables/useSimulationCharts'
+import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT } from '../../services/simulation/plotSelections'
 import { OBS_DATA_PLOT } from '../../services/simulation/protocolPlotGroups'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
 import { useSimulationRunner } from '../../composables/useSimulationRunner'
@@ -367,8 +368,8 @@ const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, 
 const plotOptions = computed(() => {
   const plots = resolveGroups(settingsStore.plotConfig).map(({ id, name }) => ({ id, name }))
   // The values a protocol set, while they're shown.
-  if (charts.value.some((chart) => chart.plotId === PROTOCOL_INPUTS_PLOT)) plots.push({ id: PROTOCOL_INPUTS_PLOT, name: 'Protocol inputs' })
-  if (charts.value.some((chart) => chart.plotId === INSPECTION_PLOT)) plots.push({ id: INSPECTION_PLOT, name: 'Inspection modules' })
+  if (charts.value.some((chart) => chart.plotId === PROTOCOL_INPUTS_PLOT.id)) plots.push({ ...PROTOCOL_INPUTS_PLOT })
+  if (charts.value.some((chart) => chart.plotId === INSPECTION_PLOT.id)) plots.push({ ...INSPECTION_PLOT })
   // A protocol run's obs_data plots, together, and each of its prediction plots.
   if (charts.value.some((chart) => chart.plotId === OBS_DATA_PLOT)) plots.push({ id: OBS_DATA_PLOT, name: 'obs_data' })
   return [...plots, ...predictionPlotCharts.value.map((chart) => ({ id: chart.key, name: `Prediction plot: ${chart.title}` }))]
@@ -395,7 +396,7 @@ const shownPlotName = computed(() => plotOptions.value.find((plot) => plot.id ==
 const shownCharts = computed(() => charts.value.filter((chart) => chart.plotId === plotId.value))
 const shownPredictionPlot = computed(() => predictionPlotCharts.value.find((chart) => chart.key === plotId.value) ?? null)
 // The plots of the config, whose variables can be changed here; the others follow the run or the obs_data.
-const isEditablePlot = computed(() => plotId.value !== INSPECTION_PLOT && plotId.value !== OBS_DATA_PLOT && !shownPredictionPlot.value)
+const isEditablePlot = computed(() => plotId.value !== INSPECTION_PLOT.id && plotId.value !== OBS_DATA_PLOT && !shownPredictionPlot.value)
 const emptyText = computed(() => {
   if (!shownSelections.value.length) return `Nothing on ${shownPlotName.value} yet.`
   return store.results ? `${shownPlotName.value}'s variables weren't in the last run.` : 'Press play to simulate it.'

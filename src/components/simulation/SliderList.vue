@@ -170,7 +170,7 @@ import {
   removeSlider,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
-import { createFamily, createSweep, familyValues } from '../../services/simulation/sweep'
+import { createFamily, createSweep, familyValues, isSameParameter } from '../../services/simulation/sweep'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useProtocolStore } from '../../stores/protocolStore'
@@ -225,17 +225,6 @@ function inScope(definition) {
   if (definition.type === 'global_constant') return globalsInScope.value.has(definition.parameterName)
   return props.scopeNodeIds.includes(definition.nodeId)
 }
-
-/**
- * Tells whether a sweep's parameter, or its curves', is a slider's: a global constant is one parameter, whichever
- * instance named it.
- *
- * @param {Object} definition
- * @param {Object} target - The sweep or its family.
- * @returns {boolean}
- */
-const isSameParameter = (definition, target) =>
-  target.type === 'global_constant' ? definition.type === 'global_constant' && definition.parameterName === target.parameterName : definition.key === target.key
 
 /**
  * Tells what the sweep set up does with a slider's parameter: sweeps it, draws a curve per value of it, or nothing.

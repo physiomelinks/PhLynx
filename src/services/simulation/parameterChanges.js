@@ -2,10 +2,11 @@
  * Turns slider values into parameter changes libOpenCOR applies to a model it has already read, so a
  * slider moving reruns the model without flattening it again.
  */
-import { variableKey } from '../../utils/variableKeys'
+import { splitReportedName, variableKey } from '../../utils/variableKeys'
+import { findGlobalConstantNode } from '../../utils/nodes'
 
 // The kinds of variable libOpenCOR can change: a state's initial value, or a constant.
-const CHANGEABLE_KINDS = new Set(['state', 'constant'])
+export const CHANGEABLE_KINDS = new Set(['state', 'constant'])
 
 /**
  * Reads a stored value as a number; a blank one isn't 0.
@@ -44,8 +45,7 @@ export function buildParameterChanges({ nodes, overrides, flattenedWith, mapping
   const add = (key, value) => {
     const reported = mapping.get(key)
     if (!reported || !CHANGEABLE_KINDS.has(variables.get(reported)?.kind) || !Number.isFinite(value)) return false
-    const separator = reported.indexOf('/')
-    changes.push({ component: reported.slice(0, separator), variable: reported.slice(separator + 1), value })
+    changes.push({ ...splitReportedName(reported), value })
     return true
   }
 
@@ -60,8 +60,9 @@ export function buildParameterChanges({ nodes, overrides, flattenedWith, mapping
 
   for (const name of new Set([...overrides.globals.keys(), ...flattenedWith.globals])) {
     // A global constant is one variable however many instances use it, so any of them names it.
-    const key = [...rowsByKey].find(([, row]) => row.type === 'global_constant' && row.name === name)?.[0]
-    if (!key) continue
+    const node = findGlobalConstantNode(nodes, name)
+    if (!node) continue
+    const key = variableKey(node.id, name)
     const value = overrides.globals.has(name) ? overrides.globals.get(name) : toNumber(getGlobalConstant(name)?.value)
     if (!add(key, value)) return null
   }

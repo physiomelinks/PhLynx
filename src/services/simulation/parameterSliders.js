@@ -4,6 +4,8 @@
  * SimSettingsDialog also edits and the OMEX export writes for web OpenCOR.
  */
 
+import { globalKey, variableKey } from '../../utils/variableKeys'
+
 /** The row types a slider can vary. An initial value (`<state>_init`) is a constant row. */
 const SLIDABLE_TYPES = new Set(['constant', 'global_constant'])
 
@@ -56,7 +58,7 @@ export function createSliderDefinition(node, row, getGlobalConstant) {
   const defaultValue = pickDefaultValue(row, getGlobalConstant)
   const bounds = computeScanBounds(defaultValue)
   return {
-    key: `${node.id}::${row.name}`,
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -103,7 +105,7 @@ export function removeSlider(scanConfig, key) {
  * @returns {string}
  */
 export function sliderValueKey(definition) {
-  return definition.type === 'global_constant' ? `global::${definition.parameterName}` : definition.key
+  return definition.type === 'global_constant' ? globalKey(definition.parameterName) : definition.key
 }
 
 /**

@@ -4,6 +4,7 @@
  */
 import { writeDriverMathML } from '../protocol/libopencorEngine/protocolDrivers'
 import { PHLYNX_ENVIRONMENT_COMPONENT_ID } from '../../utils/constants'
+import { splitReportedName } from '../../utils/variableKeys'
 
 // What PhLynx called its environment before it gave it an id.
 const LEGACY_ENVIRONMENT_COMPONENT_NAME = 'environment'
@@ -128,9 +129,9 @@ export function addProtocolDrivers({ libcellml, cellml, drivers }) {
     libcellml.Variable.addEquivalence(time, clock)
 
     for (const driver of drivers) {
-      const separator = driver.parameter.indexOf('/')
-      const targetComponent = keep(model.componentByName(driver.parameter.slice(0, separator), true))
-      const target = targetComponent && keep(targetComponent.variableByName(driver.parameter.slice(separator + 1)))
+      const { component: componentName, variable: variableName } = splitReportedName(driver.parameter)
+      const targetComponent = keep(model.componentByName(componentName, true))
+      const target = targetComponent && keep(targetComponent.variableByName(variableName))
       if (!target) {
         errors.push(`The protocol drives ${driver.parameter}, which isn't in the model being simulated.`)
         continue

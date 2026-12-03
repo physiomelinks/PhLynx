@@ -5,27 +5,22 @@
  * run's, beside the variables they show.
  */
 import { computed, unref } from 'vue'
-import { computePlotSeries, listPredictionPlots } from '@physiomelinks/protocol-kit'
+import { computePlotSeries, listPredictionPlots, nameExperiment } from '@physiomelinks/protocol-kit'
 
-import { resolveGroups } from '../services/simulation/plotSelections'
+import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT, UNGROUPED_PLOT, resolveGroups } from '../services/simulation/plotSelections'
 import { addInputUnits, buildPredictionPlotCharts } from '../services/simulation/predictionPlotCharts'
 import { buildObsDataCharts } from '../services/simulation/protocolPlotGroups'
 import { findProtocolTarget } from '../services/simulation/protocolTargets'
 import { INSPECTION_COMPONENT, isInspectionNodeId, readInspectionOutputId } from '../services/simulation/variableIndex'
-import { SERIES_COLOURS, assignSeriesSlots, chunkSeries } from '../services/simulation/seriesSlots'
+import { SERIES_COLOURS, SLOT_COUNT, assignSeriesSlots, chunkSeries } from '../services/simulation/seriesSlots'
 import { alignVoi, displayVoi, formatPlotValue, runDash, runLabel } from '../services/simulation/trackedRuns'
 import { readNodeSeries } from '../services/simulation/variableMapping'
 import { useAppSettings } from './useAppSettings'
 import { ALL_EXPERIMENTS, useProtocolStore } from '../stores/protocolStore'
 import { selectExperiment, useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+import { variableKey } from '../utils/variableKeys'
 
-const SERIES_SLOT_COUNT = SERIES_COLOURS.light.length
-
-// Inspection modules belong to no instance or plot group, so their outputs make a plot of their own.
-export const INSPECTION_PLOT = '__inspection_modules__'
-// So do the values a protocol sets, shown after the results when asked for.
-export const PROTOCOL_INPUTS_PLOT = '__protocol_inputs__'
 
 /**
  * Finds where each sub-experiment of a protocol's experiment lies on its time axis.
@@ -95,7 +90,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
     if (protocolStore.activeExperiment !== ALL_EXPERIMENTS || experiments.length < 2) return null
     const shown = experiments.map((_, e) => selectExperiment(store.protocolResults, e))
     const { times, positions } = mergeTimes(shown.map(({ voi }) => voi.values))
-    const names = shown.map((_, e) => protocolStore.view?.experiments[e]?.label ?? `Experiment ${e + 1}`)
+    const names = shown.map((_, e) => protocolStore.view?.experiments[e]?.label ?? nameExperiment(e))
     return { experiments: shown, times, positions, names }
   })
 
@@ -207,7 +202,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
     const variables = (getPlotConfig()?.selections ?? []).flatMap((selection) => {
       const plotted = readPlotted(selection, run, nodesById, outputsById)
       if (!plotted) return []
-      const key = isInspectionNodeId(selection.nodeId) ? selection.key : `${plotted.node.id}::${selection.variableName}`
+      const key = isInspectionNodeId(selection.nodeId) ? selection.key : variableKey(plotted.node.id, selection.variableName)
       return [{ key, plot: selection.groupId ?? '', ...plotted, label: selection.label ?? null }]
     })
     // Named as the variable search names them, instance/variable, unless the plot names them itself.
@@ -223,7 +218,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
       return [
         {
           key: `inspection::${output.id}`,
-          plot: INSPECTION_PLOT,
+          plot: INSPECTION_PLOT.id,
           component: null,
           name: output.name,
           label: output.name,
@@ -240,7 +235,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
           const separator = parameter.indexOf('/')
           return [{
             key: `protocol::${parameter}`,
-            plot: PROTOCOL_INPUTS_PLOT,
+            plot: PROTOCOL_INPUTS_PLOT.id,
             component: separator > 0 ? parameter.slice(0, separator) : null,
             name: parameter.slice(separator + 1),
             label: parameter,
@@ -313,10 +308,10 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
     // Named as the plot cards name them, even for an imported config that lists no plots.
     const groups = resolveGroups(getPlotConfig())
     const plotNames = new Map(groups.map((group) => [group.id, group.name]))
-    plotNames.set(INSPECTION_PLOT, 'Inspection modules')
-    plotNames.set(PROTOCOL_INPUTS_PLOT, 'Protocol inputs')
+    plotNames.set(INSPECTION_PLOT.id, INSPECTION_PLOT.name)
+    plotNames.set(PROTOCOL_INPUTS_PLOT.id, PROTOCOL_INPUTS_PLOT.name)
     // The results first, then the values the protocol set, when they're shown.
-    const plotOrder = new Map([...groups.map((group, index) => [group.id, index]), [PROTOCOL_INPUTS_PLOT, groups.length]])
+    const plotOrder = new Map([...groups.map((group, index) => [group.id, index]), [PROTOCOL_INPUTS_PLOT.id, groups.length]])
     // A plot against a variable, as a phase plot is, takes its x values from the same run. One solve has a single
     // point, so it lists its values instead, as every other plot does; every experiment of a protocol at once share
     // only their time axis, so they plot against it.
@@ -366,11 +361,11 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
     for (const [id, { plot, unit, series }] of byPlotAndUnit) {
       const chunks = chunkSeries(series)
       chunks.forEach((group, index) => {
-        const plotName = plotNames.get(plot) ?? 'Ungrouped'
+        const plotName = plotNames.get(plot) ?? UNGROUPED_PLOT.name
         const parts = [unitsPerPlot.get(plot).size > 1 ? unit : null, chunks.length > 1 ? String(index + 1) : null].filter(Boolean)
         const isFamily = group[0].curve != null
         // A family's colour says which value of its parameter a curve is, the same on every chart.
-        const slots = isFamily ? new Map(group.map((item) => [item.key, item.curve % SERIES_SLOT_COUNT])) : assignSeriesSlots(previousSlots, group.map((item) => item.key))
+        const slots = isFamily ? new Map(group.map((item) => [item.key, item.curve % SLOT_COUNT])) : assignSeriesSlots(previousSlots, group.map((item) => item.key))
         if (!isFamily) slots.forEach((slot, key) => nextSlots.set(key, slot))
         // One variable over every experiment: named once in the title, its lines by experiment, each experiment in
         // its own colour on every chart.
@@ -378,7 +373,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
         if (isOneVariable) {
           for (const item of group) {
             item.label = overlay.value.names[item.experiment]
-            slots.set(item.key, item.experiment % SERIES_SLOT_COUNT)
+            slots.set(item.key, item.experiment % SLOT_COUNT)
           }
         }
         const named = isOneVariable || isFamily ? [{ ...group[0], label: group[0].variableLabel }] : group
@@ -449,7 +444,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
 
   // The experiments' names, as the picker names them.
   const experimentNames = computed(() =>
-    (store.protocolResults?.experiments ?? []).map((_, e) => protocolStore.view?.experiments[e]?.label ?? `Experiment ${e + 1}`)
+    (store.protocolResults?.experiments ?? []).map((_, e) => protocolStore.view?.experiments[e]?.label ?? nameExperiment(e))
   )
 
   // The obs_data's variables, for the experiment shown or all of them, with their data items' obs and calc lines.

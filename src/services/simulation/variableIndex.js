@@ -4,7 +4,7 @@
  */
 import { isPlottableRow } from './plotSelections'
 import { isSlidableRow } from './parameterSliders'
-import { variableKey } from '../../utils/variableKeys'
+import { globalKey, variableKey } from '../../utils/variableKeys'
 
 // The component global constants are flattened into, which names them in a path.
 export const GLOBAL_COMPONENT = 'global_parameters'
@@ -57,7 +57,7 @@ export function inspectionPlotTarget(module) {
  * @param {Object} selection - A plotConfig selection.
  * @returns {string}
  */
-export const indexKeyOf = (selection) => (selection.type === 'global_constant' ? `global::${selection.variableName}` : selection.key)
+export const indexKeyOf = (selection) => (selection.type === 'global_constant' ? globalKey(selection.variableName) : selection.key)
 
 /**
  * Gets the node and row an index entry plots: an instance's, or an inspection module's stand-in.
@@ -106,7 +106,7 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
         if (existing) existing.inScope ||= inScope(node.id)
         else {
           globals.set(row.name, {
-            key: `global::${row.name}`,
+            key: globalKey(row.name),
             path: `${GLOBAL_COMPONENT}/${row.name}`,
             component: GLOBAL_COMPONENT,
             name: row.name,
@@ -145,7 +145,7 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
   const inspections = (inspectionModules ?? []).map((module) => {
     const { node, row } = inspectionPlotTarget(module)
     return {
-      key: `${node.id}::${row.name}`,
+      key: variableKey(node.id, row.name),
       path: `${INSPECTION_COMPONENT}/${module.name}`,
       component: INSPECTION_COMPONENT,
       name: module.name,

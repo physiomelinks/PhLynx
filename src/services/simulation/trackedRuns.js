@@ -4,6 +4,8 @@
  * each run with its own dash, so the colours still say which variable a line is.
  */
 
+import { globalKey } from '../../utils/variableKeys'
+
 /** How many runs can be tracked at once. */
 export const MAX_TRACKED_RUNS = 5
 
@@ -164,7 +166,7 @@ export function describeRunInputs(overrides, definitions, globalComponent) {
     return { key, label: `${definition?.nodeName ?? key.split('::')[0]}/${definition?.parameterName ?? parameter}`, value, units: definition?.units ?? '' }
   })
   const globals = [...overrides.globals].map(([name, value]) => ({
-    key: `global::${name}`,
+    key: globalKey(name),
     label: `${globalComponent}/${name}`,
     value,
     units: byGlobal.get(name)?.units ?? '',

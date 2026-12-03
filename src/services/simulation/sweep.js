@@ -6,7 +6,8 @@
  */
 import { pickDefaultValue } from './parameterSliders'
 import { DEFAULT_READOUT, READOUTS } from './sweepReadouts'
-import { variableKey } from '../../utils/variableKeys'
+import { splitReportedName, variableKey } from '../../utils/variableKeys'
+import { findGlobalConstantNode } from '../../utils/nodes'
 
 // The row types a sweep can vary: what the parameter pane gives a value. A boundary condition's own value
 // counts too, but only while nothing connected supplies one (see isSweepableRow).
@@ -142,13 +143,14 @@ export const familyValues = (family) => [...new Set(family.values)].sort((a, b) 
 export const sweepLabel = (sweep) => `${sweep.nodeName}/${sweep.parameterName}`
 
 /**
- * Tells whether a sweep and its family vary one parameter.
+ * Tells whether two of a sweep, its family and a slider vary one parameter: a global constant is one parameter,
+ * whichever instance named it.
  *
  * @param {Object} sweep
  * @param {Object} family
  * @returns {boolean}
  */
-const isSameParameter = (sweep, family) =>
+export const isSameParameter = (sweep, family) =>
   sweep.type === 'global_constant' || family.type === 'global_constant'
     ? sweep.type === family.type && sweep.parameterName === family.parameterName
     : sweep.key === family.key
@@ -231,7 +233,7 @@ export function resolveSweepTarget({ sweep, role = 'swept', nodes, mapping, vari
   // A global constant is one variable however many instances use it, so any of them names it.
   const node =
     sweep.type === 'global_constant'
-      ? nodes.find((candidate) => candidate.data?.variables?.some((row) => row.name === sweep.parameterName && row.type === 'global_constant'))
+      ? findGlobalConstantNode(nodes, sweep.parameterName)
       : nodes.find((candidate) => candidate.id === sweep.nodeId)
   if (!node) return { problem: `${label} isn’t in the simulated instances, so it can’t be ${role}.` }
 
@@ -240,8 +242,7 @@ export function resolveSweepTarget({ sweep, role = 'swept', nodes, mapping, vari
   if (variables.get(reported)?.kind !== 'constant') {
     return { problem: `${label} is computed by the model, or supplied through a connection, so it can’t be ${role}. ${role === 'swept' ? 'Sweep' : 'Choose'} a parameter instead.` }
   }
-  const separator = reported.indexOf('/')
-  return { component: reported.slice(0, separator), variable: reported.slice(separator + 1) }
+  return splitReportedName(reported)
 }
 
 /**

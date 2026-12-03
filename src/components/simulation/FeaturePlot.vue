@@ -34,7 +34,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import { useColorScheme } from '../../composables/useColorScheme'
-import { AXIS_FONT, CHROME, formatTicks, formatValue, measureLabel, sizeValueAxis } from '../../services/simulation/chartStyle'
+import { AXIS_FONT, CHROME, FONT_STACK, formatTicks, formatValue, measureLabel, sizeValueAxis } from '../../services/simulation/chartStyle'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 
 const props = defineProps({
@@ -54,7 +54,7 @@ const READOUT_WIDTH_PX = 150
 // A point's size, and a measured one's ring, which its whiskers stop short of.
 const POINT_SIZE_PX = 8
 const WHISKER_CAP_PX = 4
-const AXIS_LABEL_FONT = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif'
+const AXIS_LABEL_FONT = `600 11px ${FONT_STACK}`
 
 const chartEl = ref(null)
 const { isDarkMode } = useColorScheme()

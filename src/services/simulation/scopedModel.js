@@ -11,6 +11,10 @@ import { getHandleId } from '../../utils/handles'
 import { HANDLE_VARIANT } from '../../utils/constants'
 import { isEmpty } from '../../utils/variables'
 import { plural } from '../../utils/text'
+import { variableKey } from '../../utils/variableKeys'
+
+// Why an empty scope can't be simulated, whether checked or built.
+const NO_INSTANCES_MESSAGE = 'Select at least one instance to simulate.'
 
 /**
  * Resolves a selection of nodes into a scope. Edges with both ends selected are kept; edges with one
@@ -104,7 +108,7 @@ function findLostSumTerms(scope) {
       types.forEach((type, i) => {
         const variableName = port.variables[i]
         if (type !== 'Sum' || !variableName || !otherPort?.variables?.[i]) return
-        const key = `${nodeId}::${variableName}`
+        const key = variableKey(nodeId, variableName)
         const entry = lost.get(key) ?? { nodeId, nodeName: node?.data?.name ?? nodeId, variableName, lost: 0 }
         entry.lost += 1
         lost.set(key, entry)
@@ -193,7 +197,7 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
   }
 
   // A selection without a differential equation is an algebraic system, solved once rather than over time.
-  if (!scope.nodes.length) errors.push('Select at least one instance to simulate.')
+  if (!scope.nodes.length) errors.push(NO_INSTANCES_MESSAGE)
 
   try {
     const scoped = resolveBoundaryValues(scope.nodes, scope.internalEdges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
@@ -218,14 +222,14 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
         const entry = { nodeId: node.id, nodeName, variableName: row.name }
         if (row.units === 'celsius') usesCelsius.push(entry)
         if (scoped.missing.get(node.id)?.has(row.name)) {
-          if (!suppliedKeys.has(`${node.id}::${row.name}`)) zeroedBoundaries.push(entry)
+          if (!suppliedKeys.has(variableKey(node.id, row.name))) zeroedBoundaries.push(entry)
         }
         else if (row.type === 'constant' && isEmpty(row.value)) missingValues.push({ ...entry, kind: 'constant' })
         else if (row.type === 'global_constant' && isEmpty(libraryStore.getGlobalConstant(row.name)?.value)) {
           missingValues.push({ ...entry, kind: 'global_constant' })
         }
 
-        const isNewlyUnsupplied = scoped.unsupplied.has(`${node.id}::${row.name}`) && !whole?.unsupplied.has(`${node.id}::${row.name}`)
+        const isNewlyUnsupplied = scoped.unsupplied.has(variableKey(node.id, row.name)) && !whole?.unsupplied.has(variableKey(node.id, row.name))
         if (row.type === 'boundary_condition' && whole && isNewlyUnsupplied && !isEmpty(row.value)) usesOwnValue.push(entry)
       }
     }
@@ -281,7 +285,7 @@ function zeroUnsuppliedBoundaries(nodes, edges, libraryStore) {
 export function applyParameterOverrides(scope, libraryStore, { rows = new Map(), globals = new Map() } = {}) {
   const nodes = scope.nodes.map((node) => {
     const variables = (node.data.variables ?? []).map((row) => {
-      const key = `${node.id}::${row.name}`
+      const key = variableKey(node.id, row.name)
       return rows.has(key) ? { ...row, value: String(rows.get(key)) } : row
     })
     return variables.some((row, i) => row !== node.data.variables[i]) ? { ...node, data: { ...node.data, variables } } : node
@@ -327,7 +331,7 @@ export async function buildScopedModelInBackground(scope, libraryStore, options 
  * @throws {Error} When the scope has no instances.
  */
 export function scopedModelInputs(scope, libraryStore) {
-  if (!scope.nodes.length) throw new Error('Select at least one instance to simulate.')
+  if (!scope.nodes.length) throw new Error(NO_INSTANCES_MESSAGE)
   // Boundary conditions the cut leaves coupled only to each other use their own value; checkScope stops those
   // coupled so in the whole model.
   return {

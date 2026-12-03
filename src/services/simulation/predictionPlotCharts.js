@@ -2,9 +2,9 @@
  * The prediction plots of a protocol run, as the results views draw them (see FeaturePlot.vue): each of the obs_data's
  * prediction_plots, its features paired by protocol-kit's computePlotSeries.
  */
-import { SERIES_COLOURS } from './seriesSlots'
+import { nameExperiment } from '@physiomelinks/protocol-kit'
 
-const SLOT_COUNT = SERIES_COLOURS.light.length
+import { SLOT_COUNT } from './seriesSlots'
 
 /**
  * Names an experiment, as the results views do.
@@ -13,7 +13,7 @@ const SLOT_COUNT = SERIES_COLOURS.light.length
  * @param {number} experiment
  * @returns {string}
  */
-const nameOf = (names, experiment) => names[experiment] ?? `Experiment ${experiment + 1}`
+const nameOf = (names, experiment) => names[experiment] ?? nameExperiment(experiment)
 
 /**
  * Lists each value once, in order, those equal to 12 significant figures being one, as mergeTimes does.

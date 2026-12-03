@@ -3,6 +3,22 @@
  * Shared by SimSettingsDialog and the instance editor's Plot tab, so both save the same shape.
  */
 
+import { variableKey } from '../../utils/variableKeys'
+
+// The plots the results views make of their own. Inspection modules belong to no instance or plot group, so their
+// outputs make a plot of their own; so do the values a protocol sets, shown after the results when asked for; and
+// the variables on no plot.
+export const INSPECTION_PLOT = Object.freeze({ id: '__inspection_modules__', name: 'Inspection modules' })
+export const PROTOCOL_INPUTS_PLOT = Object.freeze({ id: '__protocol_inputs__', name: 'Protocol inputs' })
+export const UNGROUPED_PLOT = Object.freeze({ id: '__ungrouped__', name: 'Ungrouped' })
+
+/**
+ * A plot config with nothing on it.
+ *
+ * @returns {{groups: Array, selections: Array}}
+ */
+export const emptyPlotConfig = () => ({ groups: [], selections: [] })
+
 /**
  * Builds a plot group id from its position.
  *
@@ -42,7 +58,7 @@ export function normaliseGroups(existingGroups) {
  */
 export function createPlotSelection(node, row, groupId) {
   return {
-    key: `${node.id}::${row.name}`,
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     variableName: row.name,
@@ -244,7 +260,7 @@ export function resolvePlotConfig(plotConfig, nodes) {
  * @returns {{key: string, nodeId: string, nodeName: string, variableName: string, units: string}}
  */
 export function createPlotXAxis(node, row) {
-  return { key: `${node.id}::${row.name}`, nodeId: node.id, nodeName: node.data.name, variableName: row.name, units: row.units || '' }
+  return { key: variableKey(node.id, row.name), nodeId: node.id, nodeName: node.data.name, variableName: row.name, units: row.units || '' }
 }
 
 /**
@@ -441,7 +457,7 @@ export function choosePlotForUnits(plotConfig, units, preferredId, ignoredKey = 
  */
 export function plotVariable(plotConfig, node, row, preferredId) {
   let config = plotConfig
-  let plotId = choosePlotForUnits(config, row.units || '', preferredId, `${node.id}::${row.name}`)
+  let plotId = choosePlotForUnits(config, row.units || '', preferredId, variableKey(node.id, row.name))
   if (!plotId) {
     const added = addPlot(config)
     config = added.plotConfig
@@ -484,7 +500,7 @@ export function replacePlotSelections(plotConfig, node, row) {
 export function renamePlotVariables(plotConfig, nodeId, renamed) {
   const rename = (reference) => {
     const name = reference.nodeId === nodeId ? renamed.get(reference.variableName) : undefined
-    return name === undefined ? reference : { ...reference, key: `${nodeId}::${name}`, variableName: name }
+    return name === undefined ? reference : { ...reference, key: variableKey(nodeId, name), variableName: name }
   }
   const seen = new Set()
   const selections = (plotConfig?.selections || []).map(rename).filter(({ key }) => !seen.has(key) && seen.add(key))

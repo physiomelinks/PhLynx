@@ -5,6 +5,7 @@
  */
 import { MAX_RESULT_BYTES, SimulationError } from './engine'
 import { buildExperimentTime, joinSegmentValues } from '../protocol/libopencorEngine/protocolPlan.js'
+import { splitReportedName } from '../../utils/variableKeys'
 
 /**
  * Splits a reported name into the component and variable libOpenCOR changes it by.
@@ -12,8 +13,6 @@ import { buildExperimentTime, joinSegmentValues } from '../protocol/libopencorEn
  * @param {string} name - `component/variable`.
  * @returns {{component: string, variable: string}}
  */
-const splitName = (name) => ({ component: name.slice(0, name.indexOf('/')), variable: name.slice(name.indexOf('/') + 1) })
-
 /**
  * Combines lists of changes into one change per variable, later lists winning: the base changes, then the protocol's
  * values, then the states carried over.
@@ -38,7 +37,7 @@ function buildValueChanges(values, targets) {
   return values.map(({ parameter, value }) => {
     const target = targets.get(parameter)
     if (!target) throw new SimulationError(`The protocol sets ${parameter}, which isn't in the model.`)
-    return { ...splitName(target), value }
+    return { ...splitReportedName(target), value }
   })
 }
 
@@ -49,7 +48,7 @@ function buildValueChanges(values, targets) {
  * @returns {Array<{component: string, variable: string, value: number}>}
  */
 function buildCarriedStates(variables) {
-  return [...variables].filter(([, { kind }]) => kind === 'state').map(([name, { values }]) => ({ ...splitName(name), value: values.at(-1) }))
+  return [...variables].filter(([, { kind }]) => kind === 'state').map(([name, { values }]) => ({ ...splitReportedName(name), value: values.at(-1) }))
 }
 
 /**

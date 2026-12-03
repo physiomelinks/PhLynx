@@ -6,6 +6,13 @@ import { computeRunDataItemFeatures, computeRunFeatures } from '../services/simu
 import { useProtocolStore } from './protocolStore'
 
 /**
+ * A run report with nothing in it.
+ *
+ * @returns {{errors: Array, warnings: Array, notes: Array}}
+ */
+const emptyReport = () => ({ errors: [], warnings: [], notes: [] })
+
+/**
  * Gives one experiment of a protocol run's results as a run's results.
  *
  * @param {{experiments: Array, issues: Array, elapsedMs: number, isStopped: boolean}} protocolResults
@@ -28,7 +35,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
   /** The node ids the run covered, or null for the whole model. */
   const scopeNodeIds = ref(null)
   /** The pre-flight report, worded: `{ errors, warnings, notes }`. */
-  const report = ref({ errors: [], warnings: [], notes: [] })
+  const report = ref(emptyReport())
   const error = ref(null)
   const results = shallowRef(null)
   /** A protocol run's results, every experiment's: `{ experiments, issues, elapsedMs, isStopped }`, or null. */
@@ -100,7 +107,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     status.value = 'running'
     progress.value = 0
     scopeNodeIds.value = nodeIds
-    report.value = { errors: [], warnings: [], notes: [] }
+    report.value = emptyReport()
     error.value = null
     signature.value = null
     if (!isSameScope) {
@@ -258,7 +265,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     status.value = 'idle'
     progress.value = 0
     scopeNodeIds.value = null
-    report.value = { errors: [], warnings: [], notes: [] }
+    report.value = emptyReport()
     error.value = null
     results.value = null
     protocolResults.value = null

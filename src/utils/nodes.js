@@ -21,6 +21,17 @@ export const connectionLabel = (edge, names) =>
   `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`
 
 /**
+ * Finds a node that uses a global constant. A global constant is one variable however many instances use it, so any
+ * of them names it: the first is taken.
+ *
+ * @param {Array<Object>} nodes
+ * @param {string} name - The global constant's.
+ * @returns {Object|undefined}
+ */
+export const findGlobalConstantNode = (nodes, name) =>
+  nodes.find((node) => node.data?.variables?.some((row) => row.name === name && row.type === 'global_constant'))
+
+/**
  * Generates a unique node ID for drag-and-drop nodes.
  *
  * @param {Array<string>} nodeIds - The ids already taken.
