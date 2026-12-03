@@ -9,7 +9,7 @@
         </span>
         <span v-if="slider.isSwept" class="slider-swept" title="The sweep sets this parameter at each of its values">swept</span>
         <span v-else class="slider-value" :class="{ 'slider-value--changed': slider.isChanged && !protocolStore.areSlidersOff }">
-          {{ formatValue(slider.value) }} {{ slider.units }}
+          {{ formatSliderValue(slider.value) }} {{ slider.units }}
         </span>
         <!-- Sweeps the parameter over the slider's range, or draws a curve for each of a few of its values. -->
         <span class="slider-sweep-wrap">
@@ -49,7 +49,7 @@
         :max="POSITIONS"
         :step="slider.positionStep"
         :aria-label="`${slider.parameterName} value`"
-        :aria-valuetext="`${formatValue(slider.value)} ${slider.units}`"
+        :aria-valuetext="`${formatSliderValue(slider.value)} ${slider.units}`"
         :disabled="isOff(slider)"
         :tabindex="isOff(slider) ? -1 : 0"
         :pt="{ handle: { 'aria-disabled': isOff(slider) } }"
@@ -170,6 +170,7 @@ import {
   removeSlider,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
+import { formatValue } from '../../services/simulation/chartStyle'
 import { createFamily, createSweep, familyValues, isSameParameter } from '../../services/simulation/sweep'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
@@ -403,7 +404,8 @@ function fromPosition(slider, position) {
  * @param {number|null} value
  * @returns {string}
  */
-const formatValue = (value) => (Number.isFinite(value) ? Number(value.toPrecision(4)).toString() : '–')
+// The sliders show 4 significant figures.
+const formatSliderValue = (value) => formatValue(value, 4)
 
 /**
  * Sets a slider's value, or puts it back to the model's with null, and asks for a run.

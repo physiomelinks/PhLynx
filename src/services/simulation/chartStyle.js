@@ -54,9 +54,27 @@ export function measureLabel(text) {
 export const sizeValueAxis = (_, values) => Math.max(32, Math.ceil(Math.max(0, ...(values ?? []).map(measureLabel))) + AXIS_CHROME_PX)
 
 /**
- * Formats a value for the readout, to 5 significant figures.
+ * Formats a value to some significant figures, as the charts' readout and the runs list show values (5) and the
+ * sliders (4), without trailing zeros.
  *
  * @param {number|null|undefined} value
+ * @param {number} [digits=5] - Significant figures.
+ * @returns {string} The value, or '–' when it isn't a finite number.
+ */
+export const formatValue = (value, digits = 5) => (Number.isFinite(value) ? String(Number(value.toPrecision(digits))) : '–')
+
+/**
+ * Whether a unit is worth showing: any but none or dimensionless.
+ *
+ * @param {string|null|undefined} unit
+ * @returns {boolean}
+ */
+export const showsUnit = (unit) => !!unit && unit !== 'dimensionless'
+
+/**
+ * A unit to follow a value, such as ' mV', or nothing for a dimensionless one.
+ *
+ * @param {string|null|undefined} unit
  * @returns {string}
  */
-export const formatValue = (value) => (Number.isFinite(value) ? String(Number(value.toPrecision(5))) : '–')
+export const unitSuffix = (unit) => (showsUnit(unit) ? ` ${unit}` : '')

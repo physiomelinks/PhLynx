@@ -112,7 +112,7 @@ import 'uplot/dist/uPlot.min.css'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { forgetChartGutters, reportChartGutter, widestChartGutters } from '../../services/simulation/chartAlignment'
-import { AXIS_FONT, CHROME, formatTicks, formatValue, measureLabel, sizeValueAxis } from '../../services/simulation/chartStyle'
+import { AXIS_FONT, CHROME, formatTicks, formatValue, measureLabel, showsUnit, sizeValueAxis } from '../../services/simulation/chartStyle'
 import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
 import { findNearestPoint } from '../../services/simulation/nearestPoint'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
@@ -206,7 +206,7 @@ const readoutNote = computed(() => {
  *
  * @returns {string}
  */
-const xUnit = () => (props.x.unit && props.x.unit !== 'dimensionless' ? shortUnit(props.x.unit) : '')
+const xUnit = () => (showsUnit(props.x.unit) ? shortUnit(props.x.unit) : '')
 
 // The least height of a filling chart's drawing, to stay readable in a small window.
 const MIN_FILL_HEIGHT_PX = 120
@@ -645,7 +645,7 @@ function updatePhaseReadout(chart) {
     return
   }
   const nearest = found.reduce((best, point) => (point.distance < best.distance ? point : best))
-  const unitOf = (unit) => (unit && unit !== 'dimensionless' ? ` ${shortUnit(unit)}` : '')
+  const unitOf = (unit) => (showsUnit(unit) ? ` ${shortUnit(unit)}` : '')
   const name = (label) => label?.split('/').pop() ?? ''
   const run = props.x.run
   const runValues = nearest.item.runValues ?? run?.values

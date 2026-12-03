@@ -7,64 +7,21 @@
 import { computed, unref } from 'vue'
 import { computePlotSeries, listPredictionPlots, nameExperiment } from '@physiomelinks/protocol-kit'
 
+import { findSegments, mergeTimes, spreadValues } from '../services/simulation/axisAlignment'
 import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT, UNGROUPED_PLOT, resolveGroups } from '../services/simulation/plotSelections'
 import { addInputUnits, buildPredictionPlotCharts } from '../services/simulation/predictionPlotCharts'
 import { buildObsDataCharts } from '../services/simulation/protocolPlotGroups'
 import { findProtocolTarget } from '../services/simulation/protocolTargets'
 import { INSPECTION_COMPONENT, isInspectionNodeId, readInspectionOutputId } from '../services/simulation/variableIndex'
 import { SERIES_COLOURS, SLOT_COUNT, assignSeriesSlots, chunkSeries } from '../services/simulation/seriesSlots'
-import { alignVoi, displayVoi, formatPlotValue, runDash, runLabel } from '../services/simulation/trackedRuns'
+import { alignVoi, displayVoi, runDash, runLabel } from '../services/simulation/trackedRuns'
+import { formatValue, unitSuffix } from '../services/simulation/chartStyle'
 import { readNodeSeries } from '../services/simulation/variableMapping'
 import { useAppSettings } from './useAppSettings'
 import { ALL_EXPERIMENTS, useProtocolStore } from '../stores/protocolStore'
 import { selectExperiment, useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 import { variableKey } from '../utils/variableKeys'
-
-
-/**
- * Finds where each sub-experiment of a protocol's experiment lies on its time axis.
- *
- * @param {Array<{startIndex: number, endIndex: number}>|undefined} subs - The experiment's, from its plan.
- * @param {Float64Array} values - The times shown.
- * @returns {Array<{from: number, to: number, number: number}>} None for a run of one; `number` counts from 1.
- */
-export function findSegments(subs, values) {
-  if (!subs || subs.length < 2) return []
-  return subs
-    .filter(({ startIndex }) => startIndex < values.length)
-    .map(({ startIndex, endIndex }, index) => ({ from: values[startIndex], to: values[Math.min(endIndex, values.length - 1)], number: index + 1 }))
-}
-
-/**
- * Puts several runs' times on one axis: every time any of them has, once, in order.
- *
- * @param {Array<ArrayLike<number>>} timeArrays - Each run's times.
- * @returns {{times: number[], positions: Array<Int32Array>}} The axis, and where each run's times are on it.
- */
-export function mergeTimes(timeArrays) {
-  // Times equal to 12 significant figures are the same point, as experiments on one grid compute theirs apart.
-  const keyOf = (time) => Number(time).toPrecision(12)
-  const byKey = new Map()
-  for (const values of timeArrays) for (const time of values) if (!byKey.has(keyOf(time))) byKey.set(keyOf(time), time)
-  const times = [...byKey.values()].sort((a, b) => a - b)
-  const indexByKey = new Map(times.map((time, index) => [keyOf(time), index]))
-  return { times, positions: timeArrays.map((values) => Int32Array.from(values, (time) => indexByKey.get(keyOf(time)))) }
-}
-
-/**
- * Spreads a run's values over a shared time axis, with gaps where it has no point.
- *
- * @param {ArrayLike<number>} values
- * @param {Int32Array} positions - Where each value goes, from mergeTimes.
- * @param {number} length - The axis's length.
- * @returns {Array<number|null>}
- */
-export function spreadValues(values, positions, length) {
-  const spread = new Array(length).fill(null)
-  for (let i = 0; i < values.length; i++) spread[positions[i]] = values[i]
-  return spread
-}
 
 /**
  * Builds the charts of the shown results.
@@ -260,7 +217,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
     const shared = overlay.value
     const family = store.results?.family
     if (!shared && family?.curves?.length) {
-      const unit = family.unit && family.unit !== 'dimensionless' ? ` ${family.unit}` : ''
+      const unit = unitSuffix(family.unit)
       // A curve per value of the family's parameter, each named for its value.
       return family.curves.flatMap((curve, i) => {
         const run = { ...live, results: { ...store.results, variables: curve.variables } }
@@ -271,7 +228,7 @@ export function useSimulationCharts(scopeNodes, { hasInputs = false, plotConfig 
           variableLabel: series.label,
           curve: i,
           curveRun: run,
-          label: `${store.results.familyLabel ?? family.name} = ${formatPlotValue(curve.value)}${unit}`,
+          label: `${store.results.familyLabel ?? family.name} = ${formatValue(curve.value)}${unit}`,
         }))
       })
     }

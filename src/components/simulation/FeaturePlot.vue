@@ -34,7 +34,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import { useColorScheme } from '../../composables/useColorScheme'
-import { AXIS_FONT, CHROME, FONT_STACK, formatTicks, formatValue, measureLabel, sizeValueAxis } from '../../services/simulation/chartStyle'
+import { AXIS_FONT, CHROME, FONT_STACK, formatTicks, formatValue, measureLabel, showsUnit, sizeValueAxis } from '../../services/simulation/chartStyle'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 
 const props = defineProps({
@@ -61,7 +61,7 @@ const { isDarkMode } = useColorScheme()
 const readout = ref(null)
 
 const keyed = computed(() => props.series.filter((item) => item.isInKey))
-const xTitle = computed(() => (props.x.unit && props.x.unit !== 'dimensionless' ? `${props.x.label} (${props.x.unit})` : props.x.label))
+const xTitle = computed(() => (showsUnit(props.x.unit) ? `${props.x.label} (${props.x.unit})` : props.x.label))
 
 /**
  * Gets a series' colour: its slot's, or the chart's own for a line of none.
