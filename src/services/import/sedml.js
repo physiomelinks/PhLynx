@@ -20,7 +20,7 @@ function readAlgorithm(timeCourse) {
   return readSolverSettings(algorithm.getAttribute('kisaoID'), parameters)
 }
 
-export function extractSimData(sedmlData) {
+export function extractSimDataFromSedml(sedmlData) {
   let simData = {
     startingPoint: null,
     endingPoint: null,

@@ -118,7 +118,7 @@ export function rehydrateSimulationConfig(jsonData, options = {}) {
   }
 }
 
-export function extractSimData(jsonData, options = {}) {
+export function extractSimDataFromSimulationJson(jsonData, options = {}) {
   if (!jsonData) {
     return null
   }

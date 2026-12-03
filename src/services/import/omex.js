@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
-import { isModuleConfigFile, isPhlynxFlowSnapshotFile, isSimulationJsonFile } from './omexClassifiers'
+import { classifyJsonEntry } from './omexClassifiers'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
@@ -11,6 +11,20 @@ import { parseXml } from '../../utils/xmlDom'
 const FLATTENED_FOLDER = 'flattened'
 
 const jsonMimeTypeRegex = /^application\/(?:json|.+\+json)$/i
+
+/**
+ * Reads an archive entry as JSON.
+ *
+ * @param {Object} fileObject - A JSZip entry.
+ * @returns {Promise<*>} Its parsed value, or null when it can't be read or isn't JSON.
+ */
+async function readJsonEntry(fileObject) {
+  try {
+    return JSON.parse(await fileObject.async('string'))
+  } catch {
+    return null
+  }
+}
 
 /**
  * Picks the model CellML: the only one, the one master, or else the one the SED-ML's models use, as a PhLynx export
@@ -119,7 +133,7 @@ export async function registerArchiveUnits(archive, locations, libraryStore) {
   return { added, refused }
 }
 
-export const extractOmexArchive = async (importPayload, updateProgress) => {
+export const extractOmexArchive = async (importPayload, updateProgress = () => {}) => {
   const omexFiles = importPayload instanceof Map ? importPayload.get('omex') : null
 
   if (!(omexFiles instanceof Map) || omexFiles.size === 0) {
@@ -133,14 +147,12 @@ export const extractOmexArchive = async (importPayload, updateProgress) => {
     throw new Error('Invalid OMEX file: is not a valid ArrayBuffer')
   }
 
-  if (typeof updateProgress === 'function') {
-    updateProgress('Importing OMEX file... (10/100)')
-  }
+  updateProgress('Importing OMEX file... (10/100)')
 
   return { omex: omexFile.payload, name: firstEntry?.[0] }
 }
 
-export const importOmexFile = async (payload, updateProgress) => {
+export const importOmexFile = async (payload, updateProgress = () => {}) => {
   let archive = null
   try {
     archive = await JSZip.loadAsync(payload)
@@ -148,9 +160,7 @@ export const importOmexFile = async (payload, updateProgress) => {
     throw new Error('Invalid OMEX file: is not a valid ZIP archive')
   }
 
-  if (typeof updateProgress === 'function') {
-    updateProgress('Importing OMEX file... (30/100)')
-  }
+  updateProgress('Importing OMEX file... (30/100)')
 
   const manifestFile = archive.file('manifest.xml')
   if (!manifestFile) {
@@ -216,21 +226,12 @@ export const importOmexFile = async (payload, updateProgress) => {
     }
 
     if (jsonMimeTypeRegex.test(format) || format === 'http://purl.org/NET/mediatypes/application/json') {
-      if (await isPhlynxFlowSnapshotFile(fileObject)) {
-        foundFiles.flowSnapshot = location
-        continue
+      const kind = classifyJsonEntry(await readJsonEntry(fileObject))
+      if (kind === 'moduleConfig' && foundFiles.moduleConfig) {
+        throw new Error('Invalid OMEX file: multiple module configuration files found in the archive')
       }
-
-      if (await isSimulationJsonFile(fileObject)) {
-        foundFiles.simulationJson = location
-        continue
-      }
-
-      if (await isModuleConfigFile(fileObject)) {
-        if (foundFiles.moduleConfig) {
-          throw new Error('Invalid OMEX file: multiple module configuration files found in the archive')
-        }
-        foundFiles.moduleConfig = location
+      if (kind) {
+        foundFiles[kind] = location
         continue
       }
     }
@@ -248,9 +249,7 @@ export const importOmexFile = async (payload, updateProgress) => {
     foundFiles.extras.push({ location, format })
   }
 
-  if (typeof updateProgress === 'function') {
-    updateProgress('Importing OMEX file... (70/100)')
-  }
+  updateProgress('Importing OMEX file... (70/100)')
 
   const sedmlFile = foundFiles.sedml && archive.file(foundFiles.sedml)
   const modelSources = sedmlFile ? readSedmlModelSources(await sedmlFile.async('string'), foundFiles.sedml) : []
@@ -259,9 +258,7 @@ export const importOmexFile = async (payload, updateProgress) => {
   // units files.
   const moduleLocations = readComponentImports(await archive.file(cellmlLocation).async('string'), cellmlLocation)
 
-  if (typeof updateProgress === 'function') {
-    updateProgress('Importing OMEX file... (100/100)')
-  }
+  updateProgress('Importing OMEX file... (100/100)')
 
   return {
     files: {

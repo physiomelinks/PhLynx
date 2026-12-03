@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import { generateSedmlData } from '../../../../src/services/export/sedml.js'
-import { extractSimData } from '../../../../src/services/import/sedml.js'
+import { extractSimDataFromSedml } from '../../../../src/services/import/sedml.js'
 import { readSolverSettings } from '../../../../src/services/simulation/sedParameters.js'
 
 const TIME_COURSE = { initialPoint: 0, startingPoint: 0, endingPoint: 2, pointInterval: 0.5 }
 
-describe('extractSimData', () => {
+describe('extractSimDataFromSedml', () => {
   it.each([
     ['the default CVODE settings', { solver: 'CVODE', timeStep: 0, relativeTolerance: 1e-7, absoluteTolerance: 1e-7, maxSteps: 500 }],
     ['changed CVODE settings', { solver: 'CVODE', timeStep: 0.01, relativeTolerance: 1e-9, absoluteTolerance: 1e-12, maxSteps: 5000 }],
     ['a fixed-step solver', { solver: 'RungeKutta4', timeStep: 0.0001 }],
   ])('reads back %s as the export writes them', (_, solver) => {
     const settings = { ...TIME_COURSE, ...solver }
-    expect(extractSimData(generateSedmlData(settings))).toEqual(settings)
+    expect(extractSimDataFromSedml(generateSedmlData(settings))).toEqual(settings)
   })
 })
 
