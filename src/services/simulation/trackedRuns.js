@@ -5,6 +5,7 @@
  */
 
 import { globalKey } from '../../utils/variableKeys'
+import { isSamePoint, mergeTimes } from './axisAlignment'
 
 /** How many runs can be tracked at once. */
 export const MAX_TRACKED_RUNS = 5
@@ -72,14 +73,8 @@ export const fadeColour = (colour) =>
     .toString(16)
     .padStart(2, '0')}`
 
-/**
- * Checks whether two values of the variable of integration (VoI) are the same output point.
- *
- * @param {number} a
- * @param {number} b
- * @returns {boolean}
- */
-const isSameVoi = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+// Two values of the variable of integration (VoI) are the same output point by the one rule (see isSamePoint).
+const isSameVoi = isSamePoint
 
 /**
  * Checks whether two runs have the same output points.
@@ -106,9 +101,7 @@ export function haveSameVoi(a, b) {
  */
 export function alignVoi(first, others) {
   if (others.every((voi) => haveSameVoi(first, voi))) return { values: first, align: (_, values) => values }
-  const all = [first, ...others].flatMap((voi) => Array.from(voi)).sort((a, b) => a - b)
-  const values = []
-  for (const point of all) if (!values.length || !isSameVoi(values.at(-1), point)) values.push(point)
+  const { times: values } = mergeTimes([first, ...others])
   return {
     values,
     align(voi, series) {

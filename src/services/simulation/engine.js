@@ -2,6 +2,7 @@
  * Runs a CellML model through libOpenCOR. The only module that touches libOpenCOR's API; the rest of the
  * app gets plain results.
  */
+import { isSamePoint } from './axisAlignment'
 import { buildAlgorithm, buildUniformTimeCourse, findSolverSettingsProblem, findTimeCourseProblem, resolveSolverSettings } from './sedParameters'
 import { DEFAULT_READOUT, reduceSeries } from './sweepReadouts'
 
@@ -154,9 +155,8 @@ function applySolver(loc, simulation, settings, keep) {
  */
 export function countComputedPoints(voi, { outputStartTime, outputEndTime, numberOfSteps }) {
   const interval = numberOfSteps > 0 ? (outputEndTime - outputStartTime) / numberOfSteps : 0
-  const tolerance = 1e-9 * Math.max(Math.abs(outputStartTime), Math.abs(outputEndTime), 1)
   let count = 0
-  while (count < voi.length && Math.abs(voi[count] - (outputStartTime + count * interval)) <= tolerance) count++
+  while (count < voi.length && isSamePoint(voi[count], outputStartTime + count * interval)) count++
   return count
 }
 
