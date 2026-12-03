@@ -8,9 +8,9 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
   useVueFlow: () => flow,
 }))
 
-import { useMacroGenerator } from '../../../../src/services/generate/generateWorkflow.js'
-import { useWorkspaceAppearanceStore } from '../../../../src/stores/workspaceAppearanceStore.js'
-import { GHOST_NODE_TYPE } from '../../../../src/utils/constants.js'
+import { useMacroGenerator } from '../../../src/composables/useMacroGenerator.js'
+import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
+import { GHOST_NODE_TYPE } from '../../../src/utils/constants.js'
 
 const nodes = ref([])
 const edges = ref([])

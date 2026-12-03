@@ -742,7 +742,7 @@ import ImportIcon from '../components/icons/ImportIcon.vue'
 import ExportIcon from '../components/icons/ExportIcon.vue'
 
 import { useScreenshot } from '../composables/useScreenshot'
-import { useMacroGenerator } from '../services/generate/generateWorkflow'
+import { useMacroGenerator } from '../composables/useMacroGenerator'
 import { separateNodeParameters } from '../services/workspaceMigrator'
 import { loadWorkspaceFile } from '../services/workspaceFile'
 import { useWorkspaceSaveLoad } from '../composables/useWorkspaceSaveLoad'

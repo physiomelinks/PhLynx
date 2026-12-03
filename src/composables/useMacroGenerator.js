@@ -1,8 +1,8 @@
 import { useVueFlow } from '@vue-flow/core'
-import { useWorkspaceAppearanceStore } from '../../stores/workspaceAppearanceStore'
-import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
-import { getUniqueName } from '../../utils/identifiers'
-import { detachReactivity } from '../../utils/reactivity'
+import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
+import { FLOW_IDS, GHOST_NODE_TYPE } from '../utils/constants'
+import { getUniqueName } from '../utils/identifiers'
+import { detachReactivity } from '../utils/reactivity'
 
 // Helper to get the bounding width of the macro graph
 function getGraphWidth(nodes) {
