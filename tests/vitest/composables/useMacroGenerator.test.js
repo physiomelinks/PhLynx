@@ -81,4 +81,30 @@ describe('useMacroGenerator', () => {
     expect(second.data.handles).toEqual([{ id: 'h', slot: 0 }])
     expect(data.variables[0].value).toBe('1')
   })
+
+  it('gives a chaining edge the type, style, markers and data of the edge into the ghost, as internal edges get theirs', () => {
+    const ghost = { id: 'ghost', type: GHOST_NODE_TYPE, position: { x: 300, y: 0 }, data: { targetNodeId: 'a' } }
+    const look = { type: 'smoothstep', style: { strokeWidth: 2 }, markerEnd: { type: 'arrow' }, data: { note: 'kept' } }
+    const macro = {
+      flow: {
+        nodes: [macroNode('a', 0), macroNode('b', 100), ghost],
+        edges: [
+          { id: 'ab', source: 'a', target: 'b', ...look },
+          { id: 'b-ghost', source: 'b', target: 'ghost', sourceHandle: 's', targetHandle: 't', ...look },
+        ],
+      },
+      repeatCount: 2,
+    }
+
+    useMacroGenerator().processMacroGeneration(macro)
+
+    const chain = edges.value.find((edge) => edge.id.startsWith('chain_'))
+    const internal = edges.value.find((edge) => edge.id.startsWith('edge_'))
+    for (const edge of [chain, internal]) {
+      expect(edge).toMatchObject({ type: 'smoothstep', style: { strokeWidth: 2 }, markerEnd: { type: 'arrow' }, data: { note: 'kept' } })
+    }
+    expect(chain).toMatchObject({ sourceHandle: 's', targetHandle: 't', selected: false })
+    expect(chain).not.toHaveProperty('targetGhostId')
+    expect(chain.data).not.toBe(internal.data)
+  })
 })

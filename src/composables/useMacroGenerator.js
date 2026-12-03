@@ -34,6 +34,28 @@ function getId(i, idSet) {
   }
 }
 
+/**
+ * Copies a macro edge between two generated nodes, keeping its type, style, markers and handles, with its own data.
+ *
+ * @param {Object} edge - The macro's edge; for a chaining edge, the one into the ghost.
+ * @param {string} id
+ * @param {string} source
+ * @param {string} target
+ * @returns {Object}
+ */
+function copyEdge(edge, id, source, target) {
+  const { targetGhostId: _ghost, ...rest } = edge
+  return {
+    ...rest,
+    id,
+    source,
+    target,
+    data: detachReactivity(edge.data ?? {}),
+    ...(edge.style && { style: { ...edge.style } }),
+    selected: false,
+  }
+}
+
 export function useMacroGenerator() {
   const { addNodes, addEdges, getNodes } = useVueFlow(FLOW_IDS.MAIN)
   const appearanceStore = useWorkspaceAppearanceStore()
@@ -124,13 +146,7 @@ export function useMacroGenerator() {
 
         // Only add edge if both source/target exist in this iteration.
         if (newSource && newTarget) {
-          newEdges.push({
-            ...edge,
-            id: `edge_${newSource}_to_${newTarget}`,
-            source: newSource,
-            target: newTarget,
-            selected: false,
-          })
+          newEdges.push(copyEdge(edge, `edge_${newSource}_to_${newTarget}`, newSource, newTarget))
         }
       })
       if (i > 0) {
@@ -147,13 +163,15 @@ export function useMacroGenerator() {
           // Connect:
           // Source: The node from Previous Iteration
           // Target: The node from Current Iteration (the one the Ghost mimicked)
-          newEdges.push({
-            id: `chain_${i}_${crypto.randomUUID()}`,
-            source: prevInstanceMap.get(chainEdge.source), // Source from Prev
-            sourceHandle: chainEdge.sourceHandle,
-            target: currentInstanceMap.get(originalTargetId), // Target from Curr
-            targetHandle: chainEdge.targetHandle,
-          })
+          // The ghost's handles are its node's, so the edge keeps its handles as well as its look.
+          newEdges.push(
+            copyEdge(
+              chainEdge,
+              `chain_${i}_${crypto.randomUUID()}`,
+              prevInstanceMap.get(chainEdge.source), // Source from Prev
+              currentInstanceMap.get(originalTargetId) // Target from Curr
+            )
+          )
         })
       }
     }
