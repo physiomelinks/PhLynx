@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { nodeNamesById } from '../../../src/utils/nodes.js'
+import { connectionLabel, nodeNamesById } from '../../../src/utils/nodes.js'
 
 describe('nodeNamesById', () => {
   it('maps ids to names, the id standing in for a missing name', () => {
@@ -10,5 +10,12 @@ describe('nodeNamesById', () => {
       ['b', 'b'],
       ['c', 'c'],
     ])
+  })
+})
+
+describe('connectionLabel', () => {
+  it("names a connection by its ends' names, an id standing in for a missing one", () => {
+    const names = new Map([['a', 'heart']])
+    expect(connectionLabel({ source: 'a', target: 'b' }, names)).toBe('heart → b')
   })
 })

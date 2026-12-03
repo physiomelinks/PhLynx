@@ -9,6 +9,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 
 import { chooseOpenView, lastView, rememberView } from '../utils/celldlView.js'
+import { viewerAnnotations } from '../services/celldl/viewerAnnotations.js'
 
 /** How long to wait for the editor to mount, and to answer a command. */
 const READY_TIMEOUT_MS = 30000
@@ -198,9 +199,9 @@ export function createCelldlEditorHost({
       annotations.value = {}
       return
     }
-    import('@physiomelinks/bg2cellml').then(
-      ({ toViewerAnnotations }) => {
-        if (count === annotationCount) annotations.value = toViewerAnnotations(elements)
+    viewerAnnotations(elements).then(
+      (next) => {
+        if (count === annotationCount) annotations.value = next
       },
       (e) => console.error('CellDL annotations failed:', e)
     )

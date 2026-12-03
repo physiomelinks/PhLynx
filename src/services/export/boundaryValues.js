@@ -25,11 +25,31 @@ import { joinWithAnd } from '../../utils/text'
 import { MODULE_FORMATS } from '../moduleFormats'
 import { nodeNamesById } from '../../utils/nodes'
 import { unionFind } from '../../utils/unionFind'
+import { variableKey } from '../../utils/variableKeys'
 
-const keyOf = (nodeId, name) => `${nodeId}::${name}`
 // How a generated component computes a variable from its inputs, for messages.
 const GENERATED = { sum: 'the sum of', multiply: 'scaled from', conversion: 'converted from' }
-const isPlain = (type) => type === 'None' || type === 'True'
+/**
+ * Whether a multiport type couples one variable to one, with no sum or product between them.
+ *
+ * @param {string} type - From variableTypes.
+ * @returns {boolean}
+ */
+export const isPlain = (type) => type === 'None' || type === 'True'
+
+/**
+ * Whether a variable row is a state a connection may drive: a CellDL store's amount, or any state when the math's
+ * format isn't known.
+ *
+ * @param {Object|undefined} row
+ * @param {string|undefined} mathRef - Its node's math.
+ * @param {((mathRef: string) => boolean)|null} isCelldlMath - As resolveBoundaryValues takes it.
+ * @returns {boolean}
+ */
+export function isDrivableRow(row, mathRef, isCelldlMath) {
+  if (row?.stateRole !== 'state' || row.type !== 'variable') return false
+  return isCelldlMath ? !!isCelldlMath(mathRef) : true
+}
 // Row types whose value export may emit.
 const VALUE_TYPES = new Set([...VALUE_REQUIRED_TYPES, 'boundary_condition'])
 
@@ -142,7 +162,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
   const mathRefs = new Map(nodes.map((node) => [node.id, node.data?.mathRef]))
   for (const node of nodes) {
     for (const row of node.data?.variables ?? []) {
-      rows.set(keyOf(node.id, row.name), { nodeId: node.id, nodeName: node.data.name, row })
+      rows.set(variableKey(node.id, row.name), { nodeId: node.id, nodeName: node.data.name, row })
     }
   }
 
@@ -164,11 +184,10 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     equations.get(key).add(kind === 'sum' ? kind : `${kind}:${fromKey}`)
   }
 
-  // A state a connection may drive: a CellDL store's amount, or any state when the math's format isn't known.
-  const isDrivableRow = (key) => {
+  // A state a connection may drive (see isDrivableRow).
+  const isDrivableKey = (key) => {
     const member = rows.get(key)
-    if (member?.row.stateRole !== 'state' || member.row.type !== 'variable') return false
-    return isCelldlMath ? !!isCelldlMath(mathRefs.get(member.nodeId)) : true
+    return isDrivableRow(member?.row, mathRefs.get(member?.nodeId), isCelldlMath)
   }
   // States `drivesState` couplings mark, honoured below only where something else computes their group.
   const drivenCandidates = new Set()
@@ -183,8 +202,8 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
       const count = Math.min(sourceTypes.length, targetTypes.length)
       for (let i = 0; i < count; i++) {
         if (!sourceVariables[i] || !targetVariables[i]) continue
-        const source = { key: keyOf(edge.source, sourceVariables[i]) }
-        const target = { key: keyOf(edge.target, targetVariables[i]) }
+        const source = { key: variableKey(edge.source, sourceVariables[i]) }
+        const target = { key: variableKey(edge.target, targetVariables[i]) }
         // Export rejects a pair summed or multiplied on both ends (see couplingConflicts), and says so itself.
         if (sourceTypes[i] === targetTypes[i] && !isPlain(sourceTypes[i])) rejected.add(source.key).add(target.key)
 
@@ -202,7 +221,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
         if (affineOutput) compute(affineOutput, affineOutput === source.key ? target.key : source.key, 'conversion')
         else join(source.key, target.key)
         if (drivesState) {
-          const driven = drivenEnd(source.key, target.key, isDrivableRow)
+          const driven = drivenEnd(source.key, target.key, isDrivableKey)
           if (driven) drivenCandidates.add(driven)
         }
       }
@@ -224,7 +243,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
         throw new Error(`"${node.data.name}" port "${portDisplayName(port)}": ${error.message}`)
       }
       types.forEach((type, i) => {
-        const key = keyOf(node.id, port.variables[i])
+        const key = variableKey(node.id, port.variables[i])
         const member = rows.get(key)
         // A computed row's own math already sets it.
         if (type !== 'Sum' || computed.has(key) || !member || member.row.type === 'variable') return
@@ -337,7 +356,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
         const verb = described.length === 1 ? `is computed ${times}` : `are ${described.length > 2 ? 'all' : 'both'} computed`
         // A CellDL store set only by its own equation may give way to the rest, which must then set it once.
         const stores = isCelldlMath
-          ? setters.filter((member) => isDrivableRow(member.key) && equationsOf(member) === 1 && equationCount === 2)
+          ? setters.filter((member) => isDrivableKey(member.key) && equationsOf(member) === 1 && equationCount === 2)
           : []
         stores.forEach((member) =>
           drivable.push({ key: member.key, nodeId: member.nodeId, name: member.row.name, label: label(member), from: othersOf(member, setters) })
@@ -424,7 +443,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
   // A driven state's initial value goes unused, unless a state the connection doesn't drive shares it.
   for (const [nodeId, states] of driven) {
     for (const [name, { initialiser, from }] of states) {
-      const member = initialiser && rows.get(keyOf(nodeId, initialiser))
+      const member = initialiser && rows.get(variableKey(nodeId, initialiser))
       if (!member) continue
       const sharedWithUndriven = [...rows.values()].some(
         (other) =>

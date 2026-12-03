@@ -2,7 +2,7 @@
  * Turns slider values into parameter changes libOpenCOR applies to a model it has already read, so a
  * slider moving reruns the model without flattening it again.
  */
-import { mappingKey } from './variableMapping'
+import { variableKey } from '../../utils/variableKeys'
 
 // The kinds of variable libOpenCOR can change: a state's initial value, or a constant.
 const CHANGEABLE_KINDS = new Set(['state', 'constant'])
@@ -49,7 +49,7 @@ export function buildParameterChanges({ nodes, overrides, flattenedWith, mapping
     return true
   }
 
-  const rowsByKey = new Map(nodes.flatMap((node) => (node.data.variables ?? []).map((row) => [mappingKey(node.id, row.name), row])))
+  const rowsByKey = new Map(nodes.flatMap((node) => (node.data.variables ?? []).map((row) => [variableKey(node.id, row.name), row])))
   for (const key of new Set([...overrides.rows.keys(), ...flattenedWith.rows])) {
     const row = rowsByKey.get(key)
     // applyParameterOverrides sets a row's value, but only a constant row's value reaches the model.

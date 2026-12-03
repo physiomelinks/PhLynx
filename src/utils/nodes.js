@@ -11,6 +11,16 @@ export function nodeNamesById(nodes) {
 }
 
 /**
+ * Names a connection by the instances at its ends, 'source → target'.
+ *
+ * @param {{source: string, target: string}} edge
+ * @param {Map<string, string>} names - From nodeNamesById; an id stands in for a node it lacks.
+ * @returns {string}
+ */
+export const connectionLabel = (edge, names) =>
+  `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`
+
+/**
  * Generates a unique node ID for drag-and-drop nodes.
  *
  * @param {Array<string>} nodeIds - The ids already taken.

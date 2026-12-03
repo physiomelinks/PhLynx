@@ -80,7 +80,8 @@ MAP_WORKSPACE_RESULTS = """async () => {
   const { useVueFlow } = await import(vueFlowUrl)
   const { nodes, edges } = useVueFlow('main-flow-editor')
   const { resolveScope, scopedModelInputs } = await importAppModule('/src/services/simulation/scopedModel.js')
-  const { buildVariableMapping, mappingKey } = await importAppModule('/src/services/simulation/variableMapping.js')
+  const { buildVariableMapping } = await importAppModule('/src/services/simulation/variableMapping.js')
+  const { variableKey } = await importAppModule('/src/utils/variableKeys.js')
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
@@ -100,8 +101,8 @@ MAP_WORKSPACE_RESULTS = """async () => {
       const [nodeId, variableName] = key.split('::')
       return name !== scope.nodes.find((node) => node.id === nodeId).data.name + '/' + variableName
     }).length,
-    relayInput: mapping.get(mappingKey(relay.id, 'u_in')),
-    relayTime: mapping.get(mappingKey(relay.id, 't')),
+    relayInput: mapping.get(variableKey(relay.id, 'u_in')),
+    relayTime: mapping.get(variableKey(relay.id, 't')),
   }
 }"""
 

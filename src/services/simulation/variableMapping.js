@@ -7,15 +7,8 @@
 import { generatedComponentName, sanitiseCellMLIdentifier } from '../../utils/cellml'
 import { PHLYNX_GENERATED_COMPONENTS } from '../../utils/constants'
 import { getUniqueName } from '../../utils/identifiers'
+import { variableKey } from '../../utils/variableKeys'
 
-/**
- * Builds the key of a node's variable in a mapping.
- *
- * @param {string} nodeId
- * @param {string} variableName
- * @returns {string}
- */
-export const mappingKey = (nodeId, variableName) => `${nodeId}::${variableName}`
 
 /**
  * Finds the member of a variable's equivalence set that libOpenCOR reported.
@@ -61,7 +54,7 @@ function findReportedMember(variable, reportedNames, known, handles) {
  * @param {string} options.cellml - The flattened CellML model that was run.
  * @param {Array<Object>} options.nodes - The scope's nodes, named as they were when the model was built.
  * @param {{voi: {name: string}, variables: Map<string, Object>}} options.results - The engine's results.
- * @returns {Map<string, string>} Reported name by mappingKey(nodeId, variableName); rows the model doesn't
+ * @returns {Map<string, string>} Reported name by variableKey(nodeId, variableName); rows the model doesn't
  *   have, or whose values weren't reported, are left out.
  */
 export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
@@ -81,7 +74,7 @@ export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
         if (!variable) continue
         handles.push(variable)
         const reported = findReportedMember(variable, reportedNames, known, handles)
-        if (reported) mapping.set(mappingKey(node.id, row.name), reported)
+        if (reported) mapping.set(variableKey(node.id, row.name), reported)
       }
     }
   } finally {
@@ -101,7 +94,7 @@ export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
  *   reported; null when the run has none for it.
  */
 export function readNodeSeries(results, mapping, nodeId, variableName) {
-  const name = mapping.get(mappingKey(nodeId, variableName))
+  const name = mapping.get(variableKey(nodeId, variableName))
   if (!name) return null
   if (name === results.voi.name) return { name, kind: 'voi', unit: results.voi.unit, values: results.voi.values }
   const series = results.variables.get(name)

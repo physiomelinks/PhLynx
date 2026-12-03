@@ -4,6 +4,7 @@
 
 import { joinWithAnd } from '../../utils/text'
 import { parseXml } from '../../utils/xmlDom'
+import { errorIssue } from './issues.js'
 
 /**
  * Finds the elements a CellDL document doesn't draw: those without an SVG element of their id, or whose group
@@ -32,10 +33,5 @@ export function undrawnElements(document, ids) {
  * @returns {{ message: string, severity: 'error', stage: 'diagram' }}
  */
 export function undrawnError(ids) {
-  const listed = joinWithAnd(ids)
-  return {
-    message: `The diagram has no drawing of ${listed}, so the CellDL editor can't open it`,
-    severity: 'error',
-    stage: 'diagram',
-  }
+  return errorIssue(`The diagram has no drawing of ${joinWithAnd(ids)}, so the CellDL editor can't open it`, 'diagram')
 }

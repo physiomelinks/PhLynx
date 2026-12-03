@@ -6,7 +6,7 @@
  */
 import { pickDefaultValue } from './parameterSliders'
 import { DEFAULT_READOUT, READOUTS } from './sweepReadouts'
-import { mappingKey } from './variableMapping'
+import { variableKey } from '../../utils/variableKeys'
 
 // The row types a sweep can vary: what the parameter pane gives a value. A boundary condition's own value
 // counts too, but only while nothing connected supplies one (see isSweepableRow).
@@ -34,7 +34,7 @@ export const MAX_SWEEP_RUNS = 2000
 export function isSweepableRow(row, nodeId, unsupplied, ignored = new Map()) {
   if (!row?.name) return false
   if (ignored.get(nodeId)?.has(row.name)) return false
-  if (row.type === 'boundary_condition') return unsupplied.has(mappingKey(nodeId, row.name))
+  if (row.type === 'boundary_condition') return unsupplied.has(variableKey(nodeId, row.name))
   return SWEEPABLE_TYPES.has(row.type)
 }
 
@@ -82,7 +82,7 @@ export function createSweep(node, row, getGlobalConstant) {
   const value = pickDefaultValue(row, getGlobalConstant)
   const spread = Math.abs(value ?? 0) * 0.5
   return {
-    key: mappingKey(node.id, row.name),
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -115,7 +115,7 @@ export const sweepReadout = (sweep) => (READOUTS.some(({ id }) => id === sweep?.
 export function createFamily(node, row, getGlobalConstant) {
   const value = pickDefaultValue(row, getGlobalConstant)
   return {
-    key: mappingKey(node.id, row.name),
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -235,7 +235,7 @@ export function resolveSweepTarget({ sweep, role = 'swept', nodes, mapping, vari
       : nodes.find((candidate) => candidate.id === sweep.nodeId)
   if (!node) return { problem: `${label} isn’t in the simulated instances, so it can’t be ${role}.` }
 
-  const reported = mapping.get(mappingKey(node.id, sweep.parameterName))
+  const reported = mapping.get(variableKey(node.id, sweep.parameterName))
   if (!reported) return { problem: `${label} isn’t in the model, so it can’t be ${role}.` }
   if (variables.get(reported)?.kind !== 'constant') {
     return { problem: `${label} is computed by the model, or supplied through a connection, so it can’t be ${role}. ${role === 'swept' ? 'Sweep' : 'Choose'} a parameter instead.` }
@@ -297,4 +297,4 @@ export function scopeHasOde(nodes, getMathAnalysis) {
  * @returns {Set<string>} Their `nodeId::name`.
  */
 export const listSweptBoundaries = (sweep) =>
-  new Set([sweep, sweep?.family].filter((target) => target?.type === 'boundary_condition').map((target) => mappingKey(target.nodeId, target.parameterName)))
+  new Set([sweep, sweep?.family].filter((target) => target?.type === 'boundary_condition').map((target) => variableKey(target.nodeId, target.parameterName)))

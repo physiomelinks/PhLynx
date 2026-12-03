@@ -4,7 +4,7 @@
  */
 import { isPlottableRow } from './plotSelections'
 import { isSlidableRow } from './parameterSliders'
-import { mappingKey } from './variableMapping'
+import { variableKey } from '../../utils/variableKeys'
 
 // The component global constants are flattened into, which names them in a path.
 export const GLOBAL_COMPONENT = 'global_parameters'
@@ -99,7 +99,7 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
     if (!component) continue
     for (const row of node.data.variables ?? []) {
       if (!row?.name) continue
-      const key = mappingKey(node.id, row.name)
+      const key = variableKey(node.id, row.name)
       if (row.type === 'global_constant') {
         // Listed once; the first instance using it stands for it, as a slider needs one.
         const existing = globals.get(row.name)

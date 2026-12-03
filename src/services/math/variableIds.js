@@ -30,13 +30,15 @@ const elementsOf = (doc, tagName) => Array.from(doc.getElementsByTagNameNS(CELLM
  */
 export function listElementIds(math) {
   const doc = parseMath(math)
-  if (!doc) return new Set()
-  return new Set(
+  return doc ? elementIdsIn(doc) : new Set()
+}
+
+const elementIdsIn = (doc) =>
+  new Set(
     elementsWithId(doc)
       .map((element) => element.getAttribute('id'))
       .filter(Boolean)
   )
-}
 
 /**
  * Every id and component name in the math, which a new id must avoid: a side-car's component
@@ -47,9 +49,12 @@ export function listElementIds(math) {
  */
 export function reservedIdsOf(math) {
   const doc = parseMath(math)
-  if (!doc) return new Set()
+  return doc ? reservedIdsIn(doc) : new Set()
+}
+
+const reservedIdsIn = (doc) => {
   const componentNames = elementsOf(doc, 'component').map((component) => component.getAttribute('name'))
-  return new Set([...listElementIds(math), ...componentNames])
+  return new Set([...elementIdsIn(doc), ...componentNames])
 }
 
 /**
@@ -60,8 +65,11 @@ export function reservedIdsOf(math) {
  */
 export function variableIdsOf(math) {
   const doc = parseMath(math)
+  return doc ? variableIdsIn(doc) : new Map()
+}
+
+function variableIdsIn(doc) {
   const ids = new Map()
-  if (!doc) return ids
   elementsOf(doc, 'variable').forEach((variable) => {
     const name = variable.getAttribute('name')
     const id = variable.getAttribute('id')
@@ -83,7 +91,19 @@ export function variableIdsOf(math) {
 export function applyVariableIds(math, nameToId, { componentId = null } = {}) {
   const doc = parseMath(math)
   if (!doc || (!nameToId.size && !componentId)) return math
-  const used = listElementIds(math)
+  return setVariableIds(doc, nameToId, componentId) ? serializeXml(doc) : math
+}
+
+/**
+ * Sets ids on a parsed math's named variables and first component, as applyVariableIds does.
+ *
+ * @param {Document} doc - Changed in place.
+ * @param {Map<string, string>} nameToId
+ * @param {string|null} componentId
+ * @returns {boolean} Whether any id was set.
+ */
+function setVariableIds(doc, nameToId, componentId) {
+  const used = elementIdsIn(doc)
   let isChanged = false
   const setId = (element, id) => {
     if (!id || element.getAttribute('id') || used.has(id)) return
@@ -94,7 +114,7 @@ export function applyVariableIds(math, nameToId, { componentId = null } = {}) {
   const [component] = elementsOf(doc, 'component')
   if (component) setId(component, componentId)
   elementsOf(doc, 'variable').forEach((variable) => setId(variable, nameToId.get(variable.getAttribute('name'))))
-  return isChanged ? serializeXml(doc) : math
+  return isChanged
 }
 
 /**
@@ -158,28 +178,27 @@ function annotatorIds(math, names, reserved) {
 export function ensureVariableIds(math, names) {
   names = new Set(names)
   if (!names.size) return { math, ids: new Map() }
-  const existing = variableIdsOf(math)
-  const declared = new Set(variableNamesOf(math))
+  // Parsed once: every question below is asked of the math as it is, and the ids are set on it last.
+  const doc = parseMath(math)
+  const existing = doc ? variableIdsIn(doc) : new Map()
+  const declared = new Set(doc ? variableNamesIn(doc) : [])
   const missing = new Set([...names].filter((name) => !existing.has(name) && declared.has(name)))
-  const added = missing.size ? annotatorIds(math, missing, reservedIdsOf(math)) : new Map()
+  const added = missing.size ? annotatorIds(math, missing, reservedIdsIn(doc)) : new Map()
   const ids = new Map()
   for (const name of names) {
     const id = existing.get(name) ?? added.get(name)
     if (id) ids.set(name, id)
   }
-  return { math: applyVariableIds(math, added), ids }
+  return { math: added.size && setVariableIds(doc, added, null) ? serializeXml(doc) : math, ids }
 }
 
 /**
- * The names of the math's variables.
+ * The names of a parsed math's variables.
  *
- * @param {string} math
+ * @param {Document} doc
  * @returns {Array<string>}
  */
-function variableNamesOf(math) {
-  const doc = parseMath(math)
-  return doc ? elementsOf(doc, 'variable').map((variable) => variable.getAttribute('name')) : []
-}
+const variableNamesIn = (doc) => elementsOf(doc, 'variable').map((variable) => variable.getAttribute('name'))
 
 /**
  * Puts the ids of `fromMath`'s variables and first component back onto `toMath`, following renames.

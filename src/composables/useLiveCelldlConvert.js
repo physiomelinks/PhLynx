@@ -13,6 +13,7 @@ import { useCelldlEditorHost } from './useCelldlEditorHost'
 import { useLibraryStore } from '../stores/libraryStore'
 import { getModuleFormat } from '../services/moduleFormats'
 import { knownUnitsForModule } from '../services/celldl/knownUnits.js'
+import { viewerAnnotations } from '../services/celldl/viewerAnnotations.js'
 
 /** How long edits must pause before the cheap pass, and the diagram be left alone before the full one. */
 export const CHEAP_DELAY_MS = 150
@@ -39,10 +40,6 @@ async function loadFramework() {
   return bgRdfFramework()
 }
 
-async function loadAnnotations(elements) {
-  const { toViewerAnnotations } = await import('@physiomelinks/bg2cellml')
-  return toViewerAnnotations(elements)
-}
 
 const isSameList = (list, other) => list.length === other.length && list.every((item, index) => item === other[index])
 
@@ -67,7 +64,7 @@ export function createLiveCelldlConvert({
   knownUnits = () => [],
   createWorker = startWorker,
   loadFramework: getFramework = loadFramework,
-  loadAnnotations: annotate = loadAnnotations,
+  loadAnnotations: annotate = viewerAnnotations,
   isAvailable = typeof Worker !== 'undefined',
   cheapDelay = CHEAP_DELAY_MS,
   fullDelay = FULL_DELAY_MS,

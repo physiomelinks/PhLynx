@@ -12,7 +12,7 @@ import { buildCaCellmlFiles, isHeart, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
-import { nodeNamesById } from '../../utils/nodes'
+import { connectionLabel, nodeNamesById } from '../../utils/nodes'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -199,7 +199,7 @@ export function annotatedCouplingEdges(nodes, edges) {
   const names = nodeNamesById(nodes)
   return edges
     .filter((edge) => (edge.data?.couplings ?? []).some(isAnnotatedCoupling))
-    .map((edge) => `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`)
+    .map((edge) => connectionLabel(edge, names))
 }
 
 /**

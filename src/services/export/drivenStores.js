@@ -3,12 +3,11 @@
  * computes would set it twice (see resolveBoundaryValues' `overdetermined`), unless it is marked `drivesState`, so the
  * connection sets the store and the store's own equation and initial value are dropped for that instance.
  */
-import { drivenEnd, resolveBoundaryValues, storeOptions } from './boundaryValues'
+import { drivenEnd, isDrivableRow, isPlain, resolveBoundaryValues, storeOptions } from './boundaryValues'
 import { previewCouplings } from '../../utils/edges'
 import { variableTypes } from '../../utils/multiport'
-import { nodeNamesById } from '../../utils/nodes'
-
-const isPlain = (type) => type === 'None' || type === 'True'
+import { connectionLabel, nodeNamesById } from '../../utils/nodes'
+import { variableKey } from '../../utils/variableKeys'
 
 /**
  * Finds the first unmarked coupling, on the given edges, whose marking would let the rest of its group drive a CellDL
@@ -31,11 +30,11 @@ export function findDrivableCoupling(nodes, edges, edgeIds, getMathAnalysis, opt
   }
   if (!resolved.drivable.length) return null
   const drivable = new Map(resolved.drivable.map((entry) => [entry.key, entry]))
-  const rows = new Map(nodes.flatMap((node) => (node.data?.variables ?? []).map((row) => [`${node.id}::${row.name}`, { node, row }])))
+  const rows = new Map(nodes.flatMap((node) => (node.data?.variables ?? []).map((row) => [variableKey(node.id, row.name), { node, row }])))
   // As resolveBoundaryValues picks the end a mark drives.
   const isStore = (key) => {
     const found = rows.get(key)
-    return found?.row.stateRole === 'state' && found.row.type === 'variable' && !!options.isCelldlMath(found.node.data?.mathRef)
+    return isDrivableRow(found?.row, found?.node.data?.mathRef, options.isCelldlMath)
   }
   const names = nodeNamesById(nodes)
 
@@ -56,7 +55,7 @@ export function findDrivableCoupling(nodes, edges, edgeIds, getMathAnalysis, opt
         const sourceName = sourcePort.variables?.[i]
         const targetName = targetPort.variables?.[i]
         if (!sourceName || !targetName || !isPlain(sourceTypes[i]) || !isPlain(targetTypes[i])) continue
-        const key = drivenEnd(`${edge.source}::${sourceName}`, `${edge.target}::${targetName}`, isStore)
+        const key = drivenEnd(variableKey(edge.source, sourceName), variableKey(edge.target, targetName), isStore)
         const entry = key && drivable.get(key)
         if (entry) return { edgeId: edge.id, index, name: entry.name, instance: names.get(entry.nodeId), from: entry.from }
       }
@@ -124,7 +123,7 @@ function drivenStoresQuestion(found, nodes, edges) {
   const names = nodeNamesById(nodes)
   const edgeLabel = (id) => {
     const edge = edges.find((candidate) => candidate.id === id)
-    return edge ? `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}` : id
+    return edge ? connectionLabel(edge, names) : id
   }
   return {
     ...question,

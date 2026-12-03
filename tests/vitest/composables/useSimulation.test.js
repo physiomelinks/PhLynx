@@ -70,7 +70,6 @@ vi.mock('../../../src/services/simulation/scopedModel', async (importOriginal) =
   }
 })
 vi.mock('../../../src/services/simulation/variableMapping', () => ({
-  mappingKey: (nodeId, name) => `${nodeId}::${name}`,
   buildVariableMapping: () => new Map([['a::x', 'a/x'], ['a::k', 'instance_parameters/k'], ['a::g', 'instance_parameters/g']]),
   mapInspectionModules: () => [],
 }))

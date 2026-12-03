@@ -80,3 +80,12 @@ export const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
  * @returns {boolean}
  */
 export const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
+
+/**
+ * Finds the item with a name, or, when no name is given, the only item.
+ *
+ * @param {Array<{name: string}>} items
+ * @param {string} [name]
+ * @returns {Object|false|undefined} The item; falsy when there is none, or no name and not exactly one item.
+ */
+export const namedOrOnly = (items, name) => (name ? items.find((item) => item.name === name) : items.length === 1 && items[0])

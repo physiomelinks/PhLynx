@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { clamp, isSame, readFileAsArrayBuffer, readFileAsText } from '../../../src/utils/misc.js'
+import { clamp, isSame, namedOrOnly, readFileAsArrayBuffer, readFileAsText } from '../../../src/utils/misc.js'
 
 describe('clamp', () => {
   it('keeps a value inside the range and moves one outside to the nearer end', () => {
@@ -43,5 +43,21 @@ describe('reading files', () => {
     const file = new File(['abc'], 'a.txt')
     await expect(readFileAsText(file)).rejects.toThrow('Failed to read a.txt')
     await expect(readFileAsArrayBuffer(file)).rejects.toThrow('Failed to read a.txt')
+  })
+})
+
+describe('namedOrOnly', () => {
+  const a = { name: 'a' }
+  const b = { name: 'b' }
+
+  it('finds the named item', () => {
+    expect(namedOrOnly([a, b], 'b')).toBe(b)
+    expect(namedOrOnly([a, b], 'c')).toBeUndefined()
+  })
+
+  it('takes the only item when no name is given, and none from several', () => {
+    expect(namedOrOnly([a])).toBe(a)
+    expect(namedOrOnly([a, b])).toBeFalsy()
+    expect(namedOrOnly([])).toBeFalsy()
   })
 })

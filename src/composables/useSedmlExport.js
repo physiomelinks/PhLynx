@@ -14,7 +14,7 @@ import { buildProtocolSedml } from '../services/export/protocolSedml'
 import { RUN_SEDML_MODEL, buildRunSedml } from '../services/export/runSedml'
 import { resolveGroups, resolvePlotConfig } from '../services/simulation/plotSelections'
 import { INSPECTION_COMPONENT, isInspectionNodeId, readInspectionOutputId } from '../services/simulation/variableIndex'
-import { mappingKey } from '../services/simulation/variableMapping'
+import { variableKey } from '../utils/variableKeys'
 import { ALL_EXPERIMENTS, useProtocolStore } from '../stores/protocolStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -92,7 +92,7 @@ export function useSedmlExport() {
         const reported = reportedOutput(output)
         return reported && { ...reported, label: `${INSPECTION_COMPONENT}/${output.name}` }
       }
-      const name = current && source.mapping?.get(mappingKey(current.nodeId, current.variableName))
+      const name = current && source.mapping?.get(variableKey(current.nodeId, current.variableName))
       if (!name || !source.variables.has(name)) return null
       return { name, label: `${current.nodeName}/${current.variableName}`, unit: source.variables.get(name).unit || current.units || 'dimensionless' }
     }

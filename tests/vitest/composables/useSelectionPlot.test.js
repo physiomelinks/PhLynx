@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CHEBI, GO, OPB } from '../../../src/services/annotations/iris.js'
-import { mappingKey } from '../../../src/services/simulation/variableMapping.js'
+import { variableKey } from '../../../src/utils/variableKeys.js'
 
 const flow = (variable, species, location) => ({ variable, property: OPB.molarFlowRate, species: [species], location })
 const sidecars = new Map([
@@ -58,9 +58,9 @@ describe('the physiological view’s selection plot', () => {
         ]),
       },
       mapping: new Map([
-        [mappingKey('p', 'v_Na_i'), 'NKA/v_Na_i'],
-        [mappingKey('p', 'v_K_i'), 'NKA/v_K_i'],
-        [mappingKey('c', 'c_Na'), 'epithelial/c_Na'],
+        [variableKey('p', 'v_Na_i'), 'NKA/v_Na_i'],
+        [variableKey('p', 'v_K_i'), 'NKA/v_K_i'],
+        [variableKey('c', 'c_Na'), 'epithelial/c_Na'],
       ]),
       signature: 's',
     })

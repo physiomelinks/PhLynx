@@ -11,6 +11,7 @@ import { groupingUnitsAfterSave } from '../userModules.js'
 import { convertCelldl, knownUnitsForModule } from './convert.js'
 import { mintDocumentUri } from './documentUri.js'
 import { undrawnElements, undrawnError } from './drawing.js'
+import { errorIssue } from './issues.js'
 
 /**
  * Names a diagram's component after its file name, in the CellDL user modules grouping, avoiding, ignoring case,
@@ -61,7 +62,7 @@ export async function importCelldl(filename, document, libraryStore, { confirmWa
   const components = result.components.filter((component) => component.name === componentName)
   if (!components.length) {
     const message = `The diagram's CellML has no component named ${componentName}`
-    return { ...outcome, errors: [{ message, severity: 'error', stage: 'build' }] }
+    return { ...outcome, errors: [errorIssue(message, 'build')] }
   }
   // Its CellDL tab would fail to open a diagram that converts but doesn't draw its elements.
   const undrawn = undrawnElements(document, Object.keys(result.elements ?? {}))

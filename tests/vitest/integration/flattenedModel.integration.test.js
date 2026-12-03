@@ -18,7 +18,8 @@ import {
   resolveScope,
   scopedModelInputs,
 } from '../../../src/services/simulation/scopedModel.js'
-import { buildVariableMapping, mapInspectionModules, mappingKey, readNodeSeries } from '../../../src/services/simulation/variableMapping.js'
+import { buildVariableMapping, mapInspectionModules, readNodeSeries } from '../../../src/services/simulation/variableMapping.js'
+import { variableKey } from '../../../src/utils/variableKeys.js'
 import { setNodePlotVariables } from '../../../src/services/simulation/plotSelections.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { syntheticCase } from '../helpers/syntheticWorkspaces/index.js'
@@ -837,12 +838,12 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.get(mappingKey('hub', 't'))).toBe('phlynx_environment/t')
-    expect(mapping.get(mappingKey('hub', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_1', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_2', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_1', 'v'))).toBe('leaf_1/v')
-    expect(mapping.get(mappingKey('leaf_2', 'k'))).toBe('instance_parameters/leaf_2_k')
+    expect(mapping.get(variableKey('hub', 't'))).toBe('phlynx_environment/t')
+    expect(mapping.get(variableKey('hub', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_1', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_2', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_1', 'v'))).toBe('leaf_1/v')
+    expect(mapping.get(variableKey('leaf_2', 'k'))).toBe('instance_parameters/leaf_2_k')
     expect(readNodeSeries(results, mapping, 'leaf_2', 'u')).toMatchObject({ name: 'hub/u', kind: 'algebraic' })
     expect(readNodeSeries(results, mapping, 'hub', 't')).toMatchObject({ name: 'phlynx_environment/t', kind: 'voi' })
   })
@@ -866,8 +867,8 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.get(mappingKey('hub', 'u'))).toBe('leaf_2/u')
-    expect(mapping.get(mappingKey('leaf_1', 'u'))).toBe('leaf_2/u')
+    expect(mapping.get(variableKey('hub', 'u'))).toBe('leaf_2/u')
+    expect(mapping.get(variableKey('leaf_1', 'u'))).toBe('leaf_2/u')
   })
 
   it('finds each inspection module’s output under the name the flatten gave it', async () => {
@@ -901,7 +902,7 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.has(mappingKey('leaf_1', 'v'))).toBe(false)
+    expect(mapping.has(variableKey('leaf_1', 'v'))).toBe(false)
     expect(readNodeSeries(results, mapping, 'leaf_1', 'v')).toBeNull()
     expect(readNodeSeries(results, mapping, 'missing', 'v')).toBeNull()
   })
