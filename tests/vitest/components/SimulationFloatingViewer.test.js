@@ -9,7 +9,7 @@ vi.mock('../../../src/composables/useSimulation', async () => {
   const { ref } = await import('vue')
   return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
 
 const SimulationFloatingViewer = (await import('../../../src/components/simulation/SimulationFloatingViewer.vue')).default
 const { useFloatingViewer } = await import('../../../src/composables/useFloatingViewer.js')

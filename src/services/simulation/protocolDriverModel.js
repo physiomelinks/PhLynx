@@ -96,6 +96,46 @@ function addVariable(libcellml, component, { name, units, initialValue }) {
 }
 
 /**
+ * Adds a component to a flattened model with a variable `time` equated to the model's own time, and has `build` fill
+ * it in. The model's handles are freed after.
+ *
+ * @param {Object} options
+ * @param {Object} options.libcellml - The libcellml module (see loadLibCellML).
+ * @param {string} options.cellml - The flattened model.
+ * @param {string} options.componentName
+ * @param {(model: Object, keep: Function) => string|null} [options.refuse] - Why the component can't be added, if
+ *   it can't, asked once the model's time is found.
+ * @param {(scaffold: {model: Object, component: Object, keep: Function, handles: Array, timeUnits: string}) => string[]} build
+ *   - Fills in the component; gives why any of it couldn't be added.
+ * @returns {{cellml: string, errors: string[]}} The model with the component, and why any of it couldn't be added.
+ */
+function addTimedComponent({ libcellml, cellml, componentName, refuse = () => null }, build) {
+  const parser = new libcellml.Parser(false)
+  const printer = new libcellml.Printer()
+  const model = parser.parseModel(cellml)
+  const handles = [parser, printer, model]
+  /** Keeps a handle to free, and gives it back. */
+  const keep = (handle) => (handles.push(handle), handle)
+  try {
+    const clock = findClock(model, keep)
+    if (!clock) return { cellml, errors: [NO_CLOCK] }
+    const refusal = refuse(model, keep)
+    if (refusal) return { cellml, errors: [refusal] }
+    const timeUnits = keep(clock.units()).name()
+
+    const component = keep(new libcellml.Component())
+    component.setName(componentName)
+    model.addComponent(component)
+    const time = keep(addVariable(libcellml, component, { name: 'time', units: timeUnits }))
+    libcellml.Variable.addEquivalence(time, clock)
+    const errors = build({ model, component, keep, handles, timeUnits })
+    return { cellml: printer.printModel(model, false), errors }
+  } finally {
+    handles.reverse().forEach((handle) => handle?.delete?.())
+  }
+}
+
+/**
  * Adds drivers to a flattened model. A driver's parameter is named `component/variable` as the model has it; its
  * value, and every value equivalent to it, gives way to the driver, whose number starts as that value.
  *
@@ -106,28 +146,10 @@ function addVariable(libcellml, component, { name, units, initialValue }) {
  * @returns {{cellml: string, errors: string[]}} The model with its drivers, and why any couldn't be added.
  */
 export function addProtocolDrivers({ libcellml, cellml, drivers }) {
-  const parser = new libcellml.Parser(false)
-  const printer = new libcellml.Printer()
-  const model = parser.parseModel(cellml)
-  const handles = [parser, printer, model]
-  const errors = []
-  /** Keeps a handle to free, and gives it back. */
-  const keep = (handle) => (handles.push(handle), handle)
-  /** Names a variable's units. */
-  const unitsOf = (variable) => keep(variable.units()).name()
-  try {
-    const clock = findClock(model, keep)
-    if (!clock) return { cellml, errors: [NO_CLOCK] }
-    const timeUnits = unitsOf(clock)
-
-    const component = new libcellml.Component()
-    component.setName(DRIVER_COMPONENT)
-    model.addComponent(component)
-    handles.push(component)
-    const time = addVariable(libcellml, component, { name: 'time', units: timeUnits })
-    handles.push(time)
-    libcellml.Variable.addEquivalence(time, clock)
-
+  return addTimedComponent({ libcellml, cellml, componentName: DRIVER_COMPONENT }, ({ model, component, keep, handles, timeUnits }) => {
+    const errors = []
+    /** Names a variable's units. */
+    const unitsOf = (variable) => keep(variable.units()).name()
     for (const driver of drivers) {
       const { component: componentName, variable: variableName } = splitReportedName(driver.parameter)
       const targetComponent = keep(model.componentByName(componentName, true))
@@ -152,10 +174,8 @@ export function addProtocolDrivers({ libcellml, cellml, drivers }) {
       libcellml.Variable.addEquivalence(output, target)
       component.appendMath(writeDriverMathML(driver, { ...names, time: 'time', valueUnits, timeUnits }))
     }
-    return { cellml: printer.printModel(model, false), errors }
-  } finally {
-    handles.reverse().forEach((handle) => handle?.delete?.())
-  }
+    return errors
+  })
 }
 
 /**
@@ -168,30 +188,14 @@ export function addProtocolDrivers({ libcellml, cellml, drivers }) {
  * @returns {{cellml: string, errors: string[]}} The model with its clock, and why it couldn't be added.
  */
 export function addProtocolClock({ libcellml, cellml }) {
-  const parser = new libcellml.Parser(false)
-  const printer = new libcellml.Printer()
-  const model = parser.parseModel(cellml)
-  const handles = [parser, printer, model]
-  /** Keeps a handle to free, and gives it back. */
-  const keep = (handle) => (handles.push(handle), handle)
-  try {
-    const clock = findClock(model, keep)
-    if (!clock) return { cellml, errors: [NO_CLOCK] }
-    if (keep(model.componentByName(CLOCK_COMPONENT, true))) return { cellml, errors: [`The model already has a ${CLOCK_COMPONENT} component.`] }
-    const timeUnits = keep(clock.units()).name()
-
-    const component = keep(new libcellml.Component())
-    component.setName(CLOCK_COMPONENT)
-    model.addComponent(component)
-    const time = keep(addVariable(libcellml, component, { name: 'time', units: timeUnits }))
-    libcellml.Variable.addEquivalence(time, clock)
+  const refuse = (model, keep) =>
+    keep(model.componentByName(CLOCK_COMPONENT, true)) ? `The model already has a ${CLOCK_COMPONENT} component.` : null
+  return addTimedComponent({ libcellml, cellml, componentName: CLOCK_COMPONENT, refuse }, ({ component, keep, timeUnits }) => {
     keep(addVariable(libcellml, component, { name: 'time_offset', units: timeUnits, initialValue: '0' }))
     keep(addVariable(libcellml, component, { name: 'experiment_time', units: timeUnits }))
     component.appendMath(
       `<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><eq/><ci>experiment_time</ci><apply><minus/><ci>time</ci><ci>time_offset</ci></apply></apply></math>`
     )
-    return { cellml: printer.printModel(model, false), errors: [] }
-  } finally {
-    handles.reverse().forEach((handle) => handle?.delete?.())
-  }
+    return []
+  })
 }

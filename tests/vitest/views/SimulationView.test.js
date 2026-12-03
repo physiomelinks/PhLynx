@@ -24,7 +24,7 @@ vi.mock('../../../src/composables/useSedmlExport', async () => {
   const { ref } = await import('vue')
   return { useSedmlExport: () => ({ isProtocol: ref(false), reason: ref(null), canExport: ref(false), isExporting: ref(false), exportZip: vi.fn() }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
 const legacyDownload = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/utils/save', () => ({ legacyDownload }))
 

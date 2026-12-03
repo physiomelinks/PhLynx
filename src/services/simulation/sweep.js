@@ -143,6 +143,15 @@ export const familyValues = (family) => [...new Set(family.values)].sort((a, b) 
 export const sweepLabel = (sweep) => `${sweep.nodeName}/${sweep.parameterName}`
 
 /**
+ * Whether results are of a sweep of a model with ODEs, which runs a time course per point: too slow to rerun as a
+ * slider or the selection changes, so play reruns it.
+ *
+ * @param {Object|null|undefined} results
+ * @returns {boolean}
+ */
+export const isTimeCourseSweep = (results) => !!results?.isSweep && !results.isSteadyState
+
+/**
  * Tells whether two of a sweep, its family and a slider vary one parameter: a global constant is one parameter,
  * whichever instance named it.
  *

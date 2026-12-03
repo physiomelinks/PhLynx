@@ -21,7 +21,8 @@ vi.mock('../../../src/composables/useSimulation', async () => {
 const libopencor = vi.hoisted(() => ({ status: 'ready' }))
 vi.mock('../../../src/services/simulation/libopencorLoader', async () => {
   const { reactive } = await import('vue')
-  return { libopencor: reactive(libopencor) }
+  const state = reactive(libopencor)
+  return { libopencor: state, isSimulatorDown: () => state.status === 'unavailable' || state.status === 'error' }
 })
 
 const { useSimulationRunner } = await import('../../../src/composables/useSimulationRunner.js')

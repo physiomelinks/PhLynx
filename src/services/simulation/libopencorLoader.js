@@ -18,6 +18,13 @@ const LIBOPENCOR_BASE = typeof __LIBOPENCOR_BASE__ === 'undefined' ? null : __LI
  */
 export const libopencor = reactive({ status: 'idle', reason: null, needsReload: false, versionString: null })
 
+/**
+ * Whether the simulator can't be used: it can't load here, or failed to.
+ *
+ * @returns {boolean}
+ */
+export const isSimulatorDown = () => libopencor.status === 'unavailable' || libopencor.status === 'error'
+
 let loading = null
 
 /** Starts the simulator's worker. */

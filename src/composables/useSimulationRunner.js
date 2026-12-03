@@ -8,7 +8,7 @@ import { useVueFlow } from '@vue-flow/core'
 
 import { useSimulation } from './useSimulation'
 import { workspaceSave } from './useUnsavedChanges'
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
 import { READOUTS } from '../services/simulation/sweepReadouts'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
@@ -35,7 +35,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A run has been asked for, so its scope's instances, plotted variables and sliders can be shown.
   const hasScope = computed(() => store.status !== 'idle')
   const isLoading = computed(() => libopencor.status === 'loading')
-  const isSimulatorMissing = computed(() => ['unavailable', 'error'].includes(libopencor.status))
+  const isSimulatorMissing = computed(() => isSimulatorDown())
   const viewMode = useViewModeStore()
   // A species token clicked in the physiological view stands for its compartment and the proteins coupled to it.
   const selectedNodeIds = computed(() =>

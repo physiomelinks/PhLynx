@@ -10,7 +10,7 @@ vi.mock('../../../src/composables/useSimulation', async () => {
   const { ref } = await import('vue')
   return { useSimulation: () => ({ run: vi.fn(), stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
 
 const SimulationPanel = (await import('../../../src/components/simulation/SimulationPanel.vue')).default
 const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')

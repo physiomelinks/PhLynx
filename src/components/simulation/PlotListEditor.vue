@@ -173,7 +173,7 @@ import {
   acceptsUnits,
   addPlot,
   assignSelection,
-  choosePlotForUnits,
+  plotForUnits,
   getPlotUnits,
   movePlot,
   removePlot,
@@ -343,13 +343,8 @@ async function removeWithConfirm(plot) {
 function moveUnassigned(id) {
   // One unit per plot: a variable in other units goes to a plot in its units, or a new one.
   const config = unassigned.value.reduce((current, selection) => {
-    let plotId = choosePlotForUnits(current, selection.units, id, selection.key)
-    if (!plotId) {
-      const added = addPlot(current)
-      current = added.plotConfig
-      plotId = added.id
-    }
-    return assignSelection(current, selection.key, plotId)
+    const { plotConfig: next, plotId } = plotForUnits(current, selection.units, id, selection.key)
+    return assignSelection(next, selection.key, plotId)
   }, props.plotConfig)
   emitConfig(config)
 }

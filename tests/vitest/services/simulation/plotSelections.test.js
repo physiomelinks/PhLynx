@@ -9,7 +9,9 @@ import {
   assignSelection,
   buildPlotConfig,
   choosePlotForUnits,
+  plotForUnits,
   createPlotXAxis,
+  createSinglePlotConfig,
   getPlotUnits,
   getNodePlotEntries,
   isPlottableRow,
@@ -420,5 +422,17 @@ describe('appendPlot', () => {
     const again = appendPlot(plotConfig, source, 'a')
     expect([again.addedCount, again.skippedCount]).toEqual([0, 1])
     expect(again.plotConfig).toBe(plotConfig)
+  })
+})
+
+describe('plotForUnits', () => {
+  it('takes a plot already in the units, else adds one', () => {
+    const node = { id: 'n', data: { name: 'n' } }
+    const config = addPlotSelection(createSinglePlotConfig(), node, { name: 'v', units: 'mV' }, null)
+    const [plot] = resolveGroups(config)
+    expect(plotForUnits(config, 'mV', null)).toEqual({ plotConfig: config, plotId: plot.id })
+    const added = plotForUnits(config, 's', plot.id)
+    expect(resolveGroups(added.plotConfig)).toHaveLength(2)
+    expect(added.plotId).not.toBe(plot.id)
   })
 })

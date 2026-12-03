@@ -79,24 +79,8 @@ export function createPlotSelection(node, row, groupId) {
  */
 export function buildPlotConfig(groups, selections) {
   const groupIds = new Set(groups.map((group) => group.id))
-
-  const groupedSelections = groups
-    .map((group) => ({
-      id: group.id,
-      name: group.name,
-      selections: selections.filter((selection) => selection.groupId === group.id),
-    }))
-    .filter((group) => group.selections.length > 0)
-
-  const ungroupedSelections = selections
-    .filter((selection) => !groupIds.has(selection.groupId))
-    .map((selection) => ({ ...selection, groupId: null }))
-
-  return {
-    groups: groups.map((group) => ({ ...group })),
-    groupedSelections,
-    selections: [...groupedSelections.flatMap((group) => group.selections), ...ungroupedSelections],
-  }
+  const regrouped = selections.map((selection) => (groupIds.has(selection.groupId) ? selection : { ...selection, groupId: null }))
+  return withSelections({}, groups, regrouped)
 }
 
 /**
@@ -456,14 +440,25 @@ export function choosePlotForUnits(plotConfig, units, preferredId, ignoredKey = 
  * @returns {{plotConfig: Object, plotId: string}} The new config and the plot the variable went on.
  */
 export function plotVariable(plotConfig, node, row, preferredId) {
-  let config = plotConfig
-  let plotId = choosePlotForUnits(config, row.units || '', preferredId, variableKey(node.id, row.name))
-  if (!plotId) {
-    const added = addPlot(config)
-    config = added.plotConfig
-    plotId = added.id
-  }
+  const { plotConfig: config, plotId } = plotForUnits(plotConfig, row.units || '', preferredId, variableKey(node.id, row.name))
   return { plotConfig: addPlotSelection(config, node, row, plotId), plotId }
+}
+
+/**
+ * Finds the plot for a variable in some units, keeping one unit per plot: the plot choosePlotForUnits picks, or a
+ * new plot when none takes them.
+ *
+ * @param {Object} plotConfig
+ * @param {string} units
+ * @param {string|null} preferredId
+ * @param {string} [ignoredKey] - The variable's own selection, which doesn't count against its plot.
+ * @returns {{plotConfig: Object, plotId: string}} The config, with the new plot when one was added, and the plot.
+ */
+export function plotForUnits(plotConfig, units, preferredId, ignoredKey = null) {
+  const plotId = choosePlotForUnits(plotConfig, units, preferredId, ignoredKey)
+  if (plotId) return { plotConfig, plotId }
+  const added = addPlot(plotConfig)
+  return { plotConfig: added.plotConfig, plotId: added.id }
 }
 
 /**
