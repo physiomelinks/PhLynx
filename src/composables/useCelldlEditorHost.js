@@ -158,14 +158,9 @@ export function createCelldlEditorHost({
   let isOpenedBlank = false
   let contentObserver = null
   let commandCount = 0
-  const pendingData = new Map()
-  // `element` commands waiting for their reply, by kind: `list` for `elements`, `set` and `select` for `element-result`.
-  const pendingElements = new Map()
-  const pendingResults = new Map()
-  // `view` commands waiting for their `view-state` reply, by kind.
-  const pendingViews = new Map()
-  // `reorganise` commands waiting for their `reorganise-result` reply, by kind.
-  const pendingReorganises = new Map()
+  // Commands waiting for their reply, by the kind each is sent with. The editor echoes a command's kind only on that
+  // command's own reply event, and no kind is used twice, so one map serves every reply event.
+  const pending = new Map()
   // The documentUri the shown diagram's view is remembered under, once it has opened.
   let viewKey = null
   // Whether a pane next claiming the editor sets the view a diagram opens at, for a source shown already.
@@ -302,13 +297,12 @@ export function createCelldlEditorHost({
   /**
    * Sends a command whose reply comes back carrying its `kind`, and waits for that reply.
    *
-   * @param {Map<string, Function>} pending - Where the reply's handler finds the waiter.
    * @param {(kind: string) => Object} make - Makes the command for a kind.
    * @param {string} what - Named in the timeout's error.
    * @param {number} [timeout]
    * @returns {Promise<any>}
    */
-  function sendAwaiting(pending, make, what, timeout = commandTimeout) {
+  function sendAwaiting(make, what, timeout = commandTimeout) {
     const kind = `phlynx-${++commandCount}`
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -324,13 +318,27 @@ export function createCelldlEditorHost({
   }
 
   /**
+   * Hands a reply to the command waiting for it.
+   *
+   * @param {{kind?: string}} reply
+   * @returns {boolean} Whether a command was waiting for it.
+   */
+  function settle(reply) {
+    const resolve = reply?.kind && pending.get(reply.kind)
+    if (!resolve) return false
+    pending.delete(reply.kind)
+    resolve(reply)
+    return true
+  }
+
+  /**
    * Asks the editor for its diagram in one of its formats.
    *
    * @param {'data'|'rdf'} action - `data` for the CellDL document, `rdf` for its BG-RDF Turtle.
    * @returns {Promise<string>}
    */
   async function request(action) {
-    const reply = await sendAwaiting(pendingData, (kind) => ({ command: 'file', options: { action, kind } }), 'return its diagram')
+    const reply = await sendAwaiting((kind) => ({ command: 'file', options: { action, kind } }), 'return its diagram')
     return reply.data ?? ''
   }
 
@@ -344,7 +352,6 @@ export function createCelldlEditorHost({
   async function setUnitSystem(id) {
     await whenReady()
     const { data, error: reason } = await sendAwaiting(
-      pendingData,
       (kind) => ({ command: 'document', options: { action: 'set-unit-system', kind, id, convert: true } }),
       'set its unit system'
     )
@@ -361,7 +368,6 @@ export function createCelldlEditorHost({
   async function listElements() {
     await whenReady()
     const change = await sendAwaiting(
-      pendingElements,
       (kind) => ({ command: 'element', options: { action: 'list', kind } }),
       'list its elements'
     )
@@ -377,7 +383,6 @@ export function createCelldlEditorHost({
   async function setElement(edits) {
     await whenReady()
     const { kind, ...result } = await sendAwaiting(
-      pendingResults,
       (kind) => ({ command: 'element', options: { action: 'set', kind, edits } }),
       'edit the diagram'
     )
@@ -397,7 +402,6 @@ export function createCelldlEditorHost({
     hostSelection = id
     try {
       const { kind, ...result } = await sendAwaiting(
-        pendingResults,
         (kind) => ({ command: 'element', options: { action: 'select', kind, id, centre } }),
         'select the element'
       )
@@ -444,7 +448,6 @@ export function createCelldlEditorHost({
   async function reorganise(mode) {
     await whenReady()
     const { kind, ...result } = await sendAwaiting(
-      pendingReorganises,
       (kind) => ({ command: 'edit', options: { action: 'reorganise', kind, ...(mode && { mode }) } }),
       'reorganise the diagram',
       reorganiseTimeout
@@ -471,10 +474,7 @@ export function createCelldlEditorHost({
    * @param {{kind?: string, ok: boolean}} result
    */
   function onReorganiseResult(result) {
-    const resolve = result?.kind && pendingReorganises.get(result.kind)
-    if (!resolve) return
-    pendingReorganises.delete(result.kind)
-    resolve(result)
+    settle(result)
   }
 
   /**
@@ -484,11 +484,7 @@ export function createCelldlEditorHost({
    * @param {{kind?: string, revision: number, elements: Object[]}} change
    */
   function onElements(change) {
-    const resolve = change?.kind && pendingElements.get(change.kind)
-    if (resolve) {
-      pendingElements.delete(change.kind)
-      resolve(change)
-    }
+    settle(change)
     if (!Array.isArray(change?.elements) || isOpening) return
     elements.value = change.elements
     elementsRevision.value = change.revision ?? -1
@@ -501,10 +497,7 @@ export function createCelldlEditorHost({
    * @param {{kind?: string, ok: boolean, errors?: Object[]}} result
    */
   function onElementResult(result) {
-    const resolve = result?.kind && pendingResults.get(result.kind)
-    if (!resolve) return
-    pendingResults.delete(result.kind)
-    resolve(result)
+    settle(result)
   }
 
   /**
@@ -620,10 +613,7 @@ export function createCelldlEditorHost({
    * @param {{data: string, kind?: string, error?: string}} payload
    */
   function onEditorData(payload = {}) {
-    const resolve = pendingData.get(payload.kind)
-    if (!resolve) return
-    pendingData.delete(payload.kind)
-    resolve(payload)
+    settle(payload)
   }
 
   /**
@@ -688,7 +678,7 @@ export function createCelldlEditorHost({
   async function setOpenView(key) {
     viewKey = null
     const view = (options) =>
-      sendAwaiting(pendingViews, (kind) => ({ command: 'view', options: { ...options, kind } }), 'set its view')
+      sendAwaiting((kind) => ({ command: 'view', options: { ...options, kind } }), 'set its view')
     try {
       const state = await view({})
       await view(chooseOpenView(state, lastView(key)))
@@ -705,11 +695,7 @@ export function createCelldlEditorHost({
    * @param {{kind?: string, scale: number, centre: {x: number, y: number}}} state
    */
   function onViewState(state) {
-    const resolve = state?.kind && pendingViews.get(state.kind)
-    if (resolve) {
-      pendingViews.delete(state.kind)
-      resolve(state)
-    } else if (!state?.kind && !isOpening && isActive.value) {
+    if (!settle(state) && !state?.kind && !isOpening && isActive.value) {
       rememberView(viewKey, state)
     }
   }
