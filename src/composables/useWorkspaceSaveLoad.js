@@ -11,14 +11,19 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { useOmexStore } from '../stores/omexStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
-import { driveEdgesByAnnotations, drivenSummary, withCouplings } from '../services/annotations/edgeCouplings'
+import {
+  applyDriven,
+  driveEdgesByAnnotations,
+  drivenSummary,
+  mayDrive,
+  writeNodePorts,
+} from '../services/annotations/edgeCouplings'
 import { dropStaleAnnotatedPorts } from '../services/annotations/reconcileNodes'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { buildWorkspaceFile } from '../services/workspaceFile'
 import { migrateWorkspaceInBackground } from '../services/workspaceMigrator'
 import { JSON_FILE_TYPES } from '../utils/constants'
 import { notify } from '../utils/notify'
-import { isAnnotatedPort } from '../utils/portIdentity'
 import { ensureExtension, legacyDownload, saveFileHandle, stripExtension, writeFileHandle } from '../utils/save'
 
 /**
@@ -155,8 +160,7 @@ export function useWorkspaceSaveLoad({
    * @returns {Promise<string|null>} From drivenSummary; null when nothing switched or the side-cars can't be read.
    */
   async function driveLoadedEdges() {
-    const hasAnnotatedPorts = (node) => (node.data?.ports ?? []).some(isAnnotatedPort)
-    if (!nodes.value.some(hasAnnotatedPorts) && !edges.value.some((edge) => edge.data?.manualCouplings)) return null
+    if (!mayDrive(nodes.value, edges.value)) return null
     let context
     try {
       context = await ensureContext(nodes.value)
@@ -165,13 +169,7 @@ export function useWorkspaceSaveLoad({
       return null
     }
     const result = driveEdgesByAnnotations({ nodes: nodes.value, edges: edges.value, context })
-    for (const node of nodes.value) {
-      if (result.ports.has(node.id)) node.data = { ...node.data, ports: result.ports.get(node.id) }
-    }
-    const changes = new Map(result.changed.map((change) => [change.edgeId, change.after]))
-    for (const edge of edges.value) {
-      if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
-    }
+    applyDriven(result, nodes.value, edges.value)
     return drivenSummary(result.changed)
   }
 
@@ -181,9 +179,7 @@ export function useWorkspaceSaveLoad({
   function dropStalePorts() {
     const { ports, couplings, dropped } = dropStaleAnnotatedPorts(nodes.value, edges.value)
     if (!dropped.length) return
-    for (const node of nodes.value) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
+    writeNodePorts(nodes.value, ports)
     for (const edge of edges.value) {
       if (couplings.has(edge.id)) edge.data = { ...edge.data, couplings: couplings.get(edge.id) }
     }

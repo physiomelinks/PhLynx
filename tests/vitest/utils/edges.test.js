@@ -5,7 +5,9 @@ import {
   carryDrivesState,
   checkAndClaimCouplings,
   comparableCouplings,
+  edgeEndIds,
   edgeOrdinals,
+  incidentEdgeIds,
   previewCouplings,
   pruneAppearance,
   resolveEdgeAppearance,
@@ -319,5 +321,22 @@ describe('withEdgeAppearance', () => {
   it('leaves the key out for the built-in appearance', () => {
     expect(withEdgeAppearance({ couplings: [], appearance: { width: 'thin' } }, { width: 'normal' })).toEqual({ couplings: [] })
     expect(withEdgeAppearance(undefined, {})).toEqual({})
+  })
+})
+
+describe('incidentEdgeIds and edgeEndIds', () => {
+  const edges = [
+    { id: 'e1', source: 'a', target: 'b' },
+    { id: 'e2', source: 'b', target: 'c' },
+    { id: 'e3', source: 'c', target: 'd' },
+  ]
+
+  it('finds the edges at any of the nodes', () => {
+    expect(incidentEdgeIds(edges, ['b'])).toEqual(['e1', 'e2'])
+    expect(incidentEdgeIds(edges, [])).toEqual([])
+  })
+
+  it('finds the nodes at the ends of the edges, each once', () => {
+    expect(edgeEndIds(edges, ['e1', 'e2'])).toEqual(['a', 'b', 'c'])
   })
 })

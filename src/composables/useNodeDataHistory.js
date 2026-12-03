@@ -4,6 +4,7 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { FLOW_IDS } from '../utils/constants'
 import { detachReactivity } from '../utils/reactivity'
 import { isSame } from '../utils/misc'
+import { incidentEdgeIds } from '../utils/edges'
 
 
 /** The edge data fields that change along with an edge's couplings. */
@@ -66,8 +67,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
    * @returns {Array<string>}
    */
   function findIncidentEdgeIds(nodeIds) {
-    const ids = new Set(nodeIds)
-    return edges.value.filter((edge) => ids.has(edge.source) || ids.has(edge.target)).map((edge) => edge.id)
+    return incidentEdgeIds(edges.value, nodeIds)
   }
 
   /**

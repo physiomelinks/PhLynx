@@ -72,6 +72,30 @@ export function getId(edgeIds, prefix = 'edge_') {
 export const edgeIdBetween = (source, target) => `${source}--${target}`
 
 /**
+ * The ids of the edges that start or end at any of the nodes.
+ *
+ * @param {Array<Object>} edges
+ * @param {Array<string>} nodeIds
+ * @returns {Array<string>}
+ */
+export function incidentEdgeIds(edges, nodeIds) {
+  const ids = new Set(nodeIds)
+  return edges.filter((edge) => ids.has(edge.source) || ids.has(edge.target)).map((edge) => edge.id)
+}
+
+/**
+ * The ids of the nodes at either end of the given edges, each once.
+ *
+ * @param {Array<Object>} edges
+ * @param {Array<string>} edgeIds
+ * @returns {Array<string>}
+ */
+export function edgeEndIds(edges, edgeIds) {
+  const ids = new Set(edgeIds)
+  return [...new Set(edges.filter((edge) => ids.has(edge.id)).flatMap((edge) => [edge.source, edge.target]))]
+}
+
+/**
  * Returns true when a portLabel entry is single-connection (non-multiport).
  *
  * config.js reads a config's multi_port into multiportType ('None' when absent), so:

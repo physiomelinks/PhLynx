@@ -10,8 +10,7 @@ import { offsetEdgeData } from '../utils/edgeRoute'
 import { getId as getNextEdgeId } from '../utils/edges'
 import { getId as getNextNodeId } from '../utils/nodes'
 import { detachReactivity } from '../utils/reactivity'
-import { isAnnotatedPort } from '../utils/portIdentity'
-import { driveEdgesByAnnotations, withCouplings } from '../services/annotations/edgeCouplings'
+import { applyDriven, driveEdgesByAnnotations, mayDrive, writeNodePorts } from '../services/annotations/edgeCouplings'
 import { nodeDataForCopy } from '../services/annotations/nodeData'
 import { reconcileNodePorts } from '../services/annotations/reconcileNodes'
 import { useCouplingContext } from './useCouplingContext'
@@ -156,9 +155,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       nodeIds: newNodes.map((node) => node.id),
       sidecarFor: (mathRef) => parsed.get(mathRef) ?? undefined,
     })
-    for (const node of newNodes) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
+    writeNodePorts(newNodes, ports)
     for (const edge of newEdges) {
       if ((ports.has(edge.source) || ports.has(edge.target)) && couplings.has(edge.id)) {
         edge.data = { ...edge.data, couplings: couplings.get(edge.id) }
@@ -174,17 +171,9 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
    * @param {Array<Object>} newEdges - Changed in place.
    */
   function drivePastedEdges(newNodes, newEdges) {
-    const isAnnotated = (node) => (node.data?.ports ?? []).some(isAnnotatedPort)
-    if (!newNodes.some(isAnnotated) && !newEdges.some((edge) => edge.data?.manualCouplings)) return
+    if (!mayDrive(newNodes, newEdges)) return
     const all = [...nodes.value, ...newNodes]
-    const { ports, changed } = driveEdgesByAnnotations({ nodes: all, edges: newEdges, context: getContext(all) })
-    for (const node of newNodes) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
-    const changes = new Map(changed.map((change) => [change.edgeId, change.after]))
-    for (const edge of newEdges) {
-      if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
-    }
+    applyDriven(driveEdgesByAnnotations({ nodes: all, edges: newEdges, context: getContext(all) }), newNodes, newEdges)
   }
 
   /**
