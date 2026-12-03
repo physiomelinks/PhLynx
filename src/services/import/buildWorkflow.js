@@ -138,9 +138,21 @@ function buildInstances(
   return { pendingInstances, problems }
 }
 
+/**
+ * Builds the edges an instance array's `out_instances` describe, between the instances built for it.
+ *
+ * @param {Array<Object>} instanceRefs - Instance array rows.
+ * @param {Array<Object>} pendingInstances - From buildInstances.
+ * @returns {{pendingEdges: Array, warnings: string[]}} `warnings` says which edges were left out, and why.
+ */
 function buildEdges(instanceRefs, pendingInstances) {
-
   const pendingEdges = []
+  const warnings = []
+  /** Leaves an edge out, saying why on the console and in the warnings. */
+  const skip = (message) => {
+    console.warn(`[buildEdges] ${message}`)
+    warnings.push(message)
+  }
 
   const nodeMap = new Map(pendingInstances.map((n) => [n.data.name, n]))
 
@@ -174,9 +186,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!sourceHandle || !targetHandle) {
-        console.warn(
-          `[buildEdges] Could not find matching handles between "${instanceRef.name}" and "${targetName}" — skipping.`
-        )
+        skip(`Could not find matching handles between "${instanceRef.name}" and "${targetName}" — skipping.`)
         return
       }
 
@@ -194,9 +204,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (couplings.length === 0) {
-        console.warn(
-          `[buildEdges] No compatible port label matches between "${instanceRef.name}" and "${targetName}" — conduit edge skipped.`
-        )
+        skip(`No compatible port label matches between "${instanceRef.name}" and "${targetName}" — conduit edge skipped.`)
         return
       }
 
@@ -210,10 +218,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!valid) {
-        console.warn(
-          `[buildEdges] Conduit "${instanceRef.name}" -> "${targetName}" rejected:\n` +
-            conflicts.map((c) => `  • ${c}`).join('\n')
-        )
+        skip(`Conduit "${instanceRef.name}" -> "${targetName}" rejected:\n` + conflicts.map((c) => `  • ${c}`).join('\n'))
         return
       }
 
@@ -233,7 +238,7 @@ function buildEdges(instanceRefs, pendingInstances) {
     })
   })
 
-  return pendingEdges
+  return { pendingEdges, warnings }
 }
 
 /**
@@ -248,8 +253,9 @@ function buildEdges(instanceRefs, pendingInstances) {
  * @param {(mathRef: string, ref: string) => Object|null} [getParameterSet] - Gives the set an instance is seeded with.
  * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
  *   preferred where several namespaces define a row's type and subtype (see findModule).
- * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[]}} `problems` names the rows left out
- *   because the library has no one module for them.
+ * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[], warnings: string[]}} `problems` names
+ *   the rows left out because the library has no one module for them; `warnings` the edges left out, and why (only
+ *   logged to the console so far).
  */
 export function buildWorkflowGraph(
   instanceRefs,
@@ -271,6 +277,6 @@ export function buildWorkflowGraph(
     getParameterSet,
     preferredNamespace
   )
-  const pendingEdges = buildEdges(instanceRefs, pendingInstances)
-  return { pendingInstances, pendingEdges, problems }
+  const { pendingEdges, warnings } = buildEdges(instanceRefs, pendingInstances)
+  return { pendingInstances, pendingEdges, problems, warnings }
 }

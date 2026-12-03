@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { buildWorkflowGraph } from '../../../../src/services/import/buildWorkflow.js'
 
@@ -83,5 +83,19 @@ describe('buildWorkflowGraph missing modules', () => {
 
   it('has no problems when every module is found', () => {
     expect(buildWorkflowGraph([instance('a')], modules, () => null, []).problems).toEqual([])
+  })
+})
+
+describe('buildWorkflowGraph edges left out', () => {
+  it('says which edges were left out, and why, as well as logging them', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const rows = [{ ...instance('a'), out_instances: 'b' }, { ...instance('b'), inp_instances: 'a' }]
+
+    const { pendingEdges, warnings } = buildWorkflowGraph(rows, modules, () => null, [])
+
+    expect(pendingEdges).toEqual([])
+    expect(warnings).toEqual(['No compatible port label matches between "a" and "b" — conduit edge skipped.'])
+    expect(warn).toHaveBeenCalledWith(`[buildEdges] ${warnings[0]}`)
+    warn.mockRestore()
   })
 })
