@@ -100,6 +100,17 @@ describe('onSaveConfirm', () => {
     expect(saved.parameters.sets.map(([key]) => key)).toEqual(['NKA.cellml:NKA:NKA'])
   })
 
+  it('shows a failed download as the native save shows one, leaving the workspace unsaved', async () => {
+    save.legacyDownload.mockImplementationOnce(() => {
+      throw new Error('blocked')
+    })
+    await view.onSaveConfirm('my-model')
+
+    expect(notify.error).toHaveBeenCalledWith({ title: 'Error Saving Workflow', message: 'blocked' })
+    expect(notify.success).not.toHaveBeenCalled()
+    expect(useSessionMetadataStore().lastSaveName).not.toBe('my-model')
+  })
+
   it('notifies and remembers the name', async () => {
     await view.onSaveConfirm('my-model')
 

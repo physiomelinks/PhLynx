@@ -114,18 +114,25 @@ export function useWorkspaceSaveLoad({
   }
 
   /**
-   * Collects all state and downloads it as a JSON file.
+   * Collects all state and downloads it as a JSON file. A failure is shown as the native save shows one.
    */
   const onSaveConfirm = async (fileName) => {
     const baseName = fileName || sessionMetadataStore.lastSaveName
     const finalName = ensureExtension(baseName, '.json')
-    const blob = createSaveBlob()
+    try {
+      const blob = createSaveBlob()
 
-    legacyDownload(finalName, blob)
+      legacyDownload(finalName, blob)
 
-    sessionMetadataStore.setLastSaveName(stripExtension(finalName))
-    historyStore.markSaved()
-    notify.success({ title: 'Workflow saved!' })
+      sessionMetadataStore.setLastSaveName(stripExtension(finalName))
+      historyStore.markSaved()
+      notify.success({ title: 'Workflow saved!' })
+    } catch (err) {
+      notify.error({
+        title: 'Error Saving Workflow',
+        message: err.message,
+      })
+    }
   }
 
   /**
