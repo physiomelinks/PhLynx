@@ -54,14 +54,12 @@ export function measureLabel(text) {
 export const sizeValueAxis = (_, values) => Math.max(32, Math.ceil(Math.max(0, ...(values ?? []).map(measureLabel))) + AXIS_CHROME_PX)
 
 /**
- * Formats a value to some significant figures, as the charts' readout and the runs list show values (5) and the
- * sliders (4), without trailing zeros.
+ * Formats a value as PhLynx shows every simulated value: to 5 significant figures, without trailing zeros.
  *
  * @param {number|null|undefined} value
- * @param {number} [digits=5] - Significant figures.
  * @returns {string} The value, or '–' when it isn't a finite number.
  */
-export const formatValue = (value, digits = 5) => (Number.isFinite(value) ? String(Number(value.toPrecision(digits))) : '–')
+export const formatValue = (value) => (Number.isFinite(value) ? String(Number(value.toPrecision(5))) : '–')
 
 /**
  * Whether a unit is worth showing: any but none or dimensionless.

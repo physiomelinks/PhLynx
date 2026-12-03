@@ -9,6 +9,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { useSimulation } from './useSimulation'
 import { workspaceSave } from './useUnsavedChanges'
 import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
+import { formatValue } from '../services/simulation/chartStyle'
 import { READOUTS } from '../services/simulation/sweepReadouts'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
@@ -62,7 +63,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   const stoppedAt = computed(() => {
     const voi = store.results?.voi
     if (!voi?.values.length) return 'the start'
-    const format = (point, unit) => `${point.toPrecision(4)} ${unit}`.trim()
+    const format = (point, unit) => `${formatValue(point)} ${unit}`.trim()
     const family = store.results.family
     if (isSweep.value && family?.curves?.length) {
       // The last curve reached, as far as it got.

@@ -10,12 +10,6 @@ describe('formatValue', () => {
     expect(formatValue(null)).toBe('–')
     expect(formatValue(NaN)).toBe('–')
   })
-
-  it('takes another number of significant figures', () => {
-    expect(formatValue(3.14159265, 4)).toBe('3.142')
-    expect(formatValue(1, 4)).toBe('1')
-    expect(formatValue(Infinity, 4)).toBe('–')
-  })
 })
 
 describe('unitSuffix', () => {

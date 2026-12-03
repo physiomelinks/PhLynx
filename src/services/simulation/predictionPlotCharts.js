@@ -91,7 +91,7 @@ function buildMeasuredSeries(key, label, slot, points, indexOf, length) {
  * @param {string} [unit]
  * @returns {string}
  */
-const describeInputValue = (value, unit) => `${Number.isFinite(value) ? formatValue(value, 6) : value}${unitSuffix(unit)}`
+const describeInputValue = (value, unit) => `${Number.isFinite(value) ? formatValue(value) : value}${unitSuffix(unit)}`
 
 /**
  * Builds a chart of each prediction plot with points: a line per series value, in its own colour, or else a line
