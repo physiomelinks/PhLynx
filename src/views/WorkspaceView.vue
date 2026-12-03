@@ -804,7 +804,7 @@ import {
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parseParameters } from '../utils/import'
-import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
+import { applyParameterValues, applyParametersToNodes, globalParameters, skippedParametersMessage } from '../utils/parameters'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
@@ -1433,12 +1433,7 @@ const loadParameterRows = async (content, filename, { notify: shouldNotify = tru
       if (variablesById.has(node.id)) node.data.variables = variablesById.get(node.id)
     }
 
-    const globalConstants = Array.from(content)
-      .filter((entry) => variableCatalogue.has(entry.variable_name.trimEnd()))
-      .map((entry) => ({
-        ...entry,
-        name: entry.variable_name.trimEnd(),
-      }))
+    const globalConstants = globalParameters(Array.from(content), variableCatalogue)
 
     globalConstants.forEach((p) => {
       libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)

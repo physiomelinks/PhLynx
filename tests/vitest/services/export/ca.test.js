@@ -447,7 +447,10 @@ describe('generateExportZip', () => {
 
   it('writes a constant or global constant of 0, which is not blank', async () => {
     library.assignGlobalConstant('g', 0, 'dimensionless')
-    const node = nodeWith('out', [{ name: 'R', type: 'constant', units: 'Js_per_m6', value: 0 }])
+    const node = nodeWith('out', [
+      { name: 'R', type: 'constant', units: 'Js_per_m6', value: 0 },
+      { name: 'g', type: 'global_constant', units: 'dimensionless' },
+    ])
     const parameters = parametersOf(await readZip(await generateExportZip('heart', [node], [], library)))
     expect(parameters.out.R.value).toBe(0)
     expect(parameters.global.g.value).toBe(0)
@@ -462,6 +465,8 @@ describe('generateExportZip', () => {
       const node = nodeWith('pvn', [
         { name: 'R', type: 'constant', units: 'Js_per_m6', value: '1333000', data_reference: 'Blanco_2013_Table_8' },
         { name: 'u_out', type: 'boundary_condition', units: 'J_per_m3', value: '5' },
+        { name: 'T', type: 'global_constant', units: 'second' },
+        { name: 'g', type: 'global_constant', units: 'dimensionless' },
         { name: 'q', type: 'state', units: 'm3', value: '1' },
         { name: 'v', type: 'variable', units: 'm3_per_s' },
       ])
@@ -539,6 +544,40 @@ describe('generateExportZip', () => {
       expect(a.E).toEqual({ value: 3, units: 'J_per_m3', data_reference: 'paper', sourced: 'no' })
       expect(a.C).toEqual({ value: 5, units: 'J_per_m3', data_reference: 'paper' })
     })
+  })
+
+  it('leaves out a global constant no exported module declares, as CA refuses it', async () => {
+    library.assignGlobalConstant('unused', '1', 'dimensionless')
+    const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library))
+    expect(Object.keys(parametersOf(files))).not.toContain('unused')
+  })
+
+  // The snapshot files are the input of the CA cross-check: circulatory_autogen's host_model_names accepts the
+  // parameters file's names against the module array and config.
+  it('writes a parameters file, module array and config CA reads, as in the snapshot files', async () => {
+    library.assignGlobalConstant('rho', '1050', 'kg_per_m3')
+    library.assignGlobalConstant('unused', '1', 'dimensionless')
+    const nodes = [
+      nodeWith('aortic_root', [
+        { name: 'C', type: 'constant', units: 'm3_per_J', value: '1e-8', data_reference: 'doe2020' },
+        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', value: '' },
+        { name: 'rho', type: 'global_constant', units: 'kg_per_m3' },
+        { name: 'q_C', type: 'variable', units: 'm3' },
+      ]),
+      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', value: '2e-8' }]),
+    ]
+    const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: { couplings: [] } }]
+    const files = await readZip(await generateExportZip('small', nodes, edges, library))
+    const dir = '../../fixtures/ca_export'
+    await expect(files['small_parameters.json']).toMatchFileSnapshot(`${dir}/small_parameters.json`)
+    await expect(files['small_module_array.json']).toMatchFileSnapshot(`${dir}/small_module_array.json`)
+    await expect(files['modules/small_module_config.json']).toMatchFileSnapshot(`${dir}/small_module_config.json`)
+  })
+
+  it("refuses instance names CA can't use as vessel names, naming them", async () => {
+    const nodes = ['heart__lv', '_1a', 'ok', 'heart/lv_'].map((name) => nodeWith(name, []))
+    expect(findCaExportBlocker(nodes, [], library)).toMatch(/^CA can't use the instance names heart__lv, _1a, heart\/lv_:/)
+    await expect(generateExportZip('heart', nodes, [], library)).rejects.toThrow("CA can't use the instance names")
   })
 
   it('writes each component file the config names, holding only the components it uses', async () => {
@@ -652,6 +691,14 @@ describe('generateExportZip', () => {
     const files = await readZip(await generateExportZip('heart', [source, target], [edge], library))
     expect(parametersOf(files).b.u_out.value).toBe('EMPTY_MUST_BE_FILLED')
     expect(notified.warning).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Missing Boundary Values' }))
+  })
+
+  it("writes a Multiply port's factor in the module config, as CA scales the connection by it", async () => {
+    const scaled = { label: 'flow', portType: 'exit_ports', variables: ['v_in'], multiportType: 'Multiply', multiplyFactor: 2.5 }
+    const a = { id: 'a', data: { ...nodeWith('a', []).data, ports: [scaled] } }
+    const files = await readZip(await generateExportZip('heart', [a], [], library))
+    const [entry] = JSON.parse(files['modules/heart_module_config.json'])
+    expect(entry.exit_ports).toEqual([{ port_type: 'flow', variables: ['v_in'], multi_port: 'Multiply', multiply_factor: 2.5 }])
   })
 
   it('exports a heart with one output as it is, as CA adds no pulmonary circuit', async () => {

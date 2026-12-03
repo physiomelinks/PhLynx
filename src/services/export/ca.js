@@ -21,6 +21,9 @@ const RESERVED_PARAMETER_NAMES = new Set(['global', 'value', 'schema_version'])
 const MODULES_DIR = 'modules'
 // The folder the parameter sets the instances use are written to, each as `<ref>_parameters.json`.
 const PARAMETERS_DIR = 'parameters'
+// Joins the levels of a nested instance's path in CA's vessel names (heart/lv is heart__lv), so CA refuses an
+// instance name with a level that contains it or begins or ends with '_'.
+const CA_LEVEL_SEPARATOR = '__'
 
 /**
  * Generates a zip blob for the Circulatory Autogen export. Components of one name in several groupings are renamed in
@@ -127,8 +130,12 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
     }
 
     // --- 2. THE MODEL'S PARAMETERS FILE ---
+    // Only the globals a module declares, as CA refuses a global no module has.
+    const declaredGlobals = new Set(
+      module_config.flatMap((entry) => entry.variables_and_units.filter((v) => v[3] === 'global_constant').map((v) => v[0]))
+    )
     const globals = new Map(
-      [...libraryStore.globalVariables].map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
+      [...libraryStore.globalVariables].filter(([name]) => declaredGlobals.has(name)).map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
     )
     const parametersText = modelParametersJson({ globals, instances: instanceParameters })
 
@@ -222,6 +229,14 @@ export function annotatedCouplingEdges(nodes, edges) {
  * @returns {string|null} Why it can't be exported, or null when it can.
  */
 export function findCaExportBlocker(nodes, edges, libraryStore) {
+  const refused = refusedInstanceNames(nodes)
+  if (refused.length) {
+    return (
+      `CA can't use the instance name${refused.length === 1 ? '' : 's'} ${listNamed(refused)}: a name may not contain ` +
+      `"${CA_LEVEL_SEPARATOR}" nor begin or end with "_", as CA joins nested instance names with "${CA_LEVEL_SEPARATOR}". ` +
+      `Rename ${refused.length === 1 ? 'it' : 'them'} and export again.`
+    )
+  }
   // CA pairs ports by their port_type label, which annotated ports leave empty.
   const annotated = annotatedCouplingEdges(nodes, edges)
   if (annotated.length) {
@@ -237,6 +252,21 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
   return reserved.length
     ? `The CA parameters file reserves the names ${[...RESERVED_PARAMETER_NAMES].join(', ')}, so rename: ${reserved.join(', ')}`
     : null
+}
+
+/**
+ * Lists the instances whose name CA can't make a vessel name of: a level of the path that contains '__' or begins or
+ * ends with '_'.
+ *
+ * @param {Array} nodes
+ * @returns {string[]}
+ */
+function refusedInstanceNames(nodes) {
+  return nodes
+    .map((node) => node.data.name)
+    .filter((name) =>
+      name.split('/').some((level) => level.includes(CA_LEVEL_SEPARATOR) || level.startsWith('_') || level.endsWith('_'))
+    )
 }
 
 /**

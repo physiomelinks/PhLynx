@@ -53,6 +53,8 @@ use_builtin_modules: false
 
 `use_builtin_modules: false` stops built-in components being written twice and units clashing. For the protocol, also set `param_id_obs_path` to `<name>_obs_data.json`.
 
+CA joins the names of nested instances with `__` (`heart/lv` is `heart__lv`), so an instance name may not contain `__` nor begin or end with `_`. The export stops and names any instances to rename.
+
 ### Warnings on export
 
 - **Missing Boundary Values:** an unconnected boundary condition has no value, so CA will ask for it.
