@@ -13,24 +13,8 @@ import { detachReactivity } from '../utils/reactivity'
 import { applyDriven, driveEdgesByAnnotations, mayDrive, writeNodePorts } from '../services/annotations/edgeCouplings'
 import { nodeDataForCopy } from '../services/annotations/nodeData'
 import { reconcileNodePorts } from '../services/annotations/reconcileNodes'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 import { getUniqueName } from '../utils/identifiers'
-
-/**
- * Whether a workspace keyboard shortcut should be left alone: the user is typing in an input, a dialog is
- * open (shortcuts would act on the workspace behind it), or focus is inside a CodeMirror editor, which edits
- * in a focusable div rather than an INPUT/TEXTAREA.
- *
- * @param {KeyboardEvent} event
- * @param {boolean} dialogOpen
- * @returns {boolean}
- */
-export function shouldIgnoreShortcut(event, dialogOpen) {
-  if (['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return true
-  if (dialogOpen) return true
-  if (event.target.closest('.cm-editor')) return true
-  return false
-}
 
 /**
  * Centre of the bounding box of the nodes' centres.

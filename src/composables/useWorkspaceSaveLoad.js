@@ -1,6 +1,6 @@
 import { useGtm } from './useGtm'
 import { useClearWorkspace } from './useClearWorkspace'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useWorkspaceStores } from './useWorkspaceStores'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'

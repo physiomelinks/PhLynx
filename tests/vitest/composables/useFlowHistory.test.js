@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useEdgeDragOffsets } from '../../../src/composables/useEdgeDragOffsets.js'
-import { getUndoRedoAction, useFlowHistory } from '../../../src/composables/useFlowHistory.js'
+import { useFlowHistory } from '../../../src/composables/useFlowHistory.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 
@@ -292,32 +292,6 @@ describe('useFlowHistory', () => {
 
       expect(history.canUndo).toBe(false)
       expect(edges.value.map((e) => e.id)).toEqual(['e1'])
-    })
-  })
-
-  describe('getUndoRedoAction', () => {
-    const key = (k, mods = {}) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
-
-    it('maps Ctrl/Cmd+Z to undo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true }))).toBe('undo')
-      expect(getUndoRedoAction(key('z', { metaKey: true }))).toBe('undo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y to redo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('y', { metaKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Y', { ctrlKey: true }))).toBe('redo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z to redo when the browser reports an uppercase key', () => {
-      expect(getUndoRedoAction(key('Z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Z', { metaKey: true, shiftKey: true }))).toBe('redo')
-    })
-
-    it('ignores keys without a modifier and other shortcuts', () => {
-      expect(getUndoRedoAction(key('z'))).toBeNull()
-      expect(getUndoRedoAction(key('y'))).toBeNull()
-      expect(getUndoRedoAction(key('c', { ctrlKey: true }))).toBeNull()
     })
   })
 })

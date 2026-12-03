@@ -237,10 +237,9 @@ import FileLabel from './FileLabel.vue'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useGtm } from '../composables/useGtm'
 import { useFolderImport } from '../composables/useFolderImport'
-import { useFileDrop } from '../composables/useFileDrop'
 import { notify } from '../utils/notify'
 import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
-import { createDynamicFields, checkResourcesAreLoaded, getImportConfig } from '../utils/import'
+import { createDynamicFields, checkResourcesAreLoaded, filesFromDataTransfer, getImportConfig } from '../utils/import'
 import {
   buildBatchSummary,
   fileKeyOfEntry,
@@ -339,7 +338,6 @@ const foldersAttemptedFilenames = ref(new Set())
 let isAutoFillQueued = false
 
 // --- Drag-and-drop ---
-const { filesFromDataTransfer } = useFileDrop()
 const isDraggingOverForm = ref(false)
 let formDragCounter = 0
 

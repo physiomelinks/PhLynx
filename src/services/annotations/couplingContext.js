@@ -1,7 +1,7 @@
-import { useLibraryStore } from '../stores/libraryStore'
-import { useBioPiecesStore } from '../stores/bioPiecesStore'
-import { buildCouplingContext } from '../services/annotations/couple'
-import { locationSource } from '../services/annotations/locationSources'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useBioPiecesStore } from '../../stores/bioPiecesStore'
+import { buildCouplingContext } from './couple'
+import { locationSource } from './locationSources'
 
 /**
  * The annotation context canCouple and the matcher read: the library's side-cars, and the places the location

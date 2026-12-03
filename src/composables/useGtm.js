@@ -19,19 +19,34 @@ export function initAnalytics() {
   document.head.appendChild(s)
 }
 
+/**
+ * Sends an analytics event to GA4, or logs it to the console where analytics is off.
+ *
+ * @param {string} name
+ * @param {Object} [params]
+ */
+const trackEvent = (name, params = {}) =>
+  enabled ? gtag('event', name, params) : console.debug(`[analytics] ${name}`, params)
+
+/**
+ * Sends a page view to GA4, where analytics is on.
+ *
+ * @param {{ path: string }} to - The route arrived at.
+ * @param {string} pageTitle
+ */
+const trackPageView = (to, pageTitle) =>
+  enabled &&
+  gtag('event', 'page_view', {
+    page_title: pageTitle,
+    page_location: window.location.href,
+    page_category: to.path.startsWith('/docs')
+      ? 'Documentation'
+      : to.path.startsWith('/about')
+      ? 'About'
+      : 'Workflow Builder',
+  })
+
+/** The analytics senders; the same two functions for every caller. */
 export function useGtm() {
-  const trackEvent = (name, params = {}) =>
-    enabled ? gtag('event', name, params) : console.debug(`[analytics] ${name}`, params)
-  const trackPageView = (to, pageTitle) =>
-    enabled &&
-    gtag('event', 'page_view', {
-      page_title: pageTitle,
-      page_location: window.location.href,
-      page_category: to.path.startsWith('/docs')
-        ? 'Documentation'
-        : to.path.startsWith('/about')
-        ? 'About'
-        : 'Workflow Builder',
-    })
   return { trackEvent, trackPageView }
 }

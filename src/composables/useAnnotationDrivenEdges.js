@@ -3,7 +3,7 @@ import { applyDriven, driveEdgesByAnnotations } from '../services/annotations/ed
 import { edgeEndIds } from '../utils/edges'
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { FLOW_IDS } from '../utils/constants'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 
 /**
  * Makes workspace edges between nodes with annotated ports couple through them (see driveEdgesByAnnotations).

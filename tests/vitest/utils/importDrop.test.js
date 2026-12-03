@@ -1,9 +1,7 @@
 import JSZip from 'jszip'
 import { describe, expect, it } from 'vitest'
 
-import { useFileDrop } from '../../../src/composables/useFileDrop.js'
-
-const { filesFromDataTransfer } = useFileDrop()
+import { filesFromDataTransfer } from '../../../src/utils/import.js'
 
 function fileEntry(name, { fail = false } = {}) {
   const file = { name }
@@ -39,7 +37,7 @@ function itemsOf(entries) {
   return entries.map((entry) => ({ webkitGetAsEntry: () => entry }))
 }
 
-describe('useFileDrop', () => {
+describe('filesFromDataTransfer', () => {
   describe('filesFromDataTransfer with the entries API', () => {
     it('collects relevant files and skips irrelevant extensions', async () => {
       const csv = fileEntry('a.csv')

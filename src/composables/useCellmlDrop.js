@@ -1,7 +1,7 @@
 import { useVueFlow } from '@vue-flow/core'
 import { computed, ref } from 'vue'
 
-import { useFileDrop } from './useFileDrop'
+import { filesFromDataTransfer } from '../utils/import'
 import { AS_IS } from '../services/import/namespaceImport'
 import { cellmlFileNameProblem, fileKeyFromPath } from '../utils/namespaces'
 import { importOmexFile } from '../services/import/omex'
@@ -51,7 +51,6 @@ export function useCellmlDrop({
   flowId = FLOW_IDS.MAIN,
 }) {
   const { edges, nodes } = useVueFlow(flowId)
-  const { filesFromDataTransfer } = useFileDrop()
 
   /**
    * An entry's CellML text.

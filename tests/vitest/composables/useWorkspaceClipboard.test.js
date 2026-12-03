@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import ToastEventBus from 'primevue/toasteventbus'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../../../src/composables/useWorkspaceClipboard.js'
+import { useWorkspaceClipboard } from '../../../src/composables/useWorkspaceClipboard.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
@@ -501,38 +501,6 @@ describe('useWorkspaceClipboard', () => {
       clipboard.selectAllNodes()
 
       expect(nodes.value.map((node) => node.selected)).toEqual([true, true, true])
-    })
-  })
-
-  describe('shouldIgnoreShortcut', () => {
-    const eventOn = (tagName, closest = () => null) => ({ target: { tagName, closest } })
-
-    it('ignores shortcuts typed in inputs and textareas', () => {
-      expect(shouldIgnoreShortcut(eventOn('INPUT'), false)).toBe(true)
-      expect(shouldIgnoreShortcut(eventOn('TEXTAREA'), false)).toBe(true)
-    })
-
-    it('ignores shortcuts while a dialog is open', () => {
-      expect(shouldIgnoreShortcut(eventOn('DIV'), true)).toBe(true)
-    })
-
-    it('ignores shortcuts inside a CodeMirror editor', () => {
-      const closest = vi.fn((selector) => (selector === '.cm-editor' ? {} : null))
-
-      expect(shouldIgnoreShortcut(eventOn('DIV', closest), false)).toBe(true)
-      expect(closest).toHaveBeenCalledWith('.cm-editor')
-    })
-
-    it('lets other shortcuts through', () => {
-      expect(shouldIgnoreShortcut(eventOn('DIV'), false)).toBe(false)
-    })
-
-    it('decides on the tag and the dialog before looking for an editor', () => {
-      const closest = vi.fn()
-
-      expect(shouldIgnoreShortcut(eventOn('INPUT', closest), false)).toBe(true)
-      expect(shouldIgnoreShortcut(eventOn('DIV', closest), true)).toBe(true)
-      expect(closest).not.toHaveBeenCalled()
     })
   })
 

@@ -39,7 +39,7 @@ import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
 import { isBlank } from '../utils/variables'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useNodeDataHistory } from './useNodeDataHistory'
 import { isSame } from '../utils/misc'
 

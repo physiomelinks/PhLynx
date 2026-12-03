@@ -7,24 +7,6 @@ import { detachReactivity } from '../utils/reactivity'
 import { useEdgeDragOffsets } from './useEdgeDragOffsets'
 
 /**
- * Maps a keydown event to an undo or redo request: Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z and
- * Ctrl/Cmd+Y redo. Ignores whether there is anything to undo or redo.
- *
- * @param {KeyboardEvent} event
- * @returns {'undo'|'redo'|null}
- */
-export function getUndoRedoAction(event) {
-  const isCtrl = event.ctrlKey || event.metaKey
-  const isShift = event.shiftKey
-  const key = event.key.toLowerCase()
-
-  if (isCtrl && !isShift && key === 'z') return 'undo'
-  if (isCtrl && isShift && key === 'z') return 'redo'
-  if (isCtrl && key === 'y') return 'redo'
-  return null
-}
-
-/**
  * Turns Vue Flow node and edge changes into undo/redo commands on the history store.
  *
  * @param {Object} options
