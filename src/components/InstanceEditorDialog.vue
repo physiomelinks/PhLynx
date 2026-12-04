@@ -1731,10 +1731,7 @@ const railAriaLabel = computed(() => {
 const componentFile = computed(() => props.mathRef?.split(':')[0])
 const componentName = computed(() => props.mathRef?.split(':')[1])
 
-const siblings = computed(() => {
-  if (!componentName.value || !componentFile.value) return []
-  return nodes.value.filter((n) => n.id !== props.id && n.data?.mathRef === props.mathRef).map((n) => n.id)
-})
+const siblings = computed(() => (componentName.value && componentFile.value ? otherNodesOn(props.mathRef) : []))
 
 const siblingCount = computed(() => siblings.value.length)
 
