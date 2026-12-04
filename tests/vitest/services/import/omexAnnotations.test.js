@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { generateOmexArchive } from '../../../../src/services/compress.js'
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
-import { importOmexFile, readArchiveEntries } from '../../../../src/services/import/omex.js'
+import { importOmexFile, readPreservedEntries } from '../../../../src/services/import/omex.js'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../../../../src/services/import/omexAnnotations.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { PHLYNX_PROJECT_VERSION } from '../../../../src/utils/constants.js'
@@ -112,11 +112,12 @@ describe('OMEX export and import of annotations', () => {
         { location: 'metadata/other.ttl', format: 'text/turtle' },
       ])
     )
-    const entries = await readArchiveEntries(await JSZip.loadAsync(omex), result)
+    const entries = await readPreservedEntries(await JSZip.loadAsync(omex), result)
     const formatOf = (location) => entries.find((entry) => entry.location === location)?.format
     expect(formatOf('notes/readme.txt')).toBe('text/plain')
     expect(formatOf('metadata/other.ttl')).toBe('text/turtle')
-    expect(formatOf('flow-snapshot.json')).toBe('application/x.vnd.phlynx-flow+json')
+    // Export writes the flow snapshot from the workspace.
+    expect(formatOf('flow-snapshot.json')).toBeUndefined()
   })
 })
 

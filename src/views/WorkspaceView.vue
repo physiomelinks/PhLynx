@@ -682,7 +682,7 @@ import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
 import { useOmexStore } from '../stores/omexStore'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 
-import { importOmexFile, extractOmexArchive, readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
+import { importOmexFile, extractOmexArchive, readPreservedEntries, registerArchiveUnits } from '../services/import/omex'
 import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
 import { withAnnotationData } from '../services/annotations/nodeData'
@@ -1633,14 +1633,7 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   const manifestFile = archive.file('manifest.xml')
   const manifestXml = manifestFile ? await manifestFile.async('string') : ''
 
-  const archiveEntries = await readArchiveEntries(archive, result)
-
-  const criticalLocations = [
-    result.files?.cellml,
-    result.files?.simulationJson,
-    result.files?.sedml,
-    result.files?.flowSnapshot,
-  ].filter(Boolean)
+  const preservedExtras = await readPreservedEntries(archive, result)
 
   const cellmlFile = archive.file(result.files?.cellml)
 
@@ -1763,8 +1756,6 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   recomputeMissingCouplings()
 
   await nextTick(fitView(fitViewParams.value))
-
-  const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
 
   const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
   if (paramsForIdExtra) {
