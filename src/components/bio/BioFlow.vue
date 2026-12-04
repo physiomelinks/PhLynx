@@ -3005,13 +3005,29 @@ async function onTemplateFile(event) {
   event.target.value = ''
   if (!file) return
   const at = templateFileAt ?? { x: 0, y: 0 }
-  const { raw, errors: parseErrors } = await readTemplateFile(file)
-  const { template, errors, warnings } = parseErrors.length
-    ? { template: null, errors: parseErrors, warnings: [] }
-    : templateLibrary.addLocalTemplate(raw)
-  if (!template) return notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
+  const added = await addFromFile(file, (raw) => templateLibrary.addLocalTemplate(raw), 'template')
+  if (!added) return
+  const { template, warnings } = added
   await placeTile({ kind: 'template', template: template.id }, at)
   if (warnings.length) notify.warning({ title: `Loaded ${template.name}`, message: summariseProblems(warnings), html: true })
+}
+
+/**
+ * Reads a file the user chose and adds what it holds, or says what is wrong with it.
+ *
+ * @param {File} file
+ * @param {(raw: *) => Object} add - Adds what the file holds, giving what was added under `key` (null for nothing),
+ *   with the errors and warnings.
+ * @param {string} key - The field of what add gives that holds what was added.
+ * @param {Object} [options] - For readTemplateFile.
+ * @returns {Promise<Object|null>} What add gave; null where nothing was added.
+ */
+async function addFromFile(file, add, key, options) {
+  const { raw, errors: parseErrors } = await readTemplateFile(file, options)
+  const added = parseErrors.length ? { [key]: null, errors: parseErrors, warnings: [] } : add(raw)
+  if (added[key]) return added
+  notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(added.errors), html: true })
+  return null
 }
 
 /** Downloads every piece of the view as a template file anyone can load. */
@@ -3082,14 +3098,9 @@ async function onSkinLibraryFile(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
   if (!file) return
-  const { raw, errors: parseErrors } = await readTemplateFile(file, { what: 'a skin library' })
-  const { library, errors, warnings } = parseErrors.length
-    ? { library: null, errors: parseErrors, warnings: [] }
-    : skinStore.addLocalLibrary(raw)
-  if (!library) {
-    notify.error({ title: `Could not load ${file.name}`, message: summariseProblems(errors), html: true })
-    return
-  }
+  const added = await addFromFile(file, (raw) => skinStore.addLocalLibrary(raw), 'library', { what: 'a skin library' })
+  if (!added) return
+  const { library, warnings } = added
   const count = plural(library.skins.length, 'skin')
   if (warnings.length) notify.warning({ title: `Loaded ${library.name}`, message: summariseProblems(warnings), html: true })
   else notify.success({ title: `Loaded ${library.name}`, message: `${count} added to the Skin menus.` })
