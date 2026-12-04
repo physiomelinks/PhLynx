@@ -76,3 +76,32 @@ export const showsUnit = (unit) => !!unit && unit !== 'dimensionless'
  * @returns {string}
  */
 export const unitSuffix = (unit) => (showsUnit(unit) ? ` ${unit}` : '')
+
+// The readout's width, about, to keep it inside the chart.
+export const READOUT_WIDTH_PX = 150
+
+/**
+ * Places a chart's readout beside the cursor, flipping to its left near the chart's right edge.
+ *
+ * @param {Object} chart - The uPlot chart.
+ * @param {number} left - The cursor's position in the plot area.
+ * @returns {{left: number, top: number}}
+ */
+export function placeReadout(chart, left) {
+  const over = chart.over
+  const x = over.offsetLeft + left
+  const fitsRight = x + 12 + READOUT_WIDTH_PX <= chart.root.clientWidth
+  return { left: fitsRight ? x + 12 : Math.max(0, x - 12 - READOUT_WIDTH_PX), top: over.offsetTop + 6 }
+}
+
+/**
+ * Labels a chart's drawing for screen readers, leaving its legend and values readable as text.
+ *
+ * @param {Object|null} chart - The uPlot chart.
+ * @param {string} label
+ */
+export function labelChart(chart, label) {
+  const drawing = chart?.root.querySelector('.u-wrap')
+  drawing?.setAttribute('role', 'img')
+  drawing?.setAttribute('aria-label', label)
+}

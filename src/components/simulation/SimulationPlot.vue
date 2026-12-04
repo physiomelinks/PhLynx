@@ -112,7 +112,17 @@ import 'uplot/dist/uPlot.min.css'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { forgetChartGutters, reportChartGutter, widestChartGutters } from '../../services/simulation/chartAlignment'
-import { AXIS_FONT, CHROME, formatTicks, formatValue, measureLabel, showsUnit, sizeValueAxis } from '../../services/simulation/chartStyle'
+import {
+  AXIS_FONT,
+  CHROME,
+  formatTicks,
+  formatValue,
+  labelChart,
+  measureLabel,
+  placeReadout,
+  showsUnit,
+  sizeValueAxis,
+} from '../../services/simulation/chartStyle'
 import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
 import { findNearestPoint } from '../../services/simulation/nearestPoint'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
@@ -178,9 +188,6 @@ function alignGutter(side, own) {
   reportChartGutter(key, alignmentId, side, own)
   return Math.max(own, widestChartGutters(key)[side])
 }
-
-// The readout's width, about, to keep it inside the chart.
-const READOUT_WIDTH_PX = 150
 
 // Short forms of time units, for the last tick and the readout.
 const SHORT_UNITS = { second: 's', millisecond: 'ms', microsecond: 'µs', minute: 'min', hour: 'h', day: 'd' }
@@ -321,11 +328,7 @@ function toggleSeries(item) {
   hiddenKeys.value = hidden
   if (item.role) {
     // The values' range takes in the reference lines shown, the zoom kept.
-    if (!plot) return
-    isUpdatingData = true
-    plot.setData(buildData())
-    restoreZoom()
-    isUpdatingData = false
+    setDataKeepingZoom()
     return
   }
   if (!plot) return
@@ -476,20 +479,6 @@ function updateReadout(chart) {
 }
 
 /**
- * Places the readout beside the cursor, flipping to its left near the chart's right edge.
- *
- * @param {Object} chart - The uPlot chart.
- * @param {number} left - The cursor's position in the plot area.
- * @returns {{left: number, top: number}}
- */
-function placeReadout(chart, left) {
-  const over = chart.over
-  const x = over.offsetLeft + left
-  const fitsRight = x + 12 + READOUT_WIDTH_PX <= chart.root.clientWidth
-  return { left: fitsRight ? x + 12 : Math.max(0, x - 12 - READOUT_WIDTH_PX), top: over.offsetTop + 6 }
-}
-
-/**
  * Names the sub-experiment a time falls in, for the readout; the later one at a boundary.
  *
  * @param {number} time
@@ -513,7 +502,7 @@ function drawSegments(chart) {
   ctx.beginPath()
   ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height)
   ctx.clip()
-  ctx.fillStyle = CHROME[isDarkMode.value ? 'dark' : 'light'].band
+  ctx.fillStyle = chrome.value.band
   segments.forEach(({ from, to }, index) => {
     if (index % 2 === 0) return
     const left = chart.valToPos(from, 'x', true)
@@ -536,7 +525,7 @@ function drawWindow(chart) {
   const start = Math.min(right, Math.max(bbox.left, chart.valToPos(from, 'x', true)))
   const end = Math.min(right, Math.max(bbox.left, chart.valToPos(to, 'x', true)))
   ctx.save()
-  ctx.fillStyle = CHROME[isDarkMode.value ? 'dark' : 'light'].band
+  ctx.fillStyle = chrome.value.band
   // Twice over, to tell it from a protocol's bands.
   for (let pass = 0; pass < 2; pass++) {
     ctx.fillRect(bbox.left, bbox.top, start - bbox.left, bbox.height)
@@ -557,7 +546,7 @@ function drawMarker(chart) {
   const x = chart.valToPos(value, 'x', true)
   if (x < bbox.left || x > bbox.left + bbox.width) return
   ctx.save()
-  ctx.strokeStyle = CHROME[isDarkMode.value ? 'dark' : 'light'].text
+  ctx.strokeStyle = chrome.value.text
   ctx.lineWidth = 1.5 * uPlot.pxRatio
   ctx.setLineDash([])
   ctx.beginPath()
@@ -738,12 +727,12 @@ const lineStyle = (series, theme) => ({
  */
 function buildOptions(width) {
   const theme = isDarkMode.value ? 'dark' : 'light'
-  const chrome = CHROME[theme]
+  const { text, grid, axis: axisColour } = chrome.value
   const axis = (values = formatTicks) => ({
     values,
-    stroke: chrome.text,
-    grid: { stroke: chrome.grid, width: 1 },
-    ticks: { stroke: chrome.axis, width: 1 },
+    stroke: text,
+    grid: { stroke: grid, width: 1 },
+    ticks: { stroke: axisColour, width: 1 },
     font: AXIS_FONT,
   })
   // The x-axis's unit on its last tick, in place of an axis title under the ticks.
@@ -867,12 +856,17 @@ function draw() {
   labelCanvas()
 }
 
-/** Labels the drawing for screen readers, leaving the legend and its values readable as text. */
-function labelCanvas() {
-  const drawing = plot?.root.querySelector('.u-wrap')
-  drawing?.setAttribute('role', 'img')
-  drawing?.setAttribute('aria-label', ariaLabel.value)
+/** Gives the chart the values afresh, keeping its zoom. */
+function setDataKeepingZoom() {
+  if (!plot) return
+  isUpdatingData = true
+  plot.setData(buildData())
+  restoreZoom()
+  isUpdatingData = false
 }
+
+/** Labels the drawing for screen readers, leaving the legend and its values readable as text. */
+const labelCanvas = () => labelChart(plot, ariaLabel.value)
 
 onMounted(() => {
   draw()
@@ -983,11 +977,7 @@ defineExpose({
 watch(
   () => [props.x.values, ...props.series.map((series) => series.values)],
   () => {
-    if (!plot) return
-    isUpdatingData = true
-    plot.setData(buildData())
-    restoreZoom()
-    isUpdatingData = false
+    setDataKeepingZoom()
     labelCanvas()
   }
 )

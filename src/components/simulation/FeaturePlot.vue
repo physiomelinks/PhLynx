@@ -34,7 +34,18 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import { useColorScheme } from '../../composables/useColorScheme'
-import { AXIS_FONT, CHROME, FONT_STACK, formatTicks, formatValue, measureLabel, showsUnit, sizeValueAxis } from '../../services/simulation/chartStyle'
+import {
+  AXIS_FONT,
+  CHROME,
+  FONT_STACK,
+  formatTicks,
+  formatValue,
+  labelChart,
+  measureLabel,
+  placeReadout,
+  showsUnit,
+  sizeValueAxis,
+} from '../../services/simulation/chartStyle'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 
 const props = defineProps({
@@ -49,8 +60,6 @@ const props = defineProps({
   height: { type: Number, default: 220 },
 })
 
-// The readout's width, about, to keep it inside the chart.
-const READOUT_WIDTH_PX = 150
 // A point's size, and a measured one's ring, which its whiskers stop short of.
 const POINT_SIZE_PX = 8
 const WHISKER_CAP_PX = 4
@@ -127,12 +136,8 @@ function updateReadout(chart) {
     readout.value = null
     return
   }
-  const over = chart.over
-  const x = over.offsetLeft + left
-  const fitsRight = x + 12 + READOUT_WIDTH_PX <= chart.root.clientWidth
   readout.value = {
-    left: fitsRight ? x + 12 : Math.max(0, x - 12 - READOUT_WIDTH_PX),
-    top: over.offsetTop + 6,
+    ...placeReadout(chart, left),
     x: nameX(chart.data[0][idx]),
     rows: rows.map((item) => ({
       key: item.key,
@@ -264,9 +269,7 @@ function draw() {
   plot?.destroy()
   if (!chartEl.value) return
   plot = new uPlot(buildOptions(chartEl.value.clientWidth || 300), buildData(), chartEl.value)
-  const drawing = plot.root.querySelector('.u-wrap')
-  drawing?.setAttribute('role', 'img')
-  drawing?.setAttribute('aria-label', ariaLabel.value)
+  labelChart(plot, ariaLabel.value)
 }
 
 onMounted(() => {
