@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     modal
     :dismissableMask="true"
     header="Settings"
@@ -196,11 +196,7 @@ const CHANGED_TITLE = 'Changed since Settings opened'
 /** The settings the dialog lists, which Revert changes puts back. */
 const LISTED_KEYS = SETTING_SECTIONS.flatMap((section) => section.settings.map((setting) => setting.key))
 
-const props = defineProps({
-  modelValue: Boolean,
-})
-
-const emit = defineEmits(['update:modelValue'])
+const visible = defineModel({ type: Boolean, default: false })
 
 const { settings, saveAppSettings } = useAppSettings()
 
@@ -217,7 +213,7 @@ watch(activeIndex, async (index) => {
 // A change applies at once; the settings as they were on opening are kept for Revert changes.
 const settingsOnOpen = ref({})
 watch(
-  () => props.modelValue,
+  visible,
   (open) => {
     if (open) settingsOnOpen.value = Object.fromEntries(LISTED_KEYS.map((key) => [key, settings[key]]))
   },
@@ -262,7 +258,7 @@ function onRailKeydown(event) {
 }
 
 const closeDialog = () => {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
