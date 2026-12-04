@@ -740,11 +740,17 @@ onMounted(() => loadSidecars())
 const handlesOf = computed(
   () =>
     new Map(
-      bioNodes.value.map((node) => [node.id, `${node.parentNode ?? ''} ${JSON.stringify(node.data.handles ?? [])}`])
+      bioNodes.value.map((node) => [node.id, { parent: node.parentNode ?? '', handles: node.data.handles ?? [] }])
     )
 )
+// A node's handles keep their identity while they are the same (see useBioNodes), so only those that don't, which a
+// run's every frame leaves alone, are compared by what they hold.
+const isHandlesChange = (was, now) =>
+  !was ||
+  was.parent !== now.parent ||
+  (was.handles !== now.handles && JSON.stringify(was.handles) !== JSON.stringify(now.handles))
 watch(handlesOf, async (now, before) => {
-  const changed = [...now].filter(([id, handles]) => before?.get(id) !== handles).map(([id]) => id)
+  const changed = [...now].filter(([id, handles]) => isHandlesChange(before?.get(id), handles)).map(([id]) => id)
   if (!changed.length) return
   await nextTick()
   updateNodeInternals(changed)
