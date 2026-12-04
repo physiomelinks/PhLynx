@@ -150,23 +150,13 @@ const {
 
 const libraryStore = useLibraryStore()
 
-const props = defineProps({
-  modelValue: {
-    type: Boolean,
-    default: false,
-  },
-})
+const visible = defineModel({ type: Boolean, default: false })
 
-const emit = defineEmits(['update:modelValue', 'generate'])
+const emit = defineEmits(['generate'])
 
 const multiplier = ref(1)
 const isFlowReady = ref(false)
 const canvasEl = ref(null)
-
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value) => emit('update:modelValue', value),
-})
 
 const macroEdgeOptions = {
   ...edgeLineOptions,
@@ -311,7 +301,7 @@ async function onDialogShow() {
 }
 
 watch(
-  () => props.modelValue,
+  visible,
   (newVal) => {
     newVal
       ? libraryStore.addModule(GHOST_MODULE_DEFINITION)
