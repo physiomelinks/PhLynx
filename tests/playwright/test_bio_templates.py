@@ -1883,7 +1883,8 @@ class TestBioTemplates(unittest.TestCase):
         self.add_zone()
 
         # A module on the compartment, in place of its new one, and a process in the zone, drawn as its symbol.
-        name = page.locator(LIBRARY_CARD).nth(1).inner_text().split("\n")[0]
+        # Named for the module type of the config the card shows.
+        name = page.locator(LIBRARY_CARD).nth(1).locator(".mlc__config-select").inner_text().split(":")[0]
         self.drop_module(1, centre(piece(page, "compartment").bounding_box()))
         expect(region).to_have_count(1)
         expect(region).to_contain_text(name)
