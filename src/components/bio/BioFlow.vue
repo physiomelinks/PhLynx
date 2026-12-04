@@ -2938,7 +2938,7 @@ function applyTile(tile, point) {
   if (tile.kind === 'template') return placePiecesAt(tile.template, point, { inCompartment: true })
   if (isPieceTile(tile)) return placePieceAt(tile.piece, point, { picture: tile.picture })
   if (tile.kind === 'module') {
-    const module = libraryStore.newInstanceModule
+    const module = newModule()
     return module && props.createInstance ? placeModuleAt(module, point) : null
   }
 }
