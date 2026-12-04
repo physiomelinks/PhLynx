@@ -2853,13 +2853,13 @@ const pieceLabel = computed(() => {
   }
 })
 
+/** Whether an event is on the view's own controls, minimap or panels, which an armed tile leaves to them. */
+const isOverViewChrome = (event) => event.target.closest('.vue-flow__controls, .vue-flow__minimap, .vue-flow__panel')
+
 /** An armed piece previews where the pointer is over the view, as a dragged one does. */
 function onArmedMove(event) {
   if (!isPreviewedTile(armedTile.value)) return
-  if (
-    !event.target.closest('.vue-flow') ||
-    event.target.closest('.vue-flow__controls, .vue-flow__minimap, .vue-flow__panel')
-  ) {
+  if (!event.target.closest('.vue-flow') || isOverViewChrome(event)) {
     clearPiecePreview()
     return
   }
@@ -2964,7 +2964,7 @@ function placeTile(tile, point) {
 /** Places the armed tile where the view is clicked; a click on the view's own controls is theirs. */
 function onArmedClick(event) {
   if (!armedTile.value || !event.target.closest('.vue-flow')) return
-  if (event.target.closest('.vue-flow__controls, .vue-flow__minimap, .vue-flow__panel')) return
+  if (isOverViewChrome(event)) return
   event.stopPropagation()
   event.preventDefault()
   const tile = armedTile.value
