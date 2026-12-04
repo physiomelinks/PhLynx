@@ -1942,13 +1942,12 @@ function startPieceMove(node, event) {
   if (!mode) return false
   // The view stays where the user is working, however the layout's extent changes.
   isViewChosen = true
-  pieceMove = {
+  pieceMove = newPieceMove({
     nodeId: node.id,
     piece: place.piece,
     mode,
     pointer,
     grip: place.kind === 'grip' ? { x: place.x, y: place.y } : null,
-    base: piecesStore.pieces,
     rects: pieceRects(),
     end: place.end,
     below: place.below ?? 0,
@@ -1958,21 +1957,37 @@ function startPieceMove(node, event) {
       (mode === 'grip:reach' && place.extra !== false) || isTubeEndMove({ mode })
         ? dropScene(piecesStore.pieces, sceneOptions())
         : null,
-    dock: null,
     liftable,
-    // Whether Alt is down, lifting it; what it could go on, read once it is lifted; and the pieces as letting go
-    // of it where it is would leave them.
     alt: liftable && !!event?.altKey,
-    lifting: false,
-    lift: null,
-    lifted: null,
-  }
+  })
   if (liftable) {
     window.addEventListener('keydown', onLiftKey, true)
     window.addEventListener('keyup', onLiftKey, true)
   }
   return true
 }
+
+/**
+ * A drag of a piece, from the pieces as they are now, with what it has not found yet left empty.
+ *
+ * @param {Object} fields - Its node, piece, mode, pointer, rects and end, and any other field it starts with.
+ * @returns {Object} The drag (see startPieceMove).
+ */
+const newPieceMove = (fields) => ({
+  grip: null,
+  base: piecesStore.pieces,
+  below: 0,
+  scene: null,
+  dock: null,
+  liftable: false,
+  // Whether Alt is down, lifting it; what it could go on, read once it is lifted; and the pieces as letting go of it
+  // where it is would leave them.
+  alt: false,
+  lifting: false,
+  lift: null,
+  lifted: null,
+  ...fields,
+})
 
 /** The kinds of place whose piece Alt lifts out of where it is, to stand or dock somewhere else. */
 const LIFTED_KINDS = ['cell', 'region', 'zone']
@@ -2200,25 +2215,16 @@ function startTubeRetarget(node) {
   // Held where it was: its module is not dropped on a site, as a plain drag of it would be.
   clearDrag()
   isViewChosen = true
-  pieceMove = {
+  pieceMove = newPieceMove({
     nodeId: node.id,
     piece: tube.id,
     mode: end ? 'grip:end' : 'grip:start',
     retarget: true,
     pointer: start,
-    grip: null,
-    base: piecesStore.pieces,
     rects,
     end,
-    below: 0,
     scene: dropScene(piecesStore.pieces, sceneOptions()),
-    dock: null,
-    liftable: false,
-    alt: false,
-    lifting: false,
-    lift: null,
-    lifted: null,
-  }
+  })
   return true
 }
 
