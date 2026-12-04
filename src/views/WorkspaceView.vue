@@ -2843,15 +2843,13 @@ const loadModuleLibrary = async (settings) => {
   }
   for (const { file, configs } of library.configs) libraryStore.addConfigFile(file, configs)
 
-  const loaded = library.modules.length - failed.filter((file) => file.endsWith('modules.cellml')).length
   if (failed.length) {
+    const loaded = library.modules.length - failed.filter((file) => file.endsWith('modules.cellml')).length
     notify.warning({
       title: 'Module library',
       message: `Loaded ${loaded} module files from ${library.label}; ${failed.length} files couldn't be read.`,
     })
     console.warn('Module library files not read:', failed)
-  } else {
-    notify.success({ title: 'Module library', message: `Loaded ${loaded} module files from ${library.label}.` })
   }
 }
 
