@@ -2453,6 +2453,7 @@ function moduleFollowers({ mathRef, math, updateAll }) {
  * saved for every instance on the module's math takes the module along. Math no module uses gets a module of its own
  * (see useInstanceSave), which the instances switching from this module share.
  *
+ * @param {Object|null} found - The module and its followers, from moduleFollowers.
  * @param {Object} save
  * @param {string} save.mathRef - The math the instance saves to.
  * @param {string|null} save.math - The math written, or null.
@@ -2460,8 +2461,7 @@ function moduleFollowers({ mathRef, math, updateAll }) {
  * @param {boolean} save.updateAll
  * @returns {Promise<Object|null|false>} The save's `config`, null when the module needs no change, or false if cancelled.
  */
-async function resolveModuleConfig({ mathRef, math, ports, updateAll }) {
-  const found = moduleFollowers({ mathRef, math, updateAll })
+async function resolveModuleConfig(found, { mathRef, math, ports, updateAll }) {
   if (!found) return null
   const { moduleRef, module, isNewModule, followers } = found
   if (isNewModule && !followers.length) return null
@@ -3124,18 +3124,14 @@ async function saveInstance(options) {
   const savedPorts = renamePortVariables(finalPorts, renames)
 
   // 4. Check the ports and variable kinds against the module
-  const config = await resolveModuleConfig({
-    mathRef: newMathRef,
-    math: isMathChanged ? mathToSave : null,
-    ports: savedPorts,
-    updateAll,
-  })
+  const moduleSave = { mathRef: newMathRef, math: isMathChanged ? mathToSave : null, updateAll }
+  const found = moduleFollowers(moduleSave)
+  const config = await resolveModuleConfig(found, { ...moduleSave, ports: savedPorts })
   if (config === false) return
 
   // 5. A port change that couples a CellDL store to what another instance computes asks, once for every instance an
   // update gives the ports.
-  const followers = moduleFollowers({ mathRef: newMathRef, math: isMathChanged ? mathToSave : null, updateAll })?.followers
-  const spreadTo = config?.action === 'update' ? (followers ?? []) : []
+  const spreadTo = config?.action === 'update' ? (found?.followers ?? []) : []
   const drivenCouplings = await confirmPortDrives(savedPorts, spreadTo)
   if (!drivenCouplings) return
 
