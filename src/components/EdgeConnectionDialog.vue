@@ -8,7 +8,7 @@
     :appendTo="'body'"
     :dismissableMask="isFlowReady"
     @show="onDialogShow"
-    @hide="onClosed"
+    @hide="handleCancel"
     @wheel.stop
   >
     <!-- Custom header -->
@@ -694,11 +694,6 @@ async function handleConfirm() {
 
 function handleCancel() {
   isFlowReady.value = false
-  emit('update:modelValue', false)
-}
-
-function onClosed() {
-isFlowReady.value = false
   emit('update:modelValue', false)
 }
 
