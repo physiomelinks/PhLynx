@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref, shallowRef } from 'vue'
+import { computed, markRaw, ref, shallowRef, watch } from 'vue'
 
 import { MAX_TRACKED_RUNS, nextRunNumber, runAxisKind } from '../services/simulation/trackedRuns'
 import { computeRunDataItemFeatures, computeRunFeatures } from '../services/simulation/protocolFeatures'
 import { useProtocolStore } from './protocolStore'
+import { useSimulationSettingsStore } from './simulationSettingsStore'
 
 /**
  * A run report with nothing in it.
@@ -29,6 +30,7 @@ export function selectExperiment({ experiments, issues, elapsedMs, isStopped }, 
  */
 export const useSimulationResultsStore = defineStore('simulationResults', () => {
   const protocolStore = useProtocolStore()
+  const settingsStore = useSimulationSettingsStore()
   /** 'idle', 'blocked' (the pre-flight found errors), 'running', 'done', 'stopped' or 'error'. */
   const status = ref('idle')
   const progress = ref(0)
@@ -96,6 +98,39 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
   // Whether play runs the sweep (see services/simulation/sweep.js) rather than one run; the session's choice, never
   // saved, as the protocol's is (protocolStore.isProtocolMode). Only one of them is on at once.
   const isSweepMode = ref(false)
+  // Play runs the sweep: in sweep mode, with a sweep set, and the protocol off.
+  const isSweeping = computed(() => !protocolStore.isActive && isSweepMode.value && !!settingsStore.simulationSettings.sweep)
+  // With the sweep removed, by whatever means, play runs once again, and a later sweep starts off.
+  watch(
+    () => settingsStore.simulationSettings.sweep,
+    (sweep) => {
+      if (!sweep) isSweepMode.value = false
+    }
+  )
+
+  /**
+   * Switches play to one mode, turning the others off.
+   *
+   * @param {'run'|'protocol'|'sweep'} mode
+   */
+  function setRunMode(mode) {
+    protocolStore.isProtocolMode = mode === 'protocol'
+    isSweepMode.value = mode === 'sweep'
+  }
+
+  /**
+   * Sets the sweep, or removes it with null. Set from a slider, which asks to sweep it now, play switches to it.
+   *
+   * @param {Object|null} sweep
+   * @param {{isRunNext?: boolean}} [options] - Whether play switches to the sweep.
+   */
+  function setSweep(sweep, { isRunNext = false } = {}) {
+    settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep })
+    if (sweep && isRunNext) setRunMode('sweep')
+  }
+
+  /** Removes the sweep, which leaves sweep mode. */
+  const clearSweep = () => setSweep(null)
 
   /**
    * Records a run starting. A rerun of the same scope keeps showing the previous results until it finishes.
@@ -303,6 +338,10 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     setSliderValue,
     scopeMode,
     isSweepMode,
+    isSweeping,
+    setRunMode,
+    setSweep,
+    clearSweep,
     runInputs,
     trackedRuns,
     isLiveRunVisible,

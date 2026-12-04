@@ -275,7 +275,7 @@ function plotEntry(entry) {
  * @param {Object|null} sweep
  */
 function setSweep(sweep) {
-  settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep })
+  resultsStore.setSweep(sweep)
 }
 
 /** Puts the cursor in the search box, for a plot's add button. */

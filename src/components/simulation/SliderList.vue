@@ -517,13 +517,7 @@ function familyOfSlider(slider) {
  *
  * @param {Object|null} next
  */
-function setSweep(next) {
-  settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep: next })
-  if (next) {
-    protocolStore.isProtocolMode = false
-    resultsStore.isSweepMode = true
-  }
-}
+const setSweep = (next) => resultsStore.setSweep(next, { isRunNext: true })
 
 /**
  * Sweeps a slider's parameter at once when nothing is swept yet; otherwise offers what to do with it.

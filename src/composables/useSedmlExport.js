@@ -42,7 +42,7 @@ export function useSedmlExport() {
   const isExporting = ref(false)
   // What play runs, and so what is exported: the protocol's experiments, a sweep, or the time course.
   const isProtocol = computed(() => protocolStore.isActive)
-  const isSweep = computed(() => !isProtocol.value && resultsStore.isSweepMode && !!simulationSettingsStore.simulationSettings.sweep)
+  const isSweep = computed(() => resultsStore.isSweeping)
   // Why the last export couldn't plan the run, until the protocol or the run changes.
   const problem = ref(null)
   watch([() => protocolStore.source, isProtocol, () => resultsStore.signature, () => resultsStore.status], () => (problem.value = null))

@@ -1,8 +1,11 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { useOmexStore } from '../../../src/stores/omexStore.js'
+import { useProtocolStore } from '../../../src/stores/protocolStore.js'
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
+import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
 
 const PROTOCOL = { pre_times: [0], sim_times: [[1, 1]], params_to_change: { 'a/k': [[1, 2]] } }
 
@@ -52,5 +55,54 @@ describe('simulationResultsStore', () => {
 
     store.finishRun({ results: PROTOCOL_RESULTS.experiments[0], mapping: new Map(), signature: 's' })
     expect(store.features).toEqual([])
+  })
+})
+
+describe('run mode and sweep', () => {
+  const SWEEP = { nodeId: 'a', nodeName: 'a', parameterName: 'k', from: 0, to: 1, points: 3 }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('switches play to one mode at a time', () => {
+    const store = useSimulationResultsStore()
+    const protocol = useProtocolStore()
+    store.setRunMode('protocol')
+    expect([protocol.isProtocolMode, store.isSweepMode]).toEqual([true, false])
+    store.setRunMode('sweep')
+    expect([protocol.isProtocolMode, store.isSweepMode]).toEqual([false, true])
+    store.setRunMode('run')
+    expect([protocol.isProtocolMode, store.isSweepMode]).toEqual([false, false])
+  })
+
+  it('switches play to a sweep set from a slider, and leaves the mode for one set in the Sweep tab', () => {
+    const store = useSimulationResultsStore()
+    store.setSweep(SWEEP)
+    expect(useSimulationSettingsStore().simulationSettings.sweep).toEqual(SWEEP)
+    expect(store.isSweepMode).toBe(false)
+    store.setSweep(SWEEP, { isRunNext: true })
+    expect(store.isSweepMode).toBe(true)
+    expect(store.isSweeping).toBe(true)
+  })
+
+  it('leaves sweep mode once the sweep is removed, with no toolbar to see it', async () => {
+    const store = useSimulationResultsStore()
+    store.setSweep(SWEEP, { isRunNext: true })
+    await nextTick()
+    const settings = useSimulationSettingsStore()
+    settings.setSimulationSettings({ ...settings.simulationSettings, sweep: null })
+    await nextTick()
+    expect(store.isSweepMode).toBe(false)
+    expect(store.isSweeping).toBe(false)
+  })
+
+  it('removes the sweep with clearSweep', async () => {
+    const store = useSimulationResultsStore()
+    store.setSweep(SWEEP, { isRunNext: true })
+    store.clearSweep()
+    await nextTick()
+    expect(useSimulationSettingsStore().simulationSettings.sweep).toBeNull()
+    expect(store.isSweepMode).toBe(false)
   })
 })

@@ -121,16 +121,9 @@ export function useSimulation() {
       JSON.stringify(simulationSettingsStore.simulationSettings),
       JSON.stringify([[...overrides.rows], [...overrides.globals]]),
       protocolStore.signature,
-      isSweeping() ? 'sweep' : '',
+      store.isSweeping ? 'sweep' : '',
     ].join(':')
 
-  /**
-   * Tells whether play runs the sweep: in sweep mode, with a sweep set, and the protocol off.
-   *
-   * @param {boolean} [isProtocolRun]
-   * @returns {boolean}
-   */
-  const isSweeping = (isProtocolRun = protocolStore.isActive) => !isProtocolRun && store.isSweepMode && !!simulationSettingsStore.simulationSettings.sweep
 
   /**
    * Selects the slider values a run tries out, for the sliders still defined: none while the sliders are off, as a
@@ -186,7 +179,7 @@ export function useSimulation() {
     const structure = [buildScopeSignature(scope, libraryStore), ...(drivers.length ? [protocolStore.driverSignature] : [])].join(':')
     const overrides = selectRunOverrides(isProtocolRun)
     const settings = { ...simulationSettingsStore.simulationSettings }
-    const isSweepRun = isSweeping(isProtocolRun)
+    const isSweepRun = store.isSweeping
     const signature = signRun(scope, overrides)
 
     /**
