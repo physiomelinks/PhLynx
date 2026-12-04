@@ -1,30 +1,26 @@
 <template>
-  <Dialog
-    :visible="modelValue"
+  <ChoiceDialog
+    :model-value="modelValue"
     header="Save Module Config"
-    modal
-    :draggable="false"
-    :style="{ width: '440px' }"
-    :appendTo="'body'"
-    @update:visible="(visible) => !visible && handleCancel()"
-    @mousedown.stop
-    @wheel.stop
+    @update:model-value="(visible) => emit('update:modelValue', visible)"
+    @save="handleConfirm"
+    @cancel="emit('cancel')"
   >
-    <form class="config-form" @submit.prevent="handleConfirm">
-      <p class="config-message">
+    <form class="choice-form" @submit.prevent="handleConfirm">
+      <p class="choice-message">
         This instance's ports or variables no longer match <strong>{{ moduleRefLabel(matchRef || moduleRef) }}</strong>.
       </p>
 
-      <div v-if="canUpdate" class="config-option">
+      <div v-if="canUpdate" class="choice-option">
         <RadioButton v-model="choice" input-id="module-config-update" value="update" />
         <label for="module-config-update">
           Overwrite {{ moduleRefLabel(moduleRef) }}
           <small class="hint-text">{{ updateHint }}</small>
         </label>
       </div>
-      <p v-else class="config-message">Its math differs from {{ moduleRefLabel(moduleRef) }}'s, so it needs a config of its own.</p>
+      <p v-else class="choice-message">Its math differs from {{ moduleRefLabel(moduleRef) }}'s, so it needs a config of its own.</p>
 
-      <div class="config-option">
+      <div class="choice-option">
         <RadioButton v-if="canUpdate" v-model="choice" input-id="module-config-new" value="new" />
         <label for="module-config-new">
           Create new config
@@ -32,23 +28,15 @@
         </label>
       </div>
     </form>
-
-    <template #footer>
-      <div class="dialog-footer">
-        <Button label="Cancel" text @click="handleCancel" />
-        <Button label="Save" @click="handleConfirm" />
-      </div>
-    </template>
-  </Dialog>
+  </ChoiceDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
 
+import ChoiceDialog from './ChoiceDialog.vue'
 import { moduleRefLabel } from '../../utils/namespaces'
 import { plural } from '../../utils/text'
 
@@ -88,44 +76,4 @@ function handleConfirm() {
   emit('confirm', choice.value === 'new' ? { action: 'new', moduleRef: props.newRef } : { action: 'update' })
   emit('update:modelValue', false)
 }
-
-function handleCancel() {
-  emit('cancel')
-  emit('update:modelValue', false)
-}
 </script>
-
-<style scoped>
-.config-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.config-message {
-  margin: 0;
-  color: var(--p-text-muted-color);
-}
-
-.config-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.config-option label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.hint-text {
-  color: var(--p-text-muted-color);
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-}
-</style>

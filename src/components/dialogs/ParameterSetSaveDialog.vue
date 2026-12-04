@@ -1,22 +1,19 @@
 <template>
-  <Dialog
-    :visible="modelValue"
+  <ChoiceDialog
+    :model-value="modelValue"
     header="Save Parameter Set"
-    modal
-    :draggable="false"
-    :style="{ width: '460px' }"
-    :appendTo="'body'"
-    @update:visible="(visible) => !visible && handleCancel()"
-    @mousedown.stop
-    @wheel.stop
+    width="460px"
+    @update:model-value="(visible) => emit('update:modelValue', visible)"
+    @save="handleConfirm"
+    @cancel="emit('cancel')"
   >
-    <form class="set-form" @submit.prevent="handleConfirm">
-      <p class="set-message">
+    <form class="choice-form" @submit.prevent="handleConfirm">
+      <p class="choice-message">
         This instance's values come from <strong>{{ paramRef }}</strong
         >, {{ setDescription }}.
       </p>
 
-      <div class="set-option">
+      <div class="choice-option">
         <RadioButton v-model="choice" input-id="parameter-set-update" value="update" />
         <label for="parameter-set-update">
           Update {{ paramRef }}
@@ -29,7 +26,7 @@
         </li>
       </ul>
 
-      <div class="set-option">
+      <div class="choice-option">
         <RadioButton v-model="choice" input-id="parameter-set-new" value="new" />
         <label for="parameter-set-new">
           Create new parameter set
@@ -40,22 +37,15 @@
         </label>
       </div>
     </form>
-
-    <template #footer>
-      <div class="dialog-footer">
-        <Button label="Cancel" text @click="handleCancel" />
-        <Button label="Save" @click="handleConfirm" />
-      </div>
-    </template>
-  </Dialog>
+  </ChoiceDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
+
+import ChoiceDialog from './ChoiceDialog.vue'
 import { plural } from '../../utils/text'
 
 const props = defineProps({
@@ -105,41 +95,9 @@ function handleConfirm() {
   emit('confirm', { action: choice.value })
   emit('update:modelValue', false)
 }
-
-function handleCancel() {
-  emit('cancel')
-  emit('update:modelValue', false)
-}
 </script>
 
 <style scoped>
-.set-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.set-message {
-  margin: 0;
-  color: var(--p-text-muted-color);
-}
-
-.set-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.set-option label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.hint-text {
-  color: var(--p-text-muted-color);
-}
-
 .change-list {
   margin: 0;
   padding-left: 3rem;
@@ -147,11 +105,5 @@ function handleCancel() {
   overflow-y: auto;
   font-size: 0.85rem;
   font-family: var(--p-font-family-mono, monospace);
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
 }
 </style>

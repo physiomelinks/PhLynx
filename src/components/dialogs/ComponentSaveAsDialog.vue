@@ -1,14 +1,11 @@
 <template>
-  <Dialog
-    :visible="modelValue"
+  <ChoiceDialog
+    :model-value="modelValue"
     :header="header"
-    modal
-    :draggable="false"
-    :style="{ width: '440px' }"
-    :appendTo="'body'"
-    @update:visible="(visible) => !visible && handleCancel()"
-    @mousedown.stop
-    @wheel.stop
+    :save-disabled="!!error"
+    @update:model-value="(visible) => emit('update:modelValue', visible)"
+    @save="handleConfirm"
+    @cancel="emit('cancel')"
   >
     <form class="save-as-form" @submit.prevent="handleConfirm">
       <p class="save-as-message">{{ message }}</p>
@@ -24,22 +21,13 @@
       <small v-if="error" class="error-text">{{ error }}</small>
       <small v-if="file" class="file-text">Saved in {{ file }}</small>
     </form>
-
-    <template #footer>
-      <div class="dialog-footer">
-        <Button label="Cancel" text @click="handleCancel" />
-        <Button label="Save" :disabled="!!error" @click="handleConfirm" />
-      </div>
-    </template>
-  </Dialog>
+  </ChoiceDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
-
+import ChoiceDialog from './ChoiceDialog.vue'
 import SanitisedInput from '../SanitisedInput.vue'
 import { sanitiseName } from '../../utils/identifiers'
 
@@ -78,11 +66,6 @@ function handleConfirm() {
   emit('confirm', sanitiseName(componentName.value))
   emit('update:modelValue', false)
 }
-
-function handleCancel() {
-  emit('cancel')
-  emit('update:modelValue', false)
-}
 </script>
 
 <style scoped>
@@ -103,11 +86,5 @@ function handleCancel() {
 
 .file-text {
   color: var(--p-text-muted-color);
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
 }
 </style>

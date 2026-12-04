@@ -29,7 +29,7 @@ describe('ModuleConfigSaveDialog', () => {
 
   it('names the module the instance no longer matches when it is not the one overwritten', () => {
     mountDialog({ moduleRef: 'glut2:default', matchRef: 'glut:base' })
-    expect(wrapper.find('.config-message').text()).toContain('no longer match glut:base')
+    expect(wrapper.find('.choice-message').text()).toContain('no longer match glut:base')
     expect(wrapper.text()).toContain('Overwrite glut2:default')
   })
 

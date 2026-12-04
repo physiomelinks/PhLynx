@@ -27,16 +27,16 @@ const button = (label) => wrapper.findAll('button').find((b) => b.text() === lab
 describe('ParameterSetSaveDialog', () => {
   it('says where the values come from, and the new set the instance would take', () => {
     mountDialog()
-    expect(wrapper.find('.set-message').text()).toContain('come from enterocyte, an imported parameter set')
+    expect(wrapper.find('.choice-message').text()).toContain('come from enterocyte, an imported parameter set')
     expect(wrapper.text()).toContain('Update enterocyte')
     expect(wrapper.text()).toContain('Saved as compartment')
     mountDialog({ ownerName: 'lumen' })
-    expect(wrapper.find('.set-message').text()).toContain('the parameter set lumen made')
+    expect(wrapper.find('.choice-message').text()).toContain('the parameter set lumen made')
   })
 
   it("says when the set is the instance's own that others now use, without the files note", () => {
     mountDialog({ isOwn: true, otherCount: 1, changes: [] })
-    expect(wrapper.find('.set-message').text()).toContain("this instance's own parameter set, which other instances use too")
+    expect(wrapper.find('.choice-message').text()).toContain("this instance's own parameter set, which other instances use too")
     expect(wrapper.text()).not.toContain('Your files are not changed')
   })
 
