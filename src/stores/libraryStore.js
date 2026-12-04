@@ -26,6 +26,7 @@ import { NO_FINDINGS } from '../services/math/checkMath'
 import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
+import { isBlank } from '../utils/variables'
 import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
 import { parseSidecar } from '../services/annotations/sidecar'
 
@@ -223,6 +224,7 @@ export const useLibraryStore = defineStore('library', () => {
       }
 
       const module = configModule(config, namespace)
+      fillModuleValues(module)
       if (replace && availableModules.value.has(module.moduleRef)) {
         replaceModule(module)
         totalAdded++
@@ -366,7 +368,10 @@ export const useLibraryStore = defineStore('library', () => {
     }
 
     const existing = availableModules.value.get(module.moduleRef)
-    if (!existing) availableModules.value.set(module.moduleRef, module)
+    if (!existing) {
+      fillModuleValues(module)
+      availableModules.value.set(module.moduleRef, module)
+    }
 
     // SMELL - still only really using cellml file origin, but now extensible if we include other metadata
     if (!existing || existing.mathRef === module.mathRef) updateCollections(module.mathRef, module.moduleRef)
@@ -464,7 +469,35 @@ export const useLibraryStore = defineStore('library', () => {
       const mathRef = `${filename}:${component.name}`
       addMath(mathRef, component.math, true, component.layout)
       createModuleForMath(mathRef)
+      fillMathModules(mathRef)
     })
+  }
+
+  /**
+   * Gives a module's blank parameter values the values found in its math, so the module holds them as its own. Run
+   * as modules and math come into the library: an instance takes only its module's values, and a value left blank is
+   * reported missing.
+   *
+   * @param {Object} module
+   */
+  function fillModuleValues(module) {
+    const values = getMathDefaults(module.mathRef)
+    if (!values.size) return
+    for (const variable of module.variables ?? []) {
+      if (isBlank(variable.value) && values.has(variable.name)) variable.value = values.get(variable.name)
+    }
+  }
+
+  /**
+   * Fills the blank parameter values of every module on a math from its values (see fillModuleValues).
+   *
+   * @param {string} mathRef
+   */
+  function fillMathModules(mathRef) {
+    for (const moduleRef of availableCollections.value.get(mathRef) ?? []) {
+      const module = availableModules.value.get(moduleRef)
+      if (module) fillModuleValues(module)
+    }
   }
 
   /**
@@ -894,6 +927,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     if (state.availableModules) {
       mergeIn(new Map(state.availableModules), availableModules.value)
+      for (const module of availableModules.value.values()) fillModuleValues(module)
     }
 
     if (state.availableUnits) {
