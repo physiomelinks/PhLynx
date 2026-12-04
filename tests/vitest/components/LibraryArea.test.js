@@ -187,11 +187,11 @@ describe('LibraryArea config preselection', () => {
     expect(await drag()).toMatchObject({ moduleRef: 'compartment:enterocyte', parameterisation: 'enterocyte' })
   })
 
-  it('keeps the first config when no default set is loaded', async () => {
+  it("shows the first config, ahead of the math's bare module, when no default set is loaded", async () => {
     await mountLibrary({ mathOnlyFirst: true, sets: [] })
 
-    expect(selects()[0].props('modelValue')).toBe(0)
-    expect((await drag()).moduleRef).toBe('compartment:default')
+    expect(selects()[0].props('modelValue')).toBe(1)
+    expect((await drag()).moduleRef).toBe('compartment:lumen')
   })
 
   it('moves to a config once its default set loads, but never off one the user chose', async () => {
