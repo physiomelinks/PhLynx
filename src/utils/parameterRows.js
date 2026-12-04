@@ -8,6 +8,68 @@ export function isValueMissing(row) {
   return !row.textInit && VALUE_REQUIRED_TYPES.has(row.type) && isBlank(row.value)
 }
 
+/**
+ * Checks whether a row is a blank boundary condition nothing is connected to.
+ *
+ * @param {Object} row
+ * @param {Map<string, {state: string}>} connectionStatus - By variable name.
+ * @returns {boolean}
+ */
+export function isUnconnected(row, connectionStatus) {
+  return connectionStatus.get(row.name)?.state === 'missing'
+}
+
+/**
+ * The parameter table's and instance editor's wording for how a variable is connected. The fallback for an
+ * empty source list differs by place: "a connection" in sentences, "Set by a connection" as a whole title.
+ *
+ * @param {{state: string, from: string[]}|undefined} status - The variable's connection status, if it has one.
+ * @returns {{
+ *   option: string|null,
+ *   placeholder: string|null,
+ *   title: string|undefined,
+ *   icon: {icon: string, title: string}|null,
+ *   ignored: string,
+ * }} A picker option's suffix, the value field's placeholder and tooltip, the flag beside the name, and why the
+ *   value is ignored; null or undefined where the place has nothing to say.
+ */
+export function describeConnection(status) {
+  const state = status?.state
+  const list = status?.from?.join(', ') ?? ''
+  const setBy = list || 'a connection'
+  return {
+    option: state === 'connected' ? `(from ${list})` : state === 'missing' ? '(not connected)' : null,
+    placeholder:
+      state === 'connected' && list ? `from ${list}` : state === 'missing' ? 'Not connected: value required' : null,
+    title: CONNECTION_TITLES[state]?.(setBy),
+    icon: CONNECTION_ICONS[state]?.(list) ?? null,
+    ignored:
+      state === 'drivenInitial'
+        ? `Its store is set by ${setBy}, so this initial value is ignored`
+        : `Set by ${setBy}: this value is ignored on export`,
+  }
+}
+
+const CONNECTION_TITLES = {
+  connected: (setBy) => `Set by ${setBy}`,
+  own: () => 'Not connected: this value is used',
+  missing: () => 'Not connected: enter a value, or connect a module that supplies it',
+}
+
+const CONNECTION_ICONS = {
+  shares: (list) => ({ icon: 'pi-link', title: `Shared with ${list}` }),
+  connected: (list) => ({ icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }),
+  bcOnly: (list) => ({
+    icon: 'pi-exclamation-triangle',
+    title: `Coupled only to other boundary conditions (${list}): connect a module that supplies it`,
+  }),
+  conflict: (list) => ({ icon: 'pi-exclamation-triangle', title: `Given a different value by ${list}` }),
+  overdetermined: (list) => ({
+    icon: 'pi-exclamation-triangle',
+    title: `${list ? `Also set by ${list}` : 'Set more than once'}: only one module can set a connected variable`,
+  }),
+}
+
 export function isUnitKnown(row, unitNames) {
   const cleaned = cleanName(row.units)
   return !!cleaned && unitNames.has(cleaned)

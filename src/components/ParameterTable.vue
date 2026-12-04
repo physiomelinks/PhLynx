@@ -211,7 +211,13 @@ import SanitisedInput from './SanitisedInput.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { hasValueCell, initialiserNameOf, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
-import { isValueMissing, isTypeFixed as isRowTypeFixed, typeOptionsFor as rowTypeOptionsFor } from '../utils/parameterRows'
+import {
+  describeConnection,
+  isUnconnected as isRowUnconnected,
+  isValueMissing,
+  isTypeFixed as isRowTypeFixed,
+  typeOptionsFor as rowTypeOptionsFor,
+} from '../utils/parameterRows'
 import { PARAMETER_TYPE_OPTIONS, NO_ACCESS } from '../utils/constants'
 import { cleanName, getUniqueName } from '../utils/identifiers'
 import { isInitialisable } from '../services/math/variableKinds'
@@ -355,8 +361,8 @@ const initialisersByUnits = computed(() => {
 function initialiserLabel(row) {
   if (!isInitialisable(row, props.variableKinds)) return `${row.name} (time-varying)`
   const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected') return `${row.name} (from ${status.from.join(', ')})`
-  if (status?.state === 'missing') return `${row.name} (not connected)`
+  const { option } = describeConnection(status)
+  if (option) return `${row.name} ${option}`
   if (status?.state !== 'own' && props.connectionSupplied?.has(row.name)) return `${row.name} (set by connection)`
   return row.type === 'variable' ? `${row.name} (computed)` : row.name
 }
@@ -557,8 +563,7 @@ function parameterRowClass(row) {
 
 // ── Connections ──────────────────────────────────────────────────────────────
 
-/** Checks whether a row is a blank boundary condition nothing is connected to. */
-const isUnconnected = (row) => props.connectionStatus.get(row.name)?.state === 'missing'
+const isUnconnected = (row) => isRowUnconnected(row, props.connectionStatus)
 
 /**
  * Gets the value field's placeholder: where a connection supplies the value from, or that one is needed.
@@ -567,9 +572,8 @@ const isUnconnected = (row) => props.connectionStatus.get(row.name)?.state === '
  * @returns {string}
  */
 function valueCellPlaceholder(row) {
-  const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected' && status.from.length) return `from ${status.from.join(', ')}`
-  if (status?.state === 'missing') return 'Not connected: value required'
+  const { placeholder } = describeConnection(props.connectionStatus.get(row.name))
+  if (placeholder) return placeholder
   return isValueMissing(row) ? 'Value required' : valuePlaceholder(row.type)
 }
 
@@ -580,11 +584,7 @@ function valueCellPlaceholder(row) {
  * @returns {string|undefined}
  */
 function connectionTitle(row) {
-  const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected') return `Set by ${status.from.join(', ') || 'a connection'}`
-  if (status?.state === 'own') return 'Not connected: this value is used'
-  if (status?.state === 'missing') return 'Not connected: enter a value, or connect a module that supplies it'
-  return undefined
+  return describeConnection(props.connectionStatus.get(row.name)).title
 }
 
 /**
@@ -594,25 +594,7 @@ function connectionTitle(row) {
  * @returns {{icon: string, title: string}|null}
  */
 function connectionIcon(row) {
-  const status = props.connectionStatus.get(row.name)
-  const list = status?.from.join(', ')
-  switch (status?.state) {
-    case 'shares':
-      return { icon: 'pi-link', title: `Shared with ${list}` }
-    case 'connected':
-      return { icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }
-    case 'bcOnly':
-      return { icon: 'pi-exclamation-triangle', title: `Coupled only to other boundary conditions (${list}): connect a module that supplies it` }
-    case 'conflict':
-      return { icon: 'pi-exclamation-triangle', title: `Given a different value by ${list}` }
-    case 'overdetermined':
-      return {
-        icon: 'pi-exclamation-triangle',
-        title: `${list ? `Also set by ${list}` : 'Set more than once'}: only one module can set a connected variable`,
-      }
-    default:
-      return null
-  }
+  return describeConnection(props.connectionStatus.get(row.name)).icon
 }
 
 /** Rows passing the issue filter and the search. */

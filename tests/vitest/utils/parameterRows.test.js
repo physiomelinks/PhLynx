@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { getUnknownUnitsNotice, isTypeFixed, rowUnitConflicts, typeOptionsFor } from '../../../src/utils/parameterRows'
+import {
+  describeConnection,
+  getUnknownUnitsNotice,
+  isTypeFixed,
+  isUnconnected,
+  rowUnitConflicts,
+  typeOptionsFor,
+} from '../../../src/utils/parameterRows'
 import { mergeUnitDefinitions } from '../../../src/utils/units'
 
 const values = (options) => options.map((option) => option.value)
@@ -63,5 +70,48 @@ describe('rowUnitConflicts', () => {
       { name: 'z', units: 'second' },
     ]
     expect(rowUnitConflicts(rows, declared, definitions)).toEqual([])
+  })
+})
+
+describe('describeConnection', () => {
+  it('names the sources of a connected variable everywhere it is shown', () => {
+    const text = describeConnection({ state: 'connected', from: ['a', 'b'] })
+    expect(text.option).toBe('(from a, b)')
+    expect(text.placeholder).toBe('from a, b')
+    expect(text.title).toBe('Set by a, b')
+    expect(text.icon).toEqual({ icon: 'pi-link', title: 'From a, b' })
+    expect(text.ignored).toBe('Set by a, b: this value is ignored on export')
+  })
+
+  it('falls back to "a connection", or to "Set by a connection" as a whole title, with no sources', () => {
+    const text = describeConnection({ state: 'connected', from: [] })
+    expect(text.placeholder).toBeNull()
+    expect(text.title).toBe('Set by a connection')
+    expect(text.icon.title).toBe('Set by a connection')
+    expect(describeConnection(undefined).ignored).toBe('Set by a connection: this value is ignored on export')
+  })
+
+  it('says a missing connection needs a value', () => {
+    const text = describeConnection({ state: 'missing', from: [] })
+    expect(text.option).toBe('(not connected)')
+    expect(text.placeholder).toBe('Not connected: value required')
+    expect(text.icon).toBeNull()
+    expect(isUnconnected({ name: 'p' }, new Map([['p', { state: 'missing', from: [] }]]))).toBe(true)
+    expect(isUnconnected({ name: 'q' }, new Map())).toBe(false)
+  })
+
+  it('explains an ignored initial value of a driven store', () => {
+    expect(describeConnection({ state: 'drivenInitial', from: ['m'] }).ignored).toBe(
+      'Its store is set by m, so this initial value is ignored'
+    )
+  })
+
+  it('flags shared, conflicting and over-determined variables', () => {
+    expect(describeConnection({ state: 'shares', from: ['x'] }).icon.title).toBe('Shared with x')
+    expect(describeConnection({ state: 'conflict', from: ['x'] }).icon.title).toBe('Given a different value by x')
+    expect(describeConnection({ state: 'overdetermined', from: [] }).icon.title).toBe(
+      'Set more than once: only one module can set a connected variable'
+    )
+    expect(describeConnection({ state: 'own', from: [] }).title).toBe('Not connected: this value is used')
   })
 })

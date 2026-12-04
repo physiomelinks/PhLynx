@@ -689,7 +689,7 @@ import {
 } from '../services/simulation/plotSelections'
 
 import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../utils/variables'
-import { getUnknownUnitsNotice, isValueMissing } from '../utils/parameterRows'
+import { describeConnection, getUnknownUnitsNotice, isUnconnected, isValueMissing } from '../utils/parameterRows'
 import {
   FLOW_IDS,
   NEW_MODULE_MATH_REF,
@@ -1439,11 +1439,7 @@ const ignoredNotices = computed(() => {
   return new Map(
     [...new Set([...ignored, ...drivenInitials])].map((name) => {
       if (emptySums.has(name)) return [name, 'Sums its connections, and none are connected: it is 0, and this value is ignored on export']
-      const from = status.get(name)?.from ?? []
-      if (status.get(name)?.state === 'drivenInitial') {
-        return [name, `Its store is set by ${from.join(', ') || 'a connection'}, so this initial value is ignored`]
-      }
-      return [name, `Set by ${from.length ? from.join(', ') : 'a connection'}: this value is ignored on export`]
+      return [name, describeConnection(status.get(name)).ignored]
     })
   )
 })
@@ -1454,7 +1450,7 @@ const ISSUE_MATCHERS = {
   unknown: (row) => !!getUnitsNotice(row),
   initialiser: hasTimeVaryingInitialiser,
   ignored: (row) => ignoredNotices.value.has(row.name),
-  unconnected: (row) => connectionStatus.value.get(row.name)?.state === 'missing',
+  unconnected: (row) => isUnconnected(row, connectionStatus.value),
 }
 
 /** The CellDL tab's issues, as chips for the collapsed rail. */
