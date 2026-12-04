@@ -182,12 +182,16 @@ describe('buildWorkflowGraph couplings', () => {
 })
 
 describe('reportImportProblems', () => {
-  it('lists every problem in a warning that stays until closed, and nothing when there are none', () => {
+  it('lists every problem, escaped, one a line, in a warning that stays until closed; nothing when there are none', () => {
     const warning = vi.spyOn(notify, 'warning').mockImplementation(() => {})
     reportImportProblems([])
     expect(warning).not.toHaveBeenCalled()
-    reportImportProblems(['one', 'two'])
-    expect(warning).toHaveBeenCalledWith({ title: '2 connection problems on import', message: 'one; two', duration: 0 })
+    reportImportProblems(['"<a>" is wrong', 'two'])
+    expect(warning).toHaveBeenCalledWith({
+      title: '2 connection problems on import',
+      message: '&quot;&lt;a&gt;&quot; is wrong<br>two',
+      duration: 0,
+    })
     warning.mockRestore()
   })
 })

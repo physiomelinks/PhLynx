@@ -7,6 +7,7 @@ import { isBlank } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
 import { notify } from '../../utils/notify'
+import { escapeHtml } from '../../utils/importBatch'
 
 /**
  * Builds an instance's variables from its math analysis, keeping the module's configured values
@@ -295,7 +296,8 @@ export function buildWorkflowGraph(
 }
 
 /**
- * Shows the problems buildWorkflowGraph found until the user closes them, so a connection left out is never missed.
+ * Shows the problems buildWorkflowGraph found until the user closes them, so a connection left out is never missed:
+ * one a line, escaped, as the toast renders its detail as HTML.
  *
  * @param {string[]} problems
  */
@@ -303,7 +305,7 @@ export function reportImportProblems(problems) {
   if (!problems.length) return
   notify.warning({
     title: `${problems.length} connection problem${problems.length === 1 ? '' : 's'} on import`,
-    message: problems.join('; '),
+    message: problems.map(escapeHtml).join('<br>'),
     duration: 0,
   })
 }

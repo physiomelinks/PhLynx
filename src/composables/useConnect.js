@@ -13,6 +13,7 @@ import { edgeHeldPorts, precedingInputs, resolvePortCouplings, withEdgeAppearanc
 import { freeHandle, getHandleId, getHandleUidFromHandleId } from '../utils/handles'
 import { detachReactivity } from '../utils/reactivity'
 import { notify } from '../utils/notify'
+import { escapeHtml } from '../utils/importBatch'
 
 /**
  * Registers the Vue Flow connect handler: validates a new connection, activates its handles,
@@ -285,7 +286,7 @@ export function useConnect({
     if (!couplings.length) {
       notify.warning({
         message:
-          `No free port of "${sourceNode.data.name}" couples to one of "${targetNode.data.name}", so this connection ` +
+          `No free port of "${escapeHtml(sourceNode.data.name)}" couples to one of "${escapeHtml(targetNode.data.name)}", so this connection ` +
           `couples nothing. Pair ports in its connection dialog, or remove it.`,
       })
     }
