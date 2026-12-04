@@ -57,7 +57,7 @@
             severity="danger"
             aria-label="Clear workspace"
             v-hint.bottom="'Clear workspace'"
-            @click="handleClearWorkspace"
+            @click="clearWorkspace()"
             :style="{ marginLeft: appSettings.toolbarCleanUp ? '10px' : 0 }"
             :disabled="!hasWorkspaceContent"
           />
@@ -73,7 +73,7 @@
               severity="secondary"
               aria-label="Undo"
               v-hint.bottom="'Undo'"
-              @click="handleUndo"
+              @click="historyStore.undo()"
               :disabled="!historyStore.canUndo"
             />
 
@@ -85,7 +85,7 @@
               severity="secondary"
               aria-label="Redo"
               v-hint.bottom="'Redo'"
-              @click="handleRedo"
+              @click="historyStore.redo()"
               style="margin-left: 10px"
               :disabled="!historyStore.canRedo"
             />
@@ -134,7 +134,7 @@
             :disabled="!somethingAvailable"
             aria-label="Configure simulation settings"
             v-hint.bottom="'Configure simulation settings'"
-            @click="onOpenSimSettingsDialog"
+            @click="openSimSettingsDialog()"
           >
             <SimulationSettingsIcon />
           </Button>
@@ -403,7 +403,7 @@
           <Toast
             v-if="!isUrlLoading"
             position="top-right"
-            :style="{ top: `${toastTop}px`, right: `${contextPanelCover + 25}px` }"
+            :style="{ top: `${TOAST_TOP}px`, right: `${contextPanelCover + 25}px` }"
           >
             <template #message="slotProps">
               <div class="p-toast-message-text" style="flex: 1">
@@ -780,7 +780,7 @@ const fitViewParams = computed(() => ({
 
 const SEARCH_BAR_TOP = 150
 const TOAST_GAP_BELOW_SEARCH_BAR = 16
-const toastTop = computed(() => SEARCH_BAR_TOP + TOAST_GAP_BELOW_SEARCH_BAR)
+const TOAST_TOP = SEARCH_BAR_TOP + TOAST_GAP_BELOW_SEARCH_BAR
 
 const {
   addEdges,
@@ -1158,10 +1158,6 @@ function zoomToNode(nodeId) {
     },
     { duration: 300 }
   )
-}
-
-function handleClearWorkspace() {
-  clearWorkspace()
 }
 
 function updateHelperLines(changes, nodes) {
@@ -1899,10 +1895,6 @@ function onOpenMacroBuilderDialog() {
   macroBuilderDialogVisible.value = true
 }
 
-function onOpenSimSettingsDialog() {
-  openSimSettingsDialog()
-}
-
 function onOpenSettingsDialog() {
   settingsDialogVisible.value = true
 }
@@ -1930,7 +1922,7 @@ async function onInstanceEditConfirm(save) {
 }
 
 
-async function onMacroBuilderGenerate(data) {
+function onMacroBuilderGenerate(data) {
   handleMacroGeneration(data)
   macroBuilderDialogVisible.value = false
 }
@@ -2130,7 +2122,7 @@ const paneContextMenuItems = [
   },
   {
     label: 'Clear Workspace',
-    action: () => handleClearWorkspace(),
+    action: () => clearWorkspace(),
   },
 ]
 
@@ -2566,14 +2558,6 @@ const urlLoaders = createUrlLoaders({
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
 
-const handleUndo = () => {
-  historyStore.undo()
-}
-
-const handleRedo = () => {
-  historyStore.redo()
-}
-
 /**
  * Runs a capture with nothing selected, so selection outlines, resize grips and highlighted edges
  * stay out of the image, then puts the selection back.
@@ -2668,11 +2652,11 @@ const handleKeyDown = (event) => {
   const undoRedoAction = getUndoRedoAction(event)
   if (undoRedoAction === 'undo' && historyStore.canUndo) {
     event.preventDefault()
-    handleUndo()
+    historyStore.undo()
   }
   if (undoRedoAction === 'redo' && historyStore.canRedo) {
     event.preventDefault()
-    handleRedo()
+    historyStore.redo()
   }
 
   if (isCtrl && event.key.toLowerCase() === 'e' && !currentExportDisabled.value) {
