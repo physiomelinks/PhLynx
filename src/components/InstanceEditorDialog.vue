@@ -841,6 +841,15 @@ const chosenParameterRef = ref(null)
 const editablePorts = ref([])
 // The plotted variables' names as the math session renames them, so a save can rename the plots.
 const trackedNames = ref([])
+
+/**
+ * Gets the plotted variables' new names by the names they were saved under.
+ *
+ * @returns {Map<string, string>}
+ */
+function trackedRenames() {
+  return new Map(trackedNames.value.map(({ savedName, name }) => [savedName, name]))
+}
 const instanceNameRef = ref(null)
 // Why the last save rejected the instance name; cleared once the name changes.
 const nameError = ref('')
@@ -1579,7 +1588,7 @@ watch(getEditorPlotNames, (names) => {
  * @returns {Object}
  */
 function followSavedNames(plotConfig) {
-  const renamed = new Map(trackedNames.value.map(({ savedName, name }) => [savedName, name]))
+  const renamed = trackedRenames()
   return resolvePlotConfig(renamePlotVariables(plotConfig, props.id, renamed), nodes.value)
 }
 
@@ -2554,7 +2563,7 @@ function showTab(tab) {
  * @returns {Array<{name: string, groupId: string|null}>}
  */
 function renamedPlotEntries() {
-  const renamed = new Map(trackedNames.value.map(({ savedName, name }) => [savedName, name]))
+  const renamed = trackedRenames()
   return getNodePlotEntries(simulationSettingsStore.plotConfig, props.id).map((entry) => ({ ...entry, name: renamed.get(entry.name) ?? entry.name }))
 }
 
