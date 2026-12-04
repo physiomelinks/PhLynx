@@ -230,6 +230,18 @@ export function setMultiport(port, multiport) {
   port.multiportType = multiport ? 'True' : 'None'
 }
 
+/**
+ * Whether a port can stop its connections coupling other ports (`only_one_port` in CA's module config): an
+ * unannotated entrance or general port, the end of a coupling where CA reads the flag.
+ */
+export const canBeOnlyPort = (port) => !port.annotation && ['entrance_ports', 'general_ports'].includes(port.portType)
+
+/** Sets or clears a port's `onlyOnePort`, leaving the key out when clear. */
+export function setOnlyOnePort(port, only) {
+  if (only) port.onlyOnePort = true
+  else delete port.onlyOnePort
+}
+
 /** The multiport type a port variable's chip shows. */
 export const variableMultiportType = (port, name) => spread(port)[port.variables.indexOf(name)] ?? 'None'
 

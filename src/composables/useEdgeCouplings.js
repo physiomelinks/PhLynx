@@ -1,5 +1,4 @@
 import { ref, computed } from 'vue'
-import { TARGET_COMPATIBLE } from '../utils/constants'
 import { detachReactivity } from '../utils/reactivity'
 import { carryDrivesState, comparableCouplings, isSingleConnection, resolvePortCouplings } from '../utils/edges'
 import {
@@ -19,7 +18,7 @@ import { mirrorAnnotation, mirroredPort } from '../services/annotations/couple'
 /**
  * The edge dialog's local ports and couplings.
  *
- * @param {Object} props - sourceNode, targetNode, activeEdge, subgraph and ordinals.
+ * @param {Object} props - sourceNode, targetNode, activeEdge, subgraph and precedingInputs.
  * @param {Function} askSwapIntent
  * @param {Object} [options]
  * @param {() => Object|undefined} [options.getContext] - The annotation context (see useCouplingContext); without
@@ -63,7 +62,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   const canKeep = (sp, tp) =>
     !!sp &&
     !!tp &&
-    isCompatible(sp.portType, tp.portType) &&
+    isCompatible(sp.portType, tp.portType, isAnnotatedPort(sp) || isAnnotatedPort(tp)) &&
     (isAnnotatedPort(sp) || isAnnotatedPort(tp) || canCouple(sp, props.sourceNode, tp, props.targetNode))
 
   const connectedSrcUids = computed(() => new Set(localCouplings.value.map(c => c.srcUid)))
@@ -81,6 +80,10 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     }))
   }
 
+  /**
+   * Records the ports sibling edges couple in the role they have on the active edge: the source node's as a source,
+   * the target node's as a target. A general port may also take one edge in the other role, as in CA.
+   */
   function indexSiblingPorts() {
     portUsage.clear()
     const activeEdgeId = props.activeEdge?.id
@@ -93,17 +96,9 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
           const sp = findPort(localSrcPorts.value, sourcePort)
           if (sp) portUsage.set(sp._uid, { edgeId, portLabel: sourcePort })
         }
-        if (edge.target === props.sourceNode.id) {
-          const sp = findPort(localSrcPorts.value, targetPort)
-          if (sp) portUsage.set(sp._uid, { edgeId, portLabel: targetPort })
-        }
         if (edge.target === props.targetNode.id) {
           const tp = findPort(localTgtPorts.value, targetPort)
           if (tp) portUsage.set(tp._uid, { edgeId, portLabel: targetPort })
-        }
-        if (edge.source === props.targetNode.id) {
-          const tp = findPort(localTgtPorts.value, sourcePort)
-          if (tp) portUsage.set(tp._uid, { edgeId, portLabel: sourcePort })
         }
       }
     }
@@ -147,16 +142,16 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
    * canKeep), as labels can't recreate them. Call it after any change to the ports or the couplings.
    */
   function deriveCouplings() {
-    const { sourceIndex = 0, targetIndex = 0 } = props.ordinals ?? {}
     const stored = localCouplings.value
       .map(({ srcUid, tgtUid }) => ({ sourcePort: srcByUid(srcUid), targetPort: tgtByUid(tgtUid) }))
       .filter(({ sourcePort, targetPort }) => sourcePort && targetPort)
     const held = new Set(
       [...localSrcPorts.value, ...localTgtPorts.value].filter((port) => takenElsewhereUids.value.has(port._uid))
     )
-    const resolved = resolvePortCouplings(localSrcPorts.value, localTgtPorts.value, sourceIndex, targetIndex, {
+    const resolved = resolvePortCouplings(localSrcPorts.value, localTgtPorts.value, {
       stored,
       held,
+      precedingInputs: props.precedingInputs ?? [],
     })
     const kept = stored.filter(
       ({ sourcePort, targetPort }) =>

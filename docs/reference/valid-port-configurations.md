@@ -1,16 +1,27 @@
 # Port Logic
 
-When you draw a connection, PhLynx **couples** each pair of ports that share a label and have compatible types. The couplings are stored on the connection and used on export. [Annotated](../guides/annotation-coupling.md#annotated-ports) ports have no label: they couple by meaning and place instead.
+When you draw a connection, PhLynx **couples** the ports of the two instances that share a label and have compatible types, as Circulatory Autogen does. The couplings are stored on the connection and used on export. [Annotated](../guides/annotation-coupling.md#annotated-ports) ports have no label: they couple by meaning and place instead.
 
 ## Port types {#port-types}
 
 | Source port (arrow tail) | Couples with target port (arrow head) |
 | :--- | :--- |
 | **Output** (O) | Input, General |
-| **General** (G) | Input, Output, General |
-| **Input** (I) | General, in the [Connections dialog](#connections-dialog) only |
+| **General** (G) | Input, General |
 
-Input/Output are Circulatory Autogen's Entrance/Exit. A **Basicport** takes one connection; a [Multiport](#multiports) takes several.
+An Input port never starts a coupling and an Output port never ends one. Input/Output are Circulatory Autogen's Entrance/Exit. A **Basicport** takes one connection as a source and one as a target, so a General Basicport can pass a chain through; a [Multiport](#multiports) takes several.
+
+## Which ports a connection couples {#port-choice}
+
+Each label the two instances share couples **once** on a connection:
+
+- **Source side:** the first free port of the label, Output ports before General ones.
+- **Target side:** the first free port of the label, Input ports before General ones. When the target has two or more Input Basicports of the label, its inputs take them in order: the second instance connected into it with a port of the label takes the second. In a Circulatory Autogen array, the order is the target's `inp_instances`; in PhLynx, the order the connections were made.
+- A port the [Connections dialog](#connections-dialog) moved a coupling to stays chosen.
+- When both chosen ports are Multiports, every Multiport of that label and type on each side couples, so a Sum adds up each of them. Circulatory Autogen does this only when the extra Multiports are on the source side.
+- A label with no free port on a side couples nothing on that connection.
+
+An Input or General port marked **Only port** (Circulatory Autogen's `only_one_port`) ends the connection's couplings: once a coupling ends at it, the connection couples no further labels. Labels are taken in the source's order, those of its Output ports first. Set it with the stop button in the Instance Editor's **Mode** column.
 
 A port's type only decides which ports may couple across an arrow, and whether Circulatory Autogen export lists it as an entrance or an exit. It doesn't decide which instance computes a variable: the math does.
 
