@@ -95,54 +95,18 @@
             <Divider v-if="toolbarDividers.addHandles" layout="vertical" style="margin: 0 15px" />
 
             <Button
+              v-for="({ side, icon }, index) in ADD_HANDLE_BUTTONS"
+              :key="side"
               iconOnly
+              :style="index ? 'margin-left: 5px' : undefined"
               variant="text"
               severity="secondary"
-              aria-label="Add left handle"
-              v-hint.bottom="'Add left handle'"
+              :aria-label="`Add ${side} handle`"
+              v-hint.bottom="`Add ${side} handle`"
               :disabled="!somethingSelected"
-              @click="addHandle('left')"
+              @click="addHandle(side)"
             >
-              <AddHandleLeft />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add top handle"
-              v-hint.bottom="'Add top handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('top')"
-            >
-              <AddHandleTop />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add right handle"
-              v-hint.bottom="'Add right handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('right')"
-            >
-              <AddHandleRight />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add bottom handle"
-              v-hint.bottom="'Add bottom handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('bottom')"
-            >
-              <AddHandleBottom />
+              <component :is="icon" />
             </Button>
           </template>
 
@@ -208,16 +172,8 @@
             <template #icon>
               <ImportIcon />
             </template>
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
 
@@ -241,16 +197,8 @@
             <template #icon>
               <ExportIcon />
             </template>
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
 
@@ -273,16 +221,8 @@
                   : `Send to ${currentSendMode.label}`,
             }"
           >
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
         </div>
@@ -736,6 +676,7 @@ import AddHandleBottom from '../components/icons/AddHandles/AddHandleBottom.vue'
 import AddHandleLeft from '../components/icons/AddHandles/AddHandleLeft.vue'
 import AddHandleTop from '../components/icons/AddHandles/AddHandleTop.vue'
 import AddHandleRight from '../components/icons/AddHandles/AddHandleRight.vue'
+import MenuItemWithIcon from '../components/MenuItemWithIcon.vue'
 import DustpanBrush from '../components/icons/DustpanBrush.vue'
 import SimulationSettingsIcon from '../components/icons/SimulationSettingsIcon.vue'
 import ImportIcon from '../components/icons/ImportIcon.vue'
@@ -802,6 +743,14 @@ import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
 import { saveWithDialog, stripExtension } from '../utils/save'
 import { plural } from '../utils/text'
+
+/** The toolbar's add-handle buttons, in order. */
+const ADD_HANDLE_BUTTONS = [
+  { side: 'left', icon: AddHandleLeft },
+  { side: 'top', icon: AddHandleTop },
+  { side: 'right', icon: AddHandleRight },
+  { side: 'bottom', icon: AddHandleBottom },
+]
 
 const workspaceFileInput = ref(null)
 
