@@ -8,6 +8,7 @@ import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import SettingsDialog from '../../../src/components/SettingsDialog.vue'
+import { vHint, vTooltip } from '../../../src/directives/tooltip'
 import { useAppSettings } from '../../../src/composables/useAppSettings'
 import { SETTING_SECTIONS, defaultAppSettings } from '../../../src/utils/appSettings'
 
@@ -24,7 +25,7 @@ beforeEach(() => {
 async function mountDialog() {
   wrapper = mount(SettingsDialog, {
     props: { modelValue: true },
-    global: { plugins: [PrimeVue], stubs: { teleport: true } },
+    global: { plugins: [PrimeVue], directives: { tooltip: vTooltip, hint: vHint }, stubs: { teleport: true } },
   })
   await nextTick()
   return wrapper

@@ -162,8 +162,11 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { Dialog, Button, Checkbox, Select, ToggleSwitch } from 'primevue'
-import { vHint as hint, vTooltip as tooltip } from '../directives/tooltip'
+import Dialog from 'primevue/dialog'
+import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
+import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
 
 import { useAppSettings } from '../composables/useAppSettings'
 import { SETTING_SECTIONS } from '../utils/appSettings'
@@ -172,10 +175,6 @@ import DustpanBrush from './icons/DustpanBrush.vue'
 import ExportIcon from './icons/ExportIcon.vue'
 import ImportIcon from './icons/ImportIcon.vue'
 import SimulationSettingsIcon from './icons/SimulationSettingsIcon.vue'
-
-// Registered here as well as app-wide, so the dialog brings its own.
-const vTooltip = tooltip
-const vHint = hint
 
 /** The icon of the toolbar button each checklist setting shows: a PrimeIcons class or an icon component. */
 const SETTING_ICONS = {
