@@ -352,45 +352,47 @@
                          and whether a connection ending here couples no other ports (only_one_port) -->
                     <Column header="Mode" style="width: 7rem">
                       <template #body="slotProps">
-                        <Button
-                          text
-                          rounded
-                          size="small"
-                          :severity="isMultiport(slotProps.data) ? undefined : 'secondary'"
-                          :aria-pressed="isMultiport(slotProps.data)"
-                          aria-label="Multiport"
-                          :title="
-                            isAnnotatedPort(slotProps.data)
-                              ? fromAnnotationTitle(slotProps.data)
-                              : isMultiport(slotProps.data)
-                                ? 'Multiport: takes several connections'
-                                : 'Basicport: takes one connection'
-                          "
-                          :disabled="isAnnotatedPort(slotProps.data)"
-                          @click="setMultiport(slotProps.data, !isMultiport(slotProps.data))"
-                        >
-                          <template #icon>
-                            <MultiportIcon v-if="isMultiport(slotProps.data)" />
-                            <BasicportIcon v-else />
-                          </template>
-                        </Button>
-                        <Button
-                          v-if="canBeOnlyPort(slotProps.data)"
-                          icon="pi pi-stop-circle"
-                          text
-                          rounded
-                          size="small"
-                          data-test="only-one-port"
-                          :severity="slotProps.data.onlyOnePort ? undefined : 'secondary'"
-                          :aria-pressed="!!slotProps.data.onlyOnePort"
-                          aria-label="Only port"
-                          :title="
-                            slotProps.data.onlyOnePort
-                              ? 'Only port: a connection coupled through this port couples no other ports of these two instances'
-                              : 'A connection through this port also couples the instances\' other matching ports. Click to make it the only one'
-                          "
-                          @click="setOnlyOnePort(slotProps.data, !slotProps.data.onlyOnePort)"
-                        />
+                        <div class="flex items-center">
+                          <Button
+                            text
+                            rounded
+                            size="small"
+                            :severity="isMultiport(slotProps.data) ? undefined : 'secondary'"
+                            :aria-pressed="isMultiport(slotProps.data)"
+                            aria-label="Multiport"
+                            :title="
+                              isAnnotatedPort(slotProps.data)
+                                ? fromAnnotationTitle(slotProps.data)
+                                : isMultiport(slotProps.data)
+                                  ? 'Multiport: takes several connections'
+                                  : 'Basicport: takes one connection'
+                            "
+                            :disabled="isAnnotatedPort(slotProps.data)"
+                            @click="setMultiport(slotProps.data, !isMultiport(slotProps.data))"
+                          >
+                            <template #icon>
+                              <MultiportIcon v-if="isMultiport(slotProps.data)" />
+                              <BasicportIcon v-else />
+                            </template>
+                          </Button>
+                          <Button
+                            v-if="canBeOnlyPort(slotProps.data)"
+                            icon="pi pi-stop-circle"
+                            text
+                            rounded
+                            size="small"
+                            data-test="only-one-port"
+                            :severity="slotProps.data.onlyOnePort ? undefined : 'secondary'"
+                            :aria-pressed="!!slotProps.data.onlyOnePort"
+                            aria-label="Only port"
+                            :title="
+                              slotProps.data.onlyOnePort
+                                ? 'Only port: a connection coupled through this port couples no other ports of these two instances'
+                                : 'A connection through this port also couples the instances\' other matching ports. Click to make it the only one'
+                            "
+                            @click="setOnlyOnePort(slotProps.data, !slotProps.data.onlyOnePort)"
+                          />
+                        </div>
                       </template>
                     </Column>
 
