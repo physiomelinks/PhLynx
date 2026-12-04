@@ -27,12 +27,18 @@ function config(type, subtype) {
   ]
 }
 
-/** A CUFLynx study archive, as CUFLynx exports it: two modules in the module library layout, no SED-ML, no master. */
-async function studyArchive() {
+/**
+ * A CUFLynx study archive, as CUFLynx exports it: two modules in the module library layout, no SED-ML, no master.
+ * `system` is the manifest's system block; `extra` adds files, by location, as [format, content].
+ */
+async function studyArchive({ system, extra = {} } = {}) {
   const zip = new JSZip()
   const files = {
     'target.cellml': [CELLML, MODEL],
-    'target_cuflynx_study.json': ['application/json', { schema: 1, study_name: 'target', model: 'target.cellml', workflow: 'workflow/calibration_workflow.json' }],
+    'target_cuflynx_study.json': [
+      'application/json',
+      { schema: 1, study_name: 'target', model: 'target.cellml', workflow: 'workflow/calibration_workflow.json', ...(system && { system }) },
+    ],
     'workflow/calibration_workflow.json': [
       'application/json',
       { schema_version: 1, target: { module_array: 'inputs/_target/cell_module_array.json', parameters: 'inputs/_target/uncalibrated_parameters.json' } },
@@ -58,6 +64,7 @@ async function studyArchive() {
       { schema_version: 1, k: { value: type === 'pump' ? 1 : 2, units: 'per_s' } },
     ]
   }
+  Object.assign(files, extra)
   const entries = Object.entries(files)
     .map(([location, [format]]) => `<content location="./${location}" format="${format}"/>`)
     .join('')
@@ -98,6 +105,31 @@ describe('CUFLynx study archives', () => {
     expect(study.modules[0].cellmls.map((file) => file.key)).toEqual(['target/pump_v01_modules.cellml', 'target/pump_v01_units.cellml'])
     expect(study.modules[1].parameterSets[0].file.values.get('k').value).toBe('2')
     expect(study.warnings).toEqual([])
+  })
+
+  it("takes the parameters the manifest's system block names over the workflow's", async () => {
+    const zip = await studyArchive({
+      system: { parameters: 'target_parameters.json' },
+      extra: { 'target_parameters.json': ['application/json', { schema_version: 1, a: { k: { value: 7, units: 'per_s' } } }] },
+    })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.parametersName).toBe('target_parameters.json')
+    expect(study.parameters.instances.get('a').get('k').value).toBe('7')
+    expect(study.warnings).toEqual([])
+  })
+
+  it("keeps the workflow's parameters, with a warning, when the archive lacks the file the manifest names", async () => {
+    const zip = await studyArchive({ system: { parameters: 'target_parameters.json' } })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.parametersName).toBe('workflow/inputs/_target/uncalibrated_parameters.json')
+    expect(study.parameters.instances.get('a').get('k').value).toBe('3')
+    expect(study.warnings).toEqual([
+      "The study names target_parameters.json for its parameters, which the archive doesn't hold: using the workflow's.",
+    ])
   })
 
   it('adds the modules in the study namespace, each with its own parameterisation', async () => {
