@@ -456,6 +456,7 @@ const removeFile = (fieldKey, filename) => {
   }
 }
 
+/** A deep copy without Vue's proxies that keeps Maps and Sets, so the import's trial store can change freely. */
 function deepToRaw(value) {
   const raw = toRaw(value)
   if (raw instanceof Map) {
@@ -471,10 +472,6 @@ function deepToRaw(value) {
     return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, deepToRaw(v)]))
   }
   return raw
-}
-
-const detachReactivity = (obj) => {
-  return deepToRaw(obj)
 }
 
 function initFormFromConfig(fields = []) {
@@ -647,9 +644,9 @@ const getInstanceArrayPayload = () => {
 }
 
 const createTemporaryStore = () => {
-  const availableModules = detachReactivity(libraryStore.availableModules)
-  const availableMath = detachReactivity(libraryStore.availableMath)
-  const availableCollections = detachReactivity(libraryStore.availableCollections)
+  const availableModules = deepToRaw(libraryStore.availableModules)
+  const availableMath = deepToRaw(libraryStore.availableMath)
+  const availableCollections = deepToRaw(libraryStore.availableCollections)
   const arriving = stagedFiles.value.mathFiles.map(({ filename }) => filename)
 
   for (const { filename, payload: configs } of stagedFiles.value.configFiles) {
