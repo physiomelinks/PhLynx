@@ -11,7 +11,7 @@
       @focus="isFocused = true"
       @blur="isFocused = false"
     />
-    <div v-if="!model && !isFocused" class="search-placeholder">
+    <div v-if="hint && !model && !isFocused" class="search-placeholder">
       <span>Type</span>
       <kbd>{{ shortcut }}</kbd>
       <span>to search</span>
@@ -22,8 +22,8 @@
 
 <script setup>
 /**
- * The search box the workspace and the docs share: a search icon, a hint naming the shortcut that focuses it while
- * it is empty, and a clear button once it has text. The unscoped styles below also style the result dropdowns the
+ * The app's search box: a search icon, a hint naming the shortcut that focuses it while it is empty (unless `hint`
+ * is false, for boxes with a placeholder instead), and a clear button once it has text. The unscoped styles below also style the result dropdowns the
  * views put beneath it.
  */
 import { ref } from 'vue'
@@ -37,6 +37,8 @@ defineProps({
   /** The key the hint names. */
   shortcut: { type: String, default: '/' },
   label: { type: String, default: 'Search' },
+  /** Whether to show the shortcut hint while the box is empty. */
+  hint: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['clear'])

@@ -43,16 +43,16 @@
         <TabPanel value="global">
           <section class="context-section context-section--global">
 
-            <IconField class="table-search-input" v-if="globalConstantRows.length > 0">
-              <InputIcon class="pi pi-search" />
-              <InputText
+            <div v-if="globalConstantRows.length > 0" class="table-search-input">
+              <SearchField
                 v-model="globalConstantSearch"
+                :hint="false"
+                label="Search constants"
                 placeholder="Search constants..."
                 size="small"
-                class="w-full"
+                @clear="clearSearch"
               />
-              <InputIcon v-if="globalConstantSearch" class="search-clear-input pi pi-times-circle" @click="clearSearch"/>
-            </IconField>
+            </div>
 
               <div v-if="globalConstantRows.length === 0" class="empty-hint">
                 No global constants defined yet.
@@ -104,16 +104,16 @@
           <section class="context-section context-section--params">
             <template v-if="selectedNode && !isMultipleSelected">
 
-              <IconField class="table-search-input" v-if="parameterRows.length > 0">
-                <InputIcon class="pi pi-search" />
-                <InputText
+              <div v-if="parameterRows.length > 0" class="table-search-input">
+                <SearchField
                   v-model="parameterSearch"
+                  :hint="false"
+                  label="Search parameters"
                   placeholder="Search parameters..."
                   size="small"
-                  class="w-full"
+                  @clear="clearSearch"
                 />
-                <InputIcon v-if="parameterSearch" class="search-clear-input pi pi-times-circle" @click="clearSearch"/>
-              </IconField>
+              </div>
 
               <div v-if="!parameterRowsNode" />
 
@@ -263,8 +263,7 @@ import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
 import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
-import InputIcon from 'primevue/inputicon'
-import IconField from 'primevue/iconfield'
+import SearchField from './SearchField.vue'
 
 import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
 import SimulationPanel from './simulation/SimulationPanel.vue'
@@ -308,6 +307,18 @@ const emit = defineEmits(['resize', 'open-inspection-module-dialog'])
 // Starts closed. It floats over the canvas, emitting its width (0 while closed) as
 // `resize` so the workspace can keep its search box and minimap clear of it.
 const isCollapsed = ref(true)
+
+/**
+ * The rows whose name or units contain a lower-case search term; every row for no term.
+ *
+ * @param {Array<{name: string, units?: string}>} rows
+ * @param {string} term
+ * @returns {Array<Object>}
+ */
+function filterByNameOrUnits(rows, term) {
+  if (!term) return rows
+  return rows.filter((row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term))
+}
 
 function clearSearch() {
   globalConstantSearch.value = ''
@@ -362,10 +373,7 @@ const newlyAddedNames = ref(new Set())
 
 const filteredGlobalConstantRows = computed(() => {
   const term = globalConstantSearch.value.trim().toLowerCase()
-  if (!term) return globalConstantRows.value
-  return globalConstantRows.value.filter(
-    (row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term)
-  )
+  return filterByNameOrUnits(globalConstantRows.value, term)
 })
 
 let hasInitialisedGlobalConstants = false
@@ -452,10 +460,7 @@ let lastWrittenVariables = null
 
 const filteredParameterRows = computed(() => {
   const term = parameterSearch.value.trim().toLowerCase()
-  if (!term) return parameterRows.value
-  return parameterRows.value.filter(
-    (row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term)
-  )
+  return filterByNameOrUnits(parameterRows.value, term)
 })
 
 watch(selectedNode, () => {

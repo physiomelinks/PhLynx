@@ -3,20 +3,14 @@
     <div class="toolbar-container">
       <div class="search-group">
         <div class="search-input-wrapper flex-1">
-          <IconField class="w-full">
-            <InputIcon class="pi pi-search" />
-            <InputText
-              v-model="searchQuery"
-              class="w-full"
-              size="small"
-              :placeholder="`Search by ${searchColumn}...`"
-            />
-            <InputIcon
-              v-if="searchQuery"
-              class="clear-search-btn pi pi-times-circle"
-              @click="searchQuery = ''"
-            />
-          </IconField>
+          <SearchField
+            v-model="searchQuery"
+            :hint="false"
+            :label="`Search by ${searchColumn}`"
+            size="small"
+            :placeholder="`Search by ${searchColumn}...`"
+            @clear="searchQuery = ''"
+          />
         </div>
         <Select
           v-model="searchColumn"
@@ -201,9 +195,8 @@ import { ref, reactive, computed, onUnmounted } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
+import SearchField from './SearchField.vue'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 
