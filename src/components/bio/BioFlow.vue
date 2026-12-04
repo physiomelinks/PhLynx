@@ -1779,7 +1779,7 @@ function skinMenu(id) {
           {
             label: 'Strength',
             icon: 'pi pi-circle',
-            items: [1, 0.75, 0.5, 0.25].map((opacity) => ({
+            items: OPACITIES.map((opacity) => ({
               label: `${opacity * 100}%`,
               icon: mark((current.opacity ?? 1) === opacity),
               command: () => setSkin(id, { ...current, opacity }),
@@ -2442,8 +2442,8 @@ async function reverseFlow(tubeId) {
   })
 }
 
-/** How solid an image can be drawn, from its menu. */
-const IMAGE_OPACITIES = [1, 0.75, 0.5, 0.25]
+/** How solid an image, or an area's skin, can be drawn, from its menu. */
+const OPACITIES = [1, 0.75, 0.5, 0.25]
 
 /**
  * Asks for a picture file and gives an image it, as one step. Called from a click, as a browser only opens its file
@@ -2476,7 +2476,7 @@ function imageMenu(piece) {
     {
       label: 'Opacity',
       icon: 'pi pi-sun',
-      items: IMAGE_OPACITIES.map((each) => ({
+      items: OPACITIES.map((each) => ({
         label: `${Math.round(each * 100)}%`,
         icon: each === opacity ? 'pi pi-check' : undefined,
         command: () => keepEdit(setImageOpacity(piecesStore.pieces, piece.id, each), 'bio-pieces-image-edit'),
