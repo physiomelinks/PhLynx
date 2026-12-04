@@ -2961,8 +2961,7 @@ async function handleSave(options) {
 async function saveInstance(options) {
   const keepOpen = options?.keepOpen === true
   // Commit any rename and editor change still in flight before reading state.
-  parameterTableRef.value?.flushPendingRenames()
-  await session.flushPendingChanges()
+  await flushEdits()
 
   // 1. Validate Instance Name
   if (!editableName.value || !editableName.value.trim()) {
