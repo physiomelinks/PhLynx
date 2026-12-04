@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest'
 
 import { normaliseConfig, restorePorts } from '../../../src/utils/config.js'
 import {
+  canBeOnlyPort,
   couplingConflicts,
   cycleMultiportType,
   isMultiport,
   multiplyFactor,
   multiportSummary,
   parseMultiport,
+  setOnlyOnePort,
   restorePortVariables,
   setMultiport,
   setPortVariables,
@@ -528,5 +530,23 @@ describe('port options round-trip through a config', () => {
     const module = normaliseConfig(entry)
     module.ports[0].multiportType = 'Sum'
     expect(restorePorts(module.ports).exit_ports[0]).not.toHaveProperty('multiply_factor')
+  })
+})
+
+describe('only_one_port', () => {
+  it('can be set on an unannotated entrance or general port, where CA reads it', () => {
+    expect(canBeOnlyPort({ portType: 'entrance_ports' })).toBe(true)
+    expect(canBeOnlyPort({ portType: 'general_ports' })).toBe(true)
+    expect(canBeOnlyPort({ portType: 'exit_ports' })).toBe(false)
+    expect(canBeOnlyPort({ portType: 'general_ports', annotation: { subject: 's' } })).toBe(false)
+  })
+
+  it('is set as true and cleared by leaving the key out, and survives a config round trip', () => {
+    const port = { portType: 'entrance_ports', label: 'NS', variables: ['a'], multiportType: 'None' }
+    setOnlyOnePort(port, true)
+    expect(port.onlyOnePort).toBe(true)
+    expect(restorePorts([port]).entrance_ports[0].only_one_port).toBe(true)
+    setOnlyOnePort(port, false)
+    expect(port).not.toHaveProperty('onlyOnePort')
   })
 })

@@ -637,7 +637,7 @@
     :target-node="edgeDialogTargetNode"
     :active-edge="edgeDialogActiveEdge"
     :subgraph="edgeDialogSubgraph"
-    :ordinals="edgeDialogOrdinals"
+    :preceding-inputs="edgeDialogPrecedingInputs"
     @confirm="onEdgeConnectionConfirm"
   />
 </template>
@@ -801,7 +801,7 @@ import {
   PANEL_RESIZE_HANDLE_WIDTH,
   PHLYNX_PROJECT_VERSION,
 } from '../utils/constants'
-import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
+import { edgeHeldPorts, precedingInputs, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parseParameters } from '../utils/import'
 import { applyParameterValues, applyParametersToNodes, globalParameters, skippedParametersMessage } from '../utils/parameters'
@@ -1090,7 +1090,7 @@ const edgeDialogSourceNode = ref({})
 const edgeDialogTargetNode = ref({})
 const edgeDialogActiveEdge = ref({})
 const edgeDialogSubgraph = ref(new Map())
-const edgeDialogOrdinals = ref({ sourceIndex: 0, targetIndex: 0 })
+const edgeDialogPrecedingInputs = ref([])
 const importDialogRef = ref(null)
 
 const currentEditingNode = ref({
@@ -2077,7 +2077,9 @@ function onEdgeDoubleClick({ edge }) {
   if (!sourceNode || !targetNode) return
 
   edgeDialogSubgraph.value = buildEdgeSubgraph(edge)
-  edgeDialogOrdinals.value = edgeOrdinals(edge, edges.value)
+  edgeDialogPrecedingInputs.value = detachReactivity(
+    precedingInputs(edge.target, edges.value, (id) => findNode(id)?.data?.ports, edge.id)
+  )
   edgeDialogSourceNode.value = detachReactivity(sourceNode)
   edgeDialogTargetNode.value = detachReactivity(targetNode)
   edgeDialogActiveEdge.value = detachReactivity(edge)
@@ -2476,7 +2478,7 @@ async function onExportConfirm(fileName, handle) {
 /**
  * Recomputes port-label couplings for edges that have none — e.g. files saved
  * before couplings were introduced, or where edge data was lost on serialisation.
- * Uses the same ordinal-index logic as the live onConnect handler so results
+ * Uses the same rule as the live onConnect handler (see resolvePortCouplings), so results
  * are identical to a freshly drawn connection. Might not need in future.
  */
 function recomputeMissingCouplings() {
@@ -2491,10 +2493,6 @@ function recomputeMissingCouplings() {
     }))
   }
 
-  // Track inbound/outbound ordinal counts per node, matching buildEdges semantics.
-  const sourceOutCount = new Map()
-  const targetInCount = new Map()
-
   for (const edge of edges.value) {
     if (edge.data?.couplings?.length) continue // already has valid couplings
 
@@ -2502,22 +2500,16 @@ function recomputeMissingCouplings() {
     const targetNode = nodeMap.get(edge.target)
     if (!sourceNode || !targetNode) continue
 
-    const sourceIndex = sourceOutCount.get(edge.source) ?? 0
-    const targetIndex = targetInCount.get(edge.target) ?? 0
-
-    const couplings = resolvePortCouplings(
-      sourceNode.data.ports ?? [],
-      targetNode.data.ports ?? [],
-      sourceIndex,
-      targetIndex
-    )
+    const sourcePorts = sourceNode.data.ports ?? []
+    const targetPorts = targetNode.data.ports ?? []
+    const couplings = resolvePortCouplings(sourcePorts, targetPorts, {
+      held: edgeHeldPorts(edge.source, sourcePorts, edge.target, targetPorts, edges.value, edge.id),
+      precedingInputs: precedingInputs(edge.target, edges.value, (id) => nodeMap.get(id)?.data?.ports, edge.id),
+    })
 
     if (couplings.length) {
       edge.data = { ...edge.data, couplings }
     }
-
-    sourceOutCount.set(edge.source, sourceIndex + 1)
-    targetInCount.set(edge.target, targetIndex + 1)
   }
 }
 

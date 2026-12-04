@@ -9,7 +9,7 @@ import { linkCouplings } from '../services/bioView/links'
 import { useCouplingContext } from './useCouplingContext'
 import { FLOW_IDS } from '../utils/constants'
 import { facingSides, nodeRect } from '../utils/edgeGeometry'
-import { resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
+import { edgeHeldPorts, precedingInputs, resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
 import { freeHandle, getHandleId, getHandleUidFromHandleId } from '../utils/handles'
 import { detachReactivity } from '../utils/reactivity'
 import { notify } from '../utils/notify'
@@ -96,8 +96,8 @@ export function useConnect({
   }
 
   /**
-   * The couplings an edge from one node to another gets: by label, picking each label's slot by how many edges
-   * the nodes already have (see resolvePortCouplings), and, between annotated nodes, the matcher's, with the ports
+   * The couplings an edge from one node to another gets: by label, each label's slots picked past those the other
+   * edges hold, as CA would (see resolvePortCouplings), and, between annotated nodes, the matcher's, with the ports
    * those add. Annotated ports never couple by label. The matcher is awaited first, so the slots and ports are
    * read as they are once it settles.
    *
@@ -111,13 +111,15 @@ export function useConnect({
     const source = findNode(sourceNode.id) ?? sourceNode
     const target = findNode(targetNode.id) ?? targetNode
     const joined = otherEdges ?? edges.value
-    // The Nth edge out of the source and into the target, as in out_modules / inp_modules.
-    const sourceIndex = joined.filter((e) => e.source === source.id).length
-    const targetIndex = joined.filter((e) => e.target === target.id).length
     const addedPorts = annotated?.addedPorts ?? new Map()
     // With the annotated ports this edge adds, which hide a node's manual ones.
     const portsOf = (node) => [...(node.data?.ports ?? []), ...(addedPorts.get(node.id) ?? [])]
-    const couplings = resolvePortCouplings(portsOf(source), portsOf(target), sourceIndex, targetIndex)
+    const sourcePorts = portsOf(source)
+    const targetPorts = portsOf(target)
+    // The new edge isn't among them yet: every edge given is another's, and comes before it.
+    const held = edgeHeldPorts(source.id, sourcePorts, target.id, targetPorts, joined, null)
+    const inputs = precedingInputs(target.id, joined, (id) => findNode(id)?.data?.ports)
+    const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs: inputs })
     if (annotated) couplings.push(...annotated.couplings)
     return { couplings, addedPorts }
   }
@@ -151,7 +153,10 @@ export function useConnect({
     const none = { couplings: [], addedPorts: new Map() }
     const byLink = !!link && mode === 'labels' && !(isAnnotatedNode(first) && isAnnotatedNode(second))
     const given = byLink
-      ? { couplings: linkCouplings(nodeEnd(first), nodeEnd(second), link, edges.value), addedPorts: new Map() }
+      ? {
+          couplings: linkCouplings(nodeEnd(first), nodeEnd(second), link, edges.value, (id) => findNode(id)?.data?.ports),
+          addedPorts: new Map(),
+        }
       : mode === 'labels'
         ? await couplingsFor(first, second)
         : none

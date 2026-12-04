@@ -266,8 +266,8 @@ const props = defineProps({
   targetNode: { type: Object, required: true },
   activeEdge: { type: Object, required: true },
   subgraph: { type: Map, required: true },
-  /** The active edge's ordinal indices (see edgeOrdinals), which pick its single-connection slots. */
-  ordinals: { type: Object, default: () => ({ sourceIndex: 0, targetIndex: 0 }) },
+  /** The ports of the target's inputs before the active edge (see precedingInputs), which order its entrance slots. */
+  precedingInputs: { type: Array, default: () => [] },
 })
 
 const CANVAS_PAD_X = 14

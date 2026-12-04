@@ -9,7 +9,7 @@ import { loadToyNodes } from '../services/annotations/toyNodes.js'
 const port = (label, variables, multiportType = 'None') => ({ label, portType: 'general_ports', variables, multiportType })
 
 /** Opens the dialog's state on an edge from a node with the source ports to one with the target ports. */
-function open(sourcePorts, targetPorts, { couplings = [], ordinals } = {}) {
+function open(sourcePorts, targetPorts, { couplings = [], precedingInputs } = {}) {
   const edge = { id: 's--t', source: 's', target: 't', data: { couplings } }
   const state = useEdgeCouplings(
     {
@@ -17,7 +17,7 @@ function open(sourcePorts, targetPorts, { couplings = [], ordinals } = {}) {
       targetNode: { id: 't', data: { ports: targetPorts } },
       activeEdge: edge,
       subgraph: new Map([[edge.id, edge]]),
-      ordinals,
+      precedingInputs,
     },
     vi.fn()
   )
@@ -37,10 +37,30 @@ describe('useEdgeCouplings', () => {
     expect(pairs()).toEqual(resolvePortCouplings([sum], pump).map((c) => [c.sourcePort.variables[0], c.targetPort.variables[0]]))
   })
 
-  it("picks single-connection slots by the edge's ordinal indices", () => {
-    const single = [port('p', ['a']), port('p', ['b'])]
-    const { pairs } = open([port('p', ['x'])], single, { ordinals: { sourceIndex: 0, targetIndex: 1 } })
+  it("gives the target's entrance slots of a label to its inputs in order", () => {
+    const entrances = [port('p', ['a']), port('p', ['b'])].map((p) => ({ ...p, portType: 'entrance_ports' }))
+    const earlier = [{ ...port('p', ['w']), portType: 'exit_ports' }]
+    const { pairs } = open([port('p', ['x'])], entrances, { precedingInputs: [earlier] })
     expect(pairs()).toEqual([['x', 'b']])
+  })
+
+  it('leaves a general port free for the edge out of it while another edge comes into it (#701)', () => {
+    // W -> X -> Y through X's one general port: the dialog on X -> Y keeps its coupling.
+    const x = port('p', ['x'])
+    const into = { id: 'w--s', source: 'w', target: 's', data: { couplings: [{ sourcePort: port('p', ['w']), targetPort: x }] } }
+    const edge = { id: 's--t', source: 's', target: 't', data: { couplings: [] } }
+    const state = useEdgeCouplings(
+      {
+        sourceNode: { id: 's', data: { ports: [x] } },
+        targetNode: { id: 't', data: { ports: [port('p', ['y'])] } },
+        activeEdge: edge,
+        subgraph: new Map([[edge.id, edge], [into.id, into]]),
+      },
+      vi.fn()
+    )
+    state.initLocalState()
+    expect(state.takenElsewhereUids.value.size).toBe(0)
+    expect(state.localCouplings.value).toHaveLength(1)
   })
 
   it('follows port edits, leaving out ports with different numbers of variables', () => {
