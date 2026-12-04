@@ -8,8 +8,8 @@ import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
 
 /**
- * Builds an instance's variables from its math analysis, keeping the module's configured values
- * and filling the rest from the values taken out of its math.
+ * Builds an instance's variables from its math analysis. The module's configured rows keep its values, a blank one
+ * staying blank to be reported missing; only rows the module doesn't list take the values taken out of its math.
  *
  * @param {Object} moduleData
  * @param {Object|null} mathAnalysis
@@ -17,20 +17,14 @@ import { findModule } from '../../utils/namespaces'
  * @returns {Array} Parameter rows.
  */
 function resolveInstanceVariables(moduleData, mathAnalysis, mathDefaults) {
-  // A module's blank value means none was configured, so the math's default should fill it.
-  const templateRows = (moduleData.variables ?? []).map((variable) =>
-    isBlank(variable.value) ? { ...variable, value: null } : variable
-  )
-  if (mathAnalysis) {
-    return reconcileRows(mathAnalysis, templateRows, {
-      portVariables: getPortVariables(moduleData.ports),
-      defaults: mathDefaults,
-    })
-  }
-  return templateRows.map((variable) => ({
-    ...variable,
-    value: variable.value ?? mathDefaults.get(variable.name) ?? null,
-  }))
+  const moduleRows = moduleData.variables ?? []
+  if (!mathAnalysis) return moduleRows.map((variable) => ({ ...variable }))
+  // reconcileRows fills only rows with no value (null), so a blank module row is passed as ''.
+  const templateRows = moduleRows.map((variable) => (isBlank(variable.value) ? { ...variable, value: '' } : variable))
+  return reconcileRows(mathAnalysis, templateRows, {
+    portVariables: getPortVariables(moduleData.ports),
+    defaults: mathDefaults,
+  })
 }
 
 export function buildInstance(
