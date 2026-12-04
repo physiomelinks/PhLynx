@@ -31,6 +31,17 @@ export const isInspectionNodeId = (nodeId) => typeof nodeId === 'string' && node
 export const readInspectionOutputId = (nodeId) => (isInspectionNodeId(nodeId) ? nodeId.slice(INSPECTION_NODE_PREFIX.length) : null)
 
 /**
+ * The instance part of a plotted variable's label: the inspection modules, the instance's name, or 'missing
+ * instance' once it has gone.
+ *
+ * @param {string} nodeId
+ * @param {Map<string, Object>} nodesById
+ * @returns {string}
+ */
+export const componentLabelOf = (nodeId, nodesById) =>
+  isInspectionNodeId(nodeId) ? INSPECTION_COMPONENT : nodesById.get(nodeId)?.data?.name ?? 'missing instance'
+
+/**
  * Gets the inspection module a plotted variable's node id stands for.
  *
  * @param {string} nodeId

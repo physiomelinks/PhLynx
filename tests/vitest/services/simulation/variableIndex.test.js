@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVariableIndex, describeEntry, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
+import { buildVariableIndex, componentLabelOf, describeEntry, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
 
 const NODES = [
   {
@@ -123,5 +123,14 @@ describe('describeEntry', () => {
     expect(describeEntry({ inScope: true, equivalents: [] })).toBeNull()
     expect(describeEntry({ inScope: false, equivalents: ['b/x', 'c/x'] })).toBe('Not in the last run · ≡ b/x, c/x')
     expect(describeEntry({ inScope: true, equivalents: [] }, ['On Plot 1'])).toBe('On Plot 1')
+  })
+})
+
+describe('componentLabelOf', () => {
+  it('names the instance, the inspection modules, or a missing instance', () => {
+    const nodesById = new Map([['a', { id: 'a', data: { name: 'heart' } }]])
+    expect(componentLabelOf('a', nodesById)).toBe('heart')
+    expect(componentLabelOf('gone', nodesById)).toBe('missing instance')
+    expect(componentLabelOf('inspection:x', nodesById)).toBe('inspection_modules')
   })
 })

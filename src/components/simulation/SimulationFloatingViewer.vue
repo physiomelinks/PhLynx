@@ -277,7 +277,7 @@ import { useSliderReruns } from '../../composables/useSliderReruns'
 import { useTrackRun } from '../../composables/useTrackRun'
 import { addPlot, plotVariable, removePlotSelection, resolveGroups } from '../../services/simulation/plotSelections'
 import { MAX_TRACKED_RUNS } from '../../services/simulation/trackedRuns'
-import { INSPECTION_COMPONENT, buildVariableIndex, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
@@ -402,8 +402,8 @@ const variableIndex = computed(() =>
   })
 )
 const shownSelections = computed(() => (settingsStore.plotConfig?.selections ?? []).filter((selection) => selection.groupId === plotId.value))
-const nodeName = (nodeId) =>
-  isInspectionNodeId(nodeId) ? INSPECTION_COMPONENT : props.nodes.find((node) => node.id === nodeId)?.data?.name ?? 'missing instance'
+const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
+const nodeName = (nodeId) => componentLabelOf(nodeId, nodesById.value)
 
 // Whether the editor's search is open: as it opens on an empty plot, or when asked for.
 const isAddingVariable = ref(false)

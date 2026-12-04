@@ -184,7 +184,7 @@ import {
   setPlotXAxis,
 } from '../../services/simulation/plotSelections'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
-import { INSPECTION_COMPONENT, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { componentLabelOf, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 
 const targetPlotId = defineModel('targetPlotId', { type: String, default: null })
@@ -227,11 +227,10 @@ const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, nod
  * @returns {Object}
  */
 function describeSelection(selection) {
-  const node = nodesById.value.get(selection.nodeId)
   const isInspection = isInspectionNodeId(selection.nodeId)
   const inScope = isInspection || !props.scopeNodeIds || props.scopeNodeIds.includes(selection.nodeId)
   const slot = props.seriesSlots.get(selection.key)
-  const componentLabel = isInspection ? INSPECTION_COMPONENT : node?.data?.name ?? 'missing instance'
+  const componentLabel = componentLabelOf(selection.nodeId, nodesById.value)
   return {
     ...selection,
     componentLabel,
@@ -249,7 +248,7 @@ function describeSelection(selection) {
  */
 function describeXAxis(xAxis) {
   if (!xAxis) return null
-  const componentLabel = isInspectionNodeId(xAxis.nodeId) ? INSPECTION_COMPONENT : nodesById.value.get(xAxis.nodeId)?.data?.name ?? 'missing instance'
+  const componentLabel = componentLabelOf(xAxis.nodeId, nodesById.value)
   return { ...xAxis, componentLabel, label: `${componentLabel}/${xAxis.variableName}` }
 }
 
