@@ -62,6 +62,7 @@ import { buildVariableIndex } from '../services/simulation/variableIndex'
 import { useLibraryStore } from '../stores/libraryStore'
 import { findIgnoredSettings, useProtocolStore } from '../stores/protocolStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+import { variableRowOf } from '../utils/variables'
 
 const visible = defineModel({ type: Boolean, default: false })
 
@@ -106,7 +107,7 @@ const errorCount = computed(() => {
  * @returns {Object|undefined}
  */
 function findRow(entry) {
-  return props.nodes.find((node) => node.id === entry.nodeId)?.data?.variables?.find((row) => row.name === entry.rowName)
+  return variableRowOf(props.nodes.find((node) => node.id === entry.nodeId), entry.rowName)
 }
 
 /**

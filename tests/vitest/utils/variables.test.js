@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  variableRowOf,
   findImplicitVariables,
   findVoiNames,
   getLinkedUnitRows,
@@ -159,5 +160,15 @@ describe('inferType', () => {
 
   it('makes a variable named t a constant when it isn’t the VoI', () => {
     expect(inferType('t', roles)).toBe('constant')
+  })
+})
+
+describe('variableRowOf', () => {
+  it('finds a node’s row by name, and nothing for a missing node or row', () => {
+    const node = { data: { variables: [{ name: 'k' }, { name: 'v' }] } }
+    expect(variableRowOf(node, 'v')).toEqual({ name: 'v' })
+    expect(variableRowOf(node, 'x')).toBeUndefined()
+    expect(variableRowOf(undefined, 'v')).toBeUndefined()
+    expect(variableRowOf({ data: {} }, 'v')).toBeUndefined()
   })
 })

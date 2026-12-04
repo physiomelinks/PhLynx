@@ -1,6 +1,15 @@
 import { cleanName } from './identifiers'
 import { TIME_NAMES, TIME_UNITS, ACCESS, NO_ACCESS } from './constants'
 
+/**
+ * Finds a node's variable row by name.
+ *
+ * @param {Object|null|undefined} node - A workspace node.
+ * @param {string} name
+ * @returns {Object|undefined}
+ */
+export const variableRowOf = (node, name) => node?.data?.variables?.find((row) => row.name === name)
+
 export function isEditableVariableType(variableType) {
   return variableType !== 'variable' && variableType !== 'boundary_condition'
 }

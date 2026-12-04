@@ -183,6 +183,7 @@ import { useLibraryStore } from '../../stores/libraryStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { FLOW_IDS } from '../../utils/constants'
+import { variableRowOf } from '../../utils/variables'
 
 const props = defineProps({
   // Every node in the workspace: any of their parameters can be swept.
@@ -321,7 +322,7 @@ async function startAdding(target = 'sweep') {
  */
 function sweepEntry(entry) {
   const node = props.nodes.find((candidate) => candidate.id === entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   if (pickingFor.value === 'family') update({ family: createFamily(node, row, libraryStore.getGlobalConstant) })
   else {

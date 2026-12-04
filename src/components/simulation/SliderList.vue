@@ -171,6 +171,7 @@ import { useProtocolStore } from '../../stores/protocolStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { FLOW_IDS } from '../../utils/constants'
+import { variableRowOf } from '../../utils/variables'
 
 // The slider moves over whole positions across the range, since its fractional steps are unreliable.
 const POSITIONS = 1000
@@ -253,7 +254,7 @@ const isOff = (slider) => protocolStore.areSlidersOff || slider.isSwept
 const resolved = computed(() =>
   definitions.value.map((definition) => {
     const node = nodesById.value.get(definition.nodeId)
-    const row = node?.data?.variables?.find((candidate) => candidate.name === definition.parameterName)
+    const row = variableRowOf(node, definition.parameterName)
     const isGlobal = definition.type === 'global_constant'
     return {
       definition,
@@ -342,7 +343,7 @@ function describeSlidable(entry) {
  */
 function addSlider(entry) {
   const node = nodesById.value.get(entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   const definition = createSliderDefinition(node, row, libraryStore.getGlobalConstant)
   const valueKey = sliderValueKey(definition)
@@ -505,7 +506,7 @@ function sweepButtonLabel(slider) {
  * @returns {Object|null}
  */
 function sweepOfSlider(slider) {
-  const row = slider.node?.data?.variables?.find((candidate) => candidate.name === slider.parameterName)
+  const row = variableRowOf(slider.node, slider.parameterName)
   if (!row) return null
   const built = createSweep(slider.node, row, libraryStore.getGlobalConstant)
   return slider.hasRange ? { ...built, from: slider.min, to: slider.max } : built
@@ -518,7 +519,7 @@ function sweepOfSlider(slider) {
  * @returns {Object|null}
  */
 function familyOfSlider(slider) {
-  const row = slider.node?.data?.variables?.find((candidate) => candidate.name === slider.parameterName)
+  const row = variableRowOf(slider.node, slider.parameterName)
   if (!row) return null
   const family = createFamily(slider.node, row, libraryStore.getGlobalConstant)
   if (!slider.hasRange) return family

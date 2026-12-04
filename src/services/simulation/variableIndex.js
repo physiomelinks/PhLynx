@@ -5,6 +5,7 @@
 import { isPlottableRow } from './plotSelections'
 import { isSlidableRow } from './parameterSliders'
 import { globalKey, variableKey } from '../../utils/variableKeys'
+import { variableRowOf } from '../../utils/variables'
 
 // The component global constants are flattened into, which names them in a path.
 export const GLOBAL_COMPONENT = 'global_parameters'
@@ -71,7 +72,7 @@ export function resolvePlotTarget(entry, nodes, inspectionModules = []) {
   const module = findInspectionModule(entry.nodeId, inspectionModules)
   if (module) return inspectionPlotTarget(module)
   const node = nodes.find((candidate) => candidate.id === entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   return node && row ? { node, row } : null
 }
 

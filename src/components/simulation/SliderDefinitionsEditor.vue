@@ -86,6 +86,7 @@ import InlineText from './InlineText.vue'
 import AddFromSearch from './AddFromSearch.vue'
 import { createSliderDefinition, isSlidableRow, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
+import { variableRowOf } from '../../utils/variables'
 
 // A slider moves smoothly across its range, so no step is asked for.
 const FIELDS = ['min', 'default', 'max']
@@ -128,7 +129,7 @@ const rows = computed(() => {
     }
     const isGlobal = definition.type === 'global_constant'
     const node = nodesById.value.get(definition.nodeId)
-    const row = node?.data?.variables?.find((candidate) => candidate.name === definition.parameterName)
+    const row = variableRowOf(node, definition.parameterName)
     byValue.set(valueKey, {
       ...definition,
       valueKey,
@@ -148,7 +149,7 @@ const rows = computed(() => {
  */
 function addDefinition(entry) {
   const node = nodesById.value.get(entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   emit('update:scanConfig', putSlider(props.scanConfig, createSliderDefinition(node, row, props.getGlobalConstant)))
   isAdding.value = false

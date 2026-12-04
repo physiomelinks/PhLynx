@@ -4,6 +4,7 @@
  */
 
 import { variableKey } from '../../utils/variableKeys'
+import { variableRowOf } from '../../utils/variables'
 
 // The plots the results views make of their own. Inspection modules belong to no instance or plot group, so their
 // outputs make a plot of their own; so do the values a protocol sets, shown after the results when asked for; and
@@ -219,7 +220,7 @@ export function resolvePlotConfig(plotConfig, nodes) {
   const nodesById = new Map((nodes || []).map((node) => [node.id, node]))
   const resolve = (reference) => {
     const node = nodesById.get(reference.nodeId)
-    const row = node?.data?.variables?.find((variable) => variable.name === reference.variableName)
+    const row = variableRowOf(node, reference.variableName)
     return node?.data?.name && isPlottableRow(row) ? { node, row } : null
   }
 
