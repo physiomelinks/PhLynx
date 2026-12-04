@@ -837,8 +837,6 @@ function targetAt(point, options) {
   return site ? { site } : null
 }
 
-/** Names a node for a prompt. */
-
 /** Where the drag is, in flow coordinates, for the label that follows it. */
 const pointer = ref(null)
 
