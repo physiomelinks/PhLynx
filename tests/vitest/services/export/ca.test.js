@@ -15,6 +15,10 @@ const { useLibraryStore } = await import('../../../../src/stores/libraryStore.js
 const { buildInstance } = await import('../../../../src/services/import/buildWorkflow.js')
 
 const BG_MATH_REF = 'BG_modules.cellml:vp_simple_type'
+// An edge's data with a labelled coupling, which CA export needs on every edge; the nodes need not have its port.
+const COUPLED = {
+  couplings: [{ sourcePort: { portType: 'general_ports', label: 'u', variables: ['u'] }, targetPort: { portType: 'general_ports', label: 'u', variables: ['u'] } }],
+}
 const BG_MODULE_REF = 'arterial_simple:vp'
 
 /**
@@ -215,6 +219,44 @@ describe('generateExportZip', () => {
     expect(files['heart_obs_data.json']).toBe('{"protocol_info": {"pre_times": [0], "sim_times": [[1]]}}\n')
   })
 
+  it('refuses an edge that couples no ports, which CA would pair or refuse itself', async () => {
+    const nodes = [nodeWith('a', []), nodeWith('b', [])]
+    const message = 'Connections that couple no ports: a → b. Pair their ports in the connection dialog or remove them.'
+    expect(findCaExportBlocker(nodes, [{ id: 'e', source: 'a', target: 'b', data: { couplings: [] } }], library)).toBe(message)
+  })
+
+  it('refuses a single-connection port two edges couple in the same role, in CA\'s words', () => {
+    const out = { portType: 'exit_ports', label: 'ctrl', variables: ['u'], multiportType: 'None' }
+    const into = { portType: 'entrance_ports', label: 'ctrl', variables: ['u'], multiportType: 'None' }
+    const nodes = [nodeWith('c', []), nodeWith('v1', []), nodeWith('v2', [])]
+    nodes[0].data.ports = [out]
+    nodes[1].data.ports = [into]
+    nodes[2].data.ports = [into]
+    const edges = ['v1', 'v2'].map((target) => ({ id: target, source: 'c', target, data: { couplings: [{ sourcePort: out, targetPort: into }] } }))
+    expect(findCaExportBlocker(nodes, edges, library)).toBe(
+      'module c has a single port ctrl, connected to multiple ports (v1, v2). ' +
+        'Should it have a multiport:True entry in the module_config.json file?'
+    )
+    expect(findCaExportBlocker(nodes, edges.slice(0, 1), library)).toBeNull()
+  })
+
+  it('lists connections so CA gives each the slots its couplings use', async () => {
+    const vessel = (portType, n) => ({ portType, label: 'vessel_port', variables: [`v${n}`, `u${n}`], multiportType: 'None' })
+    const [s0, s1] = [vessel('exit_ports', 0), vessel('exit_ports', 1)]
+    const into = vessel('entrance_ports', '')
+    const nodes = [nodeWith('s', []), nodeWith('a', []), nodeWith('b', [])]
+    nodes[0].data.ports = [s0, s1]
+    nodes[1].data.ports = [into]
+    nodes[2].data.ports = [into]
+    // Drawn b first, though a holds the first exit slot.
+    const edges = [
+      { id: 'sb', source: 's', target: 'b', data: { couplings: [{ sourcePort: s1, targetPort: into }] } },
+      { id: 'sa', source: 's', target: 'a', data: { couplings: [{ sourcePort: s0, targetPort: into }] } },
+    ]
+    const rows = JSON.parse((await readZip(await generateExportZip('heart', nodes, edges, library)))['heart_module_array.json'])
+    expect(rows[0].out_instances).toEqual(['a', 'b'])
+  })
+
   it('refuses couplings made by annotations, naming their edges', async () => {
     const annotated = {
       portType: 'general_ports',
@@ -275,7 +317,7 @@ describe('generateExportZip', () => {
     library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
     const nodes = [nodeWith('a', []), nodeWith('b', [])]
     nodes[1].data.parameterisation = 'vp_calibrated'
-    const edges = [{ id: 'e', source: 'a', target: 'b' }]
+    const edges = [{ id: 'e', source: 'a', target: 'b', data: COUPLED }]
     const files = await readZip(await generateExportZip('heart', nodes, edges, library))
     expect(files['heart_module_array.json']).toBe(
       [
@@ -566,7 +608,7 @@ describe('generateExportZip', () => {
       ]),
       nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', value: '2e-8' }]),
     ]
-    const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: { couplings: [] } }]
+    const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: COUPLED }]
     const files = await readZip(await generateExportZip('small', nodes, edges, library))
     const dir = '../../fixtures/ca_export'
     await expect(files['small_parameters.json']).toMatchFileSnapshot(`${dir}/small_parameters.json`)
@@ -788,7 +830,7 @@ describe('generateExportZip', () => {
       library.addModule({ moduleRef: BG_MODULE_REF, mathRef: BG_MATH_REF, ports: [], variables: [{ name: 'C', units: 'm3_per_J', access: null, type: 'constant' }] })
       library.addModule({ moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] })
       const heart = dropped('heart', 'heart:simple')
-      const edges = [{ source: 'heart', target: 'A' }, { source: 'A', target: 'B' }, { source: 'B', target: 'heart' }]
+      const edges = [['heart', 'A'], ['A', 'B'], ['B', 'heart']].map(([source, target]) => ({ source, target, data: COUPLED }))
       const { config, subtypes } = await exportNodes([heart, dropped('A'), dropped('B')], edges)
       expect(config.map((entry) => `${entry.module_type}:${entry.module_subtype}`)).toEqual(['heart:simple', 'arterial_simple:vp'])
       expect(subtypes).toEqual({ heart: 'simple', A: 'vp', B: 'vp' })

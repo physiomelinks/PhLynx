@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   prepareLayout: vi.fn(),
   useWorkflowLayout: vi.fn(),
   buildWorkflowGraph: vi.fn(),
+  reportImportProblems: vi.fn(),
   notify: { info: vi.fn(), error: vi.fn() },
   store: {
     assignGlobalConstant: vi.fn(),
@@ -38,7 +39,10 @@ vi.mock('../../../src/composables/useWorkflowLayout', () => ({
     return { prepareLayout: mocks.prepareLayout }
   },
 }))
-vi.mock('../../../src/services/import/buildWorkflow', () => ({ buildWorkflowGraph: mocks.buildWorkflowGraph }))
+vi.mock('../../../src/services/import/buildWorkflow', () => ({
+  buildWorkflowGraph: mocks.buildWorkflowGraph,
+  reportImportProblems: mocks.reportImportProblems,
+}))
 
 import { useLoadFromCellML } from '../../../src/composables/useLoadFromCellml.js'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
@@ -52,7 +56,17 @@ describe('useLoadFromCellML', () => {
     mocks.order.length = 0
     mocks.clearWorkspace.mockResolvedValue(undefined)
     mocks.prepareLayout.mockResolvedValue(undefined)
-    mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [{ id: 'e1' }] })
+    mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [{ id: 'e1' }], problems: [] })
+  })
+
+  it('reports the connection problems the graph build found, once the graph is laid out', async () => {
+    const problems = ['the output module of z is not defined']
+    mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [], problems })
+    const { loadFromCellML } = useLoadFromCellML()
+
+    await loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'x.cellml')
+
+    expect(mocks.reportImportProblems).toHaveBeenCalledWith(problems)
   })
 
   it('notifies and stops without clearing the workspace when there are no edges', async () => {
