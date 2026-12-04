@@ -95,6 +95,23 @@ describe('useModuleConfigPrompt', () => {
     expect(await result).toBeNull()
   })
 
+  it('asks directly for the instance editor, naming the module it no longer matches', async () => {
+    const answer = prompt.promptModuleConfig(
+      { moduleRef: 'decay:new', matchRef: 'decay:base', otherCount: 2, canUpdate: false },
+      'a'
+    )
+    expect(prompt.configPrompt.value).toEqual({
+      visible: true,
+      moduleRef: 'decay:new',
+      matchRef: 'decay:base',
+      otherCount: 2,
+      canUpdate: false,
+      newRef: 'decay:a',
+    })
+    prompt.resolveConfigPrompt({ action: 'new', moduleRef: 'decay:a' })
+    expect(await answer).toEqual({ action: 'new', moduleRef: 'decay:a' })
+  })
+
   it('asks nothing for ports that keep their config', async () => {
     const ports = MODULE.ports.map((port) => ({ ...port, _uid: 'a_1' }))
     expect(await prompt.resolvePortEdits([edit('a', ports), edit('b', MODULE.ports)], nodes)).toEqual(new Map())

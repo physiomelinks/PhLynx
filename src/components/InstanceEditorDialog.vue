@@ -652,6 +652,8 @@ import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
 import { useEditorCloseGuard } from '../composables/useEditorCloseGuard'
+import { useModuleConfigPrompt } from '../composables/useModuleConfigPrompt'
+import { usePromptState } from '../composables/usePromptState'
 import { useLiveCelldlConvert } from '../composables/useLiveCelldlConvert'
 
 import { isInitialisable } from '../services/math/variableKinds'
@@ -676,7 +678,7 @@ import { editSidecar, renameSidecar } from '../services/annotations/sidecarEdit'
 import { resolveBoundaryValuesOrNull, storeOptions } from '../services/export/boundaryValues'
 import { confirmPortEditDrives } from '../services/drivenStoreQuestions'
 import { spreadConfig } from '../services/configSpread'
-import { isSoleOwnConfig, newConfigRef } from '../services/configOwnership'
+import { isSoleOwnConfig } from '../services/configOwnership'
 import { isModuleConfig } from '../services/moduleConfig'
 import {
   appendPlot,
@@ -1786,13 +1788,11 @@ async function applyParameterSet(paramRef) {
 }
 
 /** The prompt a save of changed values on a shared parameter set shows (ParameterSetSaveDialog). */
-const setPrompt = ref({ visible: false, paramRef: '', isOwn: false, ownerName: '', newRef: '', otherCount: 0, changes: [] })
-let setPromptResolver = null
-
-function resolveSetPrompt(choice) {
-  setPromptResolver?.(choice)
-  setPromptResolver = null
-}
+const {
+  state: setPrompt,
+  ask: askSetPrompt,
+  resolve: resolveSetPrompt,
+} = usePromptState({ paramRef: '', isOwn: false, ownerName: '', newRef: '', otherCount: 0, changes: [] })
 
 /**
  * Asks what a save does to the parameter set the instance shares with others (an imported set, one another instance
@@ -1815,18 +1815,13 @@ async function resolveParameterSet(mathRef) {
 
   const isOwn = isOwnInstanceSet(set, props.id)
   const owner = isInstanceSet(set) ? nodes.value.find((other) => other.id === set.source.nodeId) : null
-  resolveSetPrompt(null)
-  setPrompt.value = {
-    visible: true,
+  const choice = await askSetPrompt({
     paramRef,
     isOwn,
     ownerName: isInstanceSet(set) && !isOwn ? (owner?.data?.name ?? 'another instance') : '',
     newRef: defaultParameters.instanceSetRef(mathRef, editableName.value),
     otherCount: users.length,
     changes: planSharedSetUpdate(nodes.value, target, entries).changes,
-  }
-  const choice = await new Promise((resolve) => {
-    setPromptResolver = resolve
   })
   return choice ?? false
 }
@@ -2358,8 +2353,11 @@ async function handleCancel() {
 }
 
 // ── Save As ──────────────────────────────────────────────────────────────────
-const saveAs = ref({ visible: false, message: '', initialName: '', file: USER_MODULES_FILE, isTaken: isComponentNameTaken })
-let saveAsResolver = null
+const {
+  state: saveAs,
+  ask: askSaveAs,
+  resolve: resolveSaveAs,
+} = usePromptState({ message: '', initialName: '', file: USER_MODULES_FILE, isTaken: isComponentNameTaken })
 
 /**
  * Checks whether a component name is a template's (PROTECTED_MATH_REFS), in any grouping.
@@ -2420,42 +2418,11 @@ function promptComponentSaveAs(
   message,
   { file = newComponentFile(), initialName = editableName.value, isTaken = isComponentNameTaken } = {}
 ) {
-  resolveSaveAs(null)
-  saveAs.value = { visible: true, message, initialName: sanitiseName(initialName ?? ''), file, isTaken }
-  return new Promise((resolve) => {
-    saveAsResolver = resolve
-  })
-}
-
-function resolveSaveAs(name) {
-  saveAsResolver?.(name)
-  saveAsResolver = null
+  return askSaveAs({ message, initialName: sanitiseName(initialName ?? ''), file, isTaken })
 }
 
 // ── Module Config ────────────────────────────────────────────────────────────
-const configPrompt = ref({ visible: false, moduleRef: '', matchRef: '', otherCount: 0, canUpdate: true, newRef: '' })
-let configResolver = null
-
-/**
- * Asks whether a config change overwrites the instance's module or moves the instance to a new config of its own,
- * named after it (see configOwnership).
- *
- * @param {Object} options - The prompt's `moduleRef`, `matchRef`, `otherCount` and `canUpdate`.
- * @returns {Promise<Object|null>} The save's `config`, or null if cancelled.
- */
-function promptModuleConfig({ moduleRef, matchRef = '', otherCount, canUpdate }) {
-  resolveConfigPrompt(null)
-  const newRef = newConfigRef(moduleRef, editableName.value, (ref) => ref === moduleRef || store.availableModules.has(ref))
-  configPrompt.value = { visible: true, moduleRef, matchRef, otherCount, canUpdate, newRef }
-  return new Promise((resolve) => {
-    configResolver = resolve
-  })
-}
-
-function resolveConfigPrompt(config) {
-  configResolver?.(config)
-  configResolver = null
-}
+const { configPrompt, resolveConfigPrompt, promptModuleConfig } = useModuleConfigPrompt()
 
 /**
  * Gets the instance's module and the other instances that would follow a change to it: every other instance on the
@@ -2503,12 +2470,15 @@ async function resolveModuleConfig({ mathRef, math, ports, updateAll }) {
   }
   if (isSoleOwnConfig(module, props.id, followers.length)) return { action: 'update' }
 
-  const choice = await promptModuleConfig({
-    moduleRef: isNewModule ? store.defaultModuleRef(mathRef) : moduleRef,
-    matchRef: isNewModule ? moduleRef : '',
-    otherCount: followers.length,
-    canUpdate: mathRef === moduleMathRef,
-  })
+  const choice = await promptModuleConfig(
+    {
+      moduleRef: isNewModule ? store.defaultModuleRef(mathRef) : moduleRef,
+      matchRef: isNewModule ? moduleRef : '',
+      otherCount: followers.length,
+      canUpdate: mathRef === moduleMathRef,
+    },
+    editableName.value
+  )
   if (!choice) return false
   // Leaving a module whose instances all switched math, take it along.
   return choice.action === 'new' && !isNewModule && moduleMathRef !== module.mathRef ? { ...choice, follow: true } : choice

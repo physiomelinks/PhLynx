@@ -255,6 +255,7 @@ import PortRow from './PortRow.vue'
 import ModuleConfigSaveDialog from './dialogs/ModuleConfigSaveDialog.vue'
 import { useEdgeCouplings } from '../composables/useEdgeCouplings'
 import { useModuleConfigPrompt } from '../composables/useModuleConfigPrompt'
+import { usePromptState } from '../composables/usePromptState'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { usePortDrag } from '../composables/usePortDrag'
 import { useConnectionAutoscroll } from '../composables/useConnectionAutoscroll'
@@ -295,17 +296,14 @@ const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCou
 /** An annotated port's quantity, for its chips' detail. */
 const quantityFor = (port, node) => (isAnnotatedPort(port) ? quantityOf(port, node) : null)
 
-const swapDialog = ref({ visible: false, resolve: null })
+// A question asked over an open one answers that one Cancel, leaving its connection as it was.
+const { state: swapDialog, ask: askSwap, resolve: answerSwap } = usePromptState({ canSwap: false }, { dismissed: 'cancel' })
 
-function askSwapIntent(canSwap = false) {
-  return new Promise((resolve) => {
-    swapDialog.value = { visible: true, resolve, canSwap }
-  })
-}
+const askSwapIntent = (canSwap = false) => askSwap({ canSwap })
 
 function resolveSwap(intent) {
   swapDialog.value.visible = false
-  swapDialog.value.resolve?.(intent)
+  answerSwap(intent)
 }
 
 function onNodeClick({ node }) {
