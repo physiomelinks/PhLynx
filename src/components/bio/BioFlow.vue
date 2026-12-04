@@ -612,7 +612,7 @@ import { useBioTemplateLibraryStore } from '../../stores/bioTemplateLibraryStore
 import { useSkinLibraryStore } from '../../stores/skinLibraryStore'
 import { useFlowHistoryStore } from '../../stores/historyStore'
 import { useLibraryStore } from '../../stores/libraryStore'
-import { useViewModeStore } from '../../stores/viewModeStore'
+import { SPECIES_SCOPES, useViewModeStore } from '../../stores/viewModeStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
 import { BACKGROUND_DOTS, FLOW_IDS } from '../../utils/constants'
 import { notify } from '../../utils/notify'
@@ -1522,9 +1522,7 @@ function speciesMenu() {
   return [
     { label: isSpeciesOn.value ? 'Hide Species' : 'Show Species', command: toggleSpecies },
     { separator: true },
-    scopeItem('Coupled Species', 'coupled'),
-    scopeItem('Species with Fluxes', 'fluxes'),
-    scopeItem('All Annotated Species', 'all'),
+    ...SPECIES_SCOPES.map(({ menuLabel, scope }) => scopeItem(menuLabel, scope)),
   ]
 }
 
