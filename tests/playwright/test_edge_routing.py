@@ -4,10 +4,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import HEADLESS_MODE
-    from .fixtures import open_chain, use_default_timeouts
+    from .fixtures import open_chain, use_test_defaults
 except ImportError:
     from config import HEADLESS_MODE
-    from fixtures import open_chain, use_default_timeouts
+    from fixtures import open_chain, use_test_defaults
 
 
 # The screen point a fraction of the way along an edge's path: the first edge's, or [fraction, index] for another.
@@ -62,7 +62,7 @@ class TestEdgeRouting(unittest.TestCase):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
             page = browser.new_page(viewport={"width": 1400, "height": 900})
-            use_default_timeouts(page)
+            use_test_defaults(page)
             open_settled_chain(page)
 
             edge_path = page.locator(".vue-flow__edge-path").first
@@ -120,7 +120,7 @@ class TestEdgeRouting(unittest.TestCase):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
             page = browser.new_page(viewport={"width": 1400, "height": 900})
-            use_default_timeouts(page)
+            use_test_defaults(page)
             open_settled_chain(page)
 
             # Centre sink on the middle of the source -> relay edge, clear of both, so that edge runs beneath it.

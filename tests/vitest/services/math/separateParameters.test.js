@@ -66,9 +66,9 @@ describe('separateParameters', () => {
     expect(separateParameters(math)).toEqual({ math, values: new Map(), initialisers: new Set() })
   })
 
-  it('separates every bundled library component without changing its states', () => {
-    for (const file of readdirSync('src/assets/modules').filter((name) => name.endsWith('.cellml'))) {
-      const text = readFileSync(`src/assets/modules/${file}`, 'utf8')
+  it('separates every library component without changing its states', () => {
+    for (const file of readdirSync('tests/resources/library_repo/modules').filter((name) => name.endsWith('.cellml'))) {
+      const text = readFileSync(`tests/resources/library_repo/modules/${file}`, 'utf8')
       for (const [component] of text.matchAll(/<component name="[^"]+"[\s\S]*?<\/component>/g)) {
         const xml = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m">${component}</model>`
         const { math } = separateParameters(xml)

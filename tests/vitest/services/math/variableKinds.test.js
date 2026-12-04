@@ -120,10 +120,10 @@ describe('boundary conditions', () => {
 })
 
 describe('heart_Ca_input', () => {
-  const file = readFileSync('src/assets/modules/heart_modules.cellml', 'utf8')
+  const file = readFileSync('tests/resources/library_repo/modules/heart_modules.cellml', 'utf8')
   const component = file.match(/<component name="heart_Ca_input">[\s\S]*?<\/component>/)[0]
   const xml = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m">${component}</model>`
-  const config = JSON.parse(readFileSync('src/assets/module_configs/heart.json', 'utf8')).find(
+  const config = JSON.parse(readFileSync('tests/resources/library_repo/modules/heart.json', 'utf8')).find(
     (module) => module.component_type === 'heart_Ca_input'
   )
 
@@ -148,10 +148,10 @@ describe('heart_Ca_input', () => {
   })
 })
 
-describe('bundled library modules', () => {
+describe('library modules', () => {
   const componentXml = new Map()
-  for (const file of readdirSync('src/assets/modules').filter((name) => name.endsWith('.cellml'))) {
-    const text = readFileSync(`src/assets/modules/${file}`, 'utf8')
+  for (const file of readdirSync('tests/resources/library_repo/modules').filter((name) => name.endsWith('.cellml'))) {
+    const text = readFileSync(`tests/resources/library_repo/modules/${file}`, 'utf8')
     for (const match of text.matchAll(/<component name="([^"]+)"[\s\S]*?<\/component>/g)) {
       componentXml.set(`${file}:${match[1]}`, match[0])
     }
@@ -159,8 +159,8 @@ describe('bundled library modules', () => {
 
   it('keeps every configured type, apart from port variables nothing computes', () => {
     const changed = []
-    for (const configFile of readdirSync('src/assets/module_configs')) {
-      const modules = JSON.parse(readFileSync(`src/assets/module_configs/${configFile}`, 'utf8'))
+    for (const configFile of readdirSync('tests/resources/library_repo/modules').filter((name) => name.endsWith('.json'))) {
+      const modules = JSON.parse(readFileSync(`tests/resources/library_repo/modules/${configFile}`, 'utf8'))
       if (!Array.isArray(modules)) continue
       for (const module of modules) {
         const component = componentXml.get(`${module.component_file}:${module.component_type}`)

@@ -6,10 +6,10 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import CHAIN_NODES, use_default_timeouts, workspace_url
+    from .fixtures import CHAIN_NODES, use_test_defaults, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE
-    from fixtures import CHAIN_NODES, use_default_timeouts, workspace_url
+    from fixtures import CHAIN_NODES, use_test_defaults, workspace_url
 
 
 # Automated browsers skip the isolation service worker unless they opt in (see index.html).
@@ -200,7 +200,7 @@ class TestSimulator(unittest.TestCase):
             context = browser.new_context()
             context.add_init_script(OPT_IN_TO_ISOLATION)
             context.add_init_script(TRACK_APP_MODULES)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -228,7 +228,7 @@ class TestSimulator(unittest.TestCase):
             context = browser.new_context()
             context.add_init_script(OPT_IN_TO_ISOLATION)
             context.add_init_script(TRACK_APP_MODULES)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 

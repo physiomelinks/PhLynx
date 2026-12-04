@@ -770,7 +770,7 @@ import { buildInstance } from '../services/import/buildWorkflow'
 
 import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
-import { getPurgedUrlForResource, getUrlForResource, loadManifest } from '../utils/resources'
+import { readModuleLibrary } from '../services/moduleLibrary'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
 import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
 import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
@@ -803,7 +803,6 @@ import {
 } from '../utils/constants'
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
-import { parseParameters } from '../utils/import'
 import { applyParameterValues, applyParametersToNodes, globalParameters, skippedParametersMessage } from '../utils/parameters'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
@@ -1069,10 +1068,10 @@ const helperLineHorizontal = ref(null)
 const helperLineVertical = ref(null)
 const alignment = ref('edge')
 
-// Settles once registerBuiltInLibrary finishes or fails. Workspace and OMEX loads wait on it, so a loaded
-// library always lands after the built-in one, whatever the timing.
-let markBuiltInLibraryReady
-const builtInLibraryReady = new Promise((resolve) => (markBuiltInLibraryReady = resolve))
+// Settles once the built-in library and the module library have loaded or failed to. Workspace and OMEX loads wait
+// on it, so a loaded workspace's library always lands after them, whatever the timing.
+let markLibraryReady
+const libraryReady = new Promise((resolve) => (markLibraryReady = resolve))
 const instanceEditorDefaultTab = ref('parameters')
 const instanceEditorDialogVisible = ref(false)
 const saveDialogVisible = ref(false)
@@ -1373,7 +1372,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
   processImportedOmexArchive,
   onDragOverModule,
   onDropModule,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   planImport: (files) =>
     planNamespaceImport(
       files.map(({ key }) => key),
@@ -1628,7 +1627,7 @@ async function loadFlowSnapshot(fileName, flowSnapshot, parameterData = {}, { no
  * @returns {Promise<string|null>} From drivenSummary: how many connections now use annotation ports.
  */
 async function processImportedOmexArchive(archivePayload, result, fileName) {
-  await builtInLibraryReady
+  await libraryReady
   const archive = await JSZip.loadAsync(archivePayload)
   const manifestFile = archive.file('manifest.xml')
   const manifestXml = manifestFile ? await manifestFile.async('string') : ''
@@ -1809,7 +1808,7 @@ const onImportConfirm = (importPayload, updateProgress) =>
 
 async function runImportConfirm(importPayload, updateProgress) {
   // The built-in library loads in the libCellML worker: imports land after it, and CellDL converts against its units.
-  await builtInLibraryReady
+  await libraryReady
   if (currentImportMode.value.key === IMPORT_KEYS.INSTANCE_ARRAY) {
     const instanceArrayFiles = importPayload.get(IMPORT_KEYS.INSTANCE_ARRAY)
     const [[instanceArrayKey, instanceData]] = instanceArrayFiles
@@ -2614,7 +2613,7 @@ async function handleLoadWorkspace(event) {
   if (!file) return
 
   const apply = async (state) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'json' })
   }
   if (await loadWorkspaceFile(file, apply)) {
@@ -2626,7 +2625,7 @@ const urlLoaders = createUrlLoaders({
   applyWorkspaceState,
   importOmexFile,
   processImportedOmexArchive,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
 })
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
@@ -2774,35 +2773,6 @@ const handleKeyDown = (event) => {
   }
 }
 
-async function fetchAndLoadResource(entry, resourceType) {
-  try {
-    const url = getUrlForResource(entry.path)
-
-    // Fetch resource content
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Failed to fetch ${entry.name}`)
-
-    // Process the response
-    const content = await response.text()
-
-    // Load the content
-    if (resourceType === 'cellml module' || resourceType === 'cellml units') {
-      await loadCellMLData(content, entry.file ?? entry.name, { notify: false, replaceUnits: false })
-    } else if (resourceType === 'module config') {
-      await loadConfigData(content, entry.name, false)
-      // const jsonContent = JSON.parse(content)
-      // libraryStore.addConfigFile(jsonContent, entry.name, false)
-    } else if (resourceType === 'parameter file') {
-      const parsed = await parseParameters(content, entry.name)
-      await loadParametersData(parsed, entry.name, { notify: false, record: false })
-    }
-
-    return true
-  } catch (err) {
-    return false
-  }
-}
-
 const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {
   query: 'raw',
   eager: true,
@@ -2818,110 +2788,88 @@ const moduleConfigs = import.meta.glob('../assets/module_configs/*.json', {
 })
 
 /**
- * Adds the bundled modules, units and configs to the library. Never waits on the network, and
- * never displaces a units file already loaded under the same name, such as a workspace's own units.cellml.
+ * Adds PhLynx's own library: the new-module template, the ghost module and the base units, which every module's
+ * units build on. Never displaces a units file already loaded under the same name, such as a workspace's own
+ * units.cellml.
  */
 const registerBuiltInLibrary = async () => {
-  const promises = []
-  for (const [path, content] of Object.entries(cellmlModules)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false }))
-  }
-
-  for (const [path, content] of Object.entries(cellmlUnits)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false }))
-  }
-
-  const results = await Promise.all(promises)
-  const successCount = results.filter((result) => result?.ok).length
-  const failCount = results.length - successCount
-
-  if (successCount > 0) {
-    notify.success({
-      title: 'Resource Loading',
-      message: `Successfully loaded ${successCount} file${successCount > 1 ? 's' : ''}.`,
-    })
-  }
-
-  if (failCount > 0) {
-    if (successCount > 0) await nextTick()
-    notify.warning({
-      title: 'Resource Loading',
-      message: `${failCount} file${failCount > 1 ? 's' : ''} failed to load.`,
-    })
-  }
+  const files = [...Object.entries(cellmlModules), ...Object.entries(cellmlUnits)]
+  const results = await Promise.all(
+    files.map(([path, content]) =>
+      loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false })
+    )
+  )
+  const failed = files.filter((_, index) => !results[index]?.ok).map(([path]) => path.split('/').pop())
+  if (failed.length) console.error('Built-in library files failed to load:', failed)
 
   for (const [path, content] of Object.entries(moduleConfigs)) {
     libraryStore.addConfigFile(path.split('/').pop(), content.default)
   }
 }
 
-const hydrateCellmlAndDependents = async () => {
-  // Waits on the built-in library too, so manifest entries would land after it.
-  const [manifest] = await Promise.all([loadManifest(), builtInLibraryReady])
+/** The module library settings, as one value, so restoring all three loads the library once. */
+const librarySettings = computed(() => ({
+  source: appSettings.librarySource,
+  ref: appSettings.libraryRef,
+  manifest: appSettings.libraryManifest,
+}))
 
-  // const printPurgeUrl = false
-  // if (printPurgeUrl) {
-  //   console.log(getPurgedUrlForResource())
-  // }
+/**
+ * Adds the module library the settings name to Available Modules: its units, then its modules, then their configs.
+ * Tells the user when it can't be reached or some of its files can't be read.
+ *
+ * @param {{ source: string, ref: string, manifest: string }} settings
+ */
+const loadModuleLibrary = async (settings) => {
+  let library
+  try {
+    library = await readModuleLibrary(settings)
+  } catch (error) {
+    notify.warning({
+      title: 'Module library',
+      message:
+        `Couldn't load the module library ${settings.source} (${error.message.replace(/\.$/, '')}). ` +
+        "Available Modules shows only PhLynx's own modules; check Settings > Module library.",
+    })
+    return
+  }
 
-  // const promises = []
-  // if (manifest?.modules) {
-  //   for (const entry of manifest.modules) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml module'))
-  //   }
-  // }
+  const failed = [...library.failed]
+  for (const kind of ['units', 'modules']) {
+    const results = await Promise.all(
+      library[kind].map(({ file, text }) => loadCellMLData(text, file, { notify: false, replaceUnits: false }))
+    )
+    library[kind].forEach(({ file }, index) => results[index]?.ok || failed.push(file))
+  }
+  for (const { file, configs } of library.configs) libraryStore.addConfigFile(file, configs)
 
-  // if (manifest?.units) {
-  //   for (const entry of manifest.units) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'cellml units'))
-  //   }
-  // }
-
-  // if (manifest?.parameters) {
-  //   for (const entry of manifest.parameters) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'parameter file'))
-  //   }
-  // }
-
-  // if (manifest?.configs) {
-  //   for (const entry of manifest.configs) {
-  //     if (printPurgeUrl) {
-  //       console.log(getPurgedUrlForResource(entry.path))
-  //     }
-  //     promises.push(fetchAndLoadResource(entry, 'module config'))
-  //   }
-  // }
-
-  // await Promise.all(promises)
-
-  return manifest
+  if (failed.length) {
+    const loaded = library.modules.length - failed.filter((file) => file.endsWith('modules.cellml')).length
+    notify.warning({
+      title: 'Module library',
+      message: `Loaded ${loaded} module files from ${library.label}; ${failed.length} files couldn't be read.`,
+    })
+    console.warn('Module library files not read:', failed)
+  }
 }
+
+// A changed setting adds the new library; modules already loaded stay, as a workspace may use them.
+watch(librarySettings, (settings, previous) => {
+  if (JSON.stringify(settings) !== JSON.stringify(previous)) void loadModuleLibrary(settings)
+})
 
 onMounted(async () => {
   setWorkspaceMounted(true)
 
   void registerBuiltInLibrary()
-    .catch((error) => {
-      console.error('Failed to initialize libCellML resources in background:', error)
-    })
+    .catch((error) => console.error('Failed to load the built-in library:', error))
+    .then(() => loadModuleLibrary(librarySettings.value))
+    .catch((error) => console.error('Failed to load the module library:', error))
     .finally(() => {
-      markBuiltInLibraryReady()
+      markLibraryReady()
       // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
       document.documentElement.dataset.libraryReady = 'true'
     })
-
-  void hydrateCellmlAndDependents().catch((error) => {
-    console.error('Failed to load the resource manifest:', error)
-  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })
@@ -2957,7 +2905,7 @@ const recovery = useWorkspaceRecovery({
     nodeCount: nodes.value.length,
   }),
   applyState: async (state, draft) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'recovery' })
     // Saved nowhere yet, and its undo history stayed with the tab it came from.
     historyStore.clear()

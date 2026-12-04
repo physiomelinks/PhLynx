@@ -5,10 +5,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import CHAIN_NODES, read_synthetic, use_default_timeouts, wait_for_library, workspace_url
+    from .fixtures import CHAIN_NODES, read_synthetic, use_test_defaults, wait_for_library, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE
-    from fixtures import CHAIN_NODES, read_synthetic, use_default_timeouts, wait_for_library, workspace_url
+    from fixtures import CHAIN_NODES, read_synthetic, use_test_defaults, wait_for_library, workspace_url
 
 
 NODE = ".vue-flow__node"
@@ -164,7 +164,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         # A fixed, roomy viewport keeps the canvas layout identical between runs and machines.
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 900})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

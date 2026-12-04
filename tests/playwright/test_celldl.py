@@ -9,11 +9,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from .test_simulator import IS_DEV_SERVER, SIMULATOR_STATUS, TRACK_APP_MODULES
-    from .fixtures import use_default_timeouts
+    from .fixtures import use_test_defaults
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from test_simulator import IS_DEV_SERVER, SIMULATOR_STATUS, TRACK_APP_MODULES
-    from fixtures import use_default_timeouts
+    from fixtures import use_test_defaults
 
 
 # Automated browsers skip the isolation service worker unless they opt in (see index.html).
@@ -111,7 +111,7 @@ def open_app(playwright, engine="chromium"):
     context = browser.new_context(viewport={"width": 1600, "height": 1000})
     context.add_init_script(OPT_IN_TO_ISOLATION)
     context.add_init_script(TRACK_APP_MODULES)
-    use_default_timeouts(context)
+    use_test_defaults(context)
     page = context.new_page()
     page.goto(BASE_URL, wait_until="commit")
     page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
