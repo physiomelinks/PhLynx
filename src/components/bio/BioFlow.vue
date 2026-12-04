@@ -1560,7 +1560,7 @@ function chooseSkin(ids, skin) {
       const piece = pieces?.find((each) => each.id === id)
       pieces = piece ? skinPiece(pieces, id, pieceSkinFor(piece, skin)) : pieces
     }
-    return keepEdit(pieces === piecesStore.pieces ? null : pieces, 'bio-pieces-skin', 'Could not change its skin')
+    return keepSkinEdit(pieces === piecesStore.pieces ? null : pieces)
   }
   return setChoices(modules, { skin }, 'bio-skin')
 }
@@ -1614,6 +1614,9 @@ async function keepEdit(raw, type, failed = 'Could not change it') {
   return editPieces(pieces, type)
 }
 
+/** Keeps a change to the pieces' skins as one step, or says why it can't be made (see keepEdit). */
+const keepSkinEdit = (raw) => keepEdit(raw, 'bio-pieces-skin', 'Could not change its skin')
+
 /** The piece a cell's or region's name is: a cell's inside, else its membrane; a region's compartment. */
 const namedPieceOf = (place) => (place.kind === 'cell' ? place.bulk ?? place.piece : place.piece)
 
@@ -1663,7 +1666,7 @@ provide('bioSkinOf', (skin) => {
  */
 function setSkin(id, skin) {
   if (skin?.ref) skinStore.adoptSkin(skin.ref)
-  return keepEdit(skinPiece(piecesStore.pieces, id, skin), 'bio-pieces-skin', 'Could not change its skin')
+  return keepSkinEdit(skinPiece(piecesStore.pieces, id, skin))
 }
 
 /**
