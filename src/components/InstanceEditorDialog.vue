@@ -1604,7 +1604,7 @@ function showPlotNotice(text) {
  */
 function plotClickedVariable(name, { isUnsaved = false } = {}) {
   if (activeTab.value !== 'plot' || rightCollapsed.value) return
-  const node = nodes.value.find((candidate) => candidate.id === props.id)
+  const node = instanceNode.value
   const row = node?.data?.variables?.find((candidate) => candidate.name === name)
   if (!row) {
     const isMathVariable = parameterRows.value.some((candidate) => candidate.name === name)
@@ -1741,12 +1741,12 @@ function otherNodesOn(mathRef) {
 
 // ── Parameter Sets ───────────────────────────────────────────────────────────
 /** The node being edited, as the workspace holds it. */
-const editedNode = () => nodes.value.find((node) => node.id === props.id)
+const instanceNode = computed(() => nodes.value.find((node) => node.id === props.id) ?? null)
 
 /** The parameter sets imported for the math. */
 const parameterSets = computed(() => defaultParameters.setsFor(props.mathRef))
 /** The default parameterisation of the node's config. */
-const moduleDefaultRef = computed(() => store.availableModules.get(editedNode()?.data?.moduleRef)?.defaultParameterisation ?? null)
+const moduleDefaultRef = computed(() => store.availableModules.get(instanceNode.value?.data?.moduleRef)?.defaultParameterisation ?? null)
 /** The set the picker shows: the instance's own, while the math still has it. */
 const shownParameterRef = computed(() => pickedRef(parameterSets.value, chosenParameterRef.value, null))
 /** Remakes the picker, which shows what was picked until its value changes, so a cancelled pick shows the set again. */
@@ -1804,7 +1804,7 @@ const {
  * @returns {Promise<{action: 'update'|'new'}|null|false>} The choice, null when nothing asks, or false if cancelled.
  */
 async function resolveParameterSet(mathRef) {
-  const node = editedNode()
+  const node = instanceNode.value
   const paramRef = chosenParameterRef.value
   const set = node && paramRef ? defaultParameters.getSet(mathRef, paramRef) : null
   const target = { nodeId: props.id, mathRef, paramRef }
@@ -1896,7 +1896,7 @@ async function loadEditor({ keepTab = false } = {}) {
   if (isDiagramEditable.value) celldlHost.prepare(store.getMathSource(props.mathRef))
 
   editableName.value = props.initialName
-  chosenParameterRef.value = editedNode()?.data?.parameterisation ?? null
+  chosenParameterRef.value = instanceNode.value?.data?.parameterisation ?? null
   ensureAnnotations()
   editableComponentName.value = componentName.value
   componentNameForEditor.value = componentName.value
@@ -2055,7 +2055,6 @@ const incompletePortMessage = computed(() =>
 
 // Annotated ports: their places come from where the node is placed, their side-car from the library.
 const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
-const instanceNode = computed(() => nodes.value?.find((node) => node.id === props.id) ?? null)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
 
 /** An annotated port's quantity, for its chips' detail. */
@@ -2432,7 +2431,7 @@ const { configPrompt, resolveConfigPrompt, promptModuleConfig } = useModuleConfi
  * @returns {{moduleRef: string, module: Object, isNewModule: boolean, followers: Array}|null} Null without a module.
  */
 function moduleFollowers({ mathRef, math, updateAll }) {
-  const moduleRef = nodes.value.find((n) => n.id === props.id)?.data?.moduleRef
+  const moduleRef = instanceNode.value?.data?.moduleRef
   const module = moduleRef && store.availableModules.get(moduleRef)
   if (!module) return null
   const isNewModule = math !== null && !PROTECTED_MATH_REFS.has(mathRef) && !store.availableCollections.has(mathRef)
