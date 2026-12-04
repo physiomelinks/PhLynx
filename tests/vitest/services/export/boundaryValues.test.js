@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveBoundaryValues } from '../../../../src/services/export/boundaryValues.js'
+import { resolveBoundaryValues, resolveBoundaryValuesOrNull } from '../../../../src/services/export/boundaryValues.js'
 import { previewCouplings } from '../../../../src/utils/edges.js'
 
 const node = (id, variables, ports = []) => ({ id, data: { name: id, variables, ports } })
@@ -227,6 +227,12 @@ describe('resolveBoundaryValues', () => {
   it('names the instance whose port has a malformed per-variable multiport', () => {
     const nodes = [node('a', [row('s', 'boundary_condition', '1')], [port(['s', 't'], ['sum'])])]
     expect(() => resolveBoundaryValues(nodes, [])).toThrow('"a" port "p": Port "p" has 1 multiport entries for 2 variables.')
+  })
+
+  it('gives null rather than throwing for a malformed multiport, for dialogs that show the result as it is edited', () => {
+    const nodes = [node('a', [row('s', 'boundary_condition', '1')], [port(['s', 't'], ['sum'])])]
+    expect(resolveBoundaryValuesOrNull(nodes, [])).toBeNull()
+    expect(resolveBoundaryValuesOrNull([node('b', [row('s', 'constant', '1')])], [])).toMatchObject({ status: expect.any(Map) })
   })
 
   it('names an annotated port by its variables, not its empty label', () => {

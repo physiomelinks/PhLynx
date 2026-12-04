@@ -471,6 +471,21 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
  * @param {Object} [libraryStore] - With getMathSource and unitDefinitions; a store without them gives no options.
  * @returns {{isCelldlMath?: (mathRef: string) => boolean, unitDefinitions?: Map<string, Array<Object>>}}
  */
+/**
+ * resolveBoundaryValues for a dialog that shows the result while it is edited, where a throw would break the dialog.
+ *
+ * @param {...*} args - As resolveBoundaryValues.
+ * @returns {Object|null} As resolveBoundaryValues, or null where the canvas has a malformed multiport, which
+ *   export reports.
+ */
+export function resolveBoundaryValuesOrNull(...args) {
+  try {
+    return resolveBoundaryValues(...args)
+  } catch {
+    return null
+  }
+}
+
 export function storeOptions(libraryStore) {
   const options = unitOptions(libraryStore)
   if (typeof libraryStore?.getMathSource === 'function') {

@@ -656,7 +656,6 @@ import { useLiveCelldlConvert } from '../composables/useLiveCelldlConvert'
 
 import { isInitialisable } from '../services/math/variableKinds'
 import { variableIdsOf } from '../services/math/variableIds'
-import { placesOf, quantityOfPort } from '../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../services/annotations/ports'
 import { fromAnnotationTitle } from '../services/annotations/display'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../services/annotations/heldConstant'
@@ -674,7 +673,7 @@ import {
 } from '../services/annotations/draft'
 import { hasPrefix } from '../services/annotations/iris'
 import { editSidecar, renameSidecar } from '../services/annotations/sidecarEdit'
-import { resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues'
+import { resolveBoundaryValuesOrNull, storeOptions } from '../services/export/boundaryValues'
 import { confirmPortEditDrives } from '../services/drivenStoreQuestions'
 import { spreadConfig } from '../services/configSpread'
 import { isSoleOwnConfig, newConfigRef } from '../services/configOwnership'
@@ -1403,14 +1402,10 @@ const connection = computed(() => {
   const canvasEdges = (edges.value ?? []).map((edge) =>
     couplings.has(edge.id) ? { ...edge, data: { ...edge.data, couplings: couplings.get(edge.id) } } : edge
   )
-  let resolved
-  try {
-    // The store analyses the saved math, while this instance's rows already follow the math as edited.
-    const savedAnalysis = (mathRef) => (mathRef === props.mathRef ? null : (store.getMathAnalysis?.(mathRef) ?? null))
-    resolved = resolveBoundaryValues(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
-  } catch {
-    return { status: new Map(), ignored: new Set(), emptySums: new Set() } // a malformed multiport, which export reports
-  }
+  // The store analyses the saved math, while this instance's rows already follow the math as edited.
+  const savedAnalysis = (mathRef) => (mathRef === props.mathRef ? null : (store.getMathAnalysis?.(mathRef) ?? null))
+  const resolved = resolveBoundaryValuesOrNull(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
+  if (!resolved) return { status: new Map(), ignored: new Set(), emptySums: new Set() }
   return {
     status: resolved.status.get(props.id) ?? new Map(),
     ignored: resolved.ignored.get(props.id) ?? new Set(),
@@ -2062,14 +2057,12 @@ const incompletePortMessage = computed(() =>
 )
 
 // Annotated ports: their places come from where the node is placed, their side-car from the library.
-const { getContext, ensureContext } = useCouplingContext()
-const couplingContext = computed(() => getContext(nodes.value))
+const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const instanceNode = computed(() => nodes.value?.find((node) => node.id === props.id) ?? null)
-const isNodePlaced = computed(() => placesOf(instanceNode.value, couplingContext.value).length > 0)
+const isNodePlaced = computed(() => isPlaced(instanceNode.value))
 
 /** An annotated port's quantity, for its chips' detail. */
-const portQuantity = (port) =>
-  quantityOfPort(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } }, couplingContext.value)
+const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })
 
 /**
  * Holds this instance's summed flows at 0, making their rows constant 0, or lets connected instances supply them

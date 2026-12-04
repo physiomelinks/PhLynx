@@ -240,10 +240,9 @@ import Dialog from 'primevue/dialog'
 import { FLOW_IDS, ROW_H, NODE_W, PAD } from '../utils/constants'
 import { carryDrivesState, isSingleConnection } from '../utils/edges'
 import { isAnnotatedPort } from '../utils/portIdentity'
-import { placesOf, quantityOfPort } from '../services/annotations/couple'
 import { couplingConflicts } from '../utils/multiport'
 import { couplingUnitConflicts } from '../utils/couplingUnits'
-import { resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues'
+import { resolveBoundaryValuesOrNull, storeOptions } from '../services/export/boundaryValues'
 import { confirmPortEditDrives } from '../services/drivenStoreQuestions'
 import { spreadPortEdits } from '../services/configSpread'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -290,14 +289,11 @@ const isFlowReady = ref(false)
 
 const { getViewport, setViewport, updateNodeInternals } = useVueFlow(FLOW_IDS.EDGE)
 const { nodes: canvasNodes, edges: canvasEdges } = useVueFlow(FLOW_IDS.MAIN)
-const { getContext, ensureContext } = useCouplingContext()
 // Annotated ports couple by their annotations, at the places their nodes resolve to.
-const couplingContext = computed(() => getContext(canvasNodes.value))
+const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(canvasNodes)
 
 /** An annotated port's quantity, for its chips' detail. */
-const quantityFor = (port, node) =>
-  isAnnotatedPort(port) ? quantityOfPort(port, node, couplingContext.value) : null
-const isPlaced = (node) => placesOf(node, couplingContext.value).length > 0
+const quantityFor = (port, node) => (isAnnotatedPort(port) ? quantityOf(port, node) : null)
 
 const swapDialog = ref({ visible: false, resolve: null })
 
@@ -459,13 +455,10 @@ const overdetermined = computed(() => {
       ...(targetPort.variables ?? []).map((name) => `${props.targetNode.id}::${name}`),
     ])
   )
-  try {
-    return resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
-      .overdetermined.filter(({ keys }) => keys.some((key) => ownKeys.has(key)))
-      .map(({ message }) => message)
-  } catch {
-    return [] // a malformed multiport, which export reports
-  }
+  const resolved = resolveBoundaryValuesOrNull(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
+  return (resolved?.overdetermined ?? [])
+    .filter(({ keys }) => keys.some((key) => ownKeys.has(key)))
+    .map(({ message }) => message)
 })
 
 const couplingIssues = computed(() => [...unitConflicts.value, ...overdetermined.value])
