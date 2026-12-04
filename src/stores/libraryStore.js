@@ -163,6 +163,9 @@ export const useLibraryStore = defineStore('library', () => {
     parsedModuleAnnotations.clear()
     pendingAnnotationParses.clear()
     landedAnnotationParses.clear()
+    annotationParses.clear()
+    // A check still running for the old library is dropped when it lands, so the same math loaded again is checked anew.
+    pendingMathChecks.clear()
   }
 
   function createMathHash(math) {
