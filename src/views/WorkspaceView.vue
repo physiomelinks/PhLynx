@@ -1381,7 +1381,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
  * @returns {Promise<{fileName: string, ok: boolean, count: number}>} With the stored sets and warnings for the report.
  */
 const loadParametersData = async (content, filename, options = {}) => {
-  const file = Array.isArray(content) ? { rows: content } : retryCsvAsModule(content ?? { rows: [] })
+  const file = retryCsvAsModule(content)
   if (file.rows) return { fileName: filename, ...(await loadParameterRows(file.rows, filename, options)) }
 
   const { notify: shouldNotify = true, record = true, namespace } = options
@@ -1903,7 +1903,7 @@ async function importFromDialog(importPayload, updateProgress) {
     const sets = []
     for (const [filename, data] of files) {
       const content = data?.payload
-      const file = Array.isArray(content) ? { rows: content } : retryCsvAsModule(content ?? { rows: [] })
+      const file = retryCsvAsModule(content)
       if (file.rows) {
         results.push({ fileName: filename, ...(await loadParameterRows(file.rows, filename, { notify: files.size === 1 })) })
       } else sets.push({ file, fileName: filename })

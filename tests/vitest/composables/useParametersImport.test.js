@@ -299,6 +299,8 @@ describe('useParametersImport', () => {
     expect(retryCsvAsModule(csvToParameterFile(rows, 'model_parameters.csv')).rows).toBe(rows)
     const instanceRows = [{ ...rows[0], variable_name: 'K_6_NKA_a' }]
     expect(retryCsvAsModule(csvToParameterFile(instanceRows, 'NKA_parameters.csv')).rows).toBe(instanceRows)
+    expect(retryCsvAsModule(rows)).toEqual({ rows })
+    expect(retryCsvAsModule(null)).toEqual({ rows: [] })
   })
 
   it('records nothing when told not to', async () => {
