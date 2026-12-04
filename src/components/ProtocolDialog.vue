@@ -56,6 +56,7 @@ import { ObsDataEditor } from '@physiomelinks/protocol-kit/editor'
 
 import { useAppSettings } from '../composables/useAppSettings'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useDraftCloseGuard } from '../composables/useDraftCloseGuard'
 import { SERIES_COLOURS } from '../services/simulation/seriesSlots'
 import { buildVariableIndex } from '../services/simulation/variableIndex'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -84,8 +85,10 @@ const variables = computed(() =>
 
 // The obs_data document being edited, or null while the workspace has none.
 const draft = ref(null)
-const initialSignature = ref('null')
-const hasChanges = computed(() => JSON.stringify(draft.value) !== initialSignature.value)
+const { hasChanges, markSaved, requestClose } = useDraftCloseGuard(() => draft.value, {
+  message: 'You have unsaved changes to the obs_data. Close without saving?',
+  close: () => emit('update:modelValue', false),
+})
 // The drafts before and after the one shown, for undo and redo.
 const past = ref([])
 const future = ref([])
@@ -164,7 +167,7 @@ watch(
     if (!isOpen) return
     const document = protocolStore.source?.document
     draft.value = document == null ? null : JSON.parse(JSON.stringify(document))
-    initialSignature.value = JSON.stringify(draft.value)
+    markSaved()
     past.value = []
     future.value = []
   }
@@ -173,22 +176,7 @@ watch(
 /** Saves the obs_data and closes. */
 function save() {
   protocolStore.saveDocument(draft.value)
-  initialSignature.value = JSON.stringify(draft.value)
-  emit('update:modelValue', false)
-}
-
-/** Closes, asking first when there are unsaved changes. */
-async function requestClose() {
-  if (hasChanges.value) {
-    const shouldDiscard = await confirm({
-      header: 'Discard unsaved changes?',
-      message: 'You have unsaved changes to the obs_data. Close without saving?',
-      severity: 'warning',
-      acceptLabel: 'Discard',
-      rejectLabel: 'Keep Editing',
-    })
-    if (!shouldDiscard) return
-  }
+  markSaved()
   emit('update:modelValue', false)
 }
 </script>

@@ -260,7 +260,7 @@ import SliderDefinitionsEditor from './simulation/SliderDefinitionsEditor.vue'
 import SweepEditor from './simulation/SweepEditor.vue'
 import ScientificNumberInput from './ScientificNumberInput.vue'
 import VariablePathPicker from './simulation/VariablePathPicker.vue'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useDraftCloseGuard } from '../composables/useDraftCloseGuard'
 import { plotVariable, resolveGroups } from '../services/simulation/plotSelections'
 import {
   MAX_SOLVER_STEPS,
@@ -284,7 +284,6 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
-const { confirm } = useConfirmDialog()
 const libraryStore = useLibraryStore()
 const simulationSettingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
@@ -299,8 +298,6 @@ const draftScanConfig = ref({ selections: [] })
 // The tab each section is on.
 const SECTION_TABS = { plots: 'plots', sliders: 'sliders', sweep: 'sliders', time: 'solver', parameters: 'solver' }
 const activeTab = ref('plots')
-const initialDraftSignature = ref('')
-const bypassCloseGuard = ref(false)
 
 const variableIndex = computed(() => buildVariableIndex(props.nodes, { inspectionModules: inspectionStore.modules }))
 const plotOptions = computed(() => resolveGroups(draftPlotConfig.value))
@@ -366,7 +363,10 @@ function createDraftPayload() {
   }
 }
 
-const hasUnsavedChanges = computed(() => props.modelValue && JSON.stringify(createDraftPayload()) !== initialDraftSignature.value)
+const { markSaved, requestClose } = useDraftCloseGuard(createDraftPayload, {
+  message: 'You have unsaved simulation settings changes. Close without saving?',
+  close: () => emit('update:modelValue', false),
+})
 
 /** Copies the store into the drafts, as the dialog opens. */
 function initialiseDialog() {
@@ -375,8 +375,7 @@ function initialiseDialog() {
   draftScanConfig.value = JSON.parse(JSON.stringify(parameterScanConfig.value?.selections ? parameterScanConfig.value : { selections: [] }))
   plotNote.value = ''
   isAddingToPlot.value = false
-  initialDraftSignature.value = JSON.stringify(createDraftPayload())
-  bypassCloseGuard.value = false
+  markSaved()
 }
 
 watch(
@@ -419,27 +418,7 @@ function changeSolver(solver) {
 /** Saves the drafts and closes. */
 function handleConfirm() {
   simulationSettingsStore.loadState(createDraftPayload())
-  bypassCloseGuard.value = true
-  emit('update:modelValue', false)
-}
-
-/** Closes, asking first when there are unsaved changes. */
-async function requestClose() {
-  if (bypassCloseGuard.value || !hasUnsavedChanges.value) {
-    emit('update:modelValue', false)
-    return
-  }
-
-  const shouldDiscard = await confirm({
-    header: 'Discard unsaved changes?',
-    message: 'You have unsaved simulation settings changes. Close without saving?',
-    severity: 'warning',
-    acceptLabel: 'Discard',
-    rejectLabel: 'Keep Editing',
-  })
-
-  if (!shouldDiscard) return
-
+  markSaved()
   emit('update:modelValue', false)
 }
 </script>
