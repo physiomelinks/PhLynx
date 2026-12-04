@@ -73,6 +73,41 @@ describe('App', () => {
     document.body.innerHTML = ''
   })
 
+  it('shows the full session name on hover once the header clips it, without a rename', async () => {
+    const observers = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback) {
+          this.callback = callback
+          observers.push(this)
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const seen = []
+    tooltip.updated = (el, { value }) => el.matches('.session-name strong') && seen.push(value.value)
+    try {
+      const { wrapper, store } = await mountApp()
+      store.lastSaveName = 'A long session name'
+      await flushPromises()
+      const name = wrapper.find('.session-name strong').element
+      Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 300 })
+      Object.defineProperty(name, 'clientWidth', { configurable: true, value: 100 })
+      observers.at(-1).callback()
+      await flushPromises()
+      expect(seen.at(-1)).toBe('A long session name')
+      wrapper.unmount()
+    } finally {
+      tooltip.updated = () => {}
+      vi.unstubAllGlobals()
+      vi.stubGlobal('__APP_VERSION__', '1.2.3')
+      vi.stubGlobal('__BUILD_STATE_MARKER__', '-dirty')
+      vi.stubGlobal('fetch', fetchMock)
+    }
+  })
+
   it('shows the version with the build state marker', async () => {
     const { wrapper } = await mountApp()
     expect(wrapper.find('[data-testid="app-version"]').text()).toBe('PhLynx v1.2.3-dirty')

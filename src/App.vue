@@ -122,6 +122,18 @@ const checkOverflow = () => {
   }
 }
 
+// The name is clipped by the header's width as well as by its own length, so its size is watched too. Observing
+// starts with a measurement, which covers mounting and coming back from editing.
+let sessionNameObserver = null
+watch(sessionNameEl, (el) => {
+  sessionNameObserver?.disconnect()
+  sessionNameObserver = null
+  if (!el || typeof ResizeObserver === 'undefined') return
+  sessionNameObserver = new ResizeObserver(checkOverflow)
+  sessionNameObserver.observe(el)
+})
+onBeforeUnmount(() => sessionNameObserver?.disconnect())
+
 watch(sessionName, () => {
   nextTick(checkOverflow)
   // The router sets the title on navigation; a rename, save or load changes the name in place.
