@@ -618,7 +618,6 @@
   <SettingsDialog v-model="settingsDialogVisible" />
 
   <ImportDialog
-    ref="importDialogRef"
     v-model="importDialogVisible"
     :config="currentImportConfig"
     @confirm="onImportConfirm"
@@ -1078,7 +1077,6 @@ const edgeDialogTargetNode = ref({})
 const edgeDialogActiveEdge = ref({})
 const edgeDialogSubgraph = ref(new Map())
 const edgeDialogOrdinals = ref({ sourceIndex: 0, targetIndex: 0 })
-const importDialogRef = ref(null)
 
 const currentEditingNode = ref({
   name: '',
@@ -1774,18 +1772,19 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
  *
  * @param {Map<string, Map<string, Object>>} importPayload - Files by field.
  * @param {(text: string) => void} updateProgress
+ * @param {() => void} done - Unlocks and closes the dialog.
  */
-const onImportConfirm = (importPayload, updateProgress) =>
-  holdLinkReports(() => runImportConfirm(importPayload, updateProgress))
+const onImportConfirm = (importPayload, updateProgress, done) =>
+  holdLinkReports(() => runImportConfirm(importPayload, updateProgress, done))
 
-async function runImportConfirm(importPayload, updateProgress) {
+async function runImportConfirm(importPayload, updateProgress, done) {
   // The dialog stays locked until it is told the import has ended, however it ends.
   try {
     await importFromDialog(importPayload, updateProgress)
   } catch (error) {
     notify.error({ title: 'Import Failed', message: error.message })
   } finally {
-    importDialogRef.value?.finishLoading()
+    done()
   }
 }
 

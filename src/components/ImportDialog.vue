@@ -1228,9 +1228,21 @@ const handleConfirm = async () => {
     file_type: 'various',
   })
 
-  emit('confirm', importPayload, (progressText) => {
-    loadingText.value = progressText
-  })
+  // The parent says when the import has ended, however it ends, by calling `done`; the dialog stays locked till then.
+  emit(
+    'confirm',
+    importPayload,
+    (progressText) => {
+      loadingText.value = progressText
+    },
+    finishLoading
+  )
+}
+
+/** Unlocks and closes the dialog once its import has ended. */
+function finishLoading() {
+  isLoading.value = false
+  closeDialog()
 }
 
 const closeDialog = () => {
@@ -1240,13 +1252,6 @@ const closeDialog = () => {
   loadingText.value = 'Loading...'
   emit('update:modelValue', false)
 }
-
-defineExpose({
-  finishLoading: () => {
-    isLoading.value = false
-    closeDialog()
-  },
-})
 </script>
 
 <style scoped>

@@ -207,6 +207,24 @@ describe('ImportDialog instance-array folder drop', () => {
     expect(notAdded.message).toContain('R&amp;D.cellml can&#39;t be imported')
   })
 
+  it('stays locked through the import until the parent says it is done, then closes', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+    const { useLibraryStore } = await import('../../../src/stores/libraryStore')
+    vi.spyOn(useLibraryStore(), 'addMathFile').mockImplementation(() => {})
+
+    await wrapper.vm.handleConfirm()
+    await flushPromises()
+
+    const [[payload, updateProgress, done]] = wrapper.emitted('confirm')
+    expect(payload).toBeInstanceOf(Map)
+    expect(typeof updateProgress).toBe('function')
+    expect(wrapper.vm.isBusy).toBe(true)
+    done()
+    expect(wrapper.vm.isBusy).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
   it('unlocks and says why when staging the files for import throws', async () => {
     mountDialog()
     await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
