@@ -193,21 +193,9 @@
 
         <Tabs v-else v-model:value="activeTab" class="right-pane-tabs">
           <TabList>
-            <Tab value="parameters">
-              <i class="pi pi-sliders-h tab-icon"></i>
-              Parameters ({{ parametersCount }})
-            </Tab>
-            <Tab value="ports">
-              <i class="pi pi-link tab-icon"></i>
-              Ports ({{ editablePorts.length }})
-            </Tab>
-            <Tab value="plot">
-              <i class="pi pi-chart-line tab-icon"></i>
-              Plot ({{ plottedCount }})
-            </Tab>
-            <Tab value="annotations">
-              <i class="pi pi-tag tab-icon"></i>
-              Annotations ({{ annotationCounts.annotated }}/{{ annotationCounts.annotatable }})
+            <Tab v-for="tab in rightTabs" :key="tab.value" :value="tab.value">
+              <i :class="['pi', tab.icon, 'tab-icon']"></i>
+              {{ tab.label() }}
             </Tab>
           </TabList>
 
@@ -1703,15 +1691,23 @@ const parametersCount = computed(() =>
     : parameterRows.value.length
 )
 
+/**
+ * The right-hand tabs, each labelled with its name and count. Labels are read on demand, so the collapsed rail
+ * counts only the active tab.
+ */
+const rightTabs = [
+  { value: 'parameters', icon: 'pi-sliders-h', label: () => `Parameters (${parametersCount.value})` },
+  { value: 'ports', icon: 'pi-link', label: () => `Ports (${editablePorts.value.length})` },
+  { value: 'plot', icon: 'pi-chart-line', label: () => `Plot (${plottedCount.value})` },
+  {
+    value: 'annotations',
+    icon: 'pi-tag',
+    label: () => `Annotations (${annotationCounts.value.annotated}/${annotationCounts.value.annotatable})`,
+  },
+]
+
 /** The active right-hand tab's name and count, shown on the collapsed rail. */
-const rightTabLabel = computed(() => {
-  if (activeTab.value === 'ports') return `Ports (${editablePorts.value.length})`
-  if (activeTab.value === 'plot') return `Plot (${plottedCount.value})`
-  if (activeTab.value === 'annotations') {
-    return `Annotations (${annotationCounts.value.annotated}/${annotationCounts.value.annotatable})`
-  }
-  return `Parameters (${parametersCount.value})`
-})
+const rightTabLabel = computed(() => (rightTabs.find((tab) => tab.value === activeTab.value) ?? rightTabs[0]).label())
 
 /**
  * Gets what the collapsed rail's badges say about the active tab, for screen readers.
