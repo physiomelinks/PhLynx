@@ -84,7 +84,14 @@ import InputNumber from 'primevue/inputnumber'
 
 import InlineText from './InlineText.vue'
 import AddFromSearch from './AddFromSearch.vue'
-import { createSliderDefinition, isSlidableRow, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
+import {
+  createSliderDefinition,
+  groupBySliderValue,
+  isSlidableRow,
+  putSlider,
+  removeSlider,
+  sliderValueKey,
+} from '../../services/simulation/parameterSliders'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
 import { variableRowOf } from '../../utils/variables'
 
@@ -119,28 +126,22 @@ const globalsInUse = computed(
 )
 
 // One row per slider value, the first definition standing for any others sharing it.
-const rows = computed(() => {
-  const byValue = new Map()
-  for (const definition of definitions.value) {
-    const valueKey = sliderValueKey(definition)
-    if (byValue.has(valueKey)) {
-      byValue.get(valueKey).keys.push(definition.key)
-      continue
-    }
+const rows = computed(() =>
+  groupBySliderValue(definitions.value).map(({ valueKey, items }) => {
+    const [definition] = items
     const isGlobal = definition.type === 'global_constant'
     const node = nodesById.value.get(definition.nodeId)
     const row = variableRowOf(node, definition.parameterName)
-    byValue.set(valueKey, {
+    return {
       ...definition,
       valueKey,
-      keys: [definition.key],
+      keys: items.map((each) => each.key),
       // A global constant is still a parameter while any instance uses it.
       isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : isSlidableRow(row),
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
-    })
-  }
-  return [...byValue.values()]
-})
+    }
+  })
+)
 
 /**
  * Adds a slider for a picked parameter, its range around the parameter's value.

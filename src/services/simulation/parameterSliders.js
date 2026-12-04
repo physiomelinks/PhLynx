@@ -109,6 +109,24 @@ export function sliderValueKey(definition) {
 }
 
 /**
+ * Groups items by the slider value their definitions share, in the order each value is first met: sliders on one
+ * global constant from several instances share one value.
+ *
+ * @param {Array<Object>} items - Slider definitions, or things holding them.
+ * @param {(item: Object) => Object} [definitionOf] - An item's definition; the item itself by default.
+ * @returns {Array<{valueKey: string, items: Array<Object>}>}
+ */
+export function groupBySliderValue(items, definitionOf = (item) => item) {
+  const byValue = new Map()
+  for (const item of items) {
+    const valueKey = sliderValueKey(definitionOf(item))
+    if (!byValue.has(valueKey)) byValue.set(valueKey, { valueKey, items: [] })
+    byValue.get(valueKey).items.push(item)
+  }
+  return [...byValue.values()]
+}
+
+/**
  * Turns slider values into the overrides a run applies, for the sliders still defined.
  *
  * @param {Array<Object>} definitions - parameterScanConfig.selections.

@@ -161,6 +161,7 @@ import {
   pickDefaultValue,
   putSlider,
   removeSlider,
+  groupBySliderValue,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
 import { formatValue } from '../../services/simulation/chartStyle'
@@ -266,38 +267,35 @@ const resolved = computed(() =>
 )
 
 // One slider per value: sliders on one global constant from several instances share theirs.
-const sliders = computed(() => {
-  const byValue = new Map()
-  for (const { definition, node, row, componentLabel } of resolved.value) {
-    if (!row) continue
-    const valueKey = sliderValueKey(definition)
-    const entry = byValue.get(valueKey)
-    if (entry) {
-      entry.definitions.push(definition)
-      entry.inScope ||= inScope(definition)
-      continue
-    }
-    const hasRange = Number.isFinite(definition.min) && Number.isFinite(definition.max) && definition.max > definition.min
-    const override = resultsStore.sliderValues.get(valueKey)
-    byValue.set(valueKey, {
-      ...definition,
-      definitions: [definition],
-      node,
-      componentLabel,
-      valueKey,
-      hasRange,
-      inScope: inScope(definition),
-      positionStep: definition.step && hasRange ? Math.max(1, Math.round((definition.step / (definition.max - definition.min)) * POSITIONS)) : 1,
-      // Unchanged, a slider shows the model's value as runs use it.
-      value: override ?? pickDefaultValue(row, libraryStore.getGlobalConstant),
-      isChanged: override !== undefined,
-      // The sweep sets its parameter at each of its values, in place of the slider's.
-      isSwept: isSwept(definition),
-      sweepRole: sweepRoleOf(definition),
+const sliders = computed(() =>
+  groupBySliderValue(
+    resolved.value.filter(({ row }) => row),
+    ({ definition }) => definition
+  )
+    .map(({ valueKey, items }) => {
+      const [{ definition, node, row, componentLabel }] = items
+      const definitions = items.map((item) => item.definition)
+      const hasRange = Number.isFinite(definition.min) && Number.isFinite(definition.max) && definition.max > definition.min
+      const override = resultsStore.sliderValues.get(valueKey)
+      return {
+        ...definition,
+        definitions,
+        node,
+        componentLabel,
+        valueKey,
+        hasRange,
+        inScope: definitions.some(inScope),
+        positionStep: definition.step && hasRange ? Math.max(1, Math.round((definition.step / (definition.max - definition.min)) * POSITIONS)) : 1,
+        // Unchanged, a slider shows the model's value as runs use it.
+        value: override ?? pickDefaultValue(row, libraryStore.getGlobalConstant),
+        isChanged: override !== undefined,
+        // The sweep sets its parameter at each of its values, in place of the slider's.
+        isSwept: isSwept(definition),
+        sweepRole: sweepRoleOf(definition),
+      }
     })
-  }
-  return [...byValue.values()].filter((slider) => slider.inScope)
-})
+    .filter((slider) => slider.inScope)
+)
 const elsewhere = computed(() => {
   const shown = new Set(sliders.value.flatMap((slider) => slider.definitions.map((definition) => definition.key)))
   return resolved.value
