@@ -71,10 +71,10 @@ describe('libraryStore math', () => {
       expect(store.availableModules.get('decay:a').variables[0].value).toBe('7')
     })
 
-    it('when a saved workspace has a blank module value', () => {
+    it('but not into a saved workspace, whose blank module value was cleared', () => {
       const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
       store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
-      expect(store.availableModules.get('decay:a').variables[0].value).toBe('0.5')
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
     })
   })
 

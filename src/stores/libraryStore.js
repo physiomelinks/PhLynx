@@ -26,7 +26,7 @@ import { NO_FINDINGS } from '../services/math/checkMath'
 import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
-import { isBlank } from '../utils/variables'
+import { fillBlankValues } from '../services/math/reconcileRows'
 import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
 import { parseSidecar } from '../services/annotations/sidecar'
 
@@ -476,16 +476,12 @@ export const useLibraryStore = defineStore('library', () => {
   /**
    * Gives a module's blank parameter values the values found in its math, so the module holds them as its own. Run
    * as modules and math come into the library: an instance takes only its module's values, and a value left blank is
-   * reported missing.
+   * reported missing. A saved workspace's modules already hold them (see workspaceMigrator, 1.4.0).
    *
    * @param {Object} module
    */
   function fillModuleValues(module) {
-    const values = getMathDefaults(module.mathRef)
-    if (!values.size) return
-    for (const variable of module.variables ?? []) {
-      if (isBlank(variable.value) && values.has(variable.name)) variable.value = values.get(variable.name)
-    }
+    if (module.variables) module.variables = fillBlankValues(module.variables, getMathDefaults(module.mathRef))
   }
 
   /**
@@ -927,7 +923,6 @@ export const useLibraryStore = defineStore('library', () => {
 
     if (state.availableModules) {
       mergeIn(new Map(state.availableModules), availableModules.value)
-      for (const module of availableModules.value.values()) fillModuleValues(module)
     }
 
     if (state.availableUnits) {
