@@ -2332,13 +2332,21 @@ function onPieceResize(nodeId, phase, params) {
     if (draft) piecesStore.draft = draft
     return
   }
+  endPieceResize()
+}
+provide('bioPieceResize', onPieceResize)
+
+/** Ends a resize of a piece: keeps where it went, as one step. */
+async function endPieceResize() {
   const draft = piecesStore.draft
   const base = pieceResize.base
   pieceResize = null
-  const keep = draft && draft !== base ? editPieces(draft, 'bio-pieces-resize') : Promise.resolve()
-  keep.finally(() => (piecesStore.draft = null))
+  try {
+    if (draft && draft !== base) await editPieces(draft, 'bio-pieces-resize')
+  } finally {
+    piecesStore.draft = null
+  }
 }
-provide('bioPieceResize', onPieceResize)
 
 /** The pieces as a resize to these bounds leaves them, validated. */
 function resizeDraft(params) {
