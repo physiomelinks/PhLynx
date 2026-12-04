@@ -42,7 +42,7 @@
         <DocsSearchBar ref="searchBarRef" />
       </div>
 
-      <main class="markdown-body">
+      <main ref="markdownBodyRef" class="markdown-body">
         <DocsSearchResults v-if="isSearchPage" :query="searchPageQuery" />
         <component :is="currentPageComponent" v-else-if="currentPageComponent" />
         <div v-else>
@@ -124,6 +124,8 @@ const isSearchPage = computed(() => currentSlug.value === 'search')
 const searchPageQuery = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''))
 
 const searchBarRef = ref(null)
+/** The scrolling page, which holds each page's own `.markdown-body`. */
+const markdownBodyRef = ref(null)
 
 /**
  * `/` focuses the search box, as it does the workspace's. Ctrl+F stays the browser's find, for the page in view.
@@ -150,7 +152,7 @@ const headings = ref([])
 const activeHeading = ref('')
 
 const extractHeadings = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return []
 
   const headingElements = mainElement.querySelectorAll(TOC_HEADINGS)
@@ -203,7 +205,7 @@ const scrollToHeading = (id) => {
 }
 
 const updateActiveHeading = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return
 
   const headingElements = Array.from(mainElement.querySelectorAll(TOC_HEADINGS))
@@ -312,7 +314,7 @@ onMounted(() => {
 
   nextTick(() => {
     headings.value = extractHeadings()
-    scrollElement = document.querySelector('.markdown-body')
+    scrollElement = markdownBodyRef.value
     if (scrollElement) {
       scrollElement.addEventListener('scroll', updateActiveHeading)
       updateActiveHeading()
@@ -323,7 +325,7 @@ onMounted(() => {
 })
 
 const setupInternalLinks = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return
 
   mainElement.addEventListener('click', (e) => {
