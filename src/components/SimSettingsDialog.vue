@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     header="Simulation Settings"
     modal
     :draggable="false"
@@ -275,8 +275,9 @@ import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: Boolean,
   // The section to open on: 'plots', 'sliders' or 'sweep', or 'time' or 'parameters' (the solver).
   section: { type: String, default: null },
   nodes: {
@@ -285,7 +286,6 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue'])
 const libraryStore = useLibraryStore()
 const simulationSettingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
@@ -366,7 +366,7 @@ function createDraftPayload() {
 
 const { markSaved, requestClose } = useDraftCloseGuard(createDraftPayload, {
   message: 'You have unsaved simulation settings changes. Close without saving?',
-  close: () => emit('update:modelValue', false),
+  close: () => (visible.value = false),
 })
 
 /** Copies the store into the drafts, as the dialog opens. */
@@ -380,7 +380,7 @@ function initialiseDialog() {
 }
 
 watch(
-  () => props.modelValue,
+  visible,
   (isOpen) => {
     if (!isOpen) return
     initialiseDialog()
@@ -413,7 +413,7 @@ const changeSolver = (solver) => changeSolverOf(localSimulationSettings.value, s
 function handleConfirm() {
   simulationSettingsStore.loadState(createDraftPayload())
   markSaved()
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
