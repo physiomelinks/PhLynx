@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    v-model:visible="dialogVisible"
+    v-model:visible="visible"
     modal
     header="Replace Module"
     :dismissableMask="true"
@@ -50,7 +50,7 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -64,18 +64,16 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { seedRefFor, seedVariables } from '../utils/parameters/seed'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: {
-    type: Boolean,
-    default: false,
-  },
   currentInstance: {
     type: Object,
     required: true,
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm'])
+const emit = defineEmits(['confirm'])
 
 const selectedModule = ref(null)
 const retainMatches = ref(false)
@@ -83,10 +81,6 @@ const { trackEvent } = useGA4()
 const libraryStore = useLibraryStore()
 const defaultParameters = useDefaultParametersStore()
 
-const dialogVisible = computed({
-  get: () => props.modelValue,
-  set: (value) => emit('update:modelValue', value),
-})
 
 function resetForm() {
   selectedModule.value = null
@@ -94,7 +88,7 @@ function resetForm() {
 }
 
 function closeDialog() {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 
 function onModuleSelected(module) {
