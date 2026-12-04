@@ -1,7 +1,7 @@
 import { useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
 import { notify } from '../utils/notify'
-import { useGtm } from './useGtm'
+import { useGA4 } from './useGA4'
 import { useClearWorkspace } from './useClearWorkspace'
 import { buildWorkflowGraph } from '../services/import/buildWorkflow'
 import { usePlaceWorkflow } from './usePlaceWorkflow'
@@ -45,7 +45,7 @@ function applyParameterTypes(mod, parameterData) {
 export function useLoadFromCellML({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
   const { nodes: currentNodes } = useVueFlow(flowId)
   const store = useLibraryStore()
-  const { trackEvent } = useGtm()
+  const { trackEvent } = useGA4()
   const { clearWorkspace } = useClearWorkspace(flowId)
   const { placeWorkflow } = usePlaceWorkflow({ fitViewParams }, flowId)
 

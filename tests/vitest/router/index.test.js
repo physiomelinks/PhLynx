@@ -6,7 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const trackPageView = vi.hoisted(() => vi.fn())
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackPageView }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackPageView }) }))
 
 vi.mock('../../../src/views/WorkspaceView.vue', () => ({ default: { name: 'WorkspaceViewStub', render: () => null } }))
 vi.mock('../../../src/views/AboutView.vue', () => ({ default: { name: 'AboutViewStub', render: () => null } }))

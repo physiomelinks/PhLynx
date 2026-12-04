@@ -18,7 +18,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace: async () => {} }) }))
 vi.mock('../../../src/composables/useWorkflowLayout', () => ({ useWorkflowLayout: () => ({ prepareLayout: canvas.prepareLayout }) }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: () => {} }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: () => {} }) }))
 
 const { useLoadFromCellML } = await import('../../../src/composables/useLoadFromCellml.js')
 const { parseCellMLConnections } = await import('../../../src/services/import/parseCellmlConnections.js')

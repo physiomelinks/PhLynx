@@ -47,6 +47,6 @@ const trackPageView = (to, pageTitle) =>
   })
 
 /** The analytics senders; the same two functions for every caller. */
-export function useGtm() {
+export function useGA4() {
   return { trackEvent, trackPageView }
 }

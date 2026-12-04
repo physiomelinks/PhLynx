@@ -699,7 +699,7 @@ import { parseCellMLConnections } from '../services/import/parseCellmlConnection
 import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { configNamespace, incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
 import { cellmlFileNameProblem, namespaceOfFileKey } from '../utils/namespaces'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { installUnloadGuard } from '../utils/unloadGuard'
@@ -1049,7 +1049,7 @@ function miniMapNodeColour(node) {
 const { loadFromInstanceArray } = useLoadFromInstanceArray({ fitViewParams })
 const { loadFromCellML } = useLoadFromCellML({ fitViewParams })
 const { capture, error: captureError } = useScreenshot()
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const { clearWorkspace } = useClearWorkspace()
 
 const helperLineHorizontal = ref(null)

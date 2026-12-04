@@ -3,7 +3,7 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { extractGlobalConstants } from '../utils/variables'
 import { FLOW_IDS } from '../utils/constants'
-import { useGtm } from './useGtm'
+import { useGA4 } from './useGA4'
 import { useClearWorkspace } from './useClearWorkspace'
 import { buildWorkflowGraph } from '../services/import/buildWorkflow'
 import { notify } from '../utils/notify'
@@ -18,7 +18,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}, flowId = FLOW_I
   const { nodes } = useVueFlow(flowId)
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
-  const { trackEvent } = useGtm()
+  const { trackEvent } = useGA4()
   const { clearWorkspace } = useClearWorkspace(flowId)
   const { placeWorkflow } = usePlaceWorkflow({ fitViewParams }, flowId)
 

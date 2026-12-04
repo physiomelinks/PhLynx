@@ -9,7 +9,7 @@ const clearWorkspace = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../src/utils/notify', () => ({ notify }))
 vi.mock('../../../src/utils/save', async (importOriginal) => ({ ...(await importOriginal()), ...save }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent }) }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace }) }))
 vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({}) }))
 

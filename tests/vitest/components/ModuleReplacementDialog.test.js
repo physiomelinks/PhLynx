@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: vi.fn() }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 
 import ModuleReplacementDialog from '../../../src/components/ModuleReplacementDialog.vue'
 import { useDefaultParametersStore } from '../../../src/stores/defaultParametersStore'

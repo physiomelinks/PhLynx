@@ -235,7 +235,7 @@ import Tag from 'primevue/tag'
 import FileLabel from './FileLabel.vue'
 
 import { useLibraryStore } from '../stores/libraryStore'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 import { useFolderImport } from '../composables/useFolderImport'
 import { notify } from '../utils/notify'
 import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
@@ -274,7 +274,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'confirm'])
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const { choose, prompt } = useConfirmDialog()
 const libraryStore = useLibraryStore()
 

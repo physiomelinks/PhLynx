@@ -56,7 +56,7 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Checkbox from 'primevue/checkbox'
 
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 import LibraryArea from './LibraryArea.vue'
 import { moduleRefLabel } from '../utils/namespaces'
 import { replacementData } from '../services/moduleReplacement'
@@ -79,7 +79,7 @@ const emit = defineEmits(['update:modelValue', 'confirm'])
 
 const selectedModule = ref(null)
 const retainMatches = ref(false)
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const libraryStore = useLibraryStore()
 const defaultParameters = useDefaultParametersStore()
 

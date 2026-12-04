@@ -35,7 +35,7 @@ import InputGroupAddon from 'primevue/inputgroupaddon'
 import InputText from 'primevue/inputtext'
 
 import { notify } from '../utils/notify'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 
 const props = defineProps({
   modelValue: {
@@ -58,7 +58,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'confirm'])
 
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const fileName = ref(props.defaultName)
 const dialogVisible = computed({
   get: () => props.modelValue,

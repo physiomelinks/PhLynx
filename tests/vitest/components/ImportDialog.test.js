@@ -14,7 +14,7 @@ const notify = vi.hoisted(() => {
   return fn
 })
 vi.mock('../../../src/utils/notify', () => ({ notify }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: vi.fn() }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 const choose = vi.hoisted(() => vi.fn(async () => 'accept'))
 // Accepts what each question offers first: a folder's own namespace, the first of several.
 const prompt = vi.hoisted(() => vi.fn(async ({ value }) => value))

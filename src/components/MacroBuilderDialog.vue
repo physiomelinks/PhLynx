@@ -108,7 +108,7 @@ import InstanceNode from './InstanceNode.vue'
 import GhostNode from './GhostNode.vue'
 import GhostSetupModal from './GhostSetupDialog.vue'
 import { useLibraryStore } from '../stores/libraryStore'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 import { useInstanceDrop } from '../composables/useDnD'
 import { useHandleManagement } from '../composables/useHandleManagement'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -137,7 +137,7 @@ const { clearWorkspace } = useClearWorkspace(FLOW_IDS.MACRO)
 
 const previousNodes = new Set()
 const { onDrop, isGhostSetupOpen, pendingGhostNodeId } = useInstanceDrop(previousNodes, FLOW_IDS.MACRO)
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 
 const {
   revertPendingGhostIfUnused,

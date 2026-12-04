@@ -1,4 +1,4 @@
-import { useGtm } from './useGtm'
+import { useGA4 } from './useGA4'
 import { useClearWorkspace } from './useClearWorkspace'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useWorkspaceStores } from './useWorkspaceStores'
@@ -52,7 +52,7 @@ export function useWorkspaceSaveLoad({
 }) {
   const sessionMetadataStore = useSessionMetadataStore()
   const stores = useWorkspaceStores()
-  const { trackEvent } = useGtm()
+  const { trackEvent } = useGA4()
   const historyStore = useFlowHistoryStore()
   const { ensureContext } = useCouplingContext()
   const { clearWorkspace } = useClearWorkspace()

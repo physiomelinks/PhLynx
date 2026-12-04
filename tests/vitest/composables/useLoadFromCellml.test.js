@@ -26,7 +26,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 vi.mock('../../../src/stores/libraryStore', () => ({ useLibraryStore: () => mocks.store }))
 vi.mock('../../../src/utils/notify', () => ({ notify: mocks.notify }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: mocks.trackEvent }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: mocks.trackEvent }) }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({
   useClearWorkspace: () => ({ clearWorkspace: mocks.clearWorkspace }),
 }))

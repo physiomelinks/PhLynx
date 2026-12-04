@@ -643,7 +643,7 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 import { useIssueFilter } from '../composables/useIssueFilter'
 import { createHistory } from '../stores/historyStore'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
 import { useMathSession } from '../composables/useMathSession'
 import { useAppSettings } from '../composables/useAppSettings'
@@ -774,7 +774,7 @@ const defaultParameters = useDefaultParametersStore()
 const simulationSettingsStore = useSimulationSettingsStore()
 const history = reactive(createHistory())
 
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const { nodes, edges } = useVueFlow()
 const { confirm, alert, choose } = useConfirmDialog()
 const { settings: appSettings } = useAppSettings()
