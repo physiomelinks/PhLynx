@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { buildWorkflowGraph } from '../../../../src/services/import/buildWorkflow.js'
+import { buildWorkflowGraph, reportImportProblems } from '../../../../src/services/import/buildWorkflow.js'
+import { notify } from '../../../../src/utils/notify.js'
 
 const MATH_REF = 'compartment.cellml:compartment'
 const param = (value) => ({ value, units: 'mM', data_reference: '', extra: {} })
@@ -111,5 +112,82 @@ describe('buildWorkflowGraph couplings', () => {
     ]
     const rows = [row('B', 'vessel', '', 'H'), row('A', 'vessel', '', 'H'), row('H', 'heart', 'A B', '')]
     expect(coupled(rows, modules)).toEqual({ 'B>H': ['q>h1'], 'A>H': ['q>h0'] })
+  })
+
+  /** The problems a load reports. */
+  const problems = (rows, modules) => buildWorkflowGraph(rows, new Map(modules), () => null, []).problems
+
+  it('names an undefined input or output in CA\'s words, and builds nothing for it (#699)', () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')])]
+    expect(problems([row('A', 'w', 'Z', 'Y')], modules)).toEqual([
+      'the input module of Z is not defined',
+      'the output module of Y is not defined',
+    ])
+  })
+
+  it('names connection lists that disagree either way, as CA does (#699)', () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')]), moduleWith('y', [port('entrance_ports', 'v', 'y')])]
+    const wrong = '"A" and "B" are incorrectly connected, check that they have eachother as output/input'
+    expect(problems([row('A', 'w', '', 'B'), row('B', 'y', '', '')], modules)).toEqual([wrong])
+    expect(problems([row('A', 'w', '', ''), row('B', 'y', 'A', '')], modules)).toEqual([wrong])
+    expect(coupled([row('A', 'w', '', 'B'), row('B', 'y', '', '')], modules)).toEqual({})
+  })
+
+  it("leaves out a terminal's output that doesn't list it, which CA allows, and says so", () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')]), moduleWith('y', [port('entrance_ports', 'v', 'y')])]
+    modules.push(['arterial_terminal:w', { ...modules[0][1], moduleRef: 'arterial_terminal:w' }])
+    const rows = [{ ...row('T', 'w', '', 'B'), module_type: 'arterial_terminal' }, row('B', 'y', '', '')]
+    expect(problems(rows, modules)).toEqual([
+      '"B" doesn\'t list the terminal "T" as an input, so the connection is left out',
+    ])
+  })
+
+  it('names a pair with no matching port in CA\'s words only where CA stops (#699)', () => {
+    const modules = [
+      moduleWith('both', [port('exit_ports', 'v', 'w'), port('general_ports', 'c', 'g')]),
+      moduleWith('exit', [port('exit_ports', 'v', 'w')]),
+      moduleWith('y', [port('entrance_ports', 'p', 'y')]),
+    ]
+    expect(problems([row('A', 'both', '', 'B'), row('B', 'y', 'A', '')], modules)).toEqual([
+      'upstream module A and downstream module B do not have a matching port, check the module configuration file',
+    ])
+    expect(problems([row('A', 'exit', '', 'B'), row('B', 'y', 'A', '')], modules)).toEqual([
+      'no port of "A" couples to one of "B" (their labels, port kinds or variable counts differ), so the connection is left out',
+    ])
+  })
+
+  it('names a single port asked for a second connection, and keeps the edge\'s other couplings (#700)', () => {
+    const modules = [
+      moduleWith('hub', [port('exit_ports', 'v', 's0'), port('exit_ports', 'v', 's1'), port('exit_ports', 'ctrl', 'c')]),
+      moduleWith('leaf', [port('entrance_ports', 'v', 'q'), port('entrance_ports', 'ctrl', 'k')]),
+      moduleWith('vessel', [port('exit_ports', 'v', 'w')]),
+      moduleWith('sink', [port('entrance_ports', 'v', 'z')]),
+    ]
+    const rows = [
+      row('S', 'hub', '', 'A B'),
+      row('A', 'leaf', 'S', ''),
+      row('B', 'leaf', 'S', ''),
+      row('X', 'vessel', '', 'Z'),
+      row('Y', 'vessel', '', 'Z'),
+      row('Z', 'sink', 'X Y', ''),
+    ]
+    expect(problems(rows, modules)).toEqual([
+      "Cannot connect 'S' to 'B': all 'ctrl' ports on 'S' are already connected. " +
+        'If this port is meant to accept more than one connection, add "multi_port":"True" to it.',
+      'module Z has a single port v, connected to multiple ports. ' +
+        'Should it have a multiport:True entry in the module_config.json file?',
+    ])
+    expect(coupled(rows, modules)).toEqual({ 'S>A': ['s0>q', 'c>k'], 'S>B': ['s1>q'], 'X>Z': ['w>z'] })
+  })
+})
+
+describe('reportImportProblems', () => {
+  it('lists every problem in a warning that stays until closed, and nothing when there are none', () => {
+    const warning = vi.spyOn(notify, 'warning').mockImplementation(() => {})
+    reportImportProblems([])
+    expect(warning).not.toHaveBeenCalled()
+    reportImportProblems(['one', 'two'])
+    expect(warning).toHaveBeenCalledWith({ title: '2 connection problems on import', message: 'one; two', duration: 0 })
+    warning.mockRestore()
   })
 })

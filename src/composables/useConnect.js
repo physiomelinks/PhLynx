@@ -279,10 +279,16 @@ export function useConnect({
     // The edges the new one joins: a replaced edge and the pending one go.
     const otherEdges = edges.value.filter((e) => e.id !== duplicateSnapshot?.id && e.id !== pendingEdge?.id)
 
-    // Resolve which port labels are coupled across this conduit, using ordinal indices (how many edges already
-    // leave the source and arrive at the target, as in out_modules / inp_modules) to select the correct slot when a
-    // label appears multiple times; between annotated nodes, the matcher's couplings too.
+    // The couplings CA would make, past the slots the other edges hold; between annotated nodes, the matcher's too.
     const { couplings, addedPorts } = await couplingsFor(sourceNode, targetNode, otherEdges)
+    // Kept, marked as uncoupled, so its ports can be paired in the edge dialog; CA export refuses it until then.
+    if (!couplings.length) {
+      notify.warning({
+        message:
+          `No free port of "${sourceNode.data.name}" couples to one of "${targetNode.data.name}", so this connection ` +
+          `couples nothing. Pair ports in its connection dialog, or remove it.`,
+      })
+    }
 
     const newEdge = {
       ...connection,

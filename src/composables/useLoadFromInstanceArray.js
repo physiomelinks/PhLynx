@@ -5,7 +5,7 @@ import { extractGlobalConstants } from '../utils/variables'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useGtm } from './useGtm'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
-import { buildWorkflowGraph } from '../services/import/buildWorkflow'
+import { buildWorkflowGraph, reportImportProblems } from '../services/import/buildWorkflow'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { notify } from '../utils/notify'
 import { useWorkflowLayout } from './useWorkflowLayout'
@@ -84,6 +84,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}) {
 
       // 3. Await the layout completion
       await layoutPromise
+      reportImportProblems(result.problems)
 
       trackEvent('workflow_load_action', {
         category: 'Workflow',

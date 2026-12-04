@@ -11,6 +11,7 @@ import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValu
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
+import { singleConnectionConflicts, slotOrderedEdges } from '../../utils/edges'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -64,20 +65,13 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
 
     // --- 1. PROCESS NODES FOR CONFIG AND TOPOLOGY ---
     for (const node of nodes) {
-      const inp_instances = []
-      const out_instances = []
-
-      // Identify incoming and outgoing connections
-      for (const edge of edges) {
-        if (edge.target === node.id) {
-          const sourceNodeName = nodeNameMap.get(edge.source)
-          if (sourceNodeName) inp_instances.push(sourceNodeName)
-        }
-        if (edge.source === node.id) {
-          const targetNodeName = nodeNameMap.get(edge.target)
-          if (targetNodeName) out_instances.push(targetNodeName)
-        }
-      }
+      // Listed so CA gives each connection the slots its couplings use (see slotOrderedEdges).
+      const ends = (role, other) =>
+        slotOrderedEdges(edges.filter((edge) => edge[role] === node.id), node.data.ports ?? [], role)
+          .map((edge) => nodeNameMap.get(edge[other]))
+          .filter(Boolean)
+      const inp_instances = ends('target', 'source')
+      const out_instances = ends('source', 'target')
 
       const { moduleType, moduleSubtype } = parseModuleRef(node.data.moduleRef)
 
@@ -203,22 +197,31 @@ function nodeParameters(node, paramRef, getParameterSet) {
 }
 
 /**
+ * The edges that pass a test, as 'source → target' names.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {(edge: Object) => boolean} keep
+ * @returns {string[]}
+ */
+function namedEdges(nodes, edges, keep) {
+  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  return edges
+    .filter(keep)
+    .map((edge) => `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`)
+}
+
+/**
  * The edges with a coupling made by annotations, as 'source → target' names.
  *
  * @param {Array} nodes
  * @param {Array} edges
  * @returns {string[]}
  */
-export function annotatedCouplingEdges(nodes, edges) {
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
-  return edges
-    .filter((edge) =>
-      (edge.data?.couplings ?? []).some(
-        ({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)
-      )
-    )
-    .map((edge) => `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`)
-}
+export const annotatedCouplingEdges = (nodes, edges) =>
+  namedEdges(nodes, edges, (edge) =>
+    (edge.data?.couplings ?? []).some(({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort))
+  )
 
 /**
  * Finds what stops the workspace being exported to CA, so it can be checked before asking where to save.
@@ -245,6 +248,13 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
       `${listNamed(annotated)}. Export CellML instead.`
     )
   }
+  // CA pairs an uncoupled edge's ports itself, or stops when they share no label.
+  const uncoupled = namedEdges(nodes, edges, (edge) => !edge.data?.couplings?.length)
+  if (uncoupled.length) {
+    return `Connections that couple no ports: ${listNamed(uncoupled)}. Pair their ports in the connection dialog or remove them.`
+  }
+  const reused = singleConnectionConflicts(nodes, edges)
+  if (reused.length) return reused.join(' ')
   // CA would run the module's own equation for the store, so the export would hold the wrong math.
   const driven = drivenStoreLabels(nodes, edges, libraryStore)
   if (driven.length) return `Driving a CellDL store from a connection isn't supported in the CA export yet: ${driven.join(', ')}`

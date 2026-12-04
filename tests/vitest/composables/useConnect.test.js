@@ -11,6 +11,7 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { TOY_MODULES, readToy } from '../services/annotations/toyModel.js'
 import { TOY_PLACEMENTS, loadToyNodes } from '../services/annotations/toyNodes.js'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
+import { notify } from '../../../src/utils/notify.js'
 
 const nodes = ref([])
 const edges = ref([])
@@ -177,6 +178,19 @@ describe('useConnect', () => {
       expect(edges.value[0].data.couplings[0].sourcePort.variables).toEqual(['x'])
       expect(edges.value[1].data.couplings[0].sourcePort.variables).toEqual(['y'])
     })
+  })
+
+  it('keeps an edge that couples nothing, marked so, and says how to pair its ports (#699)', async () => {
+    const warning = vi.spyOn(notify, 'warning').mockImplementation(() => {})
+    nodes.value[1].data.ports = [port('entrance_ports', 'pressure')]
+    await connect({ source: 'a', target: 'b', sourceHandle: 'handle_s1', targetHandle: 'handle_t1' })
+
+    expect(edges.value[0].data.couplings).toEqual([])
+    expect(warning).toHaveBeenCalledWith({
+      message: 'No free port of "a" couples to one of "b", so this connection couples nothing. ' +
+        'Pair ports in its connection dialog, or remove it.',
+    })
+    warning.mockRestore()
   })
 
   describe('target port slots', () => {
