@@ -52,18 +52,13 @@
           @click="(event) => plotEditor.toggle(event)"
         />
         <span class="viewer-spacer"></span>
-        <!-- As the light/dark switch does, its handle shows the mode: the whole model, or the selection. -->
-        <ToggleSwitch
+        <ScopeSwitch
           v-model="isWholeModel"
           class="viewer-scope"
           aria-label="Simulate the whole model, not the selection"
           v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedNodeIds.length})`"
           @mousedown.stop
-        >
-          <template #handle="{ checked }">
-            <i :class="['pi', checked ? 'pi-sitemap' : 'pi-box']" class="scope-icon" aria-hidden="true"></i>
-          </template>
-        </ToggleSwitch>
+        />
         <Button
           v-if="isRunning"
           icon="pi pi-stop"
@@ -269,7 +264,7 @@ import Menu from 'primevue/menu'
 import Select from 'primevue/select'
 import Popover from 'primevue/popover'
 import Splitter from 'primevue/splitter'
-import ToggleSwitch from 'primevue/toggleswitch'
+import ScopeSwitch from './ScopeSwitch.vue'
 import SplitterPanel from 'primevue/splitterpanel'
 
 import RunIcon from '../icons/RunIcon.vue'
@@ -468,14 +463,11 @@ function startNewPlot() {
 // and the scope switch stay, as in the Simulation tab's toolbar.
 const head = ref(null)
 const hideable = computed(() => ['tab', 'track', 'sliders', isEditablePlot.value && 'edit'].filter(Boolean))
-// Play's button changes to stop and back, but keeps its width.
-const { hidden } = useOverflowMenu(head, hideable)
-
-// The menu's items, for the buttons hidden, in the header's order.
-const moreMenu = ref(null)
 const moreButton = ref(null)
-const moreItems = computed(() => {
-  const items = {
+// Play's button changes to stop and back, but keeps its width. The menu's items, for the buttons hidden, are in the
+// header's order.
+const { hidden, moreItems, moreMenu } = useOverflowMenu(head, hideable, {
+  items: () => ({
     edit: {
       label: 'Edit this plot’s variables',
       icon: 'pi pi-pencil',
@@ -490,16 +482,8 @@ const moreItems = computed(() => {
       command: track,
     },
     tab: { label: 'Back to the Simulation tab', icon: 'pi pi-window-maximize', command: returnToTab },
-  }
-  return Object.keys(items).filter((id) => hidden.value.has(id)).map((id) => items[id])
+  }),
 })
-// Its button gone, the menu closes too.
-watch(
-  () => hidden.value.size,
-  (size) => {
-    if (!size) moreMenu.value?.hide()
-  }
-)
 
 // The plot fills the space left to it, so resizing the window resizes the plot.
 const chartEl = ref(null)
@@ -580,10 +564,6 @@ function pinWhereShown() {
     width: 1.75rem;
     height: 1.75rem;
   }
-}
-
-.scope-icon {
-  font-size: 0.7rem;
 }
 
 .viewer-plot-edit {
