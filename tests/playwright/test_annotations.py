@@ -15,10 +15,10 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from .fixtures import use_test_defaults, wait_for_library, wait_until_still
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from fixtures import use_test_defaults, wait_for_library, wait_until_still
 
 
 NODE = ".vue-flow__node"
@@ -340,7 +340,7 @@ class TestAnnotationsTab(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
         self.ols_requests = []
         mock_ontology_services(self.page, self.ols_requests)
@@ -429,7 +429,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

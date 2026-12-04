@@ -210,7 +210,7 @@ describe('setPortVariables', () => {
 })
 
 it('round-trips a per-variable multi_port through a bundled config', () => {
-  const configs = JSON.parse(readFileSync('src/assets/module_configs/BG.json', 'utf8'))
+  const configs = JSON.parse(readFileSync('tests/resources/library_repo/modules/BG.json', 'utf8'))
   const config = structuredClone(configs.find((c) => c.module_type === 'Nout_junction' && c.module_subtype === 'pv_simple'))
   config.exit_ports[0].multi_port = ['sum', 'True']
 

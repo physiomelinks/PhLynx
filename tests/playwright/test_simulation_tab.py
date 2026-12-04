@@ -9,10 +9,10 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import node, use_default_timeouts, workspace_url
+    from .fixtures import node, use_test_defaults, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import node, use_default_timeouts, workspace_url
+    from fixtures import node, use_test_defaults, workspace_url
 
 
 # Automated browsers skip the isolation service worker unless they opt in (see index.html).
@@ -220,7 +220,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -262,7 +262,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -316,7 +316,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -371,7 +371,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -420,7 +420,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -495,7 +495,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -544,7 +544,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -616,7 +616,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -714,7 +714,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -747,7 +747,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -796,7 +796,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -866,7 +866,7 @@ class TestSimulationTab(unittest.TestCase):
             context = browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
             context.add_init_script(OPT_IN_TO_ISOLATION)
             context.add_init_script(USE_DOWNLOADS)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -959,7 +959,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1016,7 +1016,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             with open(os.path.join(RESOURCE_PATH, "workspace-json.base64")) as f:
                 workspace_json = f.read().strip()
@@ -1094,7 +1094,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1140,7 +1140,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1183,7 +1183,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1228,7 +1228,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1282,7 +1282,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 
@@ -1335,7 +1335,7 @@ class TestSimulationTab(unittest.TestCase):
 
             context = browser.new_context(viewport={"width": 1600, "height": 1000})
             context.add_init_script(OPT_IN_TO_ISOLATION)
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.goto(workspace_url(), wait_until="commit")
 

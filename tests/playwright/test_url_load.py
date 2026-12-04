@@ -7,10 +7,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
+    from .fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_test_defaults, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
+    from fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_test_defaults, workspace_url
 
 
 MANIFEST_PATTERN = "**/manifests/vitalworkshop.json"
@@ -29,7 +29,7 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, delay_manifest)
             page.goto(workspace_url())
@@ -51,7 +51,7 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, lambda route: route.abort())
             page.goto(workspace_url())
@@ -72,7 +72,7 @@ class TestLoadViaUrl(unittest.TestCase):
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
 
             context = browser.new_context()
-            use_default_timeouts(context)
+            use_test_defaults(context)
             page = context.new_page()
             page.route(MANIFEST_PATTERN, delay_manifest)
 

@@ -1,3 +1,7 @@
+import { DEFAULT_LIBRARY_MANIFEST, DEFAULT_LIBRARY_REF, DEFAULT_LIBRARY_SOURCE } from '../services/moduleLibrary'
+
+const MAX_TEXT_SETTING_LENGTH = 500
+
 /**
  * A toolbar button's show/hide setting. The Settings button itself is always shown, so hidden buttons can come back.
  *
@@ -12,7 +16,8 @@ function toolbarToggle(key, label, description, shown) {
 
 /**
  * The settings, by section, in the order the dialog lists its sections. Each `select` setting offers `options`, each
- * with an optional `hint` shown beneath its label; a `toggle` setting is on or off. A section may open with an `intro`,
+ * with an optional `hint` shown beneath its label; a `toggle` setting is on or off; a `text` setting is a line of
+ * text, applied when the field is left or Enter is pressed, with an optional `placeholder`. A section may open with an `intro`,
  * and one whose `layout` is 'checklist' shows its toggles as a compact list of checkboxes.
  */
 export const SETTING_SECTIONS = [
@@ -181,6 +186,43 @@ export const SETTING_SECTIONS = [
     ],
   },
   {
+    title: 'Module library',
+    intro:
+      'Where Available Modules comes from: any GitHub repository laid out like physiome-modules. Restore defaults ' +
+      'goes back to physiome-modules. A change loads the new library at once; modules already loaded stay until ' +
+      'PhLynx is reloaded.',
+    settings: [
+      {
+        key: 'librarySource',
+        type: 'text',
+        label: 'Repository',
+        description:
+          'A GitHub repository as owner/repo or its github.com address, or the address of a server holding the ' +
+          "repository's files.",
+        placeholder: DEFAULT_LIBRARY_SOURCE,
+        default: DEFAULT_LIBRARY_SOURCE,
+      },
+      {
+        key: 'libraryRef',
+        type: 'text',
+        label: 'Branch, tag or commit',
+        description: 'The version of the repository to load. A branch loads at its latest commit.',
+        placeholder: DEFAULT_LIBRARY_REF,
+        default: DEFAULT_LIBRARY_REF,
+      },
+      {
+        key: 'libraryManifest',
+        type: 'text',
+        label: 'Manifest',
+        description:
+          "The path of the repository's manifest, which lists its modules, configs and units. Leave it empty to " +
+          'load every *_modules.cellml, *_modules_config.json and *_units.cellml file in a GitHub repository.',
+        placeholder: 'Every module file',
+        default: DEFAULT_LIBRARY_MANIFEST,
+      },
+    ],
+  },
+  {
     title: 'Workspace',
     settings: [
       {
@@ -291,6 +333,8 @@ export function isValidAppSetting(key, value) {
       return setting.options.some((option) => option.value === value)
     case 'toggle':
       return typeof value === 'boolean'
+    case 'text':
+      return typeof value === 'string' && value.length <= MAX_TEXT_SETTING_LENGTH
     default:
       return false
   }

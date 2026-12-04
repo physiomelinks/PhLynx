@@ -7,11 +7,11 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_pla
 
 try:
     from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from .fixtures import use_test_defaults, wait_for_library, wait_until_still
     from .test_annotations import TOY_MATHS, add_template, import_files, inside_of, toy
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE
-    from fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from fixtures import use_test_defaults, wait_for_library, wait_until_still
     from test_annotations import TOY_MATHS, add_template, import_files, inside_of, toy
 
 
@@ -152,7 +152,7 @@ class TestBioTemplates(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

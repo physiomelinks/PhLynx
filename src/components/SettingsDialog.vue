@@ -128,6 +128,19 @@
               </small>
             </div>
 
+            <div v-else-if="setting.type === 'text'" class="setting-control">
+              <InputText
+                :modelValue="settings[setting.key]"
+                :id="`setting-${setting.key}`"
+                :placeholder="setting.placeholder"
+                :aria-describedby="`setting-${setting.key}-desc`"
+                spellcheck="false"
+                fluid
+                @change="(event) => applySetting(setting.key, event.target.value.trim())"
+                @keydown.enter="(event) => event.target.blur()"
+              />
+            </div>
+
             <div v-else-if="setting.type === 'toggle'" class="setting-control setting-control--toggle">
               <ToggleSwitch
                 :modelValue="settings[setting.key]"
@@ -162,7 +175,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { Dialog, Button, Checkbox, Select, ToggleSwitch } from 'primevue'
+import { Dialog, Button, Checkbox, InputText, Select, ToggleSwitch } from 'primevue'
 import { vHint as hint, vTooltip as tooltip } from '../directives/tooltip'
 
 import { useAppSettings } from '../composables/useAppSettings'
