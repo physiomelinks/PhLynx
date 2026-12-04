@@ -145,7 +145,7 @@
                       :class="[
                         'port-handle',
                         'handle--left',
-                        draggingFrom?.side === 'source' && draggingFrom?.uid !== 'ghost-src'
+                        draggingFrom?.side === 'source' && draggingFrom?.uid !== GHOST_ID.source
                           ? 'handle--valid-target'
                           : 'handle--free',
                       ]"
@@ -162,7 +162,7 @@
                       :class="[
                         'port-handle',
                         'handle--right',
-                        draggingFrom?.side === 'target' && draggingFrom?.uid !== 'ghost-tgt'
+                        draggingFrom?.side === 'target' && draggingFrom?.uid !== GHOST_ID.target
                           ? 'handle--valid-target'
                           : 'handle--free',
                       ]"
@@ -279,6 +279,27 @@ const SIDE_CONFIG = {
   target: { prefix: 'tgt', x: CANVAS_PAD_X + NODE_W + MID_GAP_PX, nodeType: 'targetPort' },
 }
 
+/** The node ids of each side's ghost row, which adds a port when a connection is dropped on it. */
+const GHOST_ID = { source: `ghost-${SIDE_CONFIG.source.prefix}`, target: `ghost-${SIDE_CONFIG.target.prefix}` }
+
+/**
+ * Gets the canvas node id of a side's port row.
+ *
+ * @param {'source'|'target'} side
+ * @param {string} uid - The port's `_uid`.
+ * @returns {string}
+ */
+const nodeIdOf = (side, uid) => `${SIDE_CONFIG[side].prefix}-${uid}`
+
+/**
+ * Gets the port `_uid` a side's port row is for. Ghost rows' ids are returned as they are.
+ *
+ * @param {string} nodeId
+ * @param {'source'|'target'} side
+ * @returns {string}
+ */
+const uidOf = (nodeId, side) => (nodeId || '').replace(`${SIDE_CONFIG[side].prefix}-`, '')
+
 const emit = defineEmits(['update:modelValue', 'confirm'])
 const canvasEl = ref(null)
 const visible = computed({
@@ -383,7 +404,7 @@ const flowNodes = computed(() => {
     const config = SIDE_CONFIG[side]
     const ports = side === 'source' ? visibleSrcPorts.value : visibleTgtPorts.value
     nodes.push({
-      id: `ghost-${config.prefix}`,
+      id: GHOST_ID[side],
       type: 'ghostPort',
       position: { x: config.x, y: PAD + ports.length * ROW_H },
       data: { side },
@@ -464,8 +485,8 @@ const couplingIssues = computed(() => [...unitConflicts.value, ...overdetermined
 const flowEdges = computed(() =>
   drawnCouplings.value.map(({ srcUid, tgtUid, unitConflicts }) => ({
     id: `ce-${srcUid}-${tgtUid}`,
-    source: `src-${srcUid}`,
-    target: `tgt-${tgtUid}`,
+    source: nodeIdOf('source', srcUid),
+    target: nodeIdOf('target', tgtUid),
     sourceHandle: 'out',
     targetHandle: 'in',
     updatable: true,
@@ -479,7 +500,7 @@ const flowEdges = computed(() =>
 function buildPortNodes(ports, connectedUids, side) {
   const config = SIDE_CONFIG[side]
   return ports.map((p, i) => ({
-    id: `${config.prefix}-${p._uid}`,
+    id: nodeIdOf(side, p._uid),
     type: config.nodeType,
     position: { x: config.x, y: PAD + i * ROW_H },
     data: {
@@ -491,50 +512,51 @@ function buildPortNodes(ports, connectedUids, side) {
 }
 
 function isValidConnection(connection) {
-  if (connection.source === 'ghost-src' && connection.target === 'ghost-tgt') return false
-  if (connection.source === 'ghost-src' || connection.target === 'ghost-tgt') return true
-  const sUid = (connection.source || '').replace('src-', '')
-  const tUid = (connection.target || '').replace('tgt-', '')
-  return canConnect(portByUid(sUid), portByUid(tUid))
+  if (connection.source === GHOST_ID.source && connection.target === GHOST_ID.target) return false
+  if (connection.source === GHOST_ID.source || connection.target === GHOST_ID.target) return true
+  return canConnect(portByUid(uidOf(connection.source, 'source')), portByUid(uidOf(connection.target, 'target')))
+}
+
+/**
+ * Adds the port a connection dropped on a side's ghost row asks for, after freeing the port at the connection's other
+ * end when it takes a single connection.
+ *
+ * @param {Object} connection
+ * @param {'source'|'target'} side - The ghost row's side.
+ * @param {(coupling: Object) => boolean} [keep] - The couplings to keep when freeing the other end.
+ * @returns {Promise<Object|null>} The connection to the added port, or null when cancelled or none was added.
+ */
+async function resolveGhostEnd(connection, side, keep = () => true) {
+  const otherSide = side === 'source' ? 'target' : 'source'
+  const otherUid = uidOf(connection[otherSide], otherSide)
+  const otherPort = portByUid(otherUid)
+  if (isSingleConnection(otherPort)) {
+    const next = await evictHandle(otherPort, otherUid, otherSide, localCouplings.value.filter(keep))
+    if (next === null) return null
+    localCouplings.value = next
+  }
+  const added = activateGhost(side, otherPort)
+  if (!added) return null
+  return { ...connection, [side]: nodeIdOf(side, added._uid) }
 }
 
 async function onConnect(connection) {
-  const isGhostSrc = connection.source === 'ghost-src'
-  const isGhostTgt = connection.target === 'ghost-tgt'
+  const isGhostSrc = connection.source === GHOST_ID.source
+  const isGhostTgt = connection.target === GHOST_ID.target
 
-  if (isGhostSrc || isGhostTgt) {
-    if (isGhostSrc) {
-      const tUid = connection.target.replace('tgt-', '')
-      const tp = portByUid(tUid)
-      if (isSingleConnection(tp)) {
-        let next = [...localCouplings.value]
-        next = await evictHandle(tp, tUid, 'target', next)
-        if (next === null) return
-        localCouplings.value = next
-      }
-      const added = activateGhost('source', tp)
-      if (!added) return
-      connection = { ...connection, source: `src-${added._uid}` }
-    }
-    if (isGhostTgt) {
-      const sUid = connection.source.replace('src-', '')
-      const sp = portByUid(sUid)
-      if (isSingleConnection(sp)) {
-        let next = [...localCouplings.value]
-        next = await evictHandle(sp, sUid, 'source', next)
-        if (next === null) return
-        localCouplings.value = next
-      }
-      const added = activateGhost('target', sp)
-      if (!added) return
-      connection = { ...connection, target: `tgt-${added._uid}` }
-    }
+  if (isGhostSrc) {
+    connection = await resolveGhostEnd(connection, 'source')
+    if (!connection) return
+  }
+  if (isGhostTgt) {
+    connection = await resolveGhostEnd(connection, 'target')
+    if (!connection) return
   }
 
   if (!isValidConnection(connection)) return
 
-  const srcUid = (connection.source || '').replace('src-', '')
-  const tgtUid = (connection.target || '').replace('tgt-', '')
+  const srcUid = uidOf(connection.source, 'source')
+  const tgtUid = uidOf(connection.target, 'target')
 
   if (localCouplings.value.some((c) => c.srcUid === srcUid && c.tgtUid === tgtUid)) return
 
@@ -556,43 +578,21 @@ async function onEdgeUpdate({ edge, connection }) {
   if (!connection?.source || !connection?.target) return
   if (!isValidConnection(connection)) return
 
-  if (connection.source === 'ghost-src' || connection.target === 'ghost-tgt') {
-    if (connection.source === 'ghost-src') {
-      const tUid = connection.target.replace('tgt-', '')
-      const tp = portByUid(tUid)
-      if (isSingleConnection(tp)) {
-        let next = localCouplings.value.filter(
-          (c) => !(c.srcUid === edge.source.replace('src-', '') && c.tgtUid === edge.target.replace('tgt-', ''))
-        )
-        next = await evictHandle(tp, tUid, 'target', next)
-        if (next === null) return
-        localCouplings.value = next
-      }
-      const added = activateGhost('source', tp)
-      if (!added) return
-      connection = { ...connection, source: `src-${added._uid}` }
-    }
-    if (connection.target === 'ghost-tgt') {
-      const sUid = connection.source.replace('src-', '')
-      const sp = portByUid(sUid)
-      if (isSingleConnection(sp)) {
-        let next = localCouplings.value.filter(
-          (c) => !(c.srcUid === edge.source.replace('src-', '') && c.tgtUid === edge.target.replace('tgt-', ''))
-        )
-        next = await evictHandle(sp, sUid, 'source', next)
-        if (next === null) return
-        localCouplings.value = next
-      }
-      const added = activateGhost('target', sp)
-      if (!added) return
-      connection = { ...connection, target: `tgt-${added._uid}` }
-    }
+  const oldSrcUid = uidOf(edge.source, 'source')
+  const oldTgtUid = uidOf(edge.target, 'target')
+  // The edge being moved lets go of its ports first.
+  const isOtherEdge = (c) => !(c.srcUid === oldSrcUid && c.tgtUid === oldTgtUid)
+  if (connection.source === GHOST_ID.source) {
+    connection = await resolveGhostEnd(connection, 'source', isOtherEdge)
+    if (!connection) return
+  }
+  if (connection.target === GHOST_ID.target) {
+    connection = await resolveGhostEnd(connection, 'target', isOtherEdge)
+    if (!connection) return
   }
 
-  const newSrcUid = connection.source.replace('src-', '')
-  const newTgtUid = connection.target.replace('tgt-', '')
-  const oldSrcUid = edge.source.replace('src-', '')
-  const oldTgtUid = edge.target.replace('tgt-', '')
+  const newSrcUid = uidOf(connection.source, 'source')
+  const newTgtUid = uidOf(connection.target, 'target')
 
   if (newSrcUid === oldSrcUid && newTgtUid === oldTgtUid) return
 
@@ -621,7 +621,7 @@ async function onEdgeUpdate({ edge, connection }) {
 const validConnectUids = computed(() => {
   if (!draggingFrom.value) return new Set()
   const { uid, side } = draggingFrom.value
-  const isGhost = uid === 'ghost-src' || uid === 'ghost-tgt'
+  const isGhost = uid === GHOST_ID.source || uid === GHOST_ID.target
   const candidates = side === 'source' ? visibleTgtPorts.value : visibleSrcPorts.value
   if (isGhost) return new Set(candidates.filter((p) => !isHidden(p)).map((p) => p._uid))
   const port = portLookup.value.get(uid)?.port
