@@ -1593,6 +1593,9 @@ async function takeOut(id, plan, type) {
 }
 
 // ── Editing the pieces ─────────────────────────────────────────────────
+/** The piece with an id, as the pieces are now; undefined for none. */
+const pieceById = (id) => piecesStore.pieces.find((each) => each.id === id)
+
 /**
  * Keeps an edit to the pieces as one step, or says why it can't be made.
  *
@@ -1671,7 +1674,7 @@ function setSkin(id, skin) {
  * @returns {{piece: Object, context: Object, drawn: Object|null}|null}
  */
 function pieceSkinChoice(id) {
-  const piece = id && piecesStore.pieces.find((each) => each.id === id)
+  const piece = id && pieceById(id)
   const context = piece && contextOfPiece(topologyOf(piecesStore.pieces), id)
   if (!context || !['area', 'membrane', 'tube', 'image'].includes(context.family)) return null
   return { piece, context, drawn: resolveSkin(context, piece.skin) }
@@ -2184,7 +2187,7 @@ const isTubeEndMove = (move) => move?.mode === 'grip:start' || move?.mode === 'g
 function startTubeRetarget(node) {
   const place = layout.value.get(node.id)
   const tubePlace = place?.kind === 'link' ? place : place?.kind === 'card' ? layout.value.get(place.link) : null
-  const tube = tubePlace?.piece && piecesStore.pieces.find((piece) => piece.id === tubePlace.piece)
+  const tube = tubePlace?.piece && pieceById(tubePlace.piece)
   const start = dragStartPointer
   if (tube?.kind !== 'tube' || !start) return false
   const rects = pieceRects()
@@ -2342,7 +2345,7 @@ function resizeDraft(params) {
  * @returns {Array<Object>} Menu items, after a separator; none for a place that is no piece.
  */
 function pieceMenu(place, nodeId = null) {
-  const piece = place?.piece && piecesStore.pieces.find((each) => each.id === place.piece)
+  const piece = place?.piece && pieceById(place.piece)
   if (!piece) return []
   const isStructure = place.kind === 'cell' || place.kind === 'region'
   const named = isStructure ? namedPieceOf(place) : piece.id
@@ -2484,7 +2487,7 @@ function imageMenu(piece) {
  * @param {{x: number, y: number}|null} [point] - Where it was right-clicked, in flow coordinates.
  */
 function membraneMenu(cellPlace, point = null) {
-  const piece = cellPlace?.piece && piecesStore.pieces.find((each) => each.id === cellPlace.piece)
+  const piece = cellPlace?.piece && pieceById(cellPlace.piece)
   if (piece?.kind !== 'membrane') return []
   const skin = skinMenu(piece.id)
   return [
@@ -2631,7 +2634,7 @@ function detachMenu(piece) {
     label: 'Detach From',
     icon: 'pi pi-link',
     items: piece.docks.map((dock, index) => {
-      const target = piecesStore.pieces.find((each) => each.id === dock.on)
+      const target = pieceById(dock.on)
       const name = target ? pieceName(target.id) : dock.on
       return {
         label: dock.side ? `${name} (${SIDE_WORDS[dock.side]})` : name,
@@ -3245,7 +3248,7 @@ function piecesDrawnBy(nodeId) {
   switch (place?.kind) {
     case 'cell': {
       if (place.bulk) return [place.bulk]
-      const membrane = piecesStore.pieces.find((each) => each.id === place.piece)
+      const membrane = pieceById(place.piece)
       return membrane ? [membrane.id, ...(membrane.encloses ?? [])] : []
     }
     case 'region':
