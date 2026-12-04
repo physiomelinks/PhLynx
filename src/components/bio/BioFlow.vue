@@ -2595,6 +2595,14 @@ async function keepRelocation(result, failed, type = 'bio-pieces-relocate') {
 /** Where each piece is drawn in the view, with the modules on them. */
 const drawnRects = () => dropScene(piecesStore.pieces, sceneOptions()).rects
 
+/** Takes a compartment off every membrane and fold it is docked to, leaving it standing where it is, as one step. */
+const detachFromAll = (pieceId) =>
+  keepRelocation(
+    detachPiece(piecesStore.pieces, pieceId, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
+    'Could not detach it',
+    'bio-pieces-undock',
+  )
+
 /**
  * What a piece's menu offers of what Alt and a drag do: Detach, for a compartment against one membrane side or fold,
  * which leaves it standing where it is; and Move Out, for a compartment or cell standing in a compartment, which
@@ -2606,12 +2614,7 @@ function relocateMenu(piece) {
     items.push({
       label: 'Detach',
       icon: 'pi pi-link',
-      command: () =>
-        keepRelocation(
-          detachPiece(piecesStore.pieces, piece.id, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
-          'Could not detach it',
-          'bio-pieces-undock',
-        ),
+      command: () => detachFromAll(piece.id),
     })
   }
   const from = outOf(piecesStore.pieces, piece.id, pieceNames(piecesStore.pieces, main.nodes.value))
@@ -2651,12 +2654,7 @@ function detachMenu(piece) {
       { separator: true },
       {
         label: 'All of Them',
-        command: () =>
-          keepRelocation(
-            detachPiece(piecesStore.pieces, piece.id, drawnRects(), pieceNames(piecesStore.pieces, main.nodes.value)),
-            'Could not detach it',
-            'bio-pieces-undock',
-          ),
+        command: () => detachFromAll(piece.id),
       },
     ]),
   }
