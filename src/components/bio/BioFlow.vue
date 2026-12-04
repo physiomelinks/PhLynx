@@ -1952,7 +1952,7 @@ function startPieceMove(node, event) {
     // A compartment's far edge can be dropped on another membrane's side or a fold, unless it is docked along several
     // already: what it could go on, read once.
     scene:
-      (mode === 'grip:reach' && place.extra !== false) || mode === 'grip:start' || mode === 'grip:end'
+      (mode === 'grip:reach' && place.extra !== false) || isTubeEndMove({ mode })
         ? dropScene(piecesStore.pieces, sceneOptions())
         : null,
     dock: null,
@@ -2042,12 +2042,7 @@ function setDown(move) {
 function takesPieceChange(change) {
   if (pieceMove && change.type === 'position') {
     // A tube's end follows the pointer, to be dropped on another compartment.
-    if (
-      change.id === pieceMove.nodeId &&
-      !pieceMove.retarget &&
-      (pieceMove.mode === 'grip:start' || pieceMove.mode === 'grip:end')
-    )
-      return false
+    if (change.id === pieceMove.nodeId && !pieceMove.retarget && isTubeEndMove(pieceMove)) return false
     return true
   }
   return (
