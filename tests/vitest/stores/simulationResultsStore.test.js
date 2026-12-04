@@ -106,3 +106,21 @@ describe('run mode and sweep', () => {
     expect(store.isSweepMode).toBe(false)
   })
 })
+
+describe('series slots', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('shows new slots for the swatches, but keeps those shown while they are the same', () => {
+    const store = useSimulationResultsStore()
+    store.setSeriesSlots(new Map([['a/x', 0]]))
+    const shown = store.shownSeriesSlots
+    expect([...shown]).toEqual([['a/x', 0]])
+    store.setSeriesSlots(new Map([['a/x', 0]]))
+    expect(store.shownSeriesSlots).toBe(shown)
+    store.setSeriesSlots(new Map([['a/x', 1]]))
+    expect(store.shownSeriesSlots.get('a/x')).toBe(1)
+    expect(store.getSeriesSlots().get('a/x')).toBe(1)
+  })
+})

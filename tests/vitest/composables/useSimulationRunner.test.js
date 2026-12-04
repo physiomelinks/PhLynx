@@ -122,6 +122,16 @@ describe('useSimulationRunner', () => {
     expect(runner.statusLine.value.details).toEqual([{ title: 'Warnings', lines: ['"a.w" is set to 0.'] }])
   })
 
+  it('says where a settling run started and where its plots start, in the run’s time unit', async () => {
+    const runner = setUpRunner()
+    const { useSimulationSettingsStore } = await import('../../../src/stores/simulationSettingsStore.js')
+    const settings = useSimulationSettingsStore()
+    settings.setSimulationSettings({ ...settings.simulationSettings, initialPoint: -10, startingPoint: 0 })
+    runner.store.status = 'done'
+    runner.store.results = { voi: { values: [0], unit: 'ms' } }
+    expect(runner.statusLine.value.text).toContain(' from -10 ms, plotted from 0 ms')
+  })
+
   it('runs the whole model from an instance editor, or its instance on its own when switched to it', () => {
     const runner = setUpRunner({ instanceId: 'b' })
     expect(runner.blockedReason.value).toBeNull()

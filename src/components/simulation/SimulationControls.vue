@@ -52,7 +52,7 @@
         :nodes="nodes"
         :index="index"
         :scope-node-ids="scopeNodeIds"
-        :series-slots="resultsStore.getSeriesSlots()"
+        :series-slots="resultsStore.shownSeriesSlots"
         @update:plot-config="setPlotConfig"
         @add-here="focusPicker"
       />

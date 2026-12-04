@@ -80,7 +80,9 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A solve that starts before the plots do, to let the model settle, says so; a sweep plots against its parameter.
   const settleNote = computed(() => {
     const { initialPoint, startingPoint } = simulationSettingsStore.simulationSettings
-    return !isSteadyState.value && !isSweep.value && initialPoint < startingPoint ? ` from ${initialPoint} s, plotted from ${startingPoint} s` : ''
+    if (isSteadyState.value || isSweep.value || !(initialPoint < startingPoint)) return ''
+    const unit = store.results?.voi?.unit ? ` ${store.results.voi.unit}` : ''
+    return ` from ${initialPoint}${unit}, plotted from ${startingPoint}${unit}`
   })
   const sweepNote = computed(() => {
     const values = store.results?.voi?.values

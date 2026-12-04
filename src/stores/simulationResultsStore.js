@@ -65,8 +65,21 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
   // Colour slots of the plotted series by key, kept for the run so a series keeps its colour when the tab is
   // reopened. Not reactive: the charts read and update it as they are drawn.
   let seriesSlots = markRaw(new Map())
+  // The same slots for the plot list's swatches, which redraw when they change; the charts never read these.
+  const shownSeriesSlots = shallowRef(seriesSlots)
   const getSeriesSlots = () => seriesSlots
-  const setSeriesSlots = (slots) => (seriesSlots = markRaw(slots))
+
+  /**
+   * Keeps the slots the charts last drew with, and shows them when they differ from those shown.
+   *
+   * @param {Map<string, number>} slots
+   */
+  function setSeriesSlots(slots) {
+    seriesSlots = markRaw(slots)
+    const shown = shownSeriesSlots.value
+    const isSame = shown.size === slots.size && [...slots].every(([key, slot]) => shown.get(key) === slot)
+    if (!isSame) shownSeriesSlots.value = seriesSlots
+  }
   /** What the shown results were computed with: `{ settings, overrides }`, for tracking them. */
   const runInputs = shallowRef(null)
   /**
@@ -149,7 +162,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
       results.value = null
       protocolResults.value = null
       mapping.value = null
-      seriesSlots = markRaw(new Map())
+      setSeriesSlots(new Map())
       inspectionOutputs.value = []
       runInputs.value = null
       // Another scope plots other variables: the tracked runs have nothing to compare.
@@ -307,7 +320,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     featureOperands.value = markRaw(new Map())
     mapping.value = null
     signature.value = null
-    seriesSlots = markRaw(new Map())
+    setSeriesSlots(new Map())
     sliderValues.value = new Map()
     inspectionOutputs.value = []
     scopeMode.value = 'model'
@@ -334,6 +347,7 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     signature,
     getSeriesSlots,
     setSeriesSlots,
+    shownSeriesSlots,
     sliderValues,
     setSliderValue,
     scopeMode,
