@@ -32,8 +32,7 @@
         <Menubar :model="items">
           <template #item="{ item, props }">
             <a class="p-menubar-item-link" v-bind="props.action" :aria-label="item.label ? undefined : item.tooltip" v-hint.bottom="item.tooltip">
-              <i v-if="typeof item.icon === 'string'" :class="item.icon" />
-              <component :is="item.icon" v-else-if="item.icon" />
+              <AppIcon v-if="item.icon" :icon="item.icon" />
               <span v-if="item.label">{{ item.label }}</span>
             </a>
           </template>
@@ -106,6 +105,7 @@ import LibraryArea from './LibraryArea.vue'
 import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
 import InstanceNode from './InstanceNode.vue'
 import GhostNode from './GhostNode.vue'
+import AppIcon from './AppIcon.vue'
 import GhostSetupDialog from './GhostSetupDialog.vue'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useGA4 } from '../composables/useGA4'

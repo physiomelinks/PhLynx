@@ -79,8 +79,7 @@
               v-tooltip.bottom="setting.description"
             >
               <span class="setting-check-icon" aria-hidden="true">
-                <component :is="SETTING_ICONS[setting.key]" v-if="typeof SETTING_ICONS[setting.key] === 'object'" />
-                <i v-else-if="SETTING_ICONS[setting.key]" :class="SETTING_ICONS[setting.key]"></i>
+                <AppIcon v-if="SETTING_ICONS[setting.key]" :icon="SETTING_ICONS[setting.key]" />
               </span>
               {{ setting.label }}
             </label>
@@ -170,6 +169,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 
 import { useAppSettings } from '../composables/useAppSettings'
 import { SETTING_SECTIONS } from '../utils/appSettings'
+import AppIcon from './AppIcon.vue'
 import AddHandleLeft from './icons/AddHandles/AddHandleLeft.vue'
 import DustpanBrush from './icons/DustpanBrush.vue'
 import ExportIcon from './icons/ExportIcon.vue'
