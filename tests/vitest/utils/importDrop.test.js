@@ -210,15 +210,10 @@ describe('filesFromDataTransfer', () => {
 })
 
 describe('isIgnoredPath', () => {
-  it('leaves out hidden files and folders and node_modules', () => {
+  it('leaves out hidden files and folders, node_modules and __MACOSX', () => {
     expect(isIgnoredPath(['.git'])).toBe(true)
     expect(isIgnoredPath(['repo', 'node_modules', 'x.cellml'])).toBe(true)
+    expect(isIgnoredPath(['__MACOSX', 'x.cellml'])).toBe(true)
     expect(isIgnoredPath(['repo', 'CellML', 'x.cellml'])).toBe(false)
-  })
-
-  it('leaves out only the names given beside hidden ones', () => {
-    expect(isIgnoredPath(['__MACOSX', 'x.cellml'])).toBe(false)
-    expect(isIgnoredPath(['__MACOSX', 'x.cellml'], ['__MACOSX'])).toBe(true)
-    expect(isIgnoredPath(['node_modules'], ['__MACOSX'])).toBe(false)
   })
 })

@@ -51,22 +51,21 @@ export function hasRelevantExtension(filename) {
   return RELEVANT_EXTENSIONS.has(extensionOf(filename))
 }
 
-/** Folders an import leaves out, beside any whose name starts with a dot. */
-const IGNORED_NAMES = Object.freeze(['node_modules'])
-
-/** A zip made on macOS also holds a folder of its files' metadata. */
-const ZIP_IGNORED_NAMES = Object.freeze([...IGNORED_NAMES, '__MACOSX'])
+/**
+ * Folders an import leaves out, beside any whose name starts with a dot. `__MACOSX` holds the file metadata macOS
+ * adds when it zips a folder; it is left out of folder imports too, so a zip and its unpacked folder import alike.
+ */
+const IGNORED_NAMES = Object.freeze(['node_modules', '__MACOSX'])
 
 /**
  * Whether an import leaves a file or folder out: some segment of its path is hidden, its name starting with a dot,
- * or is one of the names given.
+ * or is one of the ignored names.
  *
  * @param {string[]} segments - The path's folder and file names; a walk that skips as it goes passes just the name.
- * @param {readonly string[]} [ignoredNames=IGNORED_NAMES]
  * @returns {boolean}
  */
-export function isIgnoredPath(segments, ignoredNames = IGNORED_NAMES) {
-  return segments.some((segment) => segment.startsWith('.') || ignoredNames.includes(segment))
+export function isIgnoredPath(segments) {
+  return segments.some((segment) => segment.startsWith('.') || IGNORED_NAMES.includes(segment))
 }
 
 export function readEntries(dirReader) {
@@ -553,7 +552,7 @@ async function entriesFromZip(zipFile) {
     if (entry.dir) continue
     const segments = entry.name.split('/')
     const name = segments.at(-1)
-    if (isIgnoredPath(segments, ZIP_IGNORED_NAMES)) continue
+    if (isIgnoredPath(segments)) continue
     if (!hasRelevantExtension(name)) continue
     results.push({ file: new File([await entry.async('blob')], name), path: entry.name })
   }
