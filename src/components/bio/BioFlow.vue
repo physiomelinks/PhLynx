@@ -1043,7 +1043,7 @@ const planContext = () => ({ layout: layout.value, roles: roles.value, bioViews:
 /** Where each dragged node started, so a drop the user cancels puts it back. */
 const dragStarts = new Map()
 
-/** Where a drag's pointer is, in flow coordinates. */
+/** Where an event's pointer is, in flow coordinates: a touch's first, else the mouse's; null for an event with none. */
 function pointerAt(event) {
   const point = event?.touches?.[0] ?? event?.changedTouches?.[0] ?? event
   return Number.isFinite(point?.clientX) ? screenToFlowCoordinate({ x: point.clientX, y: point.clientY }) : null
@@ -2860,7 +2860,7 @@ function onArmedMove(event) {
     clearPiecePreview()
     return
   }
-  trackPiece(screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+  trackPiece(pointerAt(event))
 }
 
 /**
@@ -2966,7 +2966,7 @@ function onArmedClick(event) {
   event.preventDefault()
   const tile = armedTile.value
   armedTile.value = null
-  placeTile(tile, screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+  placeTile(tile, pointerAt(event))
 }
 
 /** Escape lets go of the armed tile. */
@@ -3184,7 +3184,7 @@ function onNodeContextMenu({ event, node }) {
   if (place?.piece) items.push(...pieceMenu(place, node.id))
   // A cell's membrane, which is a piece of its own: its skin, and what its cell's Remove offers.
   else if (place?.kind === 'membrane') {
-    const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+    const point = pointerAt(event)
     items.push(...membraneMenu(layout.value.get(place.cell), point))
   }
   // A tube's module, drawn on it as a card, its joint or its vessel: the tube's own menu too.
@@ -3362,7 +3362,7 @@ function jointUnder(event, ids) {
 
 function onPaneContextMenu(event) {
   event.preventDefault()
-  const at = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+  const at = pointerAt(event)
   menuItems.value = [
     {
       label: 'Add Template',
@@ -3399,7 +3399,7 @@ function onModuleDragOver(event) {
   if (isImageFileDrag(event)) {
     // A picture from the desktop goes on the bare canvas, as the Image tile's does: the label says why it can't go
     // on a piece.
-    const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+    const point = pointerAt(event)
     const scene = (libraryScene ??= dropScene(piecesStore.pieces, sceneOptions()))
     const drop = resolveDrop('image', point, scene)
     event.preventDefault()
@@ -3411,12 +3411,12 @@ function onModuleDragOver(event) {
   if (isTileDrag(event)) {
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
-    if (isPreviewedTile(draggedTile.value)) trackPiece(screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+    if (isPreviewedTile(draggedTile.value)) trackPiece(pointerAt(event))
     return
   }
   if (!isLibraryDrag(event)) return
   event.preventDefault()
-  const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+  const point = pointerAt(event)
   draggingId.value = 'library'
   const module = libraryDrag.draggedType.value
   // One that makes a piece shows the piece, as its tile does; a membrane's off a compartment shows why it can't go.
@@ -3442,7 +3442,7 @@ function onModuleDragLeave(event) {
  */
 async function onModuleDrop(event) {
   if (isImageFileDrag(event) || hasDroppedPictures(event)) {
-    const point = screenToFlowCoordinate({ x: event.clientX, y: event.clientY })
+    const point = pointerAt(event)
     libraryScene = null
     clearPiecePreview()
     event.preventDefault()
@@ -3457,7 +3457,7 @@ async function onModuleDrop(event) {
     const tile = draggedTile.value ?? JSON.parse(event.dataTransfer.getData(TILE_DRAG_TYPE) || 'null')
     draggedTile.value = null
     draggingId.value = activeTarget.value = pointer.value = null
-    if (tile) placeTile(tile, screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+    if (tile) placeTile(tile, pointerAt(event))
     return
   }
   const module = libraryDrag.draggedType.value
@@ -3469,7 +3469,7 @@ async function onModuleDrop(event) {
   draggingId.value = activeTarget.value = pointer.value = null
   libraryScene = null
   clearPiecePreview()
-  return placeModuleAt(module, screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
+  return placeModuleAt(module, pointerAt(event))
 }
 
 /** Whether a drop carries files, every one a picture. */
@@ -3651,7 +3651,7 @@ function newModuleItem(event) {
   const module = newModule()
   if (!module || !props.createInstance) return []
   // A slot, not the membrane it is on: a membrane always has its module.
-  const target = targetAt(screenToFlowCoordinate({ x: event.clientX, y: event.clientY }), { membrane: false })
+  const target = targetAt(pointerAt(event), { membrane: false })
   if (!target || isPieceModule(target.site)) return []
   return [
     {
