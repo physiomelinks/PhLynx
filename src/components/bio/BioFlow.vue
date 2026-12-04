@@ -852,6 +852,11 @@ function trackDrag(point, target) {
   if (targetKey(target) !== targetKey(activeTarget.value)) activeTarget.value = target
 }
 
+/** Ends what a drag shows: nothing is dragged, so no target is prompted and no label follows the pointer. */
+function clearDrag() {
+  draggingId.value = activeTarget.value = pointer.value = null
+}
+
 /** Whether a replace confirmation is open, so the workspace's shortcuts wait. */
 const isConfirming = ref(false)
 
@@ -1126,9 +1131,7 @@ async function onNodeDragStop(event) {
 async function settleNodeDrag({ nodes }) {
   const target = activeTarget.value
   const dropped = draggingId.value
-  draggingId.value = null
-  activeTarget.value = null
-  pointer.value = null
+  clearDrag()
 
   const plan = new Map()
   // The nodes that leave their place, whose placement edges to the neighbours they leave go.
@@ -2197,7 +2200,7 @@ function startTubeRetarget(node) {
   if (!a || !b || !middle) return false
   const end = (start.x - middle.x) * (b.x - a.x) + (start.y - middle.y) * (b.y - a.y) > 0 ? 1 : 0
   // Held where it was: its module is not dropped on a site, as a plain drag of it would be.
-  draggingId.value = activeTarget.value = pointer.value = null
+  clearDrag()
   isViewChosen = true
   pieceMove = {
     nodeId: node.id,
@@ -3433,7 +3436,7 @@ function onModuleDragLeave(event) {
   if (event.currentTarget.contains(event.relatedTarget)) return
   libraryScene = null
   clearPiecePreview()
-  if (draggingId.value === 'library') draggingId.value = activeTarget.value = pointer.value = null
+  if (draggingId.value === 'library') clearDrag()
 }
 
 /**
@@ -3456,7 +3459,7 @@ async function onModuleDrop(event) {
     event.stopPropagation()
     const tile = draggedTile.value ?? JSON.parse(event.dataTransfer.getData(TILE_DRAG_TYPE) || 'null')
     draggedTile.value = null
-    draggingId.value = activeTarget.value = pointer.value = null
+    clearDrag()
     if (tile) placeTile(tile, pointerAt(event))
     return
   }
@@ -3466,7 +3469,7 @@ async function onModuleDrop(event) {
   event.stopPropagation()
   // The library's own end-of-drag listener is on the document, which this drop doesn't reach.
   libraryDrag.endDrag()
-  draggingId.value = activeTarget.value = pointer.value = null
+  clearDrag()
   libraryScene = null
   clearPiecePreview()
   return placeModuleAt(module, pointerAt(event))
