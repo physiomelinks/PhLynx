@@ -27,25 +27,19 @@
               <span class="subtle">Each plot shows variables in one unit, as in web OpenCOR.</span>
             </div>
             <!-- Opened by a plot's + or Add plot, for that plot; it stays open to add several. -->
-            <div v-if="isAddingToPlot" ref="plotsSearchEl" class="plots-search">
-              <VariablePathPicker
-                :index="variableIndex"
-                :filter="(entry) => entry.plottable"
-                :describe="describePlotted"
-                :placeholder="`Add a variable to ${plotNames.get(targetPlotId) ?? 'a new plot'}…`"
-                aria-label="Add a variable to plot"
-                @pick="plotEntry"
-              />
-              <Button
-                icon="pi pi-times"
-                text
-                rounded
-                size="small"
-                severity="secondary"
-                aria-label="Close the variable search"
-                @click="isAddingToPlot = false"
-              />
-            </div>
+            <AddFromSearch
+              v-if="isAddingToPlot"
+              ref="plotsSearchEl"
+              class="plots-search"
+              :index="variableIndex"
+              :filter="(entry) => entry.plottable"
+              :describe="describePlotted"
+              :placeholder="`Add a variable to ${plotNames.get(targetPlotId) ?? 'a new plot'}…`"
+              aria-label="Add a variable to plot"
+              close-label="Close the variable search"
+              @pick="plotEntry"
+              @close="isAddingToPlot = false"
+            />
             <p v-if="plotNote" class="plots-note" role="status">{{ plotNote }}</p>
             <p v-if="!plotOptions.length" class="plots-note">No plots yet.</p>
             <PlotListEditor
@@ -259,7 +253,7 @@ import PlotListEditor from './simulation/PlotListEditor.vue'
 import SliderDefinitionsEditor from './simulation/SliderDefinitionsEditor.vue'
 import SweepEditor from './simulation/SweepEditor.vue'
 import ScientificNumberInput from './ScientificNumberInput.vue'
-import VariablePathPicker from './simulation/VariablePathPicker.vue'
+import AddFromSearch from './simulation/AddFromSearch.vue'
 import { useDraftCloseGuard } from '../composables/useDraftCloseGuard'
 import { plotVariable, resolveGroups } from '../services/simulation/plotSelections'
 import {
@@ -331,7 +325,7 @@ const isAddingToPlot = ref(false)
 async function focusPlotPicker() {
   isAddingToPlot.value = true
   await nextTick()
-  plotsSearchEl.value?.querySelector('input')?.focus()
+  plotsSearchEl.value?.focus()
 }
 
 /**
@@ -498,15 +492,7 @@ function handleConfirm() {
 }
 
 .plots-search {
-  display: flex;
-  align-items: center;
-  gap: 4px;
   margin-bottom: 8px;
-}
-
-.plots-search > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .plots-note {

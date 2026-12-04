@@ -121,25 +121,18 @@
     </div>
 
     <!-- Last, as Add slider is. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="isAdding" ref="pickerEl" class="sweep-picker">
-      <VariablePathPicker
-        :index="index"
-        :filter="(entry) => isSweepableEntry(entry, { unsupplied, ignored, variables: lastRunVariables, sweep })"
-        :describe="describeSweepable"
-        :placeholder="pickingFor === 'family' ? 'Vary a parameter across curves…' : sweep ? 'Sweep another parameter…' : 'Sweep a parameter…'"
-        :aria-label="pickingFor === 'family' ? 'Choose a parameter for the curves' : 'Choose a parameter to sweep'"
-        @pick="sweepEntry"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the sweep search"
-        @click="isAdding = false"
-      />
-    </div>
+    <AddFromSearch
+      v-if="isAdding"
+      ref="pickerEl"
+      :index="index"
+      :filter="(entry) => isSweepableEntry(entry, { unsupplied, ignored, variables: lastRunVariables, sweep })"
+      :describe="describeSweepable"
+      :placeholder="pickingFor === 'family' ? 'Vary a parameter across curves…' : sweep ? 'Sweep another parameter…' : 'Sweep a parameter…'"
+      :aria-label="pickingFor === 'family' ? 'Choose a parameter for the curves' : 'Choose a parameter to sweep'"
+      close-label="Close the sweep search"
+      @pick="sweepEntry"
+      @close="isAdding = false"
+    />
     <!-- The editor has no title of its own: the tab or the dialog names it, so what it does is told beside its button. -->
     <div v-else-if="!sweep" class="sweep-add">
       <Button label="Sweep a parameter" icon="pi pi-plus" text size="small" @click="startAdding" />
@@ -169,7 +162,7 @@ import Message from 'primevue/message'
 import SelectButton from 'primevue/selectbutton'
 
 import InfoTip from './InfoTip.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import { resolveBoundaryValues, unitOptions } from '../../services/export/boundaryValues'
 import { resolveScope } from '../../services/simulation/scopedModel'
 import {
@@ -317,7 +310,7 @@ async function startAdding(target = 'sweep') {
   pickingFor.value = target
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 /**
@@ -494,17 +487,6 @@ const familyMenuItems = [
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--p-text-muted-color);
-}
-
-.sweep-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sweep-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .sweep-add {

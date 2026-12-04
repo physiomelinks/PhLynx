@@ -56,24 +56,17 @@
     <p v-else-if="!isAdding" class="definitions-empty">No sliders yet.</p>
 
     <!-- Last, as on the Simulation tab. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="isAdding" ref="pickerEl" class="definitions-picker">
-      <VariablePathPicker
-        :index="index"
-        :filter="(entry) => entry.slidable && !definedKeys.has(entry.key)"
-        placeholder="Add a slider…"
-        aria-label="Add a slider"
-        @pick="addDefinition"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the slider search"
-        @click="isAdding = false"
-      />
-    </div>
+    <AddFromSearch
+      v-if="isAdding"
+      ref="pickerEl"
+      :index="index"
+      :filter="(entry) => entry.slidable && !definedKeys.has(entry.key)"
+      placeholder="Add a slider…"
+      aria-label="Add a slider"
+      close-label="Close the slider search"
+      @pick="addDefinition"
+      @close="isAdding = false"
+    />
     <Button v-else label="Add slider" icon="pi pi-plus" text size="small" class="definitions-add-button" @click="startAdding" />
   </section>
 </template>
@@ -90,7 +83,7 @@ import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 
 import InlineText from './InlineText.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import { createSliderDefinition, isSlidableRow, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
 
@@ -112,7 +105,7 @@ const pickerEl = ref(null)
 async function startAdding() {
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 const index = computed(() => (isAdding.value ? buildVariableIndex(props.nodes) : []))
@@ -188,17 +181,6 @@ function removeRow(row) {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.definitions-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.definitions-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .definitions-add-button {

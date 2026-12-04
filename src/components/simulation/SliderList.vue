@@ -87,25 +87,18 @@
     </div>
 
     <!-- Last, as Add plot is. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="withPicker && isAdding" ref="pickerEl" class="slider-picker">
-      <VariablePathPicker
-        :index="index"
+    <AddFromSearch
+      v-if="withPicker && isAdding"
+      ref="pickerEl"
+      :index="index"
       :filter="(entry) => entry.slidable && !sliderKeys.has(entry.key)"
       :describe="describeSlidable"
-        placeholder="Add a slider…"
-        aria-label="Add a slider"
-        @pick="addSlider"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the slider search"
-        @click="isAdding = false"
-      />
-    </div>
+      placeholder="Add a slider…"
+      aria-label="Add a slider"
+      close-label="Close the slider search"
+      @pick="addSlider"
+      @close="isAdding = false"
+    />
     <Button
       v-else-if="withPicker"
       label="Add slider"
@@ -160,7 +153,7 @@ import Popover from 'primevue/popover'
 import Slider from 'primevue/slider'
 
 import { useNodeDataHistory } from '../../composables/useNodeDataHistory'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import SweepIcon from '../icons/SweepIcon.vue'
 import {
   createSliderDefinition,
@@ -322,7 +315,7 @@ const isAdding = ref(false)
 async function startAdding() {
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 const index = computed(() => (props.withPicker ? buildVariableIndex(props.nodes, { scopeNodeIds: props.scopeNodeIds, mapping: resultsStore.mapping }) : []))
@@ -650,17 +643,6 @@ function openRange(slider) {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.slider-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.slider-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .slider-add-button {

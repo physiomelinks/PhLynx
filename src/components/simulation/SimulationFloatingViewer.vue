@@ -168,24 +168,17 @@
 
           <p v-if="plotNote" class="viewer-note" role="status">{{ plotNote }}</p>
           <!-- Last, as Add slider and Add plot are. The search shows when asked for. -->
-          <div v-if="isAddingVariable" ref="variableSearchEl" class="viewer-variable-search">
-            <VariablePathPicker
-              :index="variableIndex"
-              :filter="(entry) => entry.plottable"
-              placeholder="Search for a variable…"
-              :aria-label="`Add a variable to ${shownPlotName}`"
-              @pick="plotEntry"
-            />
-            <Button
-              icon="pi pi-times"
-              text
-              rounded
-              size="small"
-              severity="secondary"
-              aria-label="Close the variable search"
-              @click="isAddingVariable = false"
-            />
-          </div>
+          <AddFromSearch
+            v-if="isAddingVariable"
+            ref="variableSearchEl"
+            :index="variableIndex"
+            :filter="(entry) => entry.plottable"
+            placeholder="Search for a variable…"
+            :aria-label="`Add a variable to ${shownPlotName}`"
+            close-label="Close the variable search"
+            @pick="plotEntry"
+            @close="isAddingVariable = false"
+          />
           <Button v-else label="Add variable" icon="pi pi-plus" text size="small" class="viewer-add-variable" @click="startAddingVariable" />
         </template>
       </div>
@@ -272,7 +265,7 @@ import ProtocolResultsControls from './ProtocolResultsControls.vue'
 import FeaturePlot from './FeaturePlot.vue'
 import SimulationPlot from './SimulationPlot.vue'
 import SliderList from './SliderList.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import { useFloatingViewer } from '../../composables/useFloatingViewer'
 import { useOverflowMenu } from '../../composables/useOverflowMenu'
 import { useSimulationCharts } from '../../composables/useSimulationCharts'
@@ -430,7 +423,7 @@ function startAddingVariable() {
 /** Puts the cursor in the editor's search once it shows. */
 async function focusVariableSearch() {
   await nextTick()
-  variableSearchEl.value?.querySelector('input')?.focus()
+  variableSearchEl.value?.focus()
 }
 
 /**
@@ -611,17 +604,6 @@ function pinWhereShown() {
   gap: 8px;
   width: 20rem;
   font-size: 0.8125rem;
-}
-
-.viewer-variable-search {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.viewer-variable-search > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .viewer-add-variable {

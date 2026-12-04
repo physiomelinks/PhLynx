@@ -283,7 +283,7 @@ function setSweep(sweep) {
 
 /** Puts the cursor in the search box, for a plot's add button. */
 function focusPicker() {
-  plotPicker.value?.$el?.querySelector('input')?.focus()
+  plotPicker.value?.focus()
 }
 </script>
 
