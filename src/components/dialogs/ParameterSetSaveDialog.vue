@@ -1,9 +1,8 @@
 <template>
   <ChoiceDialog
-    :model-value="modelValue"
+    v-model="visible"
     header="Save Parameter Set"
     width="460px"
-    @update:model-value="(visible) => emit('update:modelValue', visible)"
     @save="handleConfirm"
     @cancel="emit('cancel')"
   >
@@ -48,8 +47,9 @@ import RadioButton from 'primevue/radiobutton'
 import ChoiceDialog from './ChoiceDialog.vue'
 import { plural } from '../../utils/text'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   /** The set the instance's values come from. */
   paramRef: { type: String, required: true },
   /** Whether this instance made the set, which other instances now use too. */
@@ -64,7 +64,7 @@ const props = defineProps({
   changes: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
 
 const choice = ref('new')
 
@@ -84,7 +84,7 @@ const updateHint = computed(() => {
 })
 
 watch(
-  () => props.modelValue,
+  visible,
   (isVisible) => {
     if (isVisible) choice.value = props.changes.length ? 'new' : 'update'
   },
@@ -93,7 +93,7 @@ watch(
 
 function handleConfirm() {
   emit('confirm', { action: choice.value })
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 

@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     :header="header"
     modal
     :draggable="false"
@@ -30,19 +30,20 @@ import Dialog from 'primevue/dialog'
  * only reports `save`, leaving the answer and the closing to the asking dialog; Cancel, Escape and the close button
  * report `cancel` and close it. Forms laid out with the `choice-*` classes share their look.
  */
+const visible = defineModel({ type: Boolean, default: false })
+
 defineProps({
-  modelValue: { type: Boolean, default: false },
   header: { type: String, required: true },
   /** The dialog's CSS width. */
   width: { type: String, default: '440px' },
   saveDisabled: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['update:modelValue', 'save', 'cancel'])
+const emit = defineEmits(['save', 'cancel'])
 
 function handleCancel() {
   emit('cancel')
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 

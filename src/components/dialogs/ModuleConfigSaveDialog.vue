@@ -1,8 +1,7 @@
 <template>
   <ChoiceDialog
-    :model-value="modelValue"
+    v-model="visible"
     header="Save Module Config"
-    @update:model-value="(visible) => emit('update:modelValue', visible)"
     @save="handleConfirm"
     @cancel="emit('cancel')"
   >
@@ -40,8 +39,9 @@ import ChoiceDialog from './ChoiceDialog.vue'
 import { moduleRefLabel } from '../../utils/namespaces'
 import { plural } from '../../utils/text'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   /** The instance's module, `<type>:<subtype>`. */
   moduleRef: { type: String, required: true },
   /** The module the instance no longer matches, when not moduleRef (math saved as a new component). */
@@ -54,7 +54,7 @@ const props = defineProps({
   newRef: { type: String, required: true },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
 
 const choice = ref('new')
 
@@ -65,7 +65,7 @@ const updateHint = computed(() => {
 })
 
 watch(
-  () => props.modelValue,
+  visible,
   (isVisible) => {
     if (isVisible) choice.value = 'new'
   },
@@ -74,6 +74,6 @@ watch(
 
 function handleConfirm() {
   emit('confirm', choice.value === 'new' ? { action: 'new', moduleRef: props.newRef } : { action: 'update' })
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>

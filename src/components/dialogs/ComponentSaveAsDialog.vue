@@ -1,9 +1,8 @@
 <template>
   <ChoiceDialog
-    :model-value="modelValue"
+    v-model="visible"
     :header="header"
     :save-disabled="!!error"
-    @update:model-value="(visible) => emit('update:modelValue', visible)"
     @save="handleConfirm"
     @cancel="emit('cancel')"
   >
@@ -31,8 +30,9 @@ import ChoiceDialog from './ChoiceDialog.vue'
 import SanitisedInput from '../SanitisedInput.vue'
 import { sanitiseName } from '../../utils/identifiers'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   header: { type: String, default: 'Save As New Component' },
   message: { type: String, default: '' },
   /** Prefilled name. */
@@ -43,7 +43,7 @@ const props = defineProps({
   isTaken: { type: Function, default: () => '' },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
 
 const componentName = ref('')
 
@@ -54,7 +54,7 @@ const error = computed(() => {
 })
 
 watch(
-  () => props.modelValue,
+  visible,
   (isVisible) => {
     if (isVisible) componentName.value = props.initialName
   },
@@ -64,7 +64,7 @@ watch(
 function handleConfirm() {
   if (error.value) return
   emit('confirm', sanitiseName(componentName.value))
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
