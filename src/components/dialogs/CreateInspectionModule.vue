@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     :header="editingModule ? 'Edit Inspection Module' : 'New Inspection Module'"
     modal
     :draggable="false"
@@ -228,8 +228,9 @@ import Message from 'primevue/message'
 import SanitisedInput from '../SanitisedInput.vue'
 import { plural } from '../../utils/text'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: Boolean,
   nodes: {
     type: Array,
     default: () => [],
@@ -244,7 +245,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm'])
+const emit = defineEmits(['confirm'])
 
 const moduleName = ref('')
 const variableRows = ref([])
@@ -255,7 +256,7 @@ const nodeSearchOpen = ref(false)
 const activePanels = ref([])
 
 watch(
-  () => props.modelValue,
+  visible,
   (isOpen) => {
     if (isOpen) initialiseDialog()
   }
@@ -468,7 +469,7 @@ function handleConfirm() {
 }
 
 const closeDialog = () => {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
