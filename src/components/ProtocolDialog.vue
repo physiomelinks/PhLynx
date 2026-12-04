@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     header="Edit obs_data"
     modal
     :draggable="false"
@@ -63,11 +63,11 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { findIgnoredSettings, useProtocolStore } from '../stores/protocolStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   nodes: { type: Array, default: () => [] },
 })
-const emit = defineEmits(['update:modelValue'])
 const { confirm } = useConfirmDialog()
 // Data items are listed, not edited: their calibration fields belong to CUFLynx, and the user can hide them.
 const { settings } = useAppSettings()
@@ -87,7 +87,7 @@ const variables = computed(() =>
 const draft = ref(null)
 const { hasChanges, markSaved, requestClose } = useDraftCloseGuard(() => draft.value, {
   message: 'You have unsaved changes to the obs_data. Close without saving?',
-  close: () => emit('update:modelValue', false),
+  close: () => (visible.value = false),
 })
 // The drafts before and after the one shown, for undo and redo.
 const past = ref([])
@@ -162,7 +162,7 @@ function onKeydown(event) {
 }
 
 watch(
-  () => props.modelValue,
+  visible,
   (isOpen) => {
     if (!isOpen) return
     const document = protocolStore.source?.document
@@ -177,7 +177,7 @@ watch(
 function save() {
   protocolStore.saveDocument(draft.value)
   markSaved()
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
