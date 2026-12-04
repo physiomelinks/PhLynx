@@ -165,7 +165,7 @@ import {
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
 import { formatValue } from '../../services/simulation/chartStyle'
-import { createFamily, createSweep, familyValues, isSameParameter } from '../../services/simulation/sweep'
+import { createFamily, createSweep, familyValues, isSameParameter, withoutFamily } from '../../services/simulation/sweep'
 import { buildVariableIndex, describeEntry, GLOBAL_COMPONENT } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useProtocolStore } from '../../stores/protocolStore'
@@ -557,10 +557,7 @@ const sweepMenuItems = computed(() => {
       {
         label: 'Draw one curve',
         icon: 'pi pi-minus',
-        command: () => {
-          const { family: _family, ...rest } = sweep.value
-          setSweep(rest)
-        },
+        command: () => setSweep(withoutFamily(sweep.value)),
       },
     ].filter(Boolean)
   }

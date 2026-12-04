@@ -135,6 +135,14 @@ export function createFamily(node, row, getGlobalConstant) {
 export const familyValues = (family) => [...new Set(family.values)].sort((a, b) => a - b)
 
 /**
+ * The sweep drawing one curve again: without its family of curves.
+ *
+ * @param {Object} sweep
+ * @returns {Object}
+ */
+export const withoutFamily = ({ family: _family, ...sweep }) => sweep
+
+/**
  * Names a sweep's parameter as the variable search does.
  *
  * @param {Object} sweep

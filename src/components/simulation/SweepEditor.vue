@@ -176,6 +176,7 @@ import {
   scopeHasOde,
   sweepLabel,
   sweepReadout,
+  withoutFamily,
 } from '../../services/simulation/sweep'
 import { READOUTS } from '../../services/simulation/sweepReadouts'
 import { buildVariableIndex, describeEntry } from '../../services/simulation/variableIndex'
@@ -376,10 +377,7 @@ const familyMenuItems = [
   {
     label: 'Draw one curve',
     icon: 'pi pi-trash',
-    command: () => {
-      const { family: _family, ...rest } = sweep.value
-      sweep.value = rest
-    },
+    command: () => (sweep.value = withoutFamily(sweep.value)),
   },
 ]
 </script>

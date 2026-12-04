@@ -20,6 +20,7 @@ import {
   sweepLabel,
   sweepReadout,
   sweepValues,
+  withoutFamily,
 } from '../../../../src/services/simulation/sweep.js'
 
 const node = (id, name, variables) => ({ id, data: { name, variables } })
@@ -311,5 +312,13 @@ describe('isSameParameter', () => {
     const global = (key) => ({ type: 'global_constant', key, parameterName: 'g' })
     expect(isSameParameter(global('a::g'), global('b::g'))).toBe(true)
     expect(isSameParameter(global('a::g'), { type: 'constant', key: 'a::g', parameterName: 'g' })).toBe(false)
+  })
+})
+
+describe('withoutFamily', () => {
+  it('drops the family and keeps the rest of the sweep', () => {
+    const sweep = { nodeId: 'a', parameterName: 'k', from: 0, to: 1, family: { values: [1, 2] } }
+    expect(withoutFamily(sweep)).toEqual({ nodeId: 'a', parameterName: 'k', from: 0, to: 1 })
+    expect(sweep.family).toEqual({ values: [1, 2] })
   })
 })
