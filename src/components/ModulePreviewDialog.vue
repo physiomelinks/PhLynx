@@ -75,7 +75,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
@@ -86,19 +86,13 @@ import Tag from 'primevue/tag'
 import MultiportChip from './MultiportChip.vue'
 import { moduleRefLabel } from '../utils/namespaces'
 
-const props = defineProps({
-  modelValue: Boolean,
+const visible = defineModel({ type: Boolean, default: false })
+
+defineProps({
   moduleData: Object, // { moduleRef, variables, ports, parameters: {ref, file, rows}|null }
 })
 
-const emit = defineEmits(['update:modelValue'])
-
 const activeTabIndex = ref(0)
-
-const visible = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val),
-})
 
 watch(visible, (newVal) => {
   if (newVal) {
