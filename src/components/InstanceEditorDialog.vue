@@ -1050,6 +1050,15 @@ const celldlRows = computed(() => {
 })
 
 /**
+ * Gets the element manifest of the diagram as saved for the math.
+ *
+ * @returns {Object|null} Null when the math has no saved diagram.
+ */
+function savedElements() {
+  return store.getMathSource(props.mathRef)?.elements ?? null
+}
+
+/**
  * The element manifest for the diagram as it is, from the live conversion once it has caught up; null until then.
  * Names are read from the last one, or the saved diagram's, meanwhile.
  */
@@ -1060,14 +1069,14 @@ const liveManifest = computed(() => {
 const namesManifest = computed(() => {
   const elements = liveConvert.result.value?.elements
   if (elements && Object.keys(elements).length) return elements
-  return store.getMathSource(props.mathRef)?.elements ?? null
+  return savedElements()
 })
 
 /**
  * The variables the diagram's unsaved edits renamed, e.g. `K_q_S_c` to `K_q_Sub_c` for a new species, whose values
  * this instance's rows hold under their old names until the save renames them.
  */
-const celldlRenames = computed(() => variableRenames(store.getMathSource(props.mathRef)?.elements ?? null, namesManifest.value))
+const celldlRenames = computed(() => variableRenames(savedElements(), namesManifest.value))
 
 const celldlTable = computed(() =>
   buildElementTable({
@@ -1076,7 +1085,7 @@ const celldlTable = computed(() =>
     namesManifest: namesManifest.value,
     rows: celldlRows.value,
     savedDefaults: savedDefaults.value,
-    savedManifest: store.getMathSource(props.mathRef)?.elements ?? null,
+    savedManifest: savedElements(),
     renames: celldlRenames.value,
     supplied: connectionSuppliedNames.value,
   })
@@ -3049,7 +3058,7 @@ async function saveInstance(options) {
   let unitRescales = []
   if (isRegenerated) {
     // Variables the edit renamed keep this instance's values under their new names.
-    renames = variableRenames(store.getMathSource(props.mathRef)?.elements ?? null, staged.source.elements ?? null)
+    renames = variableRenames(savedElements(), staged.source.elements ?? null)
     const rescales = await confirmUnitRescales(staged, renames, previousDefaults)
     if (!rescales) return
     unitRescales = rescales
