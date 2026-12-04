@@ -3121,12 +3121,13 @@ async function saveInstance(options) {
   }
 
   const updateAll = applyToAll.value || siblingCount.value === 0
+  const savedPorts = renamePortVariables(finalPorts, renames)
 
   // 4. Check the ports and variable kinds against the module
   const config = await resolveModuleConfig({
     mathRef: newMathRef,
     math: isMathChanged ? mathToSave : null,
-    ports: renamePortVariables(finalPorts, renames),
+    ports: savedPorts,
     updateAll,
   })
   if (config === false) return
@@ -3135,7 +3136,7 @@ async function saveInstance(options) {
   // update gives the ports.
   const followers = moduleFollowers({ mathRef: newMathRef, math: isMathChanged ? mathToSave : null, updateAll })?.followers
   const spreadTo = config?.action === 'update' ? (followers ?? []) : []
-  const drivenCouplings = await confirmPortDrives(renamePortVariables(finalPorts, renames), spreadTo)
+  const drivenCouplings = await confirmPortDrives(savedPorts, spreadTo)
   if (!drivenCouplings) return
 
   // 6. Changed values on a parameter set others share ask whether to update it or make the instance its own.
@@ -3183,7 +3184,7 @@ async function saveInstance(options) {
     parameterisation: chosenParameterRef.value,
     // What the save does to a parameter set the instance shares, as asked; null when nothing asked.
     parameterSet,
-    ports: renamePortVariables(finalPorts, renames),
+    ports: savedPorts,
     // Edges' couplings set to drive a CellDL store, which they keep once recomputed from the ports.
     drivenCouplings: [...drivenCouplings],
     // The instance's plotted variables, under the names this save gives them.
