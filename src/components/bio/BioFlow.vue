@@ -694,6 +694,7 @@ const {
   roles,
   sites,
   pieceLayoutOptions,
+  laidOutNodes,
   hasSpecies,
   species,
   speciesOrderPreview,
@@ -788,9 +789,12 @@ function setView() {
 }
 /** Fits the layout, at once, clear of what lies over the view. */
 const fitLayout = () => fitView({ ...props.fitViewParams, duration: 0 })
-/** Where the laid-out pieces reach, so a refit follows only a change in extent, not a selection. */
+/**
+ * Where the laid-out pieces reach, so a refit follows only a change in extent, not a selection. The nodes are read
+ * where bioNodes draws them, before a selection or a run's frame adds to them, so neither works it out again.
+ */
 const extent = computed(() =>
-  bioNodes.value
+  laidOutNodes.value
     .filter((node) => !node.parentNode)
     .map(
       (node) => `${Math.round(node.position.x)},${Math.round(node.position.y)},${node.width ?? ''},${node.height ?? ''}`

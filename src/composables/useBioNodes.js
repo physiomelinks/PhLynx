@@ -693,11 +693,13 @@ const COMPARTMENT_ROLES = new Set(['cytosol', 'region'])
  *   `focusedSpecies`, a Ref<{nodeId: string, species: string}|null>: the focused species token, whose concentration tints
  *   every compartment holding it, scaled as `tintMode` says (see concentrationTints).
  * @returns {{ roles: ComputedRef<Map>, layout: ComputedRef<Map>, sites: ComputedRef<Array<Object>>,
- *   pieceLayoutOptions: ComputedRef<Object>, bioNodes: ComputedRef<Array<Object>>,
+ *   pieceLayoutOptions: ComputedRef<Object>, laidOutNodes: ComputedRef<Array<Object>>,
+ *   bioNodes: ComputedRef<Array<Object>>,
  *   couplingEdges: ComputedRef<Array<Object>>, hasSpecies: ComputedRef<boolean>, species: ComputedRef<Object|null>,
  *   concentrationTint: ComputedRef<Object|null>, tintsOnlyAmounts: ComputedRef<boolean>, chipTints: ComputedRef<Map>,
  *   speciesOrderPreview: Function, loadSidecars: Function }}
- *   `pieceLayoutOptions` is how the pieces are laid out with the nodes on them; `couplingEdges`, the edges drawn
+ *   `pieceLayoutOptions` is how the pieces are laid out with the nodes on them; `laidOutNodes`, the view's nodes where
+ *   bioNodes draws them, which neither a selection nor a run changes; `couplingEdges`, the edges drawn
  *   between the view's nodes for their couplings; `loadSidecars` parses every module's sidecar, so roles from
  *   sidecars are known. `species` is the species network and where it is drawn, while species mode is on; `speciesOrderPreview` places
  *   one compartment's tokens in an order of the caller's; `concentrationTint`, the focused species' compartments
@@ -1050,6 +1052,7 @@ export function useBioNodes(
     layout,
     sites: computed(() => physiology.value.sites),
     pieceLayoutOptions,
+    laidOutNodes,
     bioNodes,
     couplingEdges,
     hasSpecies,
