@@ -262,6 +262,7 @@ export const importOmexFile = async (payload, updateProgress) => {
   const moduleLocations = readComponentImports(await archive.file(cellmlLocation).async('string'), cellmlLocation)
 
   const moduleFolders = new Set(foundFiles.moduleConfigs.map(folderOf))
+  const isStudyModuleCellml = (location) => !!foundFiles.study && moduleFolders.has(folderOf(location))
 
   if (typeof updateProgress === 'function') {
     updateProgress('Importing OMEX file... (100/100)')
@@ -281,8 +282,13 @@ export const importOmexFile = async (payload, updateProgress) => {
     otherCellmls: foundFiles.cellmls
       .map(({ location }) => location)
       .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location))
-      .filter((location) => !(foundFiles.study && moduleFolders.has(folderOf(location)))),
-    extras: foundFiles.extras,
+      .filter((location) => !isStudyModuleCellml(location)),
+    // A study's workflow, module array, parameters and module folders go back unchanged on export, so CUFLynx can
+    // still run the workflow; its module CellML is kept with them.
+    extras: [
+      ...foundFiles.extras,
+      ...foundFiles.cellmls.filter(({ location }) => isStudyModuleCellml(location)).map(({ location }) => ({ location, format: CELLML_FORMAT })),
+    ],
     annotations: foundFiles.annotations,
     formats,
     fileType: 'omex',
@@ -290,16 +296,18 @@ export const importOmexFile = async (payload, updateProgress) => {
 }
 
 /**
- * Reads the files importOmexFile found, each with its manifest format, so an extra keeps it on the next export.
+ * Reads the files importOmexFile found that export writes back unchanged, each with its manifest format: all but the
+ * model, SED-ML, simulation.json and flow snapshot, which export writes from the workspace.
  *
  * @param {JSZip} archive - The loaded archive.
  * @param {Object} result - From importOmexFile.
  * @returns {Promise<Array<{ location: string, format: string, payload: ArrayBuffer }>>}
  */
-export async function readArchiveEntries(archive, result) {
+export async function readPreservedEntries(archive, result) {
   const formats = new Map((result.extras || []).map((entry) => [entry.location, entry.format]))
   for (const [location, format] of Object.entries(result.formats || {})) if (!formats.has(location)) formats.set(location, format)
-  const locations = new Set([...Object.values(result.files || {}).flat().filter(Boolean), ...(result.extras || []).map((entry) => entry.location)])
+  const { cellml, sedml, simulationJson, flowSnapshot, ...kept } = result.files || {}
+  const locations = new Set([...Object.values(kept).flat().filter(Boolean), ...(result.extras || []).map((entry) => entry.location)])
 
   const entries = []
   for (const location of locations) {
