@@ -75,14 +75,31 @@ export function useWorkspaceStores() {
     },
     { ...plain(simulation), source: 'simulation', store: simulation, fileKey: 'simulation' },
     {
+      // An undone clear restarts no run: starting one again is the user's to do.
       reset: () => {
         cancelSimulation()
         forgetSimulationSession()
         resetSliderReruns()
       },
     },
+    // An undone clear puts back no results: they come from the model, so a run of the restored workspace makes them
+    // again.
     { reset: () => simulationResults.resetState() },
-    { reset: () => protocol.resetState() },
+    {
+      // Whether play runs the protocol, and which experiment and inputs are shown. The protocol itself is in the
+      // archive's files, which the omex entry puts back.
+      capture: () => ({
+        isProtocolMode: protocol.isProtocolMode,
+        activeExperiment: protocol.activeExperiment,
+        isShowingInputs: protocol.isShowingInputs,
+      }),
+      restore: (state) => {
+        protocol.isProtocolMode = state.isProtocolMode
+        protocol.activeExperiment = state.activeExperiment
+        protocol.isShowingInputs = state.isShowingInputs
+      },
+      reset: () => protocol.resetState(),
+    },
     {
       ...plain(inspectionModules),
       source: 'inspectionModules',
@@ -133,7 +150,11 @@ export function useWorkspaceStores() {
     // The name the workspace was last saved under; not in the file, which is named by it.
     plain(sessionMetadata),
     {
-      // Another workspace's species are not this one's to hide.
+      // Another workspace's species are not this one's to hide, but an undone clear hides this one's again.
+      capture: () => [...viewMode.hiddenSpecies],
+      restore: (hidden) => {
+        viewMode.hiddenSpecies = hidden
+      },
       reset: () => {
         viewMode.hiddenSpecies = []
       },

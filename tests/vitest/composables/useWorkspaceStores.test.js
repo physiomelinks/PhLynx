@@ -64,19 +64,24 @@ describe('useWorkspaceStores', () => {
     expect(useDefaultParametersStore().getState().sets).toHaveLength(1)
   })
 
-  // What a clear resets but its undo leaves as reset (decision D8: kept for now).
-  it('does not put back the protocol mode or hidden species', () => {
+  it('puts back the protocol choices and hidden species', () => {
     const stores = useWorkspaceStores()
-    useProtocolStore().isProtocolMode = true
+    const protocol = useProtocolStore()
+    protocol.isProtocolMode = true
+    protocol.setActiveExperiment(2)
+    protocol.isShowingInputs = true
     useViewModeStore().hiddenSpecies = ['Na+']
 
     const captured = stores.capture()
     stores.reset()
-    stores.restore(captured)
-
-    expect(useProtocolStore().isProtocolMode).toBe(false)
+    expect(protocol.isProtocolMode).toBe(false)
     expect(useViewModeStore().hiddenSpecies).toEqual([])
+
+    stores.restore(captured)
+    expect([protocol.isProtocolMode, protocol.activeExperiment, protocol.isShowingInputs]).toEqual([true, 2, true])
+    expect(useViewModeStore().hiddenSpecies).toEqual(['Na+'])
   })
+
 
   it('loads each block of a workspace file and says which pieces were dropped', () => {
     const { piecesDropped } = useWorkspaceStores().load({
