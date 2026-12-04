@@ -1693,13 +1693,7 @@ function rebaselineEditorState(wasUnchanged = true) {
 
 // Edits a run wouldn't see, since runs use the saved instance.
 const hasUnsavedEdits = computed(
-  () =>
-    !loading.value &&
-    (session.isDirty() ||
-      session.isLayoutDirty() ||
-      session.hasUnsavedInvalidEdit() ||
-      isDiagramDirty.value ||
-      signEditorState() !== savedEditorState.value)
+  () => !loading.value && (isMathEdited.value || isDiagramDirty.value || signEditorState() !== savedEditorState.value)
 )
 
 /** How many rows the Parameters tab has: a diagram's elements and constants, or the math's variables. */
