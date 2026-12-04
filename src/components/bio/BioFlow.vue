@@ -1821,8 +1821,19 @@ const toneOf = (nodeId) => tonedPieceOf(skinnedPieceOfNode(nodeId))?.tone ?? nul
 
 /** Draws the compartments of nodes in a colour, as one step. */
 function chooseTone(ids, tone) {
+  return tonePieces(new Set(ids.map((each) => tonedPieceOf(skinnedPieceOfNode(each))).filter(Boolean)), tone)
+}
+
+/**
+ * Draws compartments in a colour, as one step; those drawn in it already are left as they are.
+ *
+ * @param {Iterable<Object>} toned - The compartments, as tonedPieceOf gives them.
+ * @param {string} tone - One of TONES.
+ * @returns {Promise<boolean>}
+ */
+function tonePieces(toned, tone) {
   let pieces = piecesStore.pieces
-  for (const piece of new Set(ids.map((each) => tonedPieceOf(skinnedPieceOfNode(each))).filter(Boolean))) {
+  for (const piece of toned) {
     if (piece.tone !== tone) pieces = setTone(pieces, piece.id, tone) ?? pieces
   }
   return keepEdit(pieces === piecesStore.pieces ? null : pieces, 'bio-pieces-tone', 'Could not change its colour')
@@ -1834,9 +1845,7 @@ function toneMenu(piece) {
     label: tone[0].toUpperCase() + tone.slice(1),
     tone,
     icon: piece.tone === tone ? 'pi pi-check' : 'pi',
-    command: () =>
-      piece.tone !== tone &&
-      keepEdit(setTone(piecesStore.pieces, piece.id, tone), 'bio-pieces-tone', 'Could not change its colour'),
+    command: () => tonePieces([piece], tone),
   }))
 }
 
