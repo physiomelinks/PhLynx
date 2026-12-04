@@ -129,6 +129,7 @@ import {
   renameIdentifier,
 } from 'cellml-text-editor'
 
+import { useColorScheme } from '../composables/useColorScheme'
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
 import { readStored, writeStored } from '../utils/storage'
@@ -320,13 +321,7 @@ function resetPreviewHeight() {
   writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
 }
 
-// ── Dynamic Dark Mode Detection ─────────────────────────────────────────────
-const isDarkMode = ref(false)
-let observer = null
-
-const checkDarkMode = () => {
-  isDarkMode.value = document.documentElement.classList.contains('p-dark')
-}
+const { isDarkMode } = useColorScheme()
 
 let cmView = null
 
@@ -681,10 +676,6 @@ defineExpose({
 })
 
 onMounted(() => {
-  checkDarkMode()
-  observer = new MutationObserver(checkDarkMode)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-
   run('init')
 
   window.addEventListener('keydown', handleKeyDown)
@@ -697,7 +688,6 @@ onMounted(() => {
 onUnmounted(() => {
   if (debouncer) clearTimeout(debouncer)
   clearTimeout(variableClickTimer)
-  if (observer) observer.disconnect()
   if (resizeObserver) resizeObserver.disconnect()
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
   window.removeEventListener('keydown', handleKeyDown)
