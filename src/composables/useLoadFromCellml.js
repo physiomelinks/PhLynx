@@ -50,6 +50,19 @@ export function useLoadFromCellML({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN
   const { placeWorkflow } = usePlaceWorkflow({ fitViewParams }, flowId)
 
   /**
+   * Records a load, or a failed one, in analytics, as the instance-array loader does.
+   *
+   * @param {string} label - What was placed, or the error.
+   */
+  const trackLoad = (label) =>
+    trackEvent('cellml_connection_load', {
+      category: 'CellML',
+      action: 'load_from_cellml_connections',
+      label,
+      file_type: 'cellml',
+    })
+
+  /**
    * Replaces the workspace with the modules and connections parsed from a CellML file, or adds them beside it.
    *
    * @param {Object} parsedCellmlPayload
@@ -59,9 +72,19 @@ export function useLoadFromCellML({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN
    * @param {boolean} [options.clear=true] - False adds the new modules to the workspace as it is, keeping its
    *   nodes, settings, constants and Bio pieces, and lays out only the new nodes.
    * @returns {Promise<boolean>} False when the file has no modules to place; the workspace is left as is.
-   * @throws When the graph can't be built or laid out; the caller tells the user, once.
+   * @throws When the graph can't be built or laid out; it is recorded, and the caller tells the user, once.
    */
-  const loadFromCellML = async (parsedCellmlPayload, componentFile, parameterData = null, { clear = true } = {}) => {
+  const loadFromCellML = async (...args) => {
+    try {
+      return await placeCellml(...args)
+    } catch (error) {
+      trackLoad(`Error: ${error.message}`)
+      throw error
+    }
+  }
+
+  /** Does the work of loadFromCellML, which records a failure. */
+  const placeCellml = async (parsedCellmlPayload, componentFile, parameterData = null, { clear = true } = {}) => {
     const { components = [], modules = [], edges = [], cellmlModuleSubtype } = parsedCellmlPayload
     const parameterComponents = new Set(parsedCellmlPayload.parameterComponents ?? PARAMETER_COMPONENT_NAMES)
 
@@ -130,12 +153,7 @@ export function useLoadFromCellML({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN
       nodeIds: clear ? null : new Set(result.pendingInstances.map((node) => node.id)),
     })
 
-    trackEvent('cellml_connection_load', {
-      category: 'CellML',
-      action: 'load_from_cellml_connections',
-      label: `Components: ${prunedComponents.length}, Edges: ${prunedEdges.length}`,
-      file_type: 'cellml',
-    })
+    trackLoad(`Components: ${prunedComponents.length}, Edges: ${prunedEdges.length}`)
     return true
   }
 

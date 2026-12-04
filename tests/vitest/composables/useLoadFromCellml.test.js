@@ -311,7 +311,7 @@ describe('useLoadFromCellML', () => {
     expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
   })
 
-  it('rethrows for the caller to report when addNodes throws', async () => {
+  it('records the failure and rethrows for the caller to report when addNodes throws', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.addNodes.mockImplementation(() => {
       throw new Error('boom')
@@ -322,7 +322,13 @@ describe('useLoadFromCellML', () => {
     ).rejects.toThrow('boom')
 
     expect(mocks.notify.error).not.toHaveBeenCalled()
-    expect(mocks.trackEvent).not.toHaveBeenCalled()
+    expect(mocks.trackEvent).toHaveBeenCalledOnce()
+    expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
+      category: 'CellML',
+      action: 'load_from_cellml_connections',
+      label: 'Error: boom',
+      file_type: 'cellml',
+    })
   })
 
   it('rethrows, without a notice of its own, when clearing the workspace fails', async () => {
@@ -335,5 +341,6 @@ describe('useLoadFromCellML', () => {
 
     expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.addNodes).not.toHaveBeenCalled()
+    expect(mocks.trackEvent.mock.calls[0][1].label).toBe('Error: clear failed')
   })
 })
