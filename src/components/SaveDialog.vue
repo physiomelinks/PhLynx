@@ -1,10 +1,9 @@
 <template>
   <Dialog
-    v-model:visible="dialogVisible"
+    v-model:visible="visible"
     modal
     :header="title"
     :style="{ width: '400px' }"
-    @after-hide="resetForm"
     @mousedown.stop
     @wheel.stop
   >
@@ -26,7 +25,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -37,11 +36,9 @@ import InputText from 'primevue/inputtext'
 import { notify } from '../utils/notify'
 import { useGA4 } from '../composables/useGA4'
 
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: {
-    type: Boolean,
-    default: false,
-  },
   title: {
     type: String,
     default: 'Save Workflow',
@@ -56,21 +53,17 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm'])
+const emit = defineEmits(['confirm'])
 
 const { trackEvent } = useGA4()
 const fileName = ref(props.defaultName)
-const dialogVisible = computed({
-  get: () => props.modelValue,
-  set: (value) => emit('update:modelValue', value),
-})
 
 function resetForm() {
   fileName.value = props.defaultName
 }
 
 function closeDialog() {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 
 function handleConfirm() {
@@ -90,14 +83,9 @@ function handleConfirm() {
 }
 
 // Reset the form to the default name every time it's opened
-watch(
-  () => props.modelValue,
-  (isVisible) => {
-    if (isVisible) {
-      resetForm()
-    }
-  }
-)
+watch(visible, (isVisible) => {
+  if (isVisible) resetForm()
+})
 </script>
 
 <style scoped>
