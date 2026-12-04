@@ -264,9 +264,11 @@ import { useDraftCloseGuard } from '../composables/useDraftCloseGuard'
 import { plotVariable, resolveGroups } from '../services/simulation/plotSelections'
 import {
   MAX_SOLVER_STEPS,
-  SOLVERS,
+  SOLVER_OPTIONS as solverOptions,
+  changeSolver as changeSolverOf,
   findSolverSettingsProblem,
   findTimeCourseProblem,
+  isFixedStep,
 } from '../services/simulation/sedParameters'
 import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
@@ -289,7 +291,6 @@ const simulationSettingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
 const { simulationSettings, plotConfig, parameterScanConfig } = storeToRefs(simulationSettingsStore)
 
-const solverOptions = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
 
 // The drafts Save writes back.
 const localSimulationSettings = ref({})
@@ -399,21 +400,14 @@ const settingsProblem = computed(
   () => findTimeCourseProblem(localSimulationSettings.value) ?? findSolverSettingsProblem(localSimulationSettings.value)
 )
 
-const isFixedStepSolver = computed(() => !!SOLVERS[localSimulationSettings.value.solver]?.isFixedStep)
+const isFixedStepSolver = computed(() => isFixedStep(localSimulationSettings.value.solver))
 
 /**
- * Changes the solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
- * between the two starts it afresh: a tenth of the point interval, or no limit.
+ * Changes the draft's solver (see sedParameters' changeSolver).
  *
  * @param {string} solver
  */
-function changeSolver(solver) {
-  const settings = localSimulationSettings.value
-  if (!!SOLVERS[solver]?.isFixedStep !== isFixedStepSolver.value) {
-    settings.timeStep = SOLVERS[solver]?.isFixedStep && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
-  }
-  settings.solver = solver
-}
+const changeSolver = (solver) => changeSolverOf(localSimulationSettings.value, solver)
 
 /** Saves the drafts and closes. */
 function handleConfirm() {

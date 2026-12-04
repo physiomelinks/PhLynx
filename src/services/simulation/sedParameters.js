@@ -15,6 +15,31 @@ export const SOLVERS = {
   RungeKutta4: { label: 'Fourth-order Runge–Kutta', kisaoId: 'KISAO:0000032', className: 'SolverFourthOrderRungeKutta', isFixedStep: true },
 }
 
+/** The solvers as a Select's options. */
+export const SOLVER_OPTIONS = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
+
+/**
+ * Checks whether a solver takes fixed steps; CVODE and unknown solvers don't.
+ *
+ * @param {string} solver - A key of SOLVERS.
+ * @returns {boolean}
+ */
+export const isFixedStep = (solver) => !!SOLVERS[solver]?.isFixedStep
+
+/**
+ * Changes the settings' solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
+ * between the two starts it afresh: a tenth of the point interval, or no limit.
+ *
+ * @param {Object} settings - Simulation settings, changed in place.
+ * @param {string} solver - A key of SOLVERS.
+ */
+export function changeSolver(settings, solver) {
+  if (isFixedStep(solver) !== isFixedStep(settings.solver)) {
+    settings.timeStep = isFixedStep(solver) && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
+  }
+  settings.solver = solver
+}
+
 /**
  * The solver settings exports always used before they could be changed, and still the defaults: CVODE, a
  * relative and absolute tolerance of 1e-7, at most 500 steps between output points, and no limit on a step (0).

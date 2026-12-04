@@ -166,8 +166,11 @@ import ScientificNumberInput from '../ScientificNumberInput.vue'
 import {
   MAX_SOLVER_STEPS,
   SOLVERS,
+  SOLVER_OPTIONS as solverOptions,
+  changeSolver as changeSolverOf,
   findSolverSettingsProblem,
   findTimeCourseProblem,
+  isFixedStep,
 } from '../../services/simulation/sedParameters'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { readStored, writeStored } from '../../utils/storage'
@@ -175,7 +178,6 @@ import { readStored, writeStored } from '../../utils/storage'
 const STORAGE_KEY = 'phlynx.simulationSettingsSection.open'
 
 const settingsStore = useSimulationSettingsStore()
-const solverOptions = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
 
 /**
  * Reads whether the section was left open, closed when it can't be told.
@@ -193,7 +195,7 @@ watch(
   }
 )
 
-const isFixedStepSolver = computed(() => !!SOLVERS[draft.value.solver]?.isFixedStep)
+const isFixedStepSolver = computed(() => isFixedStep(draft.value.solver))
 const problem = computed(() => findTimeCourseProblem(draft.value) ?? findSolverSettingsProblem(draft.value))
 const summary = computed(() => {
   const { initialPoint, endingPoint, solver } = draft.value
@@ -215,17 +217,12 @@ function commit() {
 }
 
 /**
- * Changes the solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
- * between the two starts it afresh: a tenth of the point interval, or no limit.
+ * Changes the solver (see sedParameters' changeSolver) and saves it.
  *
  * @param {string} solver
  */
 function changeSolver(solver) {
-  const settings = draft.value
-  if (!!SOLVERS[solver]?.isFixedStep !== isFixedStepSolver.value) {
-    settings.timeStep = SOLVERS[solver]?.isFixedStep && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
-  }
-  settings.solver = solver
+  changeSolverOf(draft.value, solver)
   commit()
 }
 </script>
