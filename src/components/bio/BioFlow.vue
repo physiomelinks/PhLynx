@@ -1085,9 +1085,9 @@ function onNodeDragStart({ event, node, nodes }) {
     return
   }
   // So does a part of a cell with no one inside (a rod's segment), held to its sides with no way to move of its own.
-  const whole = !event?.altKey && wholeCellOf(node)
-  if (whole) {
-    startPieceMove(whole, event)
+  const wholeCell = !event?.altKey && wholeCellOf(node)
+  if (wholeCell) {
+    startPieceMove(wholeCell, event)
     return
   }
   // A piece, or a grip on one, moves as its own drag says; a tube or its module with Alt down moves one of its ends
@@ -1101,8 +1101,8 @@ function onNodeDrag({ event, node }) {
   if (!pieceMove && event?.altKey && !startTubeRetarget(node)) return
   if (!pieceMove) return
   pieceMove.alt = pieceMove.liftable && !!event?.altKey
-  const pointer = pointerAt(event)
-  if (pointer) followPiece(pointer)
+  const at = pointerAt(event)
+  if (at) followPiece(at)
 }
 
 /** Puts dragged nodes back where their drag started. */
@@ -1943,8 +1943,8 @@ const drawnSizeOf = (id) => (raw) => {
  */
 function startPieceMove(node, event) {
   const place = layout.value.get(node.id)
-  const pointer = pointerAt(event)
-  if (!place?.piece || !pointer) return false
+  const at = pointerAt(event)
+  if (!place?.piece || !at) return false
   // A compartment, cell or process zone can be lifted out of where it is with Alt, even one with no way to move
   // otherwise, which is held still until then.
   const liftable = node.type !== 'bioGrip' && LIFTED_KINDS.includes(place.kind)
@@ -1956,7 +1956,7 @@ function startPieceMove(node, event) {
     nodeId: node.id,
     piece: place.piece,
     mode,
-    pointer,
+    pointer: at,
     grip: place.kind === 'grip' ? { x: place.x, y: place.y } : null,
     rects: pieceRects(),
     end: place.end,
@@ -2083,9 +2083,9 @@ function takesPieceChange(change) {
  * as the pointer has, but a compartment's far edge goes to the pointer itself, where what it would dock to is looked
  * for (see dockDraft).
  */
-function moveDraft(pointer) {
+function moveDraft(at) {
   const { mode, piece, base, rects, below } = pieceMove
-  const delta = { x: pointer.x - pieceMove.pointer.x, y: pointer.y - pieceMove.pointer.y }
+  const delta = { x: at.x - pieceMove.pointer.x, y: at.y - pieceMove.pointer.y }
   const grip = pieceMove.grip && { x: pieceMove.grip.x + delta.x, y: pieceMove.grip.y + delta.y }
   // Along a side, it goes no further than keeps the cell its size, as the view lays it out: each try kept for the drag.
   pieceMove.memo ??= new Map()
@@ -2100,7 +2100,7 @@ function moveDraft(pointer) {
       : mode === 'grip:bend'
       ? bendTube(base, piece, { x: grip.x, y: grip.y + below })
       : mode === 'grip:reach'
-      ? reachTo(base, piece, pointer, rects)
+      ? reachTo(base, piece, at, rects)
       : mode === 'grip:gap'
       ? widenGap(base, piece, delta, rects)
       : mode === 'grip:from' || mode === 'grip:to'
@@ -2110,8 +2110,8 @@ function moveDraft(pointer) {
 }
 
 /** Lays the dragged piece out for where the pointer is now, once a frame. */
-function followPiece(pointer) {
-  pendingPosition = pointer
+function followPiece(at) {
+  pendingPosition = at
   if (moveFrameRequest) return
   moveFrameRequest = requestAnimationFrame(() => {
     moveFrameRequest = 0
@@ -2473,15 +2473,15 @@ provide('bioImagePick', choosePictureFor)
  */
 function imageMenu(piece) {
   const opacity = piece.opacity ?? 1
-  const choose = {
+  const chooseItem = {
     label: piece.image ? 'Replace Picture…' : 'Choose Picture…',
     icon: 'pi pi-upload',
     command: () => choosePictureFor(piece.id),
   }
   const skin = { label: 'Skin', icon: 'pi pi-palette', items: skinMenu(piece.id) }
-  if (!piece.image) return [choose, skin]
+  if (!piece.image) return [chooseItem, skin]
   return [
-    choose,
+    chooseItem,
     skin,
     {
       label: 'Opacity',
@@ -2575,15 +2575,15 @@ function removeMenu(place, piece) {
     ...all.filter((each) => each.kind === 'zone' && each.compartment === inside),
     ...all.filter((each) => each.kind === 'tube' && each.ends.some((end) => end === inside || enclosed.includes(end))),
   ].map((each) => remove([each.id], pieceName(each.id)))
-  const whole =
+  const wholeItems =
     place.kind === 'cell'
       ? [
           remove([piece.id, ...enclosed], `${pieceName(namedPieceOf(place))} (whole cell)`),
           remove([piece.id], `${pieceName(piece.id)} only`),
         ]
       : [remove([piece.id], pieceName(piece.id))]
-  if (whole.length === 1 && !parts.length) return [{ ...item, command: whole[0].command }]
-  return [{ ...item, items: [...whole, ...(parts.length ? [{ separator: true }, ...parts] : [])] }]
+  if (wholeItems.length === 1 && !parts.length) return [{ ...item, command: wholeItems[0].command }]
+  return [{ ...item, items: [...wholeItems, ...(parts.length ? [{ separator: true }, ...parts] : [])] }]
 }
 
 /**
