@@ -341,8 +341,8 @@ function chosenParameterRef(module) {
   return pickedRef(parameterSets(module), chosen, module.defaultParameterisation) ?? NO_PARAMETER_SET
 }
 
-function deleteModule(card) {
-  const deletedModule = store.availableModules.get(card.moduleRef)
+function deleteModule(module) {
+  const deletedModule = store.availableModules.get(module.moduleRef)
   if (!deletedModule) return
 
   history.executeAndAddCommand({

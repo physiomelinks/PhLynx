@@ -4,7 +4,7 @@
     :id="id"
     :class="{ selected: selected, 'instance-node--simulated': isSimulated }"
     @contextmenu.stop.prevent="openContextMenu"
-    @mousedown.capture="StopDrag"
+    @mousedown.capture="stopDrag"
     @dblclick="onNodeDoubleClick"
   >
     <NodeResizer min-width="200" min-height="120" :is-visible="selected" />
@@ -405,7 +405,7 @@ async function startEditing() {
   nameInputRef.value?.focus()
 }
 
-function StopDrag(event) {
+function stopDrag(event) {
   if (isEditing.value) {
     event.stopPropagation()
   }
