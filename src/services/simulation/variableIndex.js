@@ -178,6 +178,21 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
 }
 
 /**
+ * A picker entry's note: the caller's own notes first, then whether it was in the last run and what the model makes
+ * the same as it.
+ *
+ * @param {Object} entry - From buildVariableIndex.
+ * @param {Array<string>} [notes] - Noted first, such as the plot it is on.
+ * @returns {string|null} Null with nothing to note.
+ */
+export function describeEntry(entry, notes = []) {
+  const all = [...notes]
+  if (!entry.inScope) all.push('Not in the last run')
+  if (entry.equivalents.length) all.push(`≡ ${entry.equivalents.join(', ')}`)
+  return all.length ? all.join(' · ') : null
+}
+
+/**
  * Searches the index: every word of the query must appear in an entry's path, in any order ("na g" finds
  * `Na_channel/g_Na`). Exact variable names come first, then names starting with a word, then shorter paths.
  *

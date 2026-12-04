@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVariableIndex, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
+import { buildVariableIndex, describeEntry, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
 
 const NODES = [
   {
@@ -115,5 +115,13 @@ describe('readInspectionOutputId', () => {
   it("gives the inspection module an inspection node id stands for, and null for an instance's", () => {
     expect(readInspectionOutputId('inspection:m1')).toBe('m1')
     expect(readInspectionOutputId('node-1')).toBeNull()
+  })
+})
+
+describe('describeEntry', () => {
+  it('notes an entry out of the last run and its equivalents, after the caller’s own notes', () => {
+    expect(describeEntry({ inScope: true, equivalents: [] })).toBeNull()
+    expect(describeEntry({ inScope: false, equivalents: ['b/x', 'c/x'] })).toBe('Not in the last run · ≡ b/x, c/x')
+    expect(describeEntry({ inScope: true, equivalents: [] }, ['On Plot 1'])).toBe('On Plot 1')
   })
 })

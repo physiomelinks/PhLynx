@@ -100,7 +100,7 @@ import SweepEditor from './SweepEditor.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
 import { sliderValueKey } from '../../services/simulation/parameterSliders'
 import { addPlotSelection, plotVariable, resolveGroups } from '../../services/simulation/plotSelections'
-import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, describeEntry, indexKeyOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
@@ -219,11 +219,8 @@ function findOwnGlobalRow(entry) {
  * @returns {string|null}
  */
 function describePlottable(entry) {
-  const notes = []
-  if (plottedGroups.value.has(entry.key)) notes.push(`On ${plotNames.value.get(plottedGroups.value.get(entry.key)) ?? 'no plot'}`)
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
+  const isPlotted = plottedGroups.value.has(entry.key)
+  return describeEntry(entry, isPlotted ? [`On ${plotNames.value.get(plottedGroups.value.get(entry.key)) ?? 'no plot'}`] : [])
 }
 
 /**

@@ -126,7 +126,7 @@
       ref="pickerEl"
       :index="index"
       :filter="(entry) => isSweepableEntry(entry, { unsupplied, ignored, variables: lastRunVariables, sweep })"
-      :describe="describeSweepable"
+      :describe="describeEntry"
       :placeholder="pickingFor === 'family' ? 'Vary a parameter across curves…' : sweep ? 'Sweep another parameter…' : 'Sweep a parameter…'"
       :aria-label="pickingFor === 'family' ? 'Choose a parameter for the curves' : 'Choose a parameter to sweep'"
       close-label="Close the sweep search"
@@ -178,7 +178,7 @@ import {
   sweepReadout,
 } from '../../services/simulation/sweep'
 import { READOUTS } from '../../services/simulation/sweepReadouts'
-import { buildVariableIndex } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, describeEntry } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
@@ -288,19 +288,6 @@ const lastRunVariables = computed(() => (isLastRunThisScope.value ? resultsStore
 const index = computed(() =>
   isAdding.value ? buildVariableIndex(props.nodes, { scopeNodeIds: resultsStore.scopeNodeIds, mapping: resultsStore.mapping }) : []
 )
-
-/**
- * Notes whether a parameter was in the last run, and what the model makes the same as it.
- *
- * @param {Object} entry
- * @returns {string|null}
- */
-function describeSweepable(entry) {
-  const notes = []
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
-}
 
 /**
  * Shows the search and puts the cursor in it.

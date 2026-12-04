@@ -92,7 +92,7 @@
       ref="pickerEl"
       :index="index"
       :filter="(entry) => entry.slidable && !sliderKeys.has(entry.key)"
-      :describe="describeSlidable"
+      :describe="describeEntry"
       placeholder="Add a slider…"
       aria-label="Add a slider"
       close-label="Close the slider search"
@@ -165,7 +165,7 @@ import {
 } from '../../services/simulation/parameterSliders'
 import { formatValue } from '../../services/simulation/chartStyle'
 import { createFamily, createSweep, familyValues, isSameParameter } from '../../services/simulation/sweep'
-import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, describeEntry, GLOBAL_COMPONENT } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useProtocolStore } from '../../stores/protocolStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
@@ -321,19 +321,6 @@ async function startAdding() {
 
 const index = computed(() => (props.withPicker ? buildVariableIndex(props.nodes, { scopeNodeIds: props.scopeNodeIds, mapping: resultsStore.mapping }) : []))
 const sliderKeys = computed(() => new Set(definitions.value.map((definition) => sliderValueKey(definition))))
-
-/**
- * Notes whether a constant was in the last run, and what the model makes the same as it.
- *
- * @param {Object} entry
- * @returns {string|null}
- */
-function describeSlidable(entry) {
-  const notes = []
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
-}
 
 /**
  * Adds a slider for a picked constant, starting at the model's value unless it joins a global constant's
