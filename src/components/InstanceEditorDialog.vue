@@ -688,7 +688,13 @@ import {
 } from '../services/simulation/plotSelections'
 
 import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../utils/variables'
-import { describeConnection, getUnknownUnitsNotice, isUnconnected, isValueMissing } from '../utils/parameterRows'
+import {
+  describeConnection,
+  getUnknownUnitsNotice,
+  isUnconnected,
+  isValueMissing,
+  savedRowShown,
+} from '../utils/parameterRows'
 import {
   FLOW_IDS,
   NEW_MODULE_MATH_REF,
@@ -1914,11 +1920,7 @@ async function loadEditor({ keepTab = false } = {}) {
 
   // Saved stateRole/initialiser keep pairings the math alone can't reveal, such as shared initialisers.
   const savedRows = props.variables.map((row) => ({
-    name: row.name,
-    value: row.type === 'global_constant' ? store.getGlobalConstant(row.name)?.value : row.value,
-    units: row.units,
-    type: row.type,
-    access: row.access,
+    ...savedRowShown(row, store.getGlobalConstant),
     data_reference: row.data_reference ?? null,
     ...(row.stateRole === 'state' ? { stateRole: 'state', initialiser: row.initialiser } : {}),
   }))

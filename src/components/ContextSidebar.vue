@@ -270,7 +270,7 @@ import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
 import SimulationPanel from './simulation/SimulationPanel.vue'
 
 import { FLOW_IDS } from '../utils/constants'
-import { isTypeFixed, typeOptionsFor } from '../utils/parameterRows'
+import { isTypeFixed, savedRowShown, typeOptionsFor } from '../utils/parameterRows'
 import { detachReactivity } from '../utils/reactivity'
 import { hasValueCell, valuePlaceholder } from '../utils/variables'
 
@@ -471,14 +471,7 @@ const { virtualScrollerOptions: parameterVirtualScrollerOptions, tableKey: param
  * @returns {Array<Object>} Parameter rows.
  */
 function buildParameterRows(node) {
-  return detachReactivity(node.data?.variables || []).map((row) => ({
-    name: row.name,
-    value: row.type === 'global_constant' ? libraryStore.getGlobalConstant(row.name)?.value : row.value,
-    units: row.units,
-    type: row.type,
-    access: row.access,
-    data_reference: row.data_reference,
-  }))
+  return detachReactivity(node.data?.variables || []).map((row) => savedRowShown(row, libraryStore.getGlobalConstant))
 }
 
 // Rows are only built while visible, never mid box-select, and after the next paint so a click-then-drag stays smooth.

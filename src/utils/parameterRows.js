@@ -70,6 +70,25 @@ const CONNECTION_ICONS = {
   }),
 }
 
+/**
+ * A saved variable row as the parameter tables show it: its own fields, with the shared value for a global
+ * constant.
+ *
+ * @param {Object} row - A node's saved variable row.
+ * @param {(name: string) => {value: *}|undefined} getGlobalConstant - As libraryStore.getGlobalConstant.
+ * @returns {{name: string, value: *, units: string, type: string, access: *, data_reference: *}}
+ */
+export function savedRowShown(row, getGlobalConstant) {
+  return {
+    name: row.name,
+    value: row.type === 'global_constant' ? getGlobalConstant(row.name)?.value : row.value,
+    units: row.units,
+    type: row.type,
+    access: row.access,
+    data_reference: row.data_reference,
+  }
+}
+
 export function isUnitKnown(row, unitNames) {
   const cleaned = cleanName(row.units)
   return !!cleaned && unitNames.has(cleaned)

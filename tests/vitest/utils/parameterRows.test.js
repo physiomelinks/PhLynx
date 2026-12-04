@@ -5,6 +5,7 @@ import {
   isTypeFixed,
   isUnconnected,
   rowUnitConflicts,
+  savedRowShown,
   typeOptionsFor,
 } from '../../../src/utils/parameterRows'
 import { mergeUnitDefinitions } from '../../../src/utils/units'
@@ -113,5 +114,21 @@ describe('describeConnection', () => {
       'Set more than once: only one module can set a connected variable'
     )
     expect(describeConnection({ state: 'own', from: [] }).title).toBe('Not connected: this value is used')
+  })
+})
+
+describe('savedRowShown', () => {
+  it('shows a global constant with its shared value and other rows with their own', () => {
+    const shared = (name) => (name === 'g' ? { value: '9.8' } : undefined)
+    const global = { name: 'g', value: '1', units: 'm', type: 'global_constant', access: 'pub', extra: true }
+    expect(savedRowShown(global, shared)).toEqual({
+      name: 'g',
+      value: '9.8',
+      units: 'm',
+      type: 'global_constant',
+      access: 'pub',
+      data_reference: undefined,
+    })
+    expect(savedRowShown({ name: 'k', value: '2', type: 'constant' }, shared).value).toBe('2')
   })
 })
