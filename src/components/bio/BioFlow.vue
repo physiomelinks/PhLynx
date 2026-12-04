@@ -2002,16 +2002,14 @@ function carryDraft(move, point) {
   piecePointer.value = point
   if (drop.key === piecePreview.value?.key) return move.lifted
   if (drop.invalid) {
-    piecePreview.value = { key: drop.key, invalid: drop.invalid, highlights: [], ghosts: [] }
+    piecePreview.value = previewOf(drop)
     move.lifted = null
     return null
   }
-  const { pieces, ghosts, errors } = previewDrop(move.lift, drop)
-  piecePreview.value = pieces
-    ? { key: drop.key, label: drop.label, highlights: drop.highlights, ghosts }
-    : { key: drop.key, invalid: problemLabel(errors), highlights: drop.highlights, ghosts: [] }
-  move.lifted = pieces
-  return pieces
+  const preview = previewDrop(move.lift, drop)
+  piecePreview.value = previewOf(drop, preview)
+  move.lifted = preview.pieces
+  return preview.pieces
 }
 
 /** The key that lifts a piece, as the keyboard names it. */
@@ -2242,14 +2240,12 @@ function tubeEndDraft(move, point) {
   }
   if (join.key === piecePreview.value?.key) return
   if (join.invalid) {
-    piecePreview.value = { key: join.key, invalid: join.invalid, highlights: [], ghosts: [] }
+    piecePreview.value = previewOf(join)
     return
   }
   const raw = join.apply(move.base)
   const { pieces, errors } = raw ? validatePieces(raw) : { pieces: null, errors: ['It can’t go there.'] }
-  piecePreview.value = pieces
-    ? { key: join.key, label: join.label, highlights: join.highlights, ghosts: tubeGhosts(pieces, move.piece) }
-    : { key: join.key, invalid: problemLabel(errors), highlights: join.highlights, ghosts: [] }
+  piecePreview.value = previewOf(join, { pieces, errors, ghosts: pieces ? tubeGhosts(pieces, move.piece) : [] })
 }
 
 /** A tube's ghost, as the pieces would lay it out: its vessel, its way, or its joint's room. */
@@ -2284,13 +2280,11 @@ function dockDraft(move, point) {
   }
   if (drop.key !== piecePreview.value?.key) {
     if (drop.invalid) {
-      piecePreview.value = { key: drop.key, invalid: drop.invalid, highlights: [], ghosts: [] }
+      piecePreview.value = previewOf(drop)
       move.dock = null
     } else {
       const { pieces, errors } = previewDrop(move.scene, drop)
-      piecePreview.value = pieces
-        ? { key: drop.key, label: drop.label, highlights: drop.highlights, ghosts: [] }
-        : { key: drop.key, invalid: problemLabel(errors), highlights: drop.highlights, ghosts: [] }
+      piecePreview.value = previewOf(drop, { pieces, errors })
       move.dock = pieces
     }
   }
@@ -2711,14 +2705,22 @@ function trackPiece(point) {
 function showPieceDrop({ scene, drop }, point) {
   if (point.x !== piecePointer.value?.x || point.y !== piecePointer.value?.y) piecePointer.value = point
   if (drop.key === piecePreview.value?.key) return
-  if (drop.invalid) {
-    piecePreview.value = { key: drop.key, invalid: drop.invalid, highlights: [], ghosts: [] }
-    return
-  }
-  const preview = previewDrop(scene, drop)
-  piecePreview.value = preview.errors.length
-    ? { key: drop.key, invalid: problemLabel(preview.errors), highlights: drop.highlights, ghosts: [] }
-    : { key: drop.key, label: drop.label, highlights: drop.highlights, ghosts: preview.ghosts }
+  piecePreview.value = drop.invalid ? previewOf(drop) : previewOf(drop, previewDrop(scene, drop))
+}
+
+/**
+ * What a drop shows by the pointer: why it can't go there, where the drop itself says or the pieces it would leave are
+ * none; else what it would do, its target outlined and where it would be drawn.
+ *
+ * @param {Object} drop - Its key, and its label and highlights or why it is invalid (see resolveDrop).
+ * @param {{pieces?: ReadonlyArray<Object>|null, errors?: string[], ghosts?: Array<Object>}} [result] - The pieces it
+ *   would leave, or the errors why there are none, and the ghosts to draw (see previewDrop).
+ * @returns {{key: string, label?: string, invalid?: string, highlights: Array<Object>, ghosts: Array<Object>}}
+ */
+function previewOf(drop, { pieces = null, errors = [], ghosts = [] } = {}) {
+  if (drop.invalid) return { key: drop.key, invalid: drop.invalid, highlights: [], ghosts: [] }
+  if (!pieces) return { key: drop.key, invalid: problemLabel(errors), highlights: drop.highlights, ghosts: [] }
+  return { key: drop.key, label: drop.label, highlights: drop.highlights, ghosts }
 }
 
 /**
