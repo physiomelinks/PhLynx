@@ -642,6 +642,7 @@ import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
 import { useEditorCloseGuard } from '../composables/useEditorCloseGuard'
 import { useModuleConfigPrompt } from '../composables/useModuleConfigPrompt'
 import { usePromptState } from '../composables/usePromptState'
+import { useDragResize } from '../composables/useDragResize'
 import { useLiveCelldlConvert } from '../composables/useLiveCelldlConvert'
 
 import { isInitialisable } from '../services/math/variableKinds'
@@ -1280,63 +1281,44 @@ function loadStoredSplit() {
 const editorGridRef = ref(null)
 const leftPercent = ref(loadStoredSplit())
 const rightCollapsed = ref(false)
-const dragging = ref(false)
 
 const leftPaneStyle = computed(() => {
   if (rightCollapsed.value) return { flex: '1 1 auto' }
   return { flex: `0 0 ${leftPercent.value}%` }
 })
 
-function updateSplitFromClientX(clientX) {
+/**
+ * Gets the left pane's share of the grid with the divider at a pointer's x.
+ *
+ * @param {number} clientX
+ * @returns {number|null} Null while the grid has no width.
+ */
+function splitAtClientX(clientX) {
   const grid = editorGridRef.value
-  if (!grid) return
+  if (!grid) return null
   const rect = grid.getBoundingClientRect()
-  if (!rect.width) return
-  const percent = ((clientX - rect.left) / rect.width) * 100
-  leftPercent.value = clamp(percent, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
+  if (!rect.width) return null
+  return ((clientX - rect.left) / rect.width) * 100
 }
 
-function persistSplit() {
-  writeStored(SPLIT_STORAGE_KEY, leftPercent.value)
-}
-
-function onResizeMove(event) {
-  if (!dragging.value) return
-  updateSplitFromClientX(event.clientX)
-}
-
-function stopResize() {
-  if (!dragging.value) return
-  dragging.value = false
-  window.removeEventListener('pointermove', onResizeMove)
-  persistSplit()
-}
+const { isDragging: dragging, start: startSplitDrag, nudge: nudgeSplit, reset: resetSplitTo } = useDragResize({
+  size: leftPercent,
+  clamp: (percent) => clamp(percent, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT),
+  fromPointer: splitAtClientX,
+  onCommit: (percent) => writeStored(SPLIT_STORAGE_KEY, percent),
+  captureOn: 'target',
+})
 
 function startResize(event) {
   if (rightCollapsed.value) return
-  dragging.value = true
-  event.target?.setPointerCapture?.(event.pointerId)
-  window.addEventListener('pointermove', onResizeMove)
-  window.addEventListener('pointerup', stopResize, { once: true })
+  startSplitDrag(event)
 }
 
-function nudgeSplit(delta) {
-  leftPercent.value = clamp(leftPercent.value + delta, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT)
-  persistSplit()
-}
-
-function resetSplit() {
-  leftPercent.value = DEFAULT_LEFT_PERCENT
-  persistSplit()
-}
+const resetSplit = () => resetSplitTo(DEFAULT_LEFT_PERCENT)
 
 function toggleRightPanel() {
   rightCollapsed.value = !rightCollapsed.value
 }
-
-onUnmounted(() => {
-  window.removeEventListener('pointermove', onResizeMove)
-})
 
 // ── Too-small-window overlay ────────────────────────────────────────────────
 const RESIZE_MEDIA_QUERY = `(min-width: ${MIN_REQUIRED_WIDTH}px)`

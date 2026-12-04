@@ -130,6 +130,7 @@ import {
 } from 'cellml-text-editor'
 
 import { useColorScheme } from '../composables/useColorScheme'
+import { useDragResize } from '../composables/useDragResize'
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
 import { readStored, writeStored } from '../utils/storage'
@@ -279,9 +280,17 @@ function clampPreviewHeight(value) {
 
 const previewHeight = ref(clampPreviewHeight(Number(readStored(PREVIEW_HEIGHT_STORAGE_KEY)) || DEFAULT_PREVIEW_HEIGHT))
 const previewCollapsed = ref(readStored(PREVIEW_COLLAPSED_STORAGE_KEY) === 'true')
-const draggingPreview = ref(false)
-let dragStartY = 0
-let dragStartHeight = 0
+const {
+  isDragging: draggingPreview,
+  start: startPreviewResize,
+  nudge: nudgePreview,
+  reset: resetPreviewHeightTo,
+} = useDragResize({
+  size: previewHeight,
+  axis: 'y',
+  clamp: clampPreviewHeight,
+  onCommit: (height) => writeStored(PREVIEW_HEIGHT_STORAGE_KEY, height),
+})
 
 const previewStyle = computed(() => (previewCollapsed.value ? {} : { height: `${previewHeight.value}px` }))
 
@@ -291,35 +300,7 @@ function togglePreview() {
   if (!previewCollapsed.value) nextTick(updatePreview)
 }
 
-function onPreviewResizeMove(event) {
-  previewHeight.value = clampPreviewHeight(dragStartHeight + (event.clientY - dragStartY))
-}
-
-function stopPreviewResize() {
-  if (!draggingPreview.value) return
-  draggingPreview.value = false
-  window.removeEventListener('pointermove', onPreviewResizeMove)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function startPreviewResize(event) {
-  draggingPreview.value = true
-  dragStartY = event.clientY
-  dragStartHeight = previewHeight.value
-  event.currentTarget?.setPointerCapture?.(event.pointerId)
-  window.addEventListener('pointermove', onPreviewResizeMove)
-  window.addEventListener('pointerup', stopPreviewResize, { once: true })
-}
-
-function nudgePreview(delta) {
-  previewHeight.value = clampPreviewHeight(previewHeight.value + delta)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function resetPreviewHeight() {
-  previewHeight.value = clampPreviewHeight(DEFAULT_PREVIEW_HEIGHT)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
+const resetPreviewHeight = () => resetPreviewHeightTo(DEFAULT_PREVIEW_HEIGHT)
 
 const { isDarkMode } = useColorScheme()
 
@@ -691,7 +672,6 @@ onUnmounted(() => {
   if (resizeObserver) resizeObserver.disconnect()
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
   window.removeEventListener('keydown', handleKeyDown)
-  window.removeEventListener('pointermove', onPreviewResizeMove)
 })
 </script>
 
