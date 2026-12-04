@@ -58,6 +58,15 @@ export function useWorkspaceSaveLoad({
   const { clearWorkspace } = useClearWorkspace()
 
   /**
+   * Records a save, or a failed one, in analytics; both ways of saving record the same event.
+   *
+   * @param {string} label - The file saved to, or the error.
+   */
+  function trackSave(label) {
+    trackEvent('save_action', { category: 'Save', action: 'save_workflow', label, file_type: 'json' })
+  }
+
+  /**
    * Saves with the native file picker, or opens the save dialog when the browser has none.
    *
    * @returns {Promise<'saved'|'cancelled'|'failed'|'dialog'>}
@@ -71,22 +80,12 @@ export function useWorkspaceSaveLoad({
         try {
           await writeFileHandle(result.handle, blob)
           sessionMetadataStore.setLastSaveName(stripExtension(result.handle.name))
-          trackEvent('save_action', {
-            category: 'Save',
-            action: 'save_workflow',
-            label: `File: ${result.handle.name}`,
-            file_type: 'json',
-          })
+          trackSave(`File: ${result.handle.name}`)
           historyStore.markSaved()
           notify.success({ title: 'Workflow saved!' })
           return 'saved'
         } catch (err) {
-          trackEvent('save_action', {
-            category: 'Save',
-            action: 'save_workflow',
-            label: `Error: ${err.message}`,
-            file_type: 'json',
-          })
+          trackSave(`Error: ${err.message}`)
           notify.error({
             title: 'Error Saving Workflow',
             message: err.message,
@@ -114,7 +113,8 @@ export function useWorkspaceSaveLoad({
   }
 
   /**
-   * Collects all state and downloads it as a JSON file. A failure is shown as the native save shows one.
+   * Collects all state and downloads it as a JSON file. A save, or a failure, is shown and recorded as the native
+   * save does.
    */
   const onSaveConfirm = async (fileName) => {
     const baseName = fileName || sessionMetadataStore.lastSaveName
@@ -125,9 +125,11 @@ export function useWorkspaceSaveLoad({
       legacyDownload(finalName, blob)
 
       sessionMetadataStore.setLastSaveName(stripExtension(finalName))
+      trackSave(`File: ${finalName}`)
       historyStore.markSaved()
       notify.success({ title: 'Workflow saved!' })
     } catch (err) {
+      trackSave(`Error: ${err.message}`)
       notify.error({
         title: 'Error Saving Workflow',
         message: err.message,
