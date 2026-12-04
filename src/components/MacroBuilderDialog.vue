@@ -85,7 +85,7 @@
     </template>
   </Dialog>
 
-  <GhostSetupModal v-if="isGhostSetupOpen" @confirm="finalizeGhostNode" @cancel="cancelGhostNode" />
+  <GhostSetupDialog v-if="isGhostSetupOpen" @confirm="finalizeGhostNode" @cancel="cancelGhostNode" />
 </template>
 
 <script setup>
@@ -106,7 +106,7 @@ import LibraryArea from './LibraryArea.vue'
 import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
 import InstanceNode from './InstanceNode.vue'
 import GhostNode from './GhostNode.vue'
-import GhostSetupModal from './GhostSetupDialog.vue'
+import GhostSetupDialog from './GhostSetupDialog.vue'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useGA4 } from '../composables/useGA4'
 import { useInstanceDrop } from '../composables/useDnD'
