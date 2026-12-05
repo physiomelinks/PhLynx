@@ -988,6 +988,23 @@ function measure(ctx, piece) {
   return size
 }
 
+/** Places what stands in a container, from its corner. */
+function placeIn(ctx, containerId, corner) {
+  const { arrangements, rects, byId, topology } = ctx
+  for (const [id, rel] of arrangements.get(containerId ?? '') ?? []) {
+    const rect = { ...rel, x: corner.x + rel.x, y: corner.y + rel.y }
+    rects.set(id, rect)
+    const piece = byId.get(id)
+    if (piece.kind === 'membrane') {
+      const bulk = topology.bulkOf(id)
+      if (bulk) {
+        rects.set(bulk, rect)
+        placeIn(ctx, bulk, rect)
+      }
+    } else if (piece.kind === 'compartment') placeIn(ctx, id, rect)
+  }
+}
+
 /**
  * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
  * `grown` says.
@@ -1014,22 +1031,7 @@ function layoutOnce(pieces, options, grown) {
   arrange(ctx, null, 0)
 
   // ── 2. Places, from the outside in ────────────────────────────────────
-  /** Places what stands in a container, from its corner. */
-  function placeIn(containerId, corner) {
-    for (const [id, rel] of arrangements.get(containerId ?? '') ?? []) {
-      const rect = { ...rel, x: corner.x + rel.x, y: corner.y + rel.y }
-      rects.set(id, rect)
-      const piece = byId.get(id)
-      if (piece.kind === 'membrane') {
-        const bulk = topology.bulkOf(id)
-        if (bulk) {
-          rects.set(bulk, rect)
-          placeIn(bulk, rect)
-        }
-      } else if (piece.kind === 'compartment') placeIn(id, rect)
-    }
-  }
-  placeIn(null, { x: 0, y: 0 })
+  placeIn(ctx, null, { x: 0, y: 0 })
   // Images on the canvas, each where its frame says: under what overlaps it, neither pushing nor pushed.
   for (const image of ofKind(pieces, 'image')) rects.set(image.id, { ...image.frame })
 
@@ -1316,7 +1318,7 @@ function layoutOnce(pieces, options, grown) {
           height: Math.max(height + (side === 'top' ? under : 0), named),
         })
       }
-      placeIn(compartment.id, rect)
+      placeIn(ctx, compartment.id, rect)
     }
     return true
   }
