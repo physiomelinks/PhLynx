@@ -9,7 +9,6 @@ import { bgRdfFramework } from '@celldl/editor/bgrdf'
 import { createConversionHandler, createConversionWorker } from '@physiomelinks/bg2cellml/worker'
 import createLibCellML from 'libcellml.js'
 import * as oxigraph from 'oxigraph'
-import { Window } from 'happy-dom'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 

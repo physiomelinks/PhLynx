@@ -7,7 +7,6 @@ import path from 'node:path'
 
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { CellMLTextGenerator } from 'cellml-text-editor'
-import { Window } from 'happy-dom'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it } from 'vitest'
 

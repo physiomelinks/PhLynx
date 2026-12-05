@@ -6,7 +6,6 @@ import path from 'node:path'
 
 import createLibOpenCOR from '@opencor/libopencor'
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
-import { Window } from 'happy-dom'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
