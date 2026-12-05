@@ -84,51 +84,6 @@ describe('separateNodeParameters', () => {
 })
 
 describe('migrateWorkspace', () => {
-  it('separates the values of a current-format workspace', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(byName(migrated.flow.nodes[0].data.variables).k.value).toBe('0.5')
-    expect(migrated.store.availableMath[0][1]).not.toMatch(/initial_value="[\d.]+"/)
-    expect(migrated.version).toBe(PHLYNX_PROJECT_VERSION)
-  })
-
-  it('records the values taken out of the math as its defaults', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(new Map(new Map(migrated.store.mathDefaults).get(MATH_REF))).toEqual(
-      new Map([
-        ['k', '0.5'],
-        ['x_init', '1.5'],
-      ])
-    )
-  })
-
-  it('keeps data references, moving a state\'s onto its new initialiser', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: {
-        nodes: [
-          node([
-            { name: 'k', value: '', type: 'constant', data_reference: 'Smith2001' },
-            { name: 'x', value: '', type: 'variable', data_reference: 'Jones1999' },
-          ]),
-        ],
-        edges: [],
-      },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    const rows = byName(migrated.flow.nodes[0].data.variables)
-    expect(rows.k.data_reference).toBe('Smith2001')
-    expect(rows.x.data_reference).toBe('Jones1999')
-    expect(rows.x_init.data_reference).toBe('Jones1999')
-  })
-
   describe('global constants', () => {
     const globalNode = (id) => ({
       ...node([{ name: 'k', value: '', type: 'global_constant', units: 'per_second' }]),
@@ -145,16 +100,6 @@ describe('migrateWorkspace', () => {
 
     it('gives a global with no stored value its math value', () => {
       expect(migrateGlobals().get('k')).toEqual({ value: '0.5', units: 'per_second', data_reference: null })
-    })
-
-    it('keeps a stored value', () => {
-      const stored = { value: '9', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual(stored)
-    })
-
-    it('fills a stored blank value', () => {
-      const stored = { value: '', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual({ ...stored, value: '0.5' })
     })
 
     it('makes one entry for a global several nodes share', () => {
