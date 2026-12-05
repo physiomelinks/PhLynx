@@ -55,8 +55,9 @@ describe('findStudyManifest', () => {
       { location: 'notes.txt', payload: 'study_name' },
       { location: 'heart_cuflynx_study.json', payload: encode(study) },
     ]
-    expect(findStudyManifest(extras)).toEqual({ location: 'heart_cuflynx_study.json', study })
-    expect(findStudyManifest([{ location: 'x.json', payload: JSON.stringify(study) }])).toEqual({ location: 'x.json', study })
+    const text = JSON.stringify(study)
+    expect(findStudyManifest(extras)).toEqual({ location: 'heart_cuflynx_study.json', study, text })
+    expect(findStudyManifest([{ location: 'x.json', payload: text }])).toEqual({ location: 'x.json', study, text })
     expect(findStudyManifest([{ location: 'bad.json', payload: '{' }])).toBeNull()
   })
 })
@@ -101,6 +102,15 @@ describe('buildStudyManifest', () => {
     })
     expect(location).toBe('study/heart_cuflynx_study.json')
     expect(JSON.parse(text)).toEqual({ ...study, model: '../heart.cellml', params_for_id: '../params_for_id.csv' })
+  })
+
+  it("writes an imported study's manifest back as it came when it already names the exported files", () => {
+    const text = '{"schema":1,"study_name":"heart","model":"heart.cellml","params_for_id":"params_for_id.csv"}'
+    const existing = { location: 'heart_cuflynx_study.json', study: JSON.parse(text), text }
+    expect(buildStudyManifest({ existing, model: 'heart.cellml', paramsForId: 'params_for_id.csv', simulationSettings: SETTINGS })).toEqual({
+      location: 'heart_cuflynx_study.json',
+      text,
+    })
   })
 
   it("keeps an imported study's params_for_id when the export writes none", () => {

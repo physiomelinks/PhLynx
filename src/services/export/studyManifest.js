@@ -29,14 +29,15 @@ const textOf = (payload) => (typeof payload === 'string' ? payload : new TextDec
  * the study and its model.
  *
  * @param {Array<{location: string, payload: ArrayBuffer|string}>} extras
- * @returns {{location: string, study: Object}|null}
+ * @returns {{location: string, study: Object, text: string}|null}
  */
 export function findStudyManifest(extras) {
   for (const { location, payload } of extras ?? []) {
     if (!location.endsWith('.json')) continue
     try {
-      const study = JSON.parse(textOf(payload))
-      if (study && typeof study.study_name === 'string' && typeof study.model === 'string') return { location, study }
+      const text = textOf(payload)
+      const study = JSON.parse(text)
+      if (study && typeof study.study_name === 'string' && typeof study.model === 'string') return { location, study, text }
     } catch {
       // Not JSON: not a manifest.
     }
@@ -73,11 +74,12 @@ export function solverSettingsOf(simulationSettings) {
 
 /**
  * The study manifest an export writes. An imported study's manifest stays where it was, its model and params_for_id
- * naming the archive's; its solver settings, funcs, obs_data, system and workflow stay the study's. Otherwise a new
- * one beside the model names the model, the params_for_id and PhLynx's solver settings.
+ * naming the archive's; its solver settings, funcs, obs_data, system and workflow stay the study's, and when it already
+ * names them it is written back as it came. Otherwise a new one beside the model names the model, the params_for_id
+ * and PhLynx's solver settings.
  *
  * @param {Object} options
- * @param {{location: string, study: Object}|null} options.existing - From findStudyManifest.
+ * @param {{location: string, study: Object, text: string}|null} options.existing - From findStudyManifest.
  * @param {string} options.model - The model's archive location.
  * @param {string|null} options.paramsForId - The archive's params_for_id, if it has one.
  * @param {Object} options.simulationSettings
@@ -92,5 +94,6 @@ export function buildStudyManifest({ existing, model, paramsForId, simulationSet
     : { schema: STUDY_MANIFEST_SCHEMA, study_name: studyName, model: null, ...solverSettingsOf(simulationSettings) }
   study.model = relativeTo(folder, model)
   if (paramsForId) study.params_for_id = relativeTo(folder, paramsForId)
-  return { location, text: `${JSON.stringify(study, null, 2)}\n` }
+  const unchanged = existing && study.model === existing.study.model && study.params_for_id === existing.study.params_for_id
+  return { location, text: unchanged ? existing.text : `${JSON.stringify(study, null, 2)}\n` }
 }
