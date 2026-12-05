@@ -683,7 +683,7 @@ import SimulationSettingsIcon from '../components/icons/SimulationSettingsIcon.v
 import ImportIcon from '../components/icons/ImportIcon.vue'
 import ExportIcon from '../components/icons/ExportIcon.vue'
 
-import { useScreenshot } from '../composables/useScreenshot'
+import { useImageExport } from '../composables/useImageExport'
 import { useMacroGenerator } from '../composables/useMacroGenerator'
 import { separateNodeParameters } from '../services/workspaceMigrator'
 import { loadWorkspaceFile } from '../services/workspaceFile'
@@ -997,7 +997,6 @@ function miniMapNodeColour(node) {
 }
 const { loadFromInstanceArray } = useLoadFromInstanceArray({ fitViewParams })
 const { loadFromCellML } = useLoadFromCellML({ fitViewParams })
-const { capture, error: captureError } = useScreenshot()
 const { trackEvent } = useGA4()
 const { clearWorkspace } = useClearWorkspace()
 
@@ -2508,63 +2507,13 @@ const urlLoaders = createUrlLoaders({
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
 
-/**
- * Runs a capture with nothing selected, so selection outlines, resize grips and highlighted edges
- * stay out of the image, then puts the selection back.
- */
-async function withoutSelection(captureFn) {
-  const selectedNodes = getSelectedNodes.value.slice()
-  const selectedEdges = getSelectedEdges.value.slice()
-  selectedNodes.forEach((n) => (n.selected = false))
-  selectedEdges.forEach((e) => (e.selected = false))
-  await nextTick()
-  await new Promise((resolve) => requestAnimationFrame(resolve))
-  try {
-    return await captureFn()
-  } finally {
-    selectedNodes.forEach((n) => (n.selected = true))
-    selectedEdges.forEach((e) => (e.selected = true))
-  }
-}
-
-const imageExportTitle = computed(
-  () => `Export image (${appSettings.imageExportFormat.toUpperCase()}); format and warnings are in Settings`
-)
-
-/**
- * Exports the canvas in the format chosen in Settings. Edit buttons are always hidden, warning badges
- * unless Settings asks for them; hiding (rather than removing) keeps the rest of each card in place.
- */
-function doImageExport() {
-  return exportImageOf({ root: vueFlowRef.value, viewport: viewport.value })
-}
-
-/**
- * Exports one view's canvas. The physiological view's selection follows the diagram's, so
- * withoutSelection clears both.
- *
- * @param {{root: HTMLElement, viewport: Object}} view
- */
-async function exportImageOf({ root, viewport: shownViewport }) {
-  const format = appSettings.imageExportFormat
-  const includeWarnings = appSettings.imageExportWarnings
-  return withoutSelection(async () => {
-    root.classList.add('image-export')
-    root.classList.toggle('image-export--no-warnings', !includeWarnings)
-
-    try {
-      await capture(root, { format: format, viewport: shownViewport, includeWarnings, shouldDownload: true })
-      if (captureError.value) {
-        notify.error({
-          title: 'Screenshot error',
-          message: 'Something went wrong while taking the screenshot.\n - ' + captureError.value.message,
-        })
-      }
-    } finally {
-      root.classList.remove('image-export', 'image-export--no-warnings')
-    }
-  }).catch((err) => notify.error({ title: 'Image export failed', message: err?.message ?? String(err) }))
-}
+const { imageExportTitle, doImageExport, exportImageOf } = useImageExport({
+  getSelectedNodes,
+  getSelectedEdges,
+  appSettings,
+  vueFlowRef,
+  viewport,
+})
 
 const handleKeyDown = (event) => {
   if (shouldIgnoreShortcut(event, dialogVisible.value)) return
