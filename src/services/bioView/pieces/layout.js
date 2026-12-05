@@ -432,6 +432,170 @@ function createLayoutContext(pieces, { nodes = [], widthOf = () => 0 } = {}, gro
 }
 
 /**
+ * What each fold of a membrane keeps clear of what stands in its cell, its walls and end and the proteins on them,
+ * from the cell's corner, as big as `size`.
+ */
+const foldsIn = ({ shapeOf }, membraneId, size) => {
+  const rect = { x: 0, y: 0, width: size.width, height: size.height }
+  return shapeOf
+    .get(membraneId)
+    .facets.filter((facet) => facet.fold)
+    .map((facet) => {
+      const { edge, at, half, depth } = foldPocket(rect, facet)
+      const reach = half + FOLD_CLEARANCE
+      return {
+        edge,
+        box: between(foldPoint(rect, edge, at - reach, 0), foldPoint(rect, edge, at + reach, depth + FOLD_CLEARANCE)),
+      }
+    })
+}
+
+/**
+ * What each compartment docked inside a membrane takes of its cell, from the cell's corner, as big as `size`: where
+ * it is drawn (see placeDocked), and the side it lies in from.
+ */
+const docksIn = (ctx, membraneId, size) => {
+  const rect = { x: 0, y: 0, width: size.width, height: size.height }
+  return (ctx.dockedInside.get(membraneId) ?? []).map((compartment) => ({
+    edge: compartment.docks[0].side,
+    box: boxOf(compartment.docks.map((dock) => insideDockBox(rect, dock, insideDepthOf(ctx, compartment)))),
+  }))
+}
+/** The same, as a name looking for a corner reads them (see nameInUpperCorner). */
+const nameDocks = (ctx, membraneId, size) =>
+  docksIn(ctx, membraneId, size).map(({ edge, box }) => ({ edge, rect: box }))
+
+/** Proteins per facet of a membrane's shape, and their names' widths. */
+const countsOf = ({ shapeOf, occupants }, membraneId) =>
+  Object.fromEntries(
+    shapeOf
+      .get(membraneId)
+      .facets.map((facet) => [facet.id, (occupants.get(facetPath(membraneId, facet)) ?? []).length]),
+  )
+const widthsOf = ({ shapeOf, occupants, widthOf }, membraneId) =>
+  Object.fromEntries(
+    shapeOf
+      .get(membraneId)
+      .facets.map((facet) => [facet.id, (occupants.get(facetPath(membraneId, facet)) ?? []).map(widthOf)]),
+  )
+
+/** How far the proteins on each side of a membrane reach into its cell, from its middle; none on a side, 0. */
+const proteinReachOf = ({ topology, occupants, widthOf }, membraneId) => {
+  const reach = { top: 0, right: 0, bottom: 0, left: 0 }
+  for (const span of topology.spansOf(membraneId)) {
+    for (const id of occupants.get(spanPath(membraneId, span.id)) ?? []) {
+      reach[span.side] = Math.max(reach[span.side], proteinReach(span.side, widthOf(id)))
+    }
+  }
+  return reach
+}
+/**
+ * How far in from each edge of a compartment drawn as the gap between two that face each other (a cleft) a process
+ * zone keeps: past the band of the membrane there, which the gap runs in under where it lies out from it; null for
+ * any other compartment.
+ */
+const gapMargins = ({ byId }, containerId) => {
+  const compartment = byId.get(containerId)
+  if (dockShapeOf(compartment, byId) !== 'gap') return null
+  const past = MEMBRANE_BAND_HALF + ZONE_MARGIN
+  const margins = { top: ZONE_MARGIN, right: ZONE_MARGIN, bottom: ZONE_MARGIN, left: ZONE_MARGIN }
+  const onSide = compartment.docks.find((dock) => dock.side)
+  for (const dock of compartment.docks) {
+    // A fold's wall is INNER_INSET past its edge away from the membrane's side it lies out from.
+    if (!dock.side) margins[onSide.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
+    else if (dock.face === 'outside') margins[OPPOSITE[dock.side]] = CELL_RADIUS / 2 + past
+    else margins[dock.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
+  }
+  return margins
+}
+/**
+ * How far in from a compartment's edge a process zone keeps, on each side: ZONE_MARGIN past its border; in a
+ * membrane, past its band and round its corners, or past the proteins on that side and their names.
+ */
+const zoneMargins = (ctx, containerId) => {
+  const inGap = gapMargins(ctx, containerId)
+  if (inGap) return inGap
+  const membraneId = ctx.bulks.get(containerId)
+  const reach = membraneId && proteinReachOf(ctx, membraneId)
+  const margin = (side) => (reach ? Math.max(MEMBRANE_ZONE_INSET, reach[side] + ZONE_MARGIN) : ZONE_MARGIN)
+  return { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }
+}
+/**
+ * How far down a compartment its name reaches where it is drawn in its upper-left corner, past the proteins along
+ * its top, for rows of zones to start below; 0 where it isn't drawn there: a cell with no module has its name
+ * centred, with its hint, below what stands in it.
+ */
+const nameBottomOf = (ctx, containerId, width, height) => {
+  const { bulks, occupants, shown } = ctx
+  const membraneId = bulks.get(containerId)
+  const empty = !occupants.get(containerId)?.length
+  if (membraneId && empty) return 0
+  const top = membraneId ? proteinReachOf(ctx, membraneId).top : 0
+  const proteins = top ? [{ x: 0, y: 0, width, height: top }] : []
+  const rect = { x: 0, y: 0, width, height: LIMITS.size.max }
+  const name = shown(containerId) ?? ''
+  // Clear of the compartments docked inside it too, which nothing of the cell's is drawn in.
+  const docks = membraneId && height ? nameDocks(ctx, membraneId, { width, height }) : []
+  const spot = nameInUpperCorner(membraneId ? 'cell' : 'region', rect, name, proteins, empty, docks)
+  return spot ? bottomOf(spot) : 0
+}
+/**
+ * How tall a compartment must be for its name to find a clear corner (see nameFits), at least as tall as it is: it
+ * grows from its bottom until the name fits there, where what stands in it leaves no room. It grows no further than
+ * puts its lower-left corner past all that stands in it: where the name still doesn't fit, what is in the way is
+ * along its sides, which growing doesn't clear, and the name is drawn over it as nameInCorners falls back to.
+ *
+ * @returns {{height: number, fits: boolean}} fits: whether the name finds a corner at that height.
+ */
+const roomForName = (ctx, containerId, kind, size) => {
+  const { shown, bulks, occupants, arrangements } = ctx
+  const name = shown(containerId) ?? ''
+  const membraneId = bulks.get(containerId)
+  const reach = membraneId ? proteinReachOf(ctx, membraneId) : { top: 0, right: 0, bottom: 0, left: 0 }
+  const empty = !occupants.get(containerId)?.length
+  const inside = [...(arrangements.get(containerId)?.values() ?? [])]
+  // Past the compartments docked inside it too: those in from its bottom move down as it grows.
+  const docked = membraneId ? docksIn(ctx, membraneId, size) : []
+  const lowest = Math.max(
+    0,
+    ...inside.map(bottomOf),
+    ...docked.filter(({ edge }) => edge !== 'bottom').map(({ box }) => bottomOf(box)),
+  )
+  const under = Math.max(0, ...docked.filter(({ edge }) => edge === 'bottom').map(({ box }) => size.height - box.y))
+  const limit = Math.min(LIMITS.size.max, Math.max(size.height, lowest + under + reach.bottom + NAME_ROOM))
+  // The proteins along its top and bottom with their names, which a name in a corner keeps clear of. Those down its
+  // sides stand at points along them, which the name finds its way between.
+  const fits = (height) => {
+    const proteins = [
+      { x: 0, y: 0, width: size.width, height: reach.top },
+      { x: 0, y: height - reach.bottom, width: size.width, height: reach.bottom },
+    ].filter((strip) => strip.height > 0)
+    const docks = membraneId ? nameDocks(ctx, membraneId, { width: size.width, height }) : []
+    return nameFits(kind, { x: 0, y: 0, width: size.width, height }, name, [...inside, ...proteins], empty, docks)
+  }
+  let height = size.height
+  while (height < limit && !fits(height)) height += NAME_GROWTH
+  return fits(height) ? { height, fits: true } : { height: size.height, fits: false }
+}
+const heightForName = (ctx, containerId, kind, size) => roomForName(ctx, containerId, kind, size).height
+/**
+ * How big a cell must be for its name to find a clear corner: taller, as heightForName finds; and where
+ * compartments docked inside it leave the name no room however tall it is, as two facing each other across it may,
+ * wider too, until they do. The name is never drawn in one of them.
+ */
+const sizeForName = (ctx, containerId, size) => {
+  const room = roomForName(ctx, containerId, 'cell', size)
+  const membraneId = ctx.bulks.get(containerId)
+  if (room.fits || !ctx.dockedInside.has(membraneId)) return { ...size, height: room.height }
+  const limit = Math.min(LIMITS.size.max, size.width + NAME_WIDTH)
+  for (let width = size.width + NAME_GROWTH; width <= limit; width += NAME_GROWTH) {
+    const wider = roomForName(ctx, containerId, 'cell', { ...size, width })
+    if (wider.fits) return { width, height: wider.height }
+  }
+  return size
+}
+
+/**
  * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
  * `grown` says.
  *
@@ -452,168 +616,9 @@ function layoutOnce(pieces, options, grown) {
   const ctx = createLayoutContext(pieces, options, grown)
   const { nodes, widthOf, topology, occupants, byId, shown, membranes, bulks, standing, shapeOf } = ctx
   const { dockedInside, sizes, arrangements, ringCells, rects, cutouts, lumens, clips, bodies, wants, windows } = ctx
-  /** Proteins per facet of a membrane's shape, and their names' widths. */
-  const countsOf = (membraneId) =>
-    Object.fromEntries(
-      shapeOf
-        .get(membraneId)
-        .facets.map((facet) => [facet.id, (occupants.get(facetPath(membraneId, facet)) ?? []).length]),
-    )
-  const widthsOf = (membraneId) =>
-    Object.fromEntries(
-      shapeOf
-        .get(membraneId)
-        .facets.map((facet) => [facet.id, (occupants.get(facetPath(membraneId, facet)) ?? []).map(widthOf)]),
-    )
-
-  /** How far the proteins on each side of a membrane reach into its cell, from its middle; none on a side, 0. */
-  const proteinReachOf = (membraneId) => {
-    const reach = { top: 0, right: 0, bottom: 0, left: 0 }
-    for (const span of topology.spansOf(membraneId)) {
-      for (const id of occupants.get(spanPath(membraneId, span.id)) ?? []) {
-        reach[span.side] = Math.max(reach[span.side], proteinReach(span.side, widthOf(id)))
-      }
-    }
-    return reach
-  }
-  /**
-   * How far in from each edge of a compartment drawn as the gap between two that face each other (a cleft) a process
-   * zone keeps: past the band of the membrane there, which the gap runs in under where it lies out from it; null for
-   * any other compartment.
-   */
-  const gapMargins = (containerId) => {
-    const compartment = byId.get(containerId)
-    if (dockShapeOf(compartment, byId) !== 'gap') return null
-    const past = MEMBRANE_BAND_HALF + ZONE_MARGIN
-    const margins = { top: ZONE_MARGIN, right: ZONE_MARGIN, bottom: ZONE_MARGIN, left: ZONE_MARGIN }
-    const onSide = compartment.docks.find((dock) => dock.side)
-    for (const dock of compartment.docks) {
-      // A fold's wall is INNER_INSET past its edge away from the membrane's side it lies out from.
-      if (!dock.side) margins[onSide.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
-      else if (dock.face === 'outside') margins[OPPOSITE[dock.side]] = CELL_RADIUS / 2 + past
-      else margins[dock.side] = Math.max(ZONE_MARGIN, past - INNER_INSET)
-    }
-    return margins
-  }
-  /**
-   * How far in from a compartment's edge a process zone keeps, on each side: ZONE_MARGIN past its border; in a
-   * membrane, past its band and round its corners, or past the proteins on that side and their names.
-   */
-  const zoneMargins = (containerId) => {
-    const inGap = gapMargins(containerId)
-    if (inGap) return inGap
-    const membraneId = bulks.get(containerId)
-    const reach = membraneId && proteinReachOf(membraneId)
-    const margin = (side) => (reach ? Math.max(MEMBRANE_ZONE_INSET, reach[side] + ZONE_MARGIN) : ZONE_MARGIN)
-    return { top: margin('top'), right: margin('right'), bottom: margin('bottom'), left: margin('left') }
-  }
-  /**
-   * How far down a compartment its name reaches where it is drawn in its upper-left corner, past the proteins along
-   * its top, for rows of zones to start below; 0 where it isn't drawn there: a cell with no module has its name
-   * centred, with its hint, below what stands in it.
-   */
-  const nameBottomOf = (containerId, width, height) => {
-    const membraneId = bulks.get(containerId)
-    const empty = !occupants.get(containerId)?.length
-    if (membraneId && empty) return 0
-    const top = membraneId ? proteinReachOf(membraneId).top : 0
-    const proteins = top ? [{ x: 0, y: 0, width, height: top }] : []
-    const rect = { x: 0, y: 0, width, height: LIMITS.size.max }
-    const name = shown(containerId) ?? ''
-    // Clear of the compartments docked inside it too, which nothing of the cell's is drawn in.
-    const docks = membraneId && height ? nameDocks(membraneId, { width, height }) : []
-    const spot = nameInUpperCorner(membraneId ? 'cell' : 'region', rect, name, proteins, empty, docks)
-    return spot ? bottomOf(spot) : 0
-  }
-  /**
-   * How tall a compartment must be for its name to find a clear corner (see nameFits), at least as tall as it is: it
-   * grows from its bottom until the name fits there, where what stands in it leaves no room. It grows no further than
-   * puts its lower-left corner past all that stands in it: where the name still doesn't fit, what is in the way is
-   * along its sides, which growing doesn't clear, and the name is drawn over it as nameInCorners falls back to.
-   *
-   * @returns {{height: number, fits: boolean}} fits: whether the name finds a corner at that height.
-   */
-  const roomForName = (containerId, kind, size) => {
-    const name = shown(containerId) ?? ''
-    const membraneId = bulks.get(containerId)
-    const reach = membraneId ? proteinReachOf(membraneId) : { top: 0, right: 0, bottom: 0, left: 0 }
-    const empty = !occupants.get(containerId)?.length
-    const inside = [...(arrangements.get(containerId)?.values() ?? [])]
-    // Past the compartments docked inside it too: those in from its bottom move down as it grows.
-    const docked = membraneId ? docksIn(membraneId, size) : []
-    const lowest = Math.max(
-      0,
-      ...inside.map(bottomOf),
-      ...docked.filter(({ edge }) => edge !== 'bottom').map(({ box }) => bottomOf(box)),
-    )
-    const under = Math.max(0, ...docked.filter(({ edge }) => edge === 'bottom').map(({ box }) => size.height - box.y))
-    const limit = Math.min(LIMITS.size.max, Math.max(size.height, lowest + under + reach.bottom + NAME_ROOM))
-    // The proteins along its top and bottom with their names, which a name in a corner keeps clear of. Those down its
-    // sides stand at points along them, which the name finds its way between.
-    const fits = (height) => {
-      const proteins = [
-        { x: 0, y: 0, width: size.width, height: reach.top },
-        { x: 0, y: height - reach.bottom, width: size.width, height: reach.bottom },
-      ].filter((strip) => strip.height > 0)
-      const docks = membraneId ? nameDocks(membraneId, { width: size.width, height }) : []
-      return nameFits(kind, { x: 0, y: 0, width: size.width, height }, name, [...inside, ...proteins], empty, docks)
-    }
-    let height = size.height
-    while (height < limit && !fits(height)) height += NAME_GROWTH
-    return fits(height) ? { height, fits: true } : { height: size.height, fits: false }
-  }
-  const heightForName = (containerId, kind, size) => roomForName(containerId, kind, size).height
-  /**
-   * How big a cell must be for its name to find a clear corner: taller, as heightForName finds; and where
-   * compartments docked inside it leave the name no room however tall it is, as two facing each other across it may,
-   * wider too, until they do. The name is never drawn in one of them.
-   */
-  const sizeForName = (containerId, size) => {
-    const room = roomForName(containerId, 'cell', size)
-    const membraneId = bulks.get(containerId)
-    if (room.fits || !dockedInside.has(membraneId)) return { ...size, height: room.height }
-    const limit = Math.min(LIMITS.size.max, size.width + NAME_WIDTH)
-    for (let width = size.width + NAME_GROWTH; width <= limit; width += NAME_GROWTH) {
-      const wider = roomForName(containerId, 'cell', { ...size, width })
-      if (wider.fits) return { width, height: wider.height }
-    }
-    return size
-  }
 
   // ── 1. Sizes, from the inside out ─────────────────────────────────────
 
-  /**
-   * What each fold of a membrane keeps clear of what stands in its cell, its walls and end and the proteins on them,
-   * from the cell's corner, as big as `size`.
-   */
-  const foldsIn = (membraneId, size) => {
-    const rect = { x: 0, y: 0, width: size.width, height: size.height }
-    return shapeOf
-      .get(membraneId)
-      .facets.filter((facet) => facet.fold)
-      .map((facet) => {
-        const { edge, at, half, depth } = foldPocket(rect, facet)
-        const reach = half + FOLD_CLEARANCE
-        return {
-          edge,
-          box: between(foldPoint(rect, edge, at - reach, 0), foldPoint(rect, edge, at + reach, depth + FOLD_CLEARANCE)),
-        }
-      })
-  }
-
-  /**
-   * What each compartment docked inside a membrane takes of its cell, from the cell's corner, as big as `size`: where
-   * it is drawn (see placeDocked), and the side it lies in from.
-   */
-  const docksIn = (membraneId, size) => {
-    const rect = { x: 0, y: 0, width: size.width, height: size.height }
-    return (dockedInside.get(membraneId) ?? []).map((compartment) => ({
-      edge: compartment.docks[0].side,
-      box: boxOf(compartment.docks.map((dock) => insideDockBox(rect, dock, insideDepthOf(ctx, compartment)))),
-    }))
-  }
-  /** The same, as a name looking for a corner reads them (see nameInUpperCorner). */
-  const nameDocks = (membraneId, size) => docksIn(membraneId, size).map(({ edge, box }) => ({ edge, rect: box }))
 
   /**
    * What keeps each cleft that must be wider than it is drawn (see `grown.gaps`) that wide, in the container the two
@@ -708,13 +713,13 @@ function layoutOnce(pieces, options, grown) {
     const others = list.filter((piece) => piece.kind !== 'zone')
     others.forEach(measure)
     const membraneId = containerId && bulks.get(containerId)
-    const folds = membraneId ? foldsIn(membraneId, { width, height }) : []
+    const folds = membraneId ? foldsIn(ctx, membraneId, { width, height }) : []
     // The compartments docked inside it, each with the room it keeps round it. Nothing of the cell's stands in one,
     // and each is kept clear of by one rule, the same however deep it is, so that nothing jumps as one is resized:
     // what lies level with one in from the top or left is pushed on past its far edge, down or right, and the cell
     // grows past that as it does for anything; what lies level with one in from the bottom or right stays where it
     // is, and the cell grows until that one is past it.
-    const docks = (membraneId ? docksIn(membraneId, { width, height }) : []).map(({ edge, box }) => ({
+    const docks = (membraneId ? docksIn(ctx, membraneId, { width, height }) : []).map(({ edge, box }) => ({
       edge,
       box,
       kept: grownBy(box, DOCK_CLEARANCE),
@@ -751,13 +756,13 @@ function layoutOnce(pieces, options, grown) {
       }
       return placed
     }
-    const margins = containerId ? zoneMargins(containerId) : { top: 0, right: 0, bottom: 0, left: 0 }
+    const margins = containerId ? zoneMargins(ctx, containerId) : { top: 0, right: 0, bottom: 0, left: 0 }
     // Rows of zones start below its name, where that is in its upper-left corner, so a zone dropped in leaves the
     // name where it was; a zone moved there by the user moves the name instead. They start below what is docked in
     // from its top too, as a row spans the cell.
     const rowsTop = Math.max(
       margins.top,
-      containerId ? nameBottomOf(containerId, width, height) + ZONE_MARGIN : 0,
+      containerId ? nameBottomOf(ctx, containerId, width, height) + ZONE_MARGIN : 0,
       ...docksFrom('top').map(({ kept }) => bottomOf(kept)),
       // In a ring round a cell that doesn't run along the cell's top, they go below the cell.
       ring && !ring.hasTop ? bottomOf(ring.cell) + MEMBRANE_BAND_HALF + ZONE_MARGIN : 0,
@@ -857,7 +862,7 @@ function layoutOnce(pieces, options, grown) {
           let wide = zonesNeed
           for (let short = 1; short > 0 && wide < LIMITS.size.max; wide += Math.max(1, Math.ceil(short))) {
             const band = zoneRow(wide, row - 1)
-            short = cards - widestClear(band, foldsIn(membraneId, { width: wide, height })).width
+            short = cards - widestClear(band, foldsIn(ctx, membraneId, { width: wide, height })).width
             if (short <= 0) break
           }
           zonesNeed = Math.max(zonesNeed, wide)
@@ -931,9 +936,9 @@ function layoutOnce(pieces, options, grown) {
       const base = piece.frame ? { width: piece.frame.width, height: piece.frame.height } : { ...least }
       let size = fitCellRect(
         { x: 0, y: 0, ...base },
-        countsOf(piece.id),
+        countsOf(ctx, piece.id),
         shapeOf.get(piece.id),
-        widthsOf(piece.id),
+        widthsOf(ctx, piece.id),
         least,
       )
       // At least as big as the compartments docked to it need it, for what stands in them.
@@ -977,7 +982,7 @@ function layoutOnce(pieces, options, grown) {
           size = fitted
         }
         // Taller where its name finds no clear corner, then the zones span the cell as it finally is.
-        if (standing.has(bulk) || dockedInside.has(piece.id)) size = sizeForName(bulk, size)
+        if (standing.has(bulk) || dockedInside.has(piece.id)) size = sizeForName(ctx, bulk, size)
         arrange(bulk, size.width, size.height)
       }
       sizes.set(piece.id, { width: size.width, height: size.height })
@@ -999,7 +1004,7 @@ function layoutOnce(pieces, options, grown) {
     if (standing.has(piece.id)) {
       arrange(piece.id, size.width)
       // Taller where its name finds no clear corner.
-      size.height = heightForName(piece.id, 'region', size)
+      size.height = heightForName(ctx, piece.id, 'region', size)
     }
     sizes.set(piece.id, size)
     return size
@@ -1300,7 +1305,7 @@ function layoutOnce(pieces, options, grown) {
         const under = face === 'outside' && sides.size === 1 && (side === 'top' || side === 'left') ? CELL_RADIUS : 0
         const width = Math.max(inside.width ? inside.width + ROOM_INSIDE : 0, inside.zonesNeed)
         const height = Math.max(inside.height ? inside.height + ROOM_INSIDE : 0, inside.zonesHeight)
-        const named = heightForName(compartment.id, 'region', {
+        const named = heightForName(ctx, compartment.id, 'region', {
           width: rect.width,
           height: Math.max(height, rect.height),
         })
@@ -1329,7 +1334,7 @@ function layoutOnce(pieces, options, grown) {
     }
     need.height = Math.max(
       need.height,
-      heightForName(compartment.id, 'region', { width: rect.width, height: Math.max(need.height, rect.height) }),
+      heightForName(ctx, compartment.id, 'region', { width: rect.width, height: Math.max(need.height, rect.height) }),
     )
     const sided = compartment.docks.filter((dock) => dock.side && byId.get(dock.on)?.kind === 'membrane')
     const [across, along] = isAcross(sided[0].side) ? ['height', 'width'] : ['width', 'height']
