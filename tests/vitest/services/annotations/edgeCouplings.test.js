@@ -9,7 +9,7 @@ import {
   withCouplings,
   writeNodePorts,
 } from '../../../../src/services/annotations/edgeCouplings.js'
-import { loadToyNodes } from './toyNodes.js'
+import { loadToyNodes } from '../../helpers/toy/toyNodes.js'
 
 const manualPort = (variable) => ({ portType: 'general_ports', label: variable, variables: [variable] })
 const manualCoupling = (source, target) => ({ sourcePort: manualPort(source), targetPort: manualPort(target) })

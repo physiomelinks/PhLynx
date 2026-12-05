@@ -9,8 +9,8 @@ import { buildRestoredPorts, restoreOmexAnnotations } from '../../../../src/serv
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { PHLYNX_PROJECT_VERSION } from '../../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { readToy } from '../annotations/toyModel.js'
-import { toyWorkspace } from '../export/toyWorkspace.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
+import { toyWorkspace } from '../../helpers/toy/toyWorkspace.js'
 
 const omexStore = vi.hoisted(() => ({ preservedExtras: [] }))
 vi.mock('../../../../src/stores/omexStore.js', () => ({ useOmexStore: () => omexStore }))

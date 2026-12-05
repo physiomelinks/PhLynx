@@ -13,7 +13,7 @@ import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
 import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { CELLML_NS, MATHML_NS } from '../../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { toyWorkspace } from '../export/toyWorkspace.js'
+import { toyWorkspace } from '../../helpers/toy/toyWorkspace.js'
 
 // The toy maths leave their parameters unset, so the analyser's check would fail.
 const UNCHECKED = { check: false }

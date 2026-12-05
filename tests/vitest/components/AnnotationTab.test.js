@@ -9,7 +9,7 @@ import { LookupUnavailableError } from '../../../src/services/ontology/ols.js'
 import { rememberTerms, resetTermCache } from '../../../src/services/ontology/termCache.js'
 import { notify } from '../../../src/utils/notify.js'
 import { createMemoryStorage } from '../helpers/memoryStorage.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/utils/notify.js', () => {

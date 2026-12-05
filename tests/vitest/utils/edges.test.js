@@ -14,7 +14,7 @@ import {
   resolvePortCouplings,
   withEdgeAppearance,
 } from '../../../src/utils/edges.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
 const port = (label, portType, variables) => ({ label, portType, variables, multiportType: 'None' })
 const node = (id, ports) => ({ id, data: { name: id, ports } })

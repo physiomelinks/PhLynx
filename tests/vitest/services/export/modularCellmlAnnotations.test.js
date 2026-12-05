@@ -5,8 +5,8 @@ import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { readToy } from '../annotations/toyModel.js'
-import { TOY_UNITS, toyWorkspace } from './toyWorkspace.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
+import { TOY_UNITS, toyWorkspace } from '../../helpers/toy/toyWorkspace.js'
 
 beforeAll(() => ensureLibCellmlReady(), 120000)
 

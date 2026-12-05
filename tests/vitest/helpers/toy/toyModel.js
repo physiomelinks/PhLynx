@@ -22,13 +22,16 @@ export const TOY_MODULES = {
  */
 export async function loadToy() {
   const sidecars = new Map()
-  for (const name of new Set(Object.values(TOY_MODULES))) {
-    sidecars.set(
-      name,
-      await parseSidecar(read(`${name}.ttl`), { mathRef: `${name}.cellml:${name}`, cellml: read(`${name}.cellml`) })
-    )
-  }
+  for (const name of new Set(Object.values(TOY_MODULES))) sidecars.set(name, await toySidecar(name))
   return { sidecars }
 }
 
 export const readToy = read
+
+/**
+ * Parses one toy module's sidecar against its math.
+ *
+ * @param {string} name The toy module's name, such as `porter`.
+ */
+export const toySidecar = (name) =>
+  parseSidecar(read(`${name}.ttl`), { mathRef: `${name}.cellml:${name}`, cellml: read(`${name}.cellml`) })

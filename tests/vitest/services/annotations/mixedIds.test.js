@@ -11,7 +11,7 @@ import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/components.js'
 import { prefixIdAttributes } from '../../../../src/utils/cellmlDom.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { unitsFor } from '../export/toyWorkspace.js'
+import { unitsFor } from '../../helpers/toy/toyWorkspace.js'
 
 const FIXTURE = resolve(__dirname, '../../fixtures/annotations/mixed-ids')
 const read = (name) => readFileSync(resolve(FIXTURE, name), 'utf8')

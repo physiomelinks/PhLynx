@@ -8,8 +8,8 @@ import { buildModularModel } from '../../../src/services/export/modularCellml.js
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { uniqueComponentIds } from '../../../src/utils/cellmlDom.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
-import { readToy } from '../services/annotations/toyModel.js'
-import { TOY_UNITS } from '../services/export/toyWorkspace.js'
+import { readToy } from '../helpers/toy/toyModel.js'
+import { TOY_UNITS } from '../helpers/toy/toyWorkspace.js'
 
 // A fork saved into pool's own file: another component with the same ids.
 const POOL = readToy('pool.cellml')

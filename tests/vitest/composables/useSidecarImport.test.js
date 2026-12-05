@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +6,7 @@ import { useSidecarImport } from '../../../src/composables/useSidecarImport.js'
 import { notify } from '../../../src/utils/notify'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 
 const nodes = ref([])
 const edges = ref([])
@@ -22,10 +21,8 @@ vi.mock('../../../src/utils/notify', () => ({
   notify: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }))
 
-const TOY = resolve(__dirname, '../fixtures/annotations/toy')
-const read = (name) => readFileSync(resolve(TOY, name), 'utf8')
 const POOL = 'pool.cellml:pool'
-const sidecarFile = { name: 'pool.ttl', text: read('pool.ttl'), mathRef: POOL }
+const sidecarFile = { name: 'pool.ttl', text: readToy('pool.ttl'), mathRef: POOL }
 
 describe('useSidecarImport', () => {
   let history, library, importSidecars
@@ -34,7 +31,7 @@ describe('useSidecarImport', () => {
     setActivePinia(createPinia())
     history = useFlowHistoryStore()
     library = useLibraryStore()
-    library.addMath(POOL, read('pool.cellml'))
+    library.addMath(POOL, readToy('pool.cellml'))
     confirm.mockReset()
     nodes.value = [
       reactive({

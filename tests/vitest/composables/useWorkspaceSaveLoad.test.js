@@ -27,8 +27,8 @@ import { useSimulationSettingsStore } from '../../../src/stores/simulationSettin
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore'
 import { PHLYNX_PROJECT_IDENTIFIER, PHLYNX_PROJECT_VERSION } from '../../../src/utils/constants'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
-import { TOY_PLACEMENTS, loadToyNodes } from '../services/annotations/toyNodes.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { TOY_PLACEMENTS, loadToyNodes } from '../helpers/toy/toyNodes.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 
 const FLOW = { nodes: [{ id: 'n1', position: { x: 1, y: 2 } }], edges: [], viewport: { x: 5, y: 6, zoom: 2 } }
 const COLLECTIONS = [['parts.cellml', ['modA', 'modB']]]

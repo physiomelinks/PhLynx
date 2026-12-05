@@ -4,7 +4,7 @@ vi.mock('../../../src/utils/notify', () => ({ notify: { warning: vi.fn() } }))
 
 import { useEdgeCouplings } from '../../../src/composables/useEdgeCouplings.js'
 import { resolvePortCouplings } from '../../../src/utils/edges.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
 const port = (label, variables, multiportType = 'None') => ({ label, portType: 'general_ports', variables, multiportType })
 

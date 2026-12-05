@@ -3,7 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import AnnotationChips from '../../../src/components/AnnotationChips.vue'
 import { mirrorAnnotation, quantityOfPort } from '../../../src/services/annotations/couple.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper

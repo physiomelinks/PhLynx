@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canCouple, canKeepCoupling, isCompatible } from '../../../src/utils/ports.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
 const labelled = (label, variables = ['x'], portType = 'general_ports') => ({ portType, label, variables })
 

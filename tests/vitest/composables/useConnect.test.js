@@ -8,8 +8,8 @@ import { getBuiltInPieceTemplate } from '../../../src/services/bioView/pieces/bu
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
-import { TOY_MODULES, readToy } from '../services/annotations/toyModel.js'
-import { TOY_PLACEMENTS, loadToyNodes } from '../services/annotations/toyNodes.js'
+import { TOY_MODULES, readToy } from '../helpers/toy/toyModel.js'
+import { TOY_PLACEMENTS, loadToyNodes } from '../helpers/toy/toyNodes.js'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
 
 const nodes = ref([])

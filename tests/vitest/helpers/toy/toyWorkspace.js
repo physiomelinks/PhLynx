@@ -1,4 +1,4 @@
-import { TOY_MODULES, readToy } from '../annotations/toyModel.js'
+import { TOY_MODULES, readToy } from './toyModel.js'
 
 const STANDARD_UNITS = new Set(['second', 'dimensionless', 'mole', 'metre', 'litre', 'volt', 'ampere'])
 
