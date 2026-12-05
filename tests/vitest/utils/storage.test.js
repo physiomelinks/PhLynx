@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readJson, readStored, removeStored, writeJson, writeStored } from '../../../src/utils/storage.js'
 

@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createNodeLibOpenCOR } from '../helpers/libopencor.js'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'

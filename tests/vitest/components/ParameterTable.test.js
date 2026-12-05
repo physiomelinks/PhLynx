@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import Select from 'primevue/select'

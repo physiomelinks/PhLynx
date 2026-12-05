@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { reactive, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'

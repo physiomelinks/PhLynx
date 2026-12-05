@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { computed, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import ToastEventBus from 'primevue/toasteventbus'

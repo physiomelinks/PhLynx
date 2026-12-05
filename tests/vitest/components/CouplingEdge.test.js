@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { getSmoothStepPath } from '@vue-flow/core'

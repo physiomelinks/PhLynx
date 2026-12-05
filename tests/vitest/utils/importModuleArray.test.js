@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
 import { moduleArrayJson } from '../../../src/services/export/ca.js'

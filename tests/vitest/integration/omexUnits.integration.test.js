@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'

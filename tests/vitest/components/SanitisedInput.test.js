@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { ZIndex } from '@primeuix/utils/zindex'
 import PrimeVue from 'primevue/config'

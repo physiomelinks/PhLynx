@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { defineComponent, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'

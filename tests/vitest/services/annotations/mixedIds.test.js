@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import { createPinia, setActivePinia } from 'pinia'

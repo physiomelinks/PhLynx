@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 // Rescaling values whose units regenerated math changed, e.g. a CellDL module switched between SI and Cellular.
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'

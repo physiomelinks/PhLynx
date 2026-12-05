@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import PrimeVue from 'primevue/config'
