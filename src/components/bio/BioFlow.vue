@@ -342,6 +342,7 @@ import { usePlacementLinks } from '../../composables/usePlacementLinks'
 import { useBioImages } from '../../composables/useBioImages'
 import { previewOf, usePiecePreview } from '../../composables/usePiecePreview'
 import { useSpeciesChips } from '../../composables/useSpeciesChips'
+import { usePieceResize } from '../../composables/usePieceResize'
 import { isImageFileDrag } from '../../services/bioView/images'
 import {
   STRUCTURE_TYPES,
@@ -396,7 +397,6 @@ import {
   fitToContents,
   moveFold,
   moveFrame,
-  resizeFrame,
   reachTo,
   slideDock,
   stretchDock,
@@ -1561,10 +1561,14 @@ async function placePiecesAt(templateId, point, { inCompartment = false } = {}) 
 // so everything in, against or joined to it follows; the drop keeps the draft as one step. See pieces/moves.js.
 /** The piece being dragged: its node, the piece, how it moves, where its node started, and the pieces then. */
 let pieceMove = null
-/** The piece being resized, likewise. */
-let pieceResize = null
 let moveFrameRequest = 0
 let pendingPosition = null
+
+/** The pieces are found and previewed laid out as the view draws them, with the modules on them. */
+const sceneOptions = () => {
+  const { nodes, widthOf } = pieceLayoutOptions.value
+  return { nodes, widthOf }
+}
 
 /**
  * Where each piece is drawn, from the pieces as they are (not as a draft has them), with the modules on them: a cell
@@ -1714,9 +1718,8 @@ function takesPieceChange(change) {
     if (change.id === pieceMove.nodeId && !pieceMove.retarget && isTubeEndMove(pieceMove)) return false
     return true
   }
-  return (
-    !!pieceResize && change.id === pieceResize.nodeId && (change.type === 'position' || change.type === 'dimensions')
-  )
+  const resizing = resizingNodeId()
+  return !!resizing && change.id === resizing && (change.type === 'position' || change.type === 'dimensions')
 }
 
 /**
@@ -1949,58 +1952,15 @@ function dockDraft(move, point) {
   return move.dock
 }
 
-/** Resizes a piece from its handle (see BioPieceResize): its frame. */
-function onPieceResize(nodeId, phase, params) {
-  if (phase === 'start') {
-    const place = layout.value.get(nodeId)
-    if (!place?.piece || !place.resize) return
-    const base = piecesStore.pieces
-    isViewChosen = true
-    pieceResize = {
-      nodeId,
-      piece: place.piece,
-      resize: place.resize,
-      base,
-      rects: pieceRects(),
-      // How far what stands beside it has been pushed out of its way, which shrinking it again doesn't undo.
-      pushed: new Map(),
-    }
-    return
-  }
-  if (pieceResize?.nodeId !== nodeId) return
-  if (phase === 'resize') {
-    const draft = resizeDraft(params)
-    if (draft) piecesStore.draft = draft
-    return
-  }
-  endPieceResize()
-}
+const { onPieceResize, resizingNodeId } = usePieceResize({
+  layout,
+  piecesStore,
+  sceneOptions,
+  pieceRects,
+  editPieces,
+  onStart: () => (isViewChosen = true),
+})
 provide('bioPieceResize', onPieceResize)
-
-/** Ends a resize of a piece: keeps where it went, as one step. */
-async function endPieceResize() {
-  const draft = piecesStore.draft
-  const base = pieceResize.base
-  pieceResize = null
-  try {
-    if (draft && draft !== base) await editPieces(draft, 'bio-pieces-resize')
-  } finally {
-    piecesStore.draft = null
-  }
-}
-
-/** The pieces as a resize to these bounds leaves them, validated. */
-function resizeDraft(params) {
-  const { piece, base, rects, pushed } = pieceResize
-  // A cell's junction partners stay against it, and what stands beside it out of its way, as far as it is drawn
-  // resized.
-  const rectsOf = (resized) => {
-    const valid = validatePieces(resized).pieces
-    return valid && layoutPieces(valid, sceneOptions()).rects
-  }
-  const raw = resizeFrame(base, piece, params, rects, { rectsOf, pushed })
-  return raw && validatePieces(raw).pieces
-}
 
 /**
  * What can be done to a piece from its menu: rename it, change its skin, fit it to its contents, straighten a bent
@@ -2336,11 +2296,6 @@ const isTemplateTile = (tile) => tile?.kind === 'template'
 /** A tile that previews where it would go: one of the five pieces, or a template's pieces. */
 const isPreviewedTile = (tile) => isPieceTile(tile) || isTemplateTile(tile)
 const carriedTile = computed(() => [draggedTile.value, armedTile.value].find(isPreviewedTile) ?? null)
-/** The pieces are found and previewed laid out as the view draws them, with the modules on them. */
-const sceneOptions = () => {
-  const { nodes, widthOf } = pieceLayoutOptions.value
-  return { nodes, widthOf }
-}
 
 /** The pieces and where each is drawn, read once while a piece is carried. */
 const pieceScene = computed(() => (carriedTile.value ? dropScene(piecesStore.pieces, sceneOptions()) : null))
