@@ -4,7 +4,7 @@
  * files by the `units.cellml` ending, beside the config.
  */
 import { STANDARD_UNITS } from '../../utils/constants'
-import { uniqueComponentIds } from '../../utils/cellml'
+import { uniqueComponentIds } from '../../utils/cellmlDom'
 import { combineComponentModelsInBackground } from '../libcellml/modelQueries'
 import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'

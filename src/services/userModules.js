@@ -12,7 +12,7 @@ import {
   STANDARD_UNITS,
   USER_MODULES_FILE,
 } from '../utils/constants'
-import { getCellmlAttributeNode } from '../utils/cellml'
+import { getCellmlAttributeNode } from '../utils/cellmlDom'
 import { parseMathRef } from '../utils/config'
 import { closeUnits, extractUnitDefinitions } from '../utils/units'
 import { unitsModelXml } from '../utils/unitExpression'

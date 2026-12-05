@@ -678,7 +678,7 @@ import { cleanName, sanitiseName } from '../utils/identifiers'
 import { detachReactivity } from '../utils/reactivity'
 import { waitUntilStable, nextPaint } from '../utils/layout'
 import { notify } from '../utils/notify'
-import { renameLayoutComponent, renameModelComponent } from '../utils/cellml'
+import { renameLayoutComponent, renameModelComponent } from '../utils/cellmlDom'
 import {
   areModelsEquivalentInBackground,
   getModelComponentNamesInBackground,

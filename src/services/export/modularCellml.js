@@ -7,13 +7,8 @@
 import JSZip from 'jszip'
 
 import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS, XLINK_NS } from '../../utils/constants'
-import {
-  generateFlattenedModel,
-  getLibCellML,
-  loggerMessages,
-  stripCelsiusToArbitraryUnit,
-  uniqueComponentIds,
-} from '../../utils/cellml'
+import { generateFlattenedModel, getLibCellML, loggerMessages } from '../../utils/cellml'
+import { stripCelsiusToArbitraryUnit, uniqueComponentIds } from '../../utils/cellmlDom'
 import { parseMathRef } from '../../utils/config'
 import { renameSidecar } from '../annotations/sidecarEdit'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'

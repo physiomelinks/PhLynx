@@ -23,11 +23,9 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import {
   extractComponentsFromCellmlString,
   generateFlattenedModel,
-  prefixIdAttributes,
   processCellMLData,
-  splitWideMath,
-  stripCelsiusToArbitraryUnit,
 } from '../../../src/utils/cellml.js'
+import { prefixIdAttributes, splitWideMath, stripCelsiusToArbitraryUnit } from '../../../src/utils/cellmlDom.js'
 import { CELLML_NS, MATHML_NS } from '../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 

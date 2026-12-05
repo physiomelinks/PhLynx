@@ -396,7 +396,7 @@ export function summariseScopeReport(report) {
         : `Inspection module "${name}" leaves out ${plural(removed, 'variable')} from outside the selection.`
     ),
     ...report.zeroedBoundaries.map((entry) => `${variable(entry)} has no value and nothing in the selection supplies it, so it is set to 0.`),
-    // stripCelsiusToArbitraryUnit (utils/cellml.js) drops the 273.15 K offset, which only differences survive.
+    // stripCelsiusToArbitraryUnit (utils/cellmlDom.js) drops the 273.15 K offset, which only differences survive.
     ...(report.usesCelsius ?? []).map(
       (entry) => `${variable(entry)} is in celsius, which is simulated without its 273.15 K offset: absolute temperatures will be wrong.`
     ),
