@@ -424,19 +424,6 @@ const closeDialog = () => {
   margin-right: auto;
 }
 
-.subtle {
-  font-size: 12px;
-  color: var(--p-text-muted-color);
-}
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 /* Narrow: the sections run along the top, and each control sits under its setting. */
 @media (max-width: 767px) {
   .settings-layout {

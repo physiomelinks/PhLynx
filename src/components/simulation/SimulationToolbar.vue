@@ -261,15 +261,6 @@ const playHint = computed(() => props.blockedReason ?? (props.isLoading ? 'Loadi
   flex-shrink: 0;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 /* A text button as the toolbar's others are; the runner in the primary colour marks it the main action. */
 .toolbar-run {
   flex-shrink: 0;

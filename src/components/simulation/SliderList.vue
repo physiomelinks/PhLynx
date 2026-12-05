@@ -745,11 +745,6 @@ function openRange(slider) {
   gap: 6px;
 }
 
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
-}
-
 .slider-missing {
   display: flex;
   align-items: center;

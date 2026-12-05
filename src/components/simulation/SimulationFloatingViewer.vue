@@ -616,11 +616,6 @@ function pinWhereShown() {
   justify-content: space-between;
 }
 
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
-}
-
 .viewer-editor-title {
   margin: 0;
   font-size: 0.8125rem;
@@ -653,8 +648,6 @@ function pinWhereShown() {
   flex-direction: column;
   gap: 8px;
 }
-
-
 
 .viewer-empty {
   margin: auto 0;

@@ -554,11 +554,6 @@ function openMenu(event, plot) {
   width: 6.5rem;
 }
 
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
-}
-
 .plot-x {
   display: flex;
   align-items: center;

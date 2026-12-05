@@ -3629,10 +3629,6 @@ async function saveInstance(options) {
   margin-top: 16px;
 }
 
-.w-full {
-  width: 100%;
-}
-
 /* Normalise table typography - DataTable renders these cells directly */
 /* in our own template output (not teleported), so :deep() reaches them. */
 .right-pane :deep(.p-datatable) {
@@ -3651,9 +3647,7 @@ async function saveInstance(options) {
 
 /* Footer */
 .dialog-footer {
-  display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 16px;
   width: 100%;
 }

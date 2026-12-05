@@ -183,9 +183,10 @@ function save() {
 </script>
 
 <style scoped>
+/* Undo and redo at the start; a spacer puts Cancel and Save at the end. */
 .dialog-footer {
-  display: flex;
   flex: 1;
+  justify-content: normal;
   align-items: center;
   gap: 6px;
 }

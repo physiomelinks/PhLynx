@@ -734,37 +734,9 @@ watch(
 
 <style scoped>
 
-/* ── Loading Overlay ── */
+/* The loading overlay (see main.css), in this dialog's smaller text. */
 .flow-loading-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: color-mix(in srgb, var(--p-content-background, #18181b) 85%, transparent);
-  backdrop-filter: blur(4px);
-  z-index: 20;
-  color: var(--p-text-muted-color, #909399);
   font-size: 13px;
-  font-weight: 500;
-}
-
-.loading-icon {
-  font-size: 22px;
-  color: var(--p-primary-color, #409eff);
-}
-
-/* ── Smooth Fade Transitions ── */
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.25s ease-in-out;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
 }
 
 /* ── Dialog header ── */
@@ -1012,12 +984,5 @@ watch(
 .units-conflicts .pi {
   margin-right: 6px;
   font-size: 11px;
-}
-
-/* ── Footer ── */
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 </style>

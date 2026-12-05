@@ -151,13 +151,4 @@ function select(mode) {
 .run-mode-tab--sweep.run-mode-tab--on :deep(.sweep-curve--3) {
   stroke: var(--p-emerald-500);
 }
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
 </style>

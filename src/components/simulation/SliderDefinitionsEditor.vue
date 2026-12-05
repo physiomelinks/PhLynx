@@ -238,23 +238,9 @@ function removeRow(row) {
   color: var(--p-orange-600);
 }
 
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
-}
-
 .definitions-empty {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--p-text-muted-color);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 </style>

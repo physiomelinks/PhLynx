@@ -715,10 +715,6 @@ function handleParameterTypeChange(row) {
   padding-bottom: 0.25rem;
 }
 
-.w-full {
-  width: 100%;
-}
-
 .table-search-input {
   margin-bottom: 0.5rem;
 }
@@ -823,5 +819,4 @@ function handleParameterTypeChange(row) {
 .module-card-variable-sep {
   margin: 0 0.25rem;
 }
-
 </style>

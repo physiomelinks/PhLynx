@@ -660,7 +660,6 @@ defineExpose({ flushPendingRenames })
   overflow-y: auto !important;
 }
 
-.w-full { width: 100%; }
 .text-muted { color: var(--p-text-muted-color); }
 
 /* Parameters Tab Styles */

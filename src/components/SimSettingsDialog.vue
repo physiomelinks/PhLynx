@@ -285,7 +285,6 @@ const simulationSettingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
 const { simulationSettings, plotConfig, parameterScanConfig } = storeToRefs(simulationSettingsStore)
 
-
 // The drafts Save writes back.
 const localSimulationSettings = ref({})
 const draftPlotConfig = ref({})
@@ -452,10 +451,6 @@ function handleConfirm() {
   font-weight: 700;
   color: var(--p-text-color, inherit);
 }
-.subtle {
-  font-size: 12px;
-  color: var(--p-text-muted-color, #909399);
-}
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -472,10 +467,7 @@ function handleConfirm() {
   color: var(--p-text-muted-color, #606266);
 }
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
   align-items: center;
-  gap: 8px;
 }
 .solver-problem {
   margin-right: auto;
@@ -485,7 +477,6 @@ function handleConfirm() {
   color: inherit;
   font-weight: 600;
 }
-
 
 .time-note {
   margin-top: 12px;

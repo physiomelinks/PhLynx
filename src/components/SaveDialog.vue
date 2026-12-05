@@ -96,8 +96,6 @@ watch(visible, (isVisible) => {
 }
 
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
   gap: 0.75rem;
 }
 </style>

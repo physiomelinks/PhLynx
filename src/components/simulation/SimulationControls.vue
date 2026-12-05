@@ -319,13 +319,10 @@ function focusPicker() {
   text-overflow: ellipsis;
 }
 
+/* Hidden by clip-path, not the shared clip (see main.css). */
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  clip: auto;
   clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .controls-view-count {

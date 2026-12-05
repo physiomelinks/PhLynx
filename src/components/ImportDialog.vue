@@ -1613,12 +1613,6 @@ const closeDialog = () => {
   color: var(--p-amber-700, #92400e);
 }
 
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
 .is-loading-content {
   opacity: 0.5;
   pointer-events: none;

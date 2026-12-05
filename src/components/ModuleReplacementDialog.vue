@@ -7,7 +7,7 @@
     :style="{ width: '700px' }"
     @after-hide="resetForm"
   >
-    <div class="container">
+    <div class="container large-buttons">
       <div class="module-list-wrapper">
         <LibraryArea selectable @select="onModuleSelected" />
       </div>
@@ -39,7 +39,7 @@
     </div>
 
     <template #footer>
-      <span class="dialog-footer">
+      <span class="dialog-footer large-buttons">
         <Button variant="outlined" @click="closeDialog">Cancel</Button>
         <Button :disabled="!selectedModule" @click="handleConfirm">
           Confirm
@@ -203,45 +203,10 @@ function handleConfirm() {
 }
 
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
   gap: 12px;
 }
 
-/*
- * The rules below give PrimeVue's Dialog/Button/Checkbox chrome squarer corners and the footer
- * buttons more breathing room; their colours are the theme's. :deep() is used because Dialog,
- * Button and Checkbox render their own internal markup that isn't part of this component's template.
- */
-:deep(.p-dialog) {
-  border-radius: 4px;
-}
-
-:deep(.p-dialog-header) {
-  padding: 20px 24px 12px;
-  border-bottom: 1px solid var(--p-content-border-color);
-}
-
-:deep(.p-dialog-title) {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-:deep(.p-dialog-content) {
-  padding: 20px 24px;
-}
-
-:deep(.p-dialog-footer) {
-  padding: 16px 24px 20px;
-  border-top: 1px solid var(--p-content-border-color);
-}
-
-:deep(.p-button) {
-  padding: 9px 20px;
-  border-radius: 4px;
-  font-size: 14px;
-}
-
+/* The checkbox's box with squarer corners. :deep() reaches into Checkbox's own markup. */
 :deep(.p-checkbox .p-checkbox-box) {
   border-radius: 4px;
 }

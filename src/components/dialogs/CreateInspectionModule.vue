@@ -529,9 +529,7 @@ const closeDialog = () => {
 }
 
 .subtle {
-  font-size: 12px;
   font-weight: 400;
-  color: var(--p-text-muted-color, #909399);
 }
 
 /* Toolbars */
@@ -761,14 +759,7 @@ const closeDialog = () => {
   text-align: center;
 }
 
-.w-full {
-  width: 100%;
-}
-
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
   margin-top: 10px;
 }
 </style>

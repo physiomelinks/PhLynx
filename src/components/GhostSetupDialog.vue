@@ -84,45 +84,7 @@ watch(
 }
 
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
   gap: 12px;
-}
-
-/* --- Dialog Spacing & Radius Overrides --- */
-:deep(.compact-dialog) {
-  border-radius: 4px !important;
-}
-
-:deep(.compact-dialog .p-dialog-header) {
-  padding: 20px 20px 10px 20px;
-}
-
-:deep(.compact-dialog .p-dialog-title) {
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--p-text-color, var(--text-color, #1f2937));
-}
-
-:deep(.compact-dialog .p-dialog-content) {
-  padding: 10px 20px 20px 20px;
-}
-
-:deep(.compact-dialog .p-dialog-footer) {
-  padding: 10px 20px 20px 20px;
-}
-
-/* --- Select Compact Height & Radius --- */
-:deep(.select-info) {
-  border-radius: 4px;
-  height: 32px;
-  align-items: center;
-}
-
-/* Styles the active item inside the dropdown popup list to match */
-:deep(.p-select-option.p-select-option-selected) {
-  background: var(--p-sky-500, var(--p-blue-500, #0ea5e9)) !important;
-  color: #ffffff !important;
 }
 
 /* --- Button Compact Height & Radius (Colors handled dynamically by PrimeVue) --- */
