@@ -149,6 +149,29 @@ button.multiport-chip:hover {
   font-size: 14px;
 }
 
+/* A box a DataTable fills, scrolling its rows rather than growing past it. */
+.filled-table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.filled-table .p-datatable {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+
+.filled-table .p-datatable-table-container {
+  min-height: 0 !important;
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+}
+
 /* The overlay a canvas shows while it loads, and its fade. */
 .flow-loading-overlay {
   position: absolute;

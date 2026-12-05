@@ -62,7 +62,7 @@
       </div>
     </div>
 
-    <div class="table-flex-wrapper">
+    <div class="filled-table">
       <DataTable
         :key="tableKey"
         v-model:selection="selectedRows"
@@ -637,27 +637,33 @@ defineExpose({ flushPendingRenames })
   min-height: 0;
 }
 
-.table-flex-wrapper {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* Row-state stripes, on the rows DataTable draws */
+.filled-table :deep(.parameter-row--unresolved) {
+  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
 }
 
-.table-flex-wrapper :deep(.p-datatable) {
-  display: flex !important;
-  flex-direction: column !important;
-  min-height: 0 !important;
-  height: 100% !important;
-  overflow: hidden !important;
+/* Flat categories: a left-edge stripe only - no indentation, italics, arrows, or adjacency. A row
+   is either a state (green) or an initialiser (purple, whether shared or exclusive, computed or
+   plain); never both. */
+.filled-table :deep(tr.parameter-row--state) {
+  box-shadow: inset 3px 0 0 0 var(--p-green-500, #22c55e);
 }
 
-.table-flex-wrapper :deep(.p-datatable-table-container),
-.table-flex-wrapper :deep(.p-datatable-wrapper) {
-  min-height: 0 !important;
-  flex: 1 1 auto !important;
-  overflow-y: auto !important;
+.filled-table :deep(tr.parameter-row--initialiser) {
+  box-shadow: inset 3px 0 0 0 var(--p-purple-400, #a78bfa);
+}
+
+/* Unresolved/missing-value urgency always wins over the state/initialiser stripe colour. */
+.filled-table :deep(tr.parameter-row--state.parameter-row--unresolved),
+.filled-table :deep(tr.parameter-row--initialiser.parameter-row--unresolved) {
+  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
+}
+
+/* Selection checkboxes: the default is sized for forms, which is large in a dense table */
+.filled-table :deep(.parameters-table) {
+  --p-checkbox-width: 1rem;
+  --p-checkbox-height: 1rem;
+  --p-checkbox-icon-size: 0.625rem;
 }
 
 .text-muted { color: var(--p-text-muted-color); }

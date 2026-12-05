@@ -268,7 +268,7 @@
                   not used for new connections. Connections already made through them still export.
                 </Message>
 
-                <div v-if="editablePorts.length" class="table-flex-wrapper">
+                <div v-if="editablePorts.length" class="filled-table">
                   <DataTable
                     ref="portsTableRef"
                     :value="editablePorts"
@@ -3448,28 +3448,6 @@ async function saveInstance(options) {
   min-height: 0;
 }
 
-.table-flex-wrapper {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.table-flex-wrapper :deep(.p-datatable) {
-  display: flex !important;
-  flex-direction: column !important;
-  min-height: 0 !important;
-  height: 100% !important;
-  overflow: hidden !important;
-}
-
-.table-flex-wrapper :deep(.p-datatable-table-container) {
-  min-height: 0 !important;
-  flex: 1 1 auto !important;
-  overflow-y: auto !important;
-}
-
 /* Matches the right pane's tab bar, so the two panes' headers line up */
 .editor-tabs {
   flex-shrink: 0;
@@ -3483,36 +3461,6 @@ async function saveInstance(options) {
 
 .editor-tab-locked {
   display: flex;
-}
-
-/* Parameters tab: row-state stripes reach into ParameterTable via :deep */
-
-.right-pane :deep(.parameter-row--unresolved) {
-  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
-}
-
-/* Flat categories: a left-edge stripe only - no indentation, italics, arrows, or adjacency. A row
-   is either a state (green) or an initialiser (purple, whether shared or exclusive, computed or
-   plain); never both. */
-.right-pane :deep(tr.parameter-row--state) {
-  box-shadow: inset 3px 0 0 0 var(--p-green-500, #22c55e);
-}
-
-.right-pane :deep(tr.parameter-row--initialiser) {
-  box-shadow: inset 3px 0 0 0 var(--p-purple-400, #a78bfa);
-}
-
-/* Unresolved/missing-value urgency always wins over the state/initialiser stripe colour. */
-.right-pane :deep(tr.parameter-row--state.parameter-row--unresolved),
-.right-pane :deep(tr.parameter-row--initialiser.parameter-row--unresolved) {
-  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
-}
-
-/* Selection checkboxes: the default is sized for forms, which is large in a dense table */
-.right-pane :deep(.parameters-table) {
-  --p-checkbox-width: 1rem;
-  --p-checkbox-height: 1rem;
-  --p-checkbox-icon-size: 0.625rem;
 }
 
 /* Plot Tab: the workbench fills the pane, with a note above it while edits are unsaved */
