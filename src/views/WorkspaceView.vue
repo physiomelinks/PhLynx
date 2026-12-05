@@ -1745,144 +1745,176 @@ async function runImportConfirm(importPayload, updateProgress, done) {
 async function importFromDialog(importPayload, updateProgress) {
   // The built-in library loads in the libCellML worker: imports land after it, and CellDL converts against its units.
   await builtInLibraryReady
-  if (currentImportMode.value.key === IMPORT_KEYS.INSTANCE_ARRAY) {
-    const instanceArrayFiles = importPayload.get(IMPORT_KEYS.INSTANCE_ARRAY)
-    const [[instanceArrayKey, instanceData]] = instanceArrayFiles
-    const instances = instanceData.payload
-    // The namespace the dialog settled for a loose instance array, else its own; its parameter sets go there too.
-    const namespace = instanceData.namespace ?? namespaceOfFileKey(instanceArrayKey) ?? undefined
-    const parametersFiles = importPayload.get(IMPORT_KEYS.PARAMETER)
+  await importers[currentImportMode.value.key]?.(importPayload, updateProgress)
+}
 
-    if (!instances || instances.length === 0) {
-      notify.warning({
-        title: 'Import Aborted',
-        message: 'No instance data provided',
-      })
-      return
+/** What the import dialog's files are imported by, for each import mode. */
+const importers = {
+  [IMPORT_KEYS.INSTANCE_ARRAY]: importInstanceArray,
+  [IMPORT_KEYS.CELLML_FILE]: importCellmlFiles,
+  [IMPORT_KEYS.CELLDL_FILE]: importCelldlFiles,
+  [IMPORT_KEYS.MODULE_CONFIG]: importModuleConfigs,
+  [IMPORT_KEYS.PARAMETER]: importParameterFilesFromDialog,
+  [IMPORT_KEYS.TURTLE]: importTurtleFiles,
+  [IMPORT_KEYS.OMEX]: importOmexArchive,
+}
+
+/** Imports an instance array, with the parameter files that go with it. */
+async function importInstanceArray(importPayload, updateProgress) {
+  const instanceArrayFiles = importPayload.get(IMPORT_KEYS.INSTANCE_ARRAY)
+  const [[instanceArrayKey, instanceData]] = instanceArrayFiles
+  const instances = instanceData.payload
+  // The namespace the dialog settled for a loose instance array, else its own; its parameter sets go there too.
+  const namespace = instanceData.namespace ?? namespaceOfFileKey(instanceArrayKey) ?? undefined
+  const parametersFiles = importPayload.get(IMPORT_KEYS.PARAMETER)
+
+  if (!instances || instances.length === 0) {
+    notify.warning({
+      title: 'Import Aborted',
+      message: 'No instance data provided',
+    })
+    return
+  }
+
+  try {
+    // Parameterisations go to the default sets before the instances are built from them; values by instance after.
+    const parameterResults = []
+    const files = [...(parametersFiles ?? [])]
+    const isModuleFile = ([, data]) => data?.payload?.kind === 'module'
+    for (const [filename, data] of files.filter(isModuleFile)) {
+      parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false, namespace }))
     }
 
-    try {
-      // Parameterisations go to the default sets before the instances are built from them; values by instance after.
-      const parameterResults = []
-      const files = [...(parametersFiles ?? [])]
-      const isModuleFile = ([, data]) => data?.payload?.kind === 'module'
-      for (const [filename, data] of files.filter(isModuleFile)) {
-        parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false, namespace }))
-      }
-
-      await loadFromInstanceArray(
-        { instances },
-        (current, total, statusMessage) => {
-          if (updateProgress) {
-            updateProgress(`${statusMessage || 'Loading instance array...'} (${current}/${total})`)
-          }
-        },
-        { preferredNamespace: namespace || null }
-      )
-
-      for (const [filename, data] of files.filter((entry) => !isModuleFile(entry))) {
-        parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false }))
-      }
-      rebuildNodeEdgeIndex()
-      // With no parameter files, still reports the sets the configs linked.
-      await notifyParametersReport(parameterResults)
-
-      notify.success({
-        title: 'Import Complete',
-        message: 'Workflow built successfully!',
-      })
-    } catch (error) {
-      notify.error({
-        title: 'Import Failed',
-        message: error.message,
-      })
-    }
-  } else if (currentImportMode.value.key === IMPORT_KEYS.CELLML_FILE) {
-    const entries = [...importPayload.get(IMPORT_KEYS.CELLML_FILE)].map(([name, data]) => ({
-      name,
-      path: data?.path,
-      content: data?.payload,
-    }))
-    await loadCellMLFiles(entries)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.CELLDL_FILE) {
-    const entries = [...importPayload.get(IMPORT_KEYS.CELLDL_FILE)].map(([name, data]) => ({
-      name,
-      content: data?.payload,
-    }))
-    await loadCelldlFiles(entries)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.MODULE_CONFIG) {
-    const multiFile = importPayload.size > 1
-    const configFiles = [...importPayload.get(IMPORT_KEYS.MODULE_CONFIG)]
-    const deps = { store: libraryStore, prompt, choose }
-    const plan = await planNamespaceImport(
-      configFiles.map(([key]) => key),
-      {
-        ...deps,
-        incomingFor: (mapKey) => ({
-          configFiles: configFiles
-            .filter(([key]) => mapKey(key) !== null)
-            .map(([key, data]) => ({ key: mapKey(key), configs: data?.payload })),
-        }),
-      }
+    await loadFromInstanceArray(
+      { instances },
+      (current, total, statusMessage) => {
+        if (updateProgress) {
+          updateProgress(`${statusMessage || 'Loading instance array...'} (${current}/${total})`)
+        }
+      },
+      { preferredNamespace: namespace || null }
     )
-    const results = []
-    for (const [key, data] of configFiles) {
-      if (plan.isSkipped(key)) continue
-      // A loose config goes to the namespace holding its math, asking only when several do.
-      const namespace = await configNamespace(key, data?.payload, deps, plan)
-      if (namespace === null) continue
-      results.push(
-        await loadConfigData(data?.payload, plan.mapKey(key), {
-          notify: !multiFile,
-          replace: plan.isReplaced(key),
-          namespace,
-        })
-      )
+
+    for (const [filename, data] of files.filter((entry) => !isModuleFile(entry))) {
+      parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false }))
     }
-    if (multiFile) {
-      notifyMultiFileResults(results, { successTitle: 'Configurations Loaded' })
+    rebuildNodeEdgeIndex()
+    // With no parameter files, still reports the sets the configs linked.
+    await notifyParametersReport(parameterResults)
+
+    notify.success({
+      title: 'Import Complete',
+      message: 'Workflow built successfully!',
+    })
+  } catch (error) {
+    notify.error({
+      title: 'Import Failed',
+      message: error.message,
+    })
+  }
+}
+
+/** Imports CellML files. */
+async function importCellmlFiles(importPayload) {
+  const entries = [...importPayload.get(IMPORT_KEYS.CELLML_FILE)].map(([name, data]) => ({
+    name,
+    path: data?.path,
+    content: data?.payload,
+  }))
+  await loadCellMLFiles(entries)
+}
+
+/** Imports CellDL files. */
+async function importCelldlFiles(importPayload) {
+  const entries = [...importPayload.get(IMPORT_KEYS.CELLDL_FILE)].map(([name, data]) => ({
+    name,
+    content: data?.payload,
+  }))
+  await loadCelldlFiles(entries)
+}
+
+/** Imports module config files, each into the namespace it belongs in. */
+async function importModuleConfigs(importPayload) {
+  const multiFile = importPayload.size > 1
+  const configFiles = [...importPayload.get(IMPORT_KEYS.MODULE_CONFIG)]
+  const deps = { store: libraryStore, prompt, choose }
+  const plan = await planNamespaceImport(
+    configFiles.map(([key]) => key),
+    {
+      ...deps,
+      incomingFor: (mapKey) => ({
+        configFiles: configFiles
+          .filter(([key]) => mapKey(key) !== null)
+          .map(([key, data]) => ({ key: mapKey(key), configs: data?.payload })),
+      }),
     }
-  } else if (currentImportMode.value.key === IMPORT_KEYS.PARAMETER) {
-    // `<variable>_<instance>` CSVs one at a time; the parameterisations together, so the instances they change are
-    // confirmed once, as one undo step.
-    const files = importPayload.get(IMPORT_KEYS.PARAMETER)
-    const results = []
-    const sets = []
-    for (const [filename, data] of files) {
-      const content = data?.payload
-      const file = retryCsvAsModule(content)
-      if (file.rows) {
-        results.push({ fileName: filename, ...(await loadParameterRows(file.rows, filename, { notify: files.size === 1 })) })
-      } else sets.push({ file, fileName: filename })
-    }
-    if (sets.length) {
-      try {
-        results.push(...(await importParameterFiles(sets)))
-      } catch (error) {
-        results.push(...sets.map(({ fileName }) => ({ fileName, ok: false, count: 0, error: error.message })))
-      }
-    }
-    if (files.size > 1 || sets.length) await notifyParametersReport(results)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.TURTLE) {
-    const files = [...importPayload.get(IMPORT_KEYS.TURTLE)].map(([name, data]) => ({ name, ...data?.payload }))
-    await importSidecars(files)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.OMEX) {
+  )
+  const results = []
+  for (const [key, data] of configFiles) {
+    if (plan.isSkipped(key)) continue
+    // A loose config goes to the namespace holding its math, asking only when several do.
+    const namespace = await configNamespace(key, data?.payload, deps, plan)
+    if (namespace === null) continue
+    results.push(
+      await loadConfigData(data?.payload, plan.mapKey(key), {
+        notify: !multiFile,
+        replace: plan.isReplaced(key),
+        namespace,
+      })
+    )
+  }
+  if (multiFile) {
+    notifyMultiFileResults(results, { successTitle: 'Configurations Loaded' })
+  }
+}
+
+/** Imports parameter files. */
+async function importParameterFilesFromDialog(importPayload) {
+  // `<variable>_<instance>` CSVs one at a time; the parameterisations together, so the instances they change are
+  // confirmed once, as one undo step.
+  const files = importPayload.get(IMPORT_KEYS.PARAMETER)
+  const results = []
+  const sets = []
+  for (const [filename, data] of files) {
+    const content = data?.payload
+    const file = retryCsvAsModule(content)
+    if (file.rows) {
+      results.push({ fileName: filename, ...(await loadParameterRows(file.rows, filename, { notify: files.size === 1 })) })
+    } else sets.push({ file, fileName: filename })
+  }
+  if (sets.length) {
     try {
-      const archivePayload = await extractOmexArchive(importPayload, updateProgress)
-      const result = await importOmexFile(archivePayload.omex, updateProgress)
-
-      const driven = await processImportedOmexArchive(archivePayload.omex, result, archivePayload.name)
-
-      notify.success({
-        title: 'OMEX Import Complete',
-        message: driven ? `Workflow built successfully! ${driven}` : 'Workflow built successfully!',
-      })
+      results.push(...(await importParameterFiles(sets)))
     } catch (error) {
-      notify.error({
-        title: 'OMEX Import Failed',
-        message: error.message,
-      })
+      results.push(...sets.map(({ fileName }) => ({ fileName, ok: false, count: 0, error: error.message })))
     }
+  }
+  if (files.size > 1 || sets.length) await notifyParametersReport(results)
+}
+
+/** Imports annotation (Turtle) files. */
+async function importTurtleFiles(importPayload) {
+  const files = [...importPayload.get(IMPORT_KEYS.TURTLE)].map(([name, data]) => ({ name, ...data?.payload }))
+  await importSidecars(files)
+}
+
+/** Imports an OMEX archive. */
+async function importOmexArchive(importPayload, updateProgress) {
+  try {
+    const archivePayload = await extractOmexArchive(importPayload, updateProgress)
+    const result = await importOmexFile(archivePayload.omex, updateProgress)
+
+    const driven = await processImportedOmexArchive(archivePayload.omex, result, archivePayload.name)
+
+    notify.success({
+      title: 'OMEX Import Complete',
+      message: driven ? `Workflow built successfully! ${driven}` : 'Workflow built successfully!',
+    })
+  } catch (error) {
+    notify.error({
+      title: 'OMEX Import Failed',
+      message: error.message,
+    })
   }
 }
 
