@@ -59,7 +59,7 @@
     <div v-if="isAdding" ref="pickerEl" class="definitions-picker">
       <VariablePathPicker
         :index="index"
-        :filter="(entry) => entry.slidable && !definedKeys.has(entry.key)"
+        :filter="(entry) => isSlidableEntry(entry) && !definedKeys.has(entry.key)"
         placeholder="Add a slider…"
         aria-label="Add a slider"
         @pick="addDefinition"
@@ -91,7 +91,7 @@ import InputNumber from 'primevue/inputnumber'
 
 import InlineText from './InlineText.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
-import { createSliderDefinition, isSlidableRow, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
+import { createSliderDefinition, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
 
 // A slider moves smoothly across its range, so no step is asked for.
@@ -101,6 +101,8 @@ const props = defineProps({
   scanConfig: { type: Object, default: () => ({ selections: [] }) },
   nodes: { type: Array, default: () => [] },
   getGlobalConstant: { type: Function, required: true },
+  // Whether a node's row is a parameter a slider can vary (see slidableTest).
+  isSlidable: { type: Function, required: true },
 })
 const emit = defineEmits(['update:scanConfig'])
 
@@ -117,6 +119,8 @@ async function startAdding() {
 
 const index = computed(() => (isAdding.value ? buildVariableIndex(props.nodes) : []))
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
+const isSlidableEntry = (entry) =>
+  props.isSlidable(entry.nodeId, nodesById.value.get(entry.nodeId)?.data.variables?.find((row) => row.name === entry.rowName))
 const definitions = computed(() => props.scanConfig?.selections ?? [])
 // Sliders by their value: a global constant's is one value however many instances it was added from.
 const definedKeys = computed(() => new Set(definitions.value.map((definition) => sliderValueKey(definition))))
@@ -141,7 +145,7 @@ const rows = computed(() => {
       valueKey,
       keys: [definition.key],
       // A global constant is still a parameter while any instance uses it.
-      isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : isSlidableRow(row),
+      isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : !!node && props.isSlidable(node.id, row),
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
     })
   }
