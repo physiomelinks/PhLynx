@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { mountWithPrime } from '../helpers/mounting.js'
+import { stubRowLayout } from '../helpers/rowLayout.js'
 
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
@@ -123,19 +124,12 @@ describe('SimulationFloatingViewer play', () => {
 
 describe('SimulationFloatingViewer header overflow menu', () => {
   const { state } = useFloatingViewer()
-  // happy-dom lays nothing out, so the header is given one: each control it shows is 30px wide.
-  let headWidth
-  const shown = (head) => [...head.children].filter((child) => child.style.display !== 'none')
+  // How the header fits is useOverflowMenu's; this is which controls go, and in what order. Each is 30px wide.
+  let layout
   beforeEach(() => {
     setActivePinia(createPinia())
     state.visible = true
-    headWidth = 1000
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('viewer-head') ? shown(this).length * 30 : 0
-    })
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('viewer-head') ? headWidth : 0
-    })
+    layout = stubRowLayout('viewer-head')
   })
   afterEach(() => {
     vi.restoreAllMocks()
@@ -146,18 +140,10 @@ describe('SimulationFloatingViewer header overflow menu', () => {
   const menuLabels = (wrapper) => wrapper.vm.$.setupState.moreItems.map((item) => item.label)
   const moreButton = () => document.querySelector('button[aria-label="More viewer actions"]')
 
-  it('has no menu while everything fits', async () => {
-    const wrapper = mountViewer(true)
-    await flushPromises()
-    expect(moreButton()).toBeNull()
-    expect(menuLabels(wrapper)).toEqual([])
-    wrapper.unmount()
-  })
-
   it('moves as few buttons as fit into the menu, the least used first, keeping play and the switch', async () => {
     // Shown, the grip, the picker, the pencil, the spacer, the switch, play, sliders, track and back to the tab: nine,
     // or 270px. Three hidden, and the more button shown, makes seven, or 210px; two hidden would make 240px.
-    headWidth = 210
+    layout.width = 210
     const wrapper = mountViewer(true)
     await flushPromises()
 

@@ -7,6 +7,7 @@ import { useFloatingViewer } from '../../../src/composables/useFloatingViewer.js
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
 import { mountWithPrime, recordingTooltip } from '../helpers/mounting.js'
+import { stubRowLayout } from '../helpers/rowLayout.js'
 
 const SWEEP = { key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', from: 1, to: 3, points: 3 }
 
@@ -163,18 +164,11 @@ describe('SimulationToolbar placement', () => {
 })
 
 describe('SimulationToolbar overflow menu', () => {
-  // happy-dom lays nothing out, so the row is given one: each control it shows is 30px wide.
-  let rowWidth
+  // How the row fits is useOverflowMenu's; this is which controls go, and in what order. Each is 30px wide.
+  let row
   beforeEach(() => {
     setActivePinia(createPinia())
-    rowWidth = 1000
-    const shown = (row) => [...row.children].filter((child) => child.style.display !== 'none' && child.tagName !== 'TEMPLATE')
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('toolbar-row') ? shown(this).length * 30 : 0
-    })
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('toolbar-row') ? rowWidth : 0
-    })
+    row = stubRowLayout('toolbar-row')
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -182,17 +176,9 @@ describe('SimulationToolbar overflow menu', () => {
     wrapper.findAll('.toolbar-row > *').filter((el) => el.element.style.display !== 'none').map((el) => el.attributes('aria-label') ?? el.classes()[0])
   const menuLabels = (wrapper) => wrapper.vm.$.setupState.moreItems.map((item) => item.label)
 
-  it('has no menu while everything fits', async () => {
-    const wrapper = mountToolbar()
-    await flushPromises()
-    expect(wrapper.find('button[aria-label="More simulation actions"]').exists()).toBe(false)
-    expect(menuLabels(wrapper)).toEqual([])
-    wrapper.unmount()
-  })
-
   it('moves as few buttons as fit into the menu, the least used first, never the run modes', async () => {
     // Shown, the run, the switch, the modes, the spacer, track, float, the protocol and settings: eight, or 240px.
-    rowWidth = 190
+    row.width = 190
     const wrapper = mountToolbar({ isRunning: true })
     await flushPromises()
 
