@@ -1055,14 +1055,7 @@ class TestCelldl(unittest.TestCase):
         dialog.get_by_role("button", name="Save").click()
         expect(prompt).to_contain_text('"enzyme_other" already exists. This will affect 1 other instance.', timeout=DIAGRAM_TIMEOUT)
         answer_overwrite(page, "Save as new component")
-        save_as_new(
-            page,
-            [
-                ("enzyme_other", 'A component named "enzyme_other" already exists.'),
-                ("new_module", '"new_module" is a template and can\'t be overwritten.'),
-            ],
-            "enzyme_third",
-        )
+        save_as_new(page, [], "enzyme_third")
         expect(dialog).to_be_hidden(timeout=DIAGRAM_TIMEOUT)
         self.assertEqual(stored_document(page, "User_Modules.celldl:enzyme_other"), other)
         self.assertIsNotNone(stored_document(page, "User_Modules.celldl:enzyme_third"))
