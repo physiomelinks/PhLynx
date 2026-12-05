@@ -19,14 +19,10 @@ import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/servic
 import { CARD } from '../../../../../src/services/bioView/layout.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
 import { cellNameBox } from '../../../../../src/services/bioView/nameLayout.js'
+import { right, valid } from '../../../helpers/pieces.js'
 
-const laidOut = (raw, options) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return layoutPieces(pieces, options)
-}
+const laidOut = (raw, options) => layoutPieces(valid(raw), options)
 const rectOf = (layout, id) => layout.places.get(pieceKey(id)).rect
-const right = (rect) => rect.x + rect.width
 const bottom = (rect) => rect.y + rect.height
 const contains = (outer, inner) =>
   inner.x >= outer.x && inner.y >= outer.y && right(inner) <= right(outer) && bottom(inner) <= bottom(outer)

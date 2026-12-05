@@ -10,15 +10,9 @@ import {
   stretchAt,
 } from '../../../../../src/services/bioView/pieces/drop.js'
 import { encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
-
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
+import { template, valid } from '../../../helpers/pieces.js'
 
 /** The pieces a drop of a kind at a point leaves, failing on anything but a clean drop. */
 function dropped(pieces, kind, point) {
@@ -30,7 +24,7 @@ function dropped(pieces, kind, point) {
   return { ...preview, drop, scene }
 }
 
-const cell = () => valid(getBuiltInPieceTemplate('cell').pieces)
+const cell = () => valid(template('cell'))
 const cellRect = (pieces) => dropScene(pieces).rects.get('plasma-membrane')
 
 describe('dropping a compartment', () => {
@@ -72,7 +66,7 @@ describe('dropping a compartment', () => {
   })
 
   it('docks inside beside a fold up to its mouth, and not on the mouth itself', () => {
-    const pieces = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const pieces = valid(template('cardiomyocyte'))
     const scene = dropScene(pieces)
     const rect = scene.rects.get('sarcolemma')
     const [mouth] = foldMouths(pieces, 'sarcolemma', 'top', rect)
@@ -95,7 +89,7 @@ describe('dropping a compartment', () => {
 
   it('refuses a microdomain where the free stretch is too short for it', () => {
     const pieces = valid([
-      ...getBuiltInPieceTemplate('cell').pieces,
+      ...template('cell'),
       {
         id: 'md',
         kind: 'compartment',
@@ -116,7 +110,7 @@ describe('dropping a compartment', () => {
   it('takes only the free stretch of a side, splitting its span', () => {
     // The rod's top meets its outer segment along its first half and its inner segment along the rest: outside,
     // the extracellular space has all of it.
-    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rod = valid(template('rod-photoreceptor'))
     const rect = dropScene(rod).rects.get('plasma-membrane')
     const drop = resolveDrop('compartment', { x: rect.x + rect.width / 4, y: rect.y - 10 }, dropScene(rod))
     expect(drop.invalid).toMatch(/already against that stretch/)
@@ -167,7 +161,7 @@ describe('dropping a compartment', () => {
 })
 
 describe('dropping a compartment in a fold', () => {
-  const cardiomyocyte = () => valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+  const cardiomyocyte = () => valid(template('cardiomyocyte'))
   const inLumen = (scene) => {
     const lumen = scene.folds.get('t-tubule')
     return { x: lumen.x + lumen.width / 2, y: lumen.y + lumen.height / 2 }
@@ -404,7 +398,7 @@ describe('dropping a tube, fold or zone', () => {
 
   it('between two spaces of one cell, is an open channel, asking nothing', () => {
     const rod = valid(
-      getBuiltInPieceTemplate('rod-photoreceptor').pieces.filter(
+      template('rod-photoreceptor').filter(
         (piece) => piece.kind !== 'tube' && piece.id !== 'extracellular',
       ),
     )
@@ -541,7 +535,7 @@ describe('dropping a tube, fold or zone', () => {
   it('refuses a fold whose mouth would cross a compartment docked inside, but not one docked outside', () => {
     const docked = (face) =>
       valid([
-        ...getBuiltInPieceTemplate('cell').pieces,
+        ...template('cell'),
         {
           id: 'md',
           kind: 'compartment',
@@ -652,7 +646,7 @@ describe('previewing what a drop pushes', () => {
 
 describe('stretchAt', () => {
   it('finds the stretch of a membrane’s outline at a point, switched off or not', () => {
-    const pieces = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+    const pieces = valid(template('cardiomyocyte'))
     const scene = dropScene(pieces)
     const cell = scene.rects.get('sarcolemma')
     // Its top, on either face, and its right side, which takes no proteins.

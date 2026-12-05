@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import {
   addCompartment,
   addDock,
@@ -25,17 +24,12 @@ import { slideDock, stretchDock } from '../../../../../src/services/bioView/piec
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { byId, template, valid } from '../../../helpers/pieces.js'
 
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
 const ids = (pieces) => pieces.map((piece) => piece.id)
 
-const cardiomyocyte = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
-const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+const cardiomyocyte = valid(template('cardiomyocyte'))
+const rod = valid(template('rod-photoreceptor'))
 
 describe('writtenPieces', () => {
   it('writes each side’s spans as a file has them, which validate to the same pieces, warning of nothing', () => {

@@ -13,10 +13,10 @@ import {
   planDeletion,
 } from '../../../../src/services/bioView/deletion.js'
 import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
-import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces } from '../../../../src/services/bioView/pieces/layout.js'
 import { useFlowHistoryStore } from '../../../../src/stores/historyStore.js'
 import { asList } from '../../helpers/fakeVueFlow.js'
+import { nodeOn, template } from '../../helpers/pieces.js'
 
 const nodes = ref([])
 const edges = ref([])
@@ -128,7 +128,7 @@ describe('deleteConnection', () => {
 })
 
 describe('planDeletion on a cell with no single inside', () => {
-  const rod = validatePieces(getBuiltInPieceTemplate('rod-photoreceptor').pieces).pieces
+  const rod = validatePieces(template('rod-photoreceptor')).pieces
 
   it('leaves the segments standing where they were drawn when the membrane goes alone, their bridge a flow', () => {
     const rects = layoutPieces(rod).rects
@@ -152,7 +152,7 @@ describe('planDeletion on a cell with no single inside', () => {
   })
 
   it('names a fold that goes with its membrane', () => {
-    const cardiomyocyte = validatePieces(getBuiltInPieceTemplate('cardiomyocyte').pieces).pieces
+    const cardiomyocyte = validatePieces(template('cardiomyocyte')).pieces
     expect(planDeletion(cardiomyocyte, [], { pieces: ['sarcolemma'] }).alongWith).toContain('t-tubule')
   })
 
@@ -175,14 +175,13 @@ describe('planDeletion', () => {
     { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], sides: { top: [{ id: 'apical', label: 'Apical' }] } },
     { id: 'link', kind: 'tube', label: 'Link', ends: ['bath', 'cell'] },
   ]).pieces
-  const on = (id, site) => ({ id, data: { name: id, bioView: { site } } })
   const nodes = [
-    on('saline', 'pieces/bath'),
-    on('cytosol', 'pieces/cell'),
-    on('wall', 'pieces/pm'),
-    on('pump', 'pieces/pm.apical'),
-    on('conduit', 'pieces/link'),
-    on('stale', 'pieces/nowhere'),
+    nodeOn('saline', 'pieces/bath'),
+    nodeOn('cytosol', 'pieces/cell'),
+    nodeOn('wall', 'pieces/pm'),
+    nodeOn('pump', 'pieces/pm.apical'),
+    nodeOn('conduit', 'pieces/link'),
+    nodeOn('stale', 'pieces/nowhere'),
     { id: 'loose', data: { name: 'loose' } },
   ]
 

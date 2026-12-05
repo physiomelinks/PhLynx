@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { BUILT_IN_PIECE_TEMPLATES } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { nodeOn, valid } from '../../../helpers/pieces.js'
 
 /**
  * Pins where everything is drawn, for layouts in which no docked compartment holds anything: a docked compartment
@@ -45,11 +45,6 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  * the ends of its stretch of that side (grip:from, grip:to), to set how much of the wall faces it (cardiomyocyte only:
  * grip:from:cleft and grip:to:cleft, at the SR's right side's ends, across the cleft's middle). Nothing else moves.
  */
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
 const drawn = (pieces, options) => {
   const { rects, places } = layoutPieces(pieces, options)
   return { rects: Object.fromEntries([...rects].sort()), places: Object.fromEntries([...places].sort()) }
@@ -143,8 +138,7 @@ describe('layouts with nothing in a docked compartment', () => {
         },
       ),
     )
-    const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
-    const nodes = [node('p1', 'pieces/pm.b2'), node('p2', 'pieces/pm.b2'), node('p3', 'pieces/pm.b1'), node('c', 'pieces/cell')]
+    const nodes = [nodeOn('p1', 'pieces/pm.b2'), nodeOn('p2', 'pieces/pm.b2'), nodeOn('p3', 'pieces/pm.b1'), nodeOn('c', 'pieces/cell')]
     expect(drawn(pieces, { nodes, widthOf: () => 90 })).toMatchSnapshot()
   })
 })

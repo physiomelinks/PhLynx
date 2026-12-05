@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import {
   dropScene,
   previewDrop,
@@ -10,21 +9,14 @@ import {
 import { addDock, removeDock } from '../../../../../src/services/bioView/pieces/edits.js'
 import { reachTo } from '../../../../../src/services/bioView/pieces/moves.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { CELL_RADIUS } from '../../../../../src/services/bioView/metrics.js'
+import { byId, template, valid } from '../../../helpers/pieces.js'
 
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
-
-const cardiomyocyte = () => valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+const cardiomyocyte = () => valid(template('cardiomyocyte'))
 /** The cardiomyocyte without its dyadic cleft, to build one by hand. */
 const withoutCleft = () =>
-  valid(getBuiltInPieceTemplate('cardiomyocyte').pieces.filter((piece) => piece.id !== 'cleft'))
+  valid(template('cardiomyocyte').filter((piece) => piece.id !== 'cleft'))
 
 /** Drops a compartment against the SR's right side, outside, as the palette does; gives the pieces and its id. */
 function cleftAgainstSr() {
@@ -257,7 +249,7 @@ describe('a docked compartment’s reach grip', () => {
   })
 
   it('is on a band over several cells and a ring round one, to set their reach only, but not on a gap', () => {
-    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rod = valid(template('rod-photoreceptor'))
     const ring = layoutPieces(rod)
     const ringRect = ring.rects.get('extracellular')
     expect(ring.places.get('grip:reach:extracellular')).toMatchObject({
@@ -266,13 +258,13 @@ describe('a docked compartment’s reach grip', () => {
       y: ringRect.y,
       extra: false,
     })
-    const epithelium = valid(getBuiltInPieceTemplate('two-cell-epithelium').pieces)
+    const epithelium = valid(template('two-cell-epithelium'))
     const two = layoutPieces(epithelium)
     const band = two.rects.get('apical-fluid')
     expect(two.places.get('grip:reach:apical-fluid')).toMatchObject({ y: band.y, extra: false })
     expect(two.places.get('grip:reach:basolateral-fluid')).toMatchObject({ extra: false })
     expect(two.places.has('grip:reach:paracellular')).toBe(false)
-    expect(layoutPieces(valid(getBuiltInPieceTemplate('chemical-synapse').pieces)).places.has('grip:reach:cleft')).toBe(
+    expect(layoutPieces(valid(template('chemical-synapse'))).places.has('grip:reach:cleft')).toBe(
       false,
     )
     // One docked along one side alone can still be docked somewhere else by it.
@@ -280,7 +272,7 @@ describe('a docked compartment’s reach grip', () => {
   })
 
   it('sets one reach for a ring or a band, from the furthest out of its sides along its first', () => {
-    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rod = valid(template('rod-photoreceptor'))
     const { rects } = layoutPieces(rod)
     const cell = rects.get('plasma-membrane')
     const deeper = valid(reachTo(rod, 'extracellular', { x: 0, y: cell.y - 150 }, rects))
@@ -289,7 +281,7 @@ describe('a docked compartment’s reach grip', () => {
     expect(after.get('extracellular').y).toBe(after.get('plasma-membrane').y - 150)
     expect(after.get('extracellular').x).toBe(after.get('plasma-membrane').x - 150)
     // A band over two cells, one taller than the other: as far as the grip is from the higher one's top.
-    const epithelium = getBuiltInPieceTemplate('two-cell-epithelium').pieces.map((piece) =>
+    const epithelium = template('two-cell-epithelium').map((piece) =>
       piece.id === 'b-membrane' ? { ...piece, frame: { ...piece.frame, y: -30 } } : piece,
     )
     const cells = valid(epithelium)
@@ -307,7 +299,7 @@ describe('a docked compartment’s reach grip', () => {
     expect(byId(out, id).depth).toBe(90)
     expect(layoutPieces(out).rects.get(id).x + layoutPieces(out).rects.get(id).width).toBe(sr.x + sr.width + 90)
     // A microdomain, docked inside a cell's top: as far in as the grip is, less the inset it starts at.
-    const cell = valid(getBuiltInPieceTemplate('cell').pieces)
+    const cell = valid(template('cell'))
     const scene = dropScene(cell)
     const host = scene.rects.get('plasma-membrane')
     const drop = resolveDrop('compartment', { x: host.x + host.width / 2, y: host.y + 10 }, scene)

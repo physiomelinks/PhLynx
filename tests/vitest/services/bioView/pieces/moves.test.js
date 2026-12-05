@@ -22,6 +22,7 @@ import { NECK_MOUTH_HALF } from '../../../../../src/services/bioView/geometry.js
 import { foldMouths, leastStretch } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { piecePlaces } from '../../../../../src/services/bioView/pieces/placement.js'
+import { byId, rectsOf, right } from '../../../helpers/pieces.js'
 
 // A move gives pieces as a template writes them, so they validate with no warnings either.
 const valid = (raw) => {
@@ -30,9 +31,6 @@ const valid = (raw) => {
   expect(warnings).toEqual([])
   return pieces
 }
-const rectsOf = (pieces) => layoutPieces(pieces).rects
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
-const right = (rect) => rect.x + rect.width
 
 const cardiomyocyte = valid(writtenPieces(getBuiltInPieceTemplate('cardiomyocyte').pieces))
 
@@ -316,7 +314,6 @@ describe('resizing a compartment beside a cell', () => {
   ])
   const rects = rectsOf(pieces)
   const [c, a] = [rects.get('c'), rects.get('am')]
-  const right = (rect) => rect.x + rect.width
   const gap = a.x - right(c)
   /** Where the two are drawn through a resize of the compartment to each of these widths in turn. */
   const through = (widths) => {

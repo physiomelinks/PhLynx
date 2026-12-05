@@ -3,12 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../../fixtures/pieces.js'
+import { valid } from '../../../helpers/pieces.js'
 
 /** The validated pieces' topology; fails the test on any error. */
 function topology(raw) {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return topologyOf(pieces)
+  return topologyOf(valid(raw))
 }
 
 /** Each site's role and neighbours, as 'path relation' strings, sorted: the shape siteNeighbours was checked in. */

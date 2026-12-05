@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { locatePlace, preparePlacement } from '../../../../../src/services/bioView/placement.js'
 import { GO } from '../../../../../src/services/annotations/iris.js'
 import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../../fixtures/pieces.js'
 import PLACES from '../../../fixtures/piecePlaces.json'
-
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
+import { valid } from '../../../helpers/pieces.js'
 
 /** A node bound to a site, as a drop leaves it. */
 const boundTo = (site) => ({ id: `on:${site}`, data: { name: 'm', bioView: { site } } })

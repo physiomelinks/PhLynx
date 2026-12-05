@@ -7,10 +7,10 @@ import { dropSites, planSiteBind } from '../../../src/services/bioView/drop.js'
 import { getBuiltInPieceTemplate } from '../../../src/services/bioView/pieces/builtInTemplates.js'
 import { relabelPiece, removePieces } from '../../../src/services/bioView/pieces/edits.js'
 import { layoutPieces } from '../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../src/services/bioView/pieces/model.js'
 import { resolveBioRole } from '../../../src/services/bioView/roles.js'
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
+import { valid } from '../helpers/pieces.js'
 
 const nodes = ref([])
 const removals = []
@@ -47,7 +47,6 @@ describe('physiological view edits', () => {
   })
 
   const epithelial = () => getBuiltInPieceTemplate('epithelial-cell')
-  const valid = (raw) => validatePieces(raw).pieces
 
   /** Places the epithelial cell's pieces and binds a protein and a process card to them, as one undo step. */
   async function placeAndBind() {

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceNames } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import {
@@ -14,12 +13,12 @@ import {
   piecesOwed,
   placedSites,
 } from '../../../../../src/services/bioView/pieces/pairing.js'
+import { nodeOn, template } from '../../../helpers/pieces.js'
 
 /** The paths of the sites that have no module on them. */
 const modulesOwed = (pieces, nodes) => owedSites(pieces, nodes).map((site) => site.path)
-const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
 
-const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
+const cardiomyocyte = template('cardiomyocyte')
 
 /** A free compartment, a cell (membrane round a compartment) and a tube between the two. */
 function scene() {
@@ -53,12 +52,12 @@ describe('modulesOwed', () => {
   })
 
   it('leaves out those with a module on them, whatever is on the spans', () => {
-    const nodes = [node('saline', 'pieces/bath'), node('pump', 'pieces/pm.apical'), node('wall', 'pieces/pm')]
+    const nodes = [nodeOn('saline', 'pieces/bath'), nodeOn('pump', 'pieces/pm.apical'), nodeOn('wall', 'pieces/pm')]
     expect(modulesOwed(scene(), nodes)).toEqual(['cell', 'link'])
   })
 
   it('gives each site’s role and label, to name what goes there', () => {
-    expect(owedSites(scene(), [node('saline', 'pieces/bath')])).toEqual([
+    expect(owedSites(scene(), [nodeOn('saline', 'pieces/bath')])).toEqual([
       { path: 'cell', role: 'cytosol', label: 'Cell', piece: 'cell' },
       { path: 'pm', role: 'membrane', label: 'Plasma membrane', piece: 'pm' },
       { path: 'link', role: 'cytosolic', label: 'Link', piece: 'link' },
@@ -66,7 +65,7 @@ describe('modulesOwed', () => {
   })
 
   it('owes nothing with no pieces, and keeps to the one-module sites of a built-in template', () => {
-    expect(modulesOwed([], [node('a', 'pieces/x')])).toEqual([])
+    expect(modulesOwed([], [nodeOn('a', 'pieces/x')])).toEqual([])
     const owed = owedSites(cardiomyocyte, [])
     expect(owed.length).toBeGreaterThan(0)
     expect(owed.every((site) => ['cytosol', 'membrane', 'region', 'cytosolic'].includes(site.role))).toBe(true)
@@ -76,12 +75,12 @@ describe('modulesOwed', () => {
 
 describe('piecesOrphanedBy', () => {
   const nodes = [
-    node('saline', 'pieces/bath'),
-    node('cytosol', 'pieces/cell'),
-    node('wall', 'pieces/pm'),
-    node('pump', 'pieces/pm.apical'),
-    node('conduit', 'pieces/link'),
-    node('loose', undefined),
+    nodeOn('saline', 'pieces/bath'),
+    nodeOn('cytosol', 'pieces/cell'),
+    nodeOn('wall', 'pieces/pm'),
+    nodeOn('pump', 'pieces/pm.apical'),
+    nodeOn('conduit', 'pieces/link'),
+    nodeOn('loose', undefined),
   ]
 
   it('gives the pieces whose module goes', () => {
@@ -96,14 +95,14 @@ describe('piecesOrphanedBy', () => {
 
   it('ignores a second module on a one-module site, which holds nothing', () => {
     // The first by name holds the site: 'saline' before 'zz-second', but 'a-first' before 'saline'.
-    expect(piecesOrphanedBy(scene(), [...nodes, node('zz-second', 'pieces/bath')], ['saline'])).toEqual(['bath'])
-    expect(piecesOrphanedBy(scene(), [...nodes, node('a-first', 'pieces/bath')], ['saline'])).toEqual([])
+    expect(piecesOrphanedBy(scene(), [...nodes, nodeOn('zz-second', 'pieces/bath')], ['saline'])).toEqual(['bath'])
+    expect(piecesOrphanedBy(scene(), [...nodes, nodeOn('a-first', 'pieces/bath')], ['saline'])).toEqual([])
   })
 })
 
 describe('modulesOf', () => {
   it('gives the modules that are the pieces, not those on their spans', () => {
-    const nodes = [node('saline', 'pieces/bath'), node('wall', 'pieces/pm'), node('pump', 'pieces/pm.apical')]
+    const nodes = [nodeOn('saline', 'pieces/bath'), nodeOn('wall', 'pieces/pm'), nodeOn('pump', 'pieces/pm.apical')]
     expect([...modulesOf(scene(), nodes, ['pm', 'bath'])].sort()).toEqual(['saline', 'wall'])
     expect([...modulesOf(scene(), nodes, ['cell'])]).toEqual([])
   })
@@ -151,7 +150,7 @@ describe('piecesOwed', () => {
       loose('pump', 'transporter'),
       loose('plain', null),
       {
-        ...node('saline', 'pieces/bath'),
+        ...nodeOn('saline', 'pieces/bath'),
         data: { name: 'saline', kind: 'compartment', bioView: { site: 'pieces/bath' } },
       },
       loose('lost', 'compartment', { bioView: { site: 'pieces/nowhere' } }),
@@ -196,7 +195,7 @@ describe('compartmentsFor', () => {
 
 describe('pieceNameOf', () => {
   it('names a compartment, membrane or tube by its module, and any other piece by its label', () => {
-    const nodes = [node('Saline', 'pieces/bath')]
+    const nodes = [nodeOn('Saline', 'pieces/bath')]
     expect(pieceNameOf(scene(), nodes, 'bath')).toBe('Saline')
     expect(pieceNameOf(scene(), nodes, 'cell')).toBe('Cell')
     expect(pieceNameOf(scene(), nodes, 'nowhere')).toBe('nowhere')
@@ -207,11 +206,11 @@ describe('placedSites', () => {
   it('gives each site the modules the layout draws on it, so neighbours are the same from either view', () => {
     const { pieces } = validatePieces(cardiomyocyte)
     const nodes = [
-      node('cytosol', 'pieces/myocyte'),
-      node('lumen', 'pieces/sr'),
-      node('wall', 'pieces/sarcolemma'),
-      node('pump', `pieces/${layoutPieces(pieces).sites.find((site) => site.kind === 'slots').path}`),
-      node('loose', null),
+      nodeOn('cytosol', 'pieces/myocyte'),
+      nodeOn('lumen', 'pieces/sr'),
+      nodeOn('wall', 'pieces/sarcolemma'),
+      nodeOn('pump', `pieces/${layoutPieces(pieces).sites.find((site) => site.kind === 'slots').path}`),
+      nodeOn('loose', null),
     ]
     const pick = ({ ref, role, kind, occupant, occupants }) => ({
       ref,
