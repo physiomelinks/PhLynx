@@ -585,7 +585,7 @@ export default {
 </script>
 
 <script setup>
-import { computed, h, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useVueFlow, VueFlow } from '@vue-flow/core'
 import { useRoute } from 'vue-router'
 
@@ -1967,6 +1967,9 @@ function handleMacroGeneration(macroPayload) {
   processMacroGeneration(macroPayload, { x: centerX, y: centerY })
 }
 
+
+// An edge's route handles open its connections on a double-click too, as the edge does (see CouplingEdge).
+provide('openEdgeConnections', (edgeId) => onEdgeDoubleClick({ edge: findEdge(edgeId) }))
 
 function onEdgeDoubleClick({ edge }) {
   const sourceNode = findNode(edge.source)

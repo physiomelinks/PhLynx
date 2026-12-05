@@ -116,6 +116,27 @@ class TestEdgeRouting(unittest.TestCase):
 
             browser.close()
 
+    def test_double_click_an_edge_at_its_middle_opens_its_connections(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
+            page = browser.new_page(viewport={"width": 1400, "height": 900})
+            use_default_timeouts(page)
+            open_settled_chain(page)
+
+            edge_path = page.locator(".vue-flow__edge-path").first
+            original = edge_path.get_attribute("d")
+
+            # The first click selects the edge and puts a route handle where the second lands.
+            point = page.evaluate(POINT_ALONG, 0.5)
+            page.mouse.dblclick(point["x"], point["y"])
+            expect(page.get_by_test_id("edge-connection-dialog")).to_be_visible()
+
+            # Pressing the handle without moving it leaves the route as it was, with nothing to undo.
+            expect(edge_path).to_have_attribute("d", original)
+            expect(page.locator("button:has(.pi-undo)")).to_be_disabled()
+
+            browser.close()
+
     def test_route_edges_around_a_module_in_the_way(self):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=HEADLESS_MODE)
