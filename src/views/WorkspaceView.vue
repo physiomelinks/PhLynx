@@ -607,6 +607,7 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { useFlowHistory } from '../composables/useFlowHistory'
 import { useConnect } from '../composables/useConnect'
 import { useCellmlDrop } from '../composables/useCellmlDrop'
+import { useNodeEdgeIndex } from '../composables/useNodeEdgeIndex'
 import { useCelldlImport } from '../composables/useCelldlImport'
 import { useAnnotationDrivenEdges } from '../composables/useAnnotationDrivenEdges'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -1184,6 +1185,8 @@ const addHandle = async (side) => {
     await addHandleToNode(node.id, side)
   }
 }
+
+const { rebuildNodeEdgeIndex, indexAddEdge, indexRemoveEdge, buildEdgeSubgraph } = useNodeEdgeIndex(edges, findEdge)
 
 const suppressedEdgeIds = new Set()
 
@@ -1939,59 +1942,6 @@ function handleMacroGeneration(macroPayload) {
   processMacroGeneration(macroPayload, { x: centerX, y: centerY })
 }
 
-const nodeEdgeIndex = ref(new Map())
-
-function rebuildNodeEdgeIndex() {
-  const map = new Map()
-
-  for (const edge of edges.value) {
-    if (!map.has(edge.source)) map.set(edge.source, new Set())
-    if (!map.has(edge.target)) map.set(edge.target, new Set())
-
-    map.get(edge.source).add(edge.id)
-    map.get(edge.target).add(edge.id)
-  }
-
-  nodeEdgeIndex.value = map
-}
-
-function indexAddEdge(edge) {
-  const index = nodeEdgeIndex.value
-
-  if (!index.has(edge.source)) index.set(edge.source, new Set())
-  if (!index.has(edge.target)) index.set(edge.target, new Set())
-
-  index.get(edge.source).add(edge.id)
-  index.get(edge.target).add(edge.id)
-}
-
-function indexRemoveEdge(change) {
-  const edge = findEdge(change.id)
-  const source = edge?.source ?? change.source
-  const target = edge?.target ?? change.target
-  const index = nodeEdgeIndex.value
-
-  index.get(source)?.delete(change.id)
-  index.get(target)?.delete(change.id)
-
-  if (index.get(source)?.size === 0) index.delete(source)
-  if (index.get(target)?.size === 0) index.delete(target)
-}
-
-// Extract subgraph (1 degree of separation from the active edge).
-function buildEdgeSubgraph(activeEdge) {
-  const adjacentIds = new Set([
-    ...(nodeEdgeIndex.value.get(activeEdge.source) || []),
-    ...(nodeEdgeIndex.value.get(activeEdge.target) || []),
-  ])
-
-  const edgeSubgraph = new Map()
-  for (const edgeId of adjacentIds) {
-    const edge = findEdge(edgeId)
-    if (edge) edgeSubgraph.set(edgeId, detachReactivity(edge))
-  }
-  return edgeSubgraph
-}
 
 function onEdgeDoubleClick({ edge }) {
   const sourceNode = findNode(edge.source)
