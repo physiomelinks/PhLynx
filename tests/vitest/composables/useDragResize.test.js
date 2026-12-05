@@ -80,13 +80,13 @@ describe('useDragResize', () => {
     expect(resize.size.value).toBe(50)
   })
 
-  it('captures the pointer on the element pressed when asked', () => {
-    const resize = mountResize({ captureOn: 'target' })
+  it('captures the pointer on the handle, not on what was pressed inside it', () => {
+    const resize = mountResize()
     wrapper = resize.wrapper
     const { event, handle, pressed } = pointerDown()
     resize.resize.start(event)
-    expect(pressed.setPointerCapture).toHaveBeenCalledWith(7)
-    expect(handle.setPointerCapture).not.toHaveBeenCalled()
+    expect(handle.setPointerCapture).toHaveBeenCalledWith(7)
+    expect(pressed.setPointerCapture).not.toHaveBeenCalled()
   })
 
   it('nudges and resets within bounds, committing each', () => {

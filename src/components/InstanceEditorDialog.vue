@@ -1306,7 +1306,6 @@ const { isDragging: dragging, start: startSplitDrag, nudge: nudgeSplit, reset: r
   clamp: (percent) => clamp(percent, MIN_LEFT_PERCENT, MAX_LEFT_PERCENT),
   fromPointer: splitAtClientX,
   onCommit: (percent) => writeStored(SPLIT_STORAGE_KEY, percent),
-  captureOn: 'target',
 })
 
 function startResize(event) {

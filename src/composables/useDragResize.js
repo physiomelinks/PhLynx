@@ -4,8 +4,8 @@ import { onUnmounted, ref } from 'vue'
  * Resizes something by dragging a handle, nudging it from the keyboard, or resetting it, keeping its size within
  * bounds and committing it, e.g. to storage, once the drag ends or a nudge or reset lands.
  *
- * The drag follows the pointer on the window, so it carries on when the pointer leaves the handle, and the pointer is
- * captured so the page underneath sees none of it.
+ * The drag follows the pointer on the window, so it carries on when the pointer leaves the handle, and the handle
+ * captures the pointer so the page underneath sees none of it.
  *
  * @param {Object} options
  * @param {import('vue').Ref<number>} options.size - The size the handle changes.
@@ -15,8 +15,6 @@ import { onUnmounted, ref } from 'vue'
  *   handle that sits where the size ends, or null to leave the size as it is. By default the size follows the
  *   pointer's movement since the drag started.
  * @param {(size: number) => void} [options.onCommit] - Called with the size once a drag ends, or a nudge or reset lands.
- * @param {'currentTarget'|'target'} [options.captureOn='currentTarget'] - The element of the pointerdown event that
- *   captures the pointer: the handle, or what was pressed inside it.
  * @returns {{isDragging: import('vue').Ref<boolean>, start: (event: PointerEvent) => void,
  *   nudge: (delta: number) => void, reset: (size: number) => void}}
  */
@@ -26,7 +24,6 @@ export function useDragResize({
   clamp = (value) => value,
   fromPointer = null,
   onCommit = () => {},
-  captureOn = 'currentTarget',
 }) {
   const isDragging = ref(false)
   const coordinate = axis === 'y' ? 'clientY' : 'clientX'
@@ -56,7 +53,7 @@ export function useDragResize({
     isDragging.value = true
     startPosition = event[coordinate]
     startSize = size.value
-    event[captureOn]?.setPointerCapture?.(event.pointerId)
+    event.currentTarget?.setPointerCapture?.(event.pointerId)
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', stop, { once: true })
   }
