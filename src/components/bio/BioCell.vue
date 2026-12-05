@@ -102,7 +102,7 @@ import BioHandles from './BioHandles.vue'
 import BioPieceName from './BioPieceName.vue'
 import BioPieceResize from './BioPieceResize.vue'
 import { HEAD_OFFSET, foldPoint, leafletPath, notchPath } from '../../services/bioView/geometry'
-import { tintColour } from '../../services/bioView/speciesLayout'
+import { tintColour } from '../../services/bioView/speciesScales'
 
 const props = defineProps({
   /** Its node id, for renaming it. */

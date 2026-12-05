@@ -34,6 +34,9 @@ export const overlapArea = (a, b) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
 
+/** A rect from its top-left corner and size. */
+export const box = (x, y, width, height) => ({ x, y, width, height })
+
 /** The box round some rects. */
 export function boxOf(rects) {
   const left = Math.min(...rects.map((rect) => rect.x))

@@ -541,7 +541,8 @@ import {
   whole,
 } from '../../services/bioView/drop'
 import { speciesFocus } from '../../services/bioView/species'
-import { chipOrder, chipTintShare, driftSpecies, legArrows } from '../../services/bioView/speciesLayout'
+import { chipOrder, driftSpecies, legArrows } from '../../services/bioView/speciesLayout'
+import { chipTintShare } from '../../services/bioView/speciesScales'
 import {
   deleteConnection,
   deleteInstances,

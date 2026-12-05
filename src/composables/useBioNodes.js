@@ -9,16 +9,9 @@ import { facePoint, handleFace } from '../services/bioView/faces'
 import { middleOf } from '../services/bioView/rects'
 import { getSkin } from '../services/bioView/skinRegistry'
 import { crossingFlow, ownSpecies, speciesNetwork } from '../services/bioView/species'
-import {
-  cellHintAt,
-  cellNameBox,
-  concentrationTints,
-  facetLabelBoxes,
-  flowScales,
-  placeSpeciesTokens,
-  regionNameAt,
-  routeSpecies,
-} from '../services/bioView/speciesLayout'
+import { cellHintAt, cellNameBox, facetLabelBoxes, regionNameAt } from '../services/bioView/nameLayout'
+import { placeSpeciesTokens, routeSpecies } from '../services/bioView/speciesLayout'
+import { concentrationTints, flowScales } from '../services/bioView/speciesScales'
 import { getHandleId } from '../utils/handles'
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth } from '../services/bioView/metrics'
 import { whole } from '../services/bioView/drop'

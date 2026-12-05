@@ -18,7 +18,7 @@ import { encloseCompartment } from '../../../../../src/services/bioView/pieces/e
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { CARD } from '../../../../../src/services/bioView/layout.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
-import { cellNameBox } from '../../../../../src/services/bioView/speciesLayout.js'
+import { cellNameBox } from '../../../../../src/services/bioView/nameLayout.js'
 
 const laidOut = (raw, options) => {
   const { pieces, errors } = validatePieces(raw)

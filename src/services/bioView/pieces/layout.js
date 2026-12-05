@@ -39,7 +39,7 @@ import { placesOf } from './places.js'
 import { pushedClear } from './push.js'
 import { dockFormOf, dockShapeOf, spanPath, topologyOf } from './topology.js'
 import { zoneLength } from './zoneRow.js'
-import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
+import { nameFits, nameInUpperCorner, proteinReach } from '../nameLayout.js'
 
 export { PIECES_INSTANCE, pieceKey, pieceSiteRef } from './keys.js'
 
