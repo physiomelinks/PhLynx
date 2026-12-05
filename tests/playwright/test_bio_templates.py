@@ -657,19 +657,6 @@ class TestBioTemplates(unittest.TestCase):
         page.locator("[data-testid=bio-palette-template][data-template=cell]").click()
         expect(page.locator("[data-testid=bio-piece-preview]")).to_have_count(0)
 
-    def test_a_template_from_the_menu_comes_with_its_modules_as_from_the_build_tab(self):
-        page = self.page
-        self.open_physiology()
-        page.mouse.click(450, 200, button="right")
-        menu = page.locator(".p-contextmenu")
-        menu.get_by_text("Add Template", exact=True).hover()
-        menu.get_by_text("Cell", exact=True).click()
-        # A new module on each site that takes one, named for its site, as a drop from the Build tab adds.
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioCell")).to_contain_text("Cell")
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        expect(empty_piece(page, "cell")).to_have_count(0)
-
     def test_a_template_dropped_on_a_compartment_goes_in_it(self):
         page = self.page
         self.open_physiology()
@@ -993,29 +980,6 @@ class TestBioTemplates(unittest.TestCase):
         chooser.value.set_files(files=[{"name": "Heart.png", "mimeType": "image/png", "buffer": png_bytes()}])
         expect(image.locator("img")).to_have_attribute("src", re.compile(r"^data:image/png;base64,"))
         expect(image).not_to_have_attribute("data-skin", "heart")
-
-    def test_the_build_palette_places_a_template_and_adds_to_its_cell(self):
-        page = self.page
-        self.open_physiology()
-        pane = page.locator(f"{BIO} .vue-flow__pane")
-        box = pane.bounding_box()
-
-        # A template dragged from the palette, once opened, lands on the view.
-        page.locator("[data-testid=library-tab-build]").click()
-        template = page.locator("[data-testid=bio-palette-template]").filter(has_text="Epithelial cell")
-        template.drag_to(pane, target_position={"x": box["width"] * 0.35, "y": box["height"] * 0.3})
-        cell = piece(page, "cell")
-        expect(cell).to_be_visible()
-        page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
-
-        # A piece clicked, then a click on the cell, adds it there; the piece is let go.
-        zone = palette_piece(page, "zone")
-        zone.click()
-        expect(zone).to_have_attribute("aria-pressed", "true")
-        spot = cell.bounding_box()
-        page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] * 0.7)
-        expect(piece(page, "zone")).to_be_visible()
-        expect(zone).to_have_attribute("aria-pressed", "false")
 
     def open_physiology_with_template(self, name):
         """Open the app, switch to the physiological view and place a template's pieces from the pane's menu, each
@@ -1751,6 +1715,8 @@ class TestBioTemplates(unittest.TestCase):
         box = piece(page, "cell").bounding_box()
         page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.7)
         expect(empty_piece(page, "zone")).to_have_count(1)
+        # Placed, the piece is let go.
+        expect(palette_piece(page, "zone")).to_have_attribute("aria-pressed", "false")
         page.locator("[data-testid=library-tab-modules]").click()
 
     def zone_corner(self):
