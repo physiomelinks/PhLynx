@@ -21,47 +21,41 @@ from fixtures import (  # noqa: E402
     ADD_FEATURES_PROTOCOL,
     APP_READY_TIMEOUT,
     BIO,
-    BIO_NODE,
     CELLDL_GROUP,
     DIAGRAM_TIMEOUT,
-    DRAG_OVER_AND_DROP_JS,
     ENZYME,
     ENZYME_MODULE,
     FEATURES_SETTINGS,
-    LIBRARY_CARD,
     OPT_IN_TO_ISOLATION,
     POOL_FILES,
     PRODUCT,
     REACTIONS_MODULE,
     REACTIONS_PANEL,
-    READ_FLOW,
     RESULTS_STORE,
     RUN_ENDED,
     SIMULATOR_READY,
-    TOY_MATHS,
-    add_template,
     centre,
     ghost_handle,
     import_diagram,
     import_files,
+    import_sidecar,
     mock_ontology_services,
     node,
     open_app,
     open_editor,
     open_simulation_tab,
+    open_toy_editor,
+    open_toys_on_template,
     pick_path,
-    piece,
     place_from_group,
     place_module,
-    placed_ids,
+    place_toys,
     plot_variable,
     set_element_field,
     simulate_whole_model,
     toy,
-    toy_names,
     wait_for_diagram,
-    wait_for_new_module,
-    wait_until_still,
+    wait_for_viewport,
 )
 
 IMAGES = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "docs", "assets", "images"))
@@ -90,7 +84,7 @@ def read_workspace():
 def open_workspace(page, unconnected=False):
     page.goto(BASE_URL + f"?open=workspace_json#{read_workspace()}", wait_until="commit")
     expect(page.locator(".vue-flow__node")).to_have_count(3, timeout=APP_READY_TIMEOUT)
-    wait_until_still(page, ".vue-flow__transformationpane")
+    wait_for_viewport(page)
     if unconnected:
         # Deleting a connection turns its handles back into ghosts, as when the instances were first placed.
         edges = page.locator(".vue-flow__edge")
@@ -571,7 +565,7 @@ def annotations_tab(page):
     open_app(page)
     import_files(page, "CellML File", [toy(name) for name in POOL_FILES])
     place_module(page, "pool")
-    wait_until_still(page, ".vue-flow__transformationpane")
+    wait_for_viewport(page)
     dismiss_toasts(page)
     page.locator(".vue-flow__node").first.dblclick()
     dialog = page.get_by_test_id("instance-editor")
@@ -591,70 +585,15 @@ def annotations_tab(page):
     save(dialog, "annotations-tab")
 
 
-def drop_toy_module(page, name, point):
-    """Drag the named toy module from the library onto a screen point of the physiology view."""
-    card = page.locator(LIBRARY_CARD).filter(has_text=f"{name}:default").first
-    if not card.is_visible():
-        page.locator(".mlc__group-header").filter(has_text=re.compile(re.escape(name), re.IGNORECASE)).first.click()
-    expect(card).to_be_visible()
-    transfer = page.evaluate_handle("() => new DataTransfer()")
-    card.dispatch_event("dragstart", {"dataTransfer": transfer})
-    page.evaluate(DRAG_OVER_AND_DROP_JS, [point[0], point[1], transfer])
-    card.dispatch_event("dragend", {"dataTransfer": transfer})
-
-
-def open_toy_editor(page, toy_name):
-    """Open the Instance Editor of the placed instance standing for a toy instance (outside, porter_in, ...)."""
-    flow = page.evaluate(READ_FLOW)
-    names = toy_names(flow)
-    node_id = next(n["id"] for n in flow["nodes"] if names[n["name"]] == toy_name)
-    page.locator(f'{BIO_NODE}[data-id="{node_id}"]').dispatch_event("dblclick")
-    dialog = page.get_by_test_id("instance-editor")
-    expect(dialog.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
-    return dialog
-
-
-def import_toy_sidecar(page, toy_name, sidecar):
-    """Import a module's sidecar on one of its instances' Annotations tab, and save it."""
-    dialog = open_toy_editor(page, toy_name)
-    dialog.get_by_role("tab", name=re.compile(r"Annotations \(")).click()
-    dialog.locator("[data-test=import-file]").set_input_files(toy(sidecar))
-    confirm = page.locator(".p-confirmdialog").filter(has_text="Import annotations")
-    confirm.get_by_role("button", name="Import", exact=True).click()
-    expect(dialog.get_by_role("tab", name=re.compile(r"Annotations \("))).not_to_have_text(re.compile(r"\(0/"))
-    dialog.get_by_role("button", name="Save", exact=True).click()
-    expect(dialog).to_be_hidden(timeout=30000)
-
-
 def place_toy_on_epithelial_cell(page):
     """Load the synthetic toy maths and place them on an epithelial cell's pieces, then annotate them."""
-    open_app(page)
-    import_files(page, "CellML File", [toy(name) for name in TOY_MATHS])
-    page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-    expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-    add_template(page, "Epithelial cell")
-    expect(piece(page, "cell")).to_be_visible()
-    page.keyboard.press("Escape")
-    page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
+    open_toys_on_template(page, "Epithelial cell")
     page.wait_for_timeout(400)
     # Pools in the apical and basolateral fluids, porters on the apical and basolateral membranes.
-    cell = piece(page, "cell").bounding_box()
-    lumen = piece(page, "apical-fluid").bounding_box()
-    interstitium = piece(page, "basolateral-fluid").bounding_box()
-    drops = [
-        ("pool", (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3)),
-        ("pool", (interstitium["x"] + 20, interstitium["y"] + interstitium["height"] * 2 / 3)),
-        ("porter", (cell["x"] + cell["width"] / 2, cell["y"])),
-        ("porter", (cell["x"] + cell["width"] / 2, cell["y"] + cell["height"])),
-    ]
-    # A drop on a compartment or membrane replaces the module the template gave it, so wait for a new one, not a count.
-    for module, point in drops:
-        before = set(placed_ids(page))
-        drop_toy_module(page, module, point)
-        wait_for_new_module(page, before)
-    import_toy_sidecar(page, "outside", "pool.ttl")
-    import_toy_sidecar(page, "porter_in", "porter.ttl")
-    wait_until_still(page, ".vue-flow__transformationpane")
+    place_toys(page)
+    import_sidecar(page, "outside", "pool.ttl")
+    import_sidecar(page, "porter_in", "porter.ttl")
+    wait_for_viewport(page)
     dismiss_toasts(page)
 
 

@@ -7,13 +7,13 @@ try:
     from .config import HEADLESS_MODE
     from .fixtures import (
         CHAIN_NODES, DROP_CELLML_JS, centre, ghost_handle, node, open_app, open_chain, read_synthetic,
-        undo_with_key, use_default_timeouts, wait_until_still,
+        undo_with_key, use_default_timeouts, wait_for_viewport,
     )
 except ImportError:
     from config import HEADLESS_MODE
     from fixtures import (
         CHAIN_NODES, DROP_CELLML_JS, centre, ghost_handle, node, open_app, open_chain, read_synthetic,
-        undo_with_key, use_default_timeouts, wait_until_still,
+        undo_with_key, use_default_timeouts, wait_for_viewport,
     )
 
 
@@ -63,7 +63,7 @@ def wait_for_transform_change(page, before, key):
 
 def settled_transform(page):
     """The viewport transform once it has held still (pan, zoom and fit animations done)."""
-    wait_until_still(page, VIEWPORT)
+    wait_for_viewport(page)
     return transform(page)
 
 

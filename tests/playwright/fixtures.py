@@ -142,25 +142,31 @@ def open_chain(page, isolated=False):
     expect(page.locator(".vue-flow__edge")).to_have_count(2)
 
 
-# Whether everything the canvases draw has held its place for several frames: a fit, drag or layout is done.
+# Whether everything the canvases draw has held its place for some frames: a fit, drag or layout is done.
 # Counted in frames rather than time, so a busy runner, which draws fewer of them, waits longer.
-STILL_JS = """(selector) => {
+STILL_JS = """([selector, frames]) => {
     const now = [...document.querySelectorAll(selector)].map((el) => {
         const r = el.getBoundingClientRect()
         return [r.x, r.y, r.width, r.height].map((v) => v.toFixed(1)).join()
     }).join('|')
     const last = window.__stillWatch
     window.__stillWatch = { now, frames: last && last.now === now ? last.frames + 1 : 0 }
-    return window.__stillWatch.frames >= 10
+    return window.__stillWatch.frames >= frames
 }"""
 CANVAS_PARTS = ".vue-flow__transformationpane, .vue-flow__node, [data-testid^=bio-], [data-species]"
 
 
-def wait_until_still(page, selector=CANVAS_PARTS):
-    """Waits for what the selector picks, the canvases by default, to stop moving, in place of a fixed pause before
-    measuring them."""
+def wait_until_still(page, selector=CANVAS_PARTS, frames=10):
+    """Waits for what the selector picks, the canvases by default, to stop moving for some frames, in place of a fixed
+    pause before measuring them."""
     page.evaluate("delete window.__stillWatch")
-    page.wait_for_function(STILL_JS, arg=selector, polling="raf")
+    page.wait_for_function(STILL_JS, arg=[selector, frames], polling="raf")
+
+
+def wait_for_viewport(page):
+    """Waits for the diagram canvas's pan and zoom to hold still for 25 frames, about 0.4 s: a workspace's first fit
+    view can start a while after its nodes are drawn."""
+    wait_until_still(page, ".vue-flow__transformationpane", frames=25)
 
 
 def node(page, name):
