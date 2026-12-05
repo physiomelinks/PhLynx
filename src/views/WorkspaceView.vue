@@ -804,7 +804,7 @@ import {
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parseParameters } from '../utils/import'
-import { applyParameterValues, applyParametersToNodes, globalParameters, skippedParametersMessage } from '../utils/parameters'
+import { applyParameterValues, applyParametersToNodes, loadGlobalParameters, skippedParametersMessage } from '../utils/parameters'
 import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
@@ -1425,27 +1425,22 @@ async function notifyParametersReport(results) {
 
 const loadParameterRows = async (content, filename, { notify: shouldNotify = true, trackEvents = true } = {}) => {
   try {
-    const variableCatalogue = new Set(nodes.value.flatMap((node) => node.data.variables.map((v) => v.name.trim())))
-
+    const rows = Array.from(content)
     // A loaded value never changes a row's type; a computed row's value isn't applied.
-    const { variablesById, updated: totalLocal, skipped } = applyParametersToNodes(nodes.value, Array.from(content))
+    const { variablesById, updated: totalLocal, skipped } = applyParametersToNodes(nodes.value, rows)
     for (const node of nodes.value) {
       if (variablesById.has(node.id)) node.data.variables = variablesById.get(node.id)
     }
 
-    const globalConstants = globalParameters(Array.from(content), variableCatalogue)
+    const globals = loadGlobalParameters(nodes.value, rows, libraryStore)
+    skipped.push(...globals.skipped)
 
-    globalConstants.forEach((p) => {
-      libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
-    })
-
-    const totalGlobal = globalConstants.length
-
-    const totalUpdated = totalLocal + totalGlobal
+    const totalUpdated = totalLocal + globals.updated
 
     // Told even when a batch load quiets its other messages, as these values are dropped.
     if (skipped.length) {
-      notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skipped) })
+      const report = skipped.some((row) => row.unitMismatch) ? notify.error : notify.warning
+      report({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skipped) })
     }
 
     if (shouldNotify && totalUpdated > 0) {
