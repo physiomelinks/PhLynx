@@ -7,66 +7,73 @@
     :style="{ width: '800px' }"
     :appendTo="'body'"
   >
-    <TabView v-if="moduleData" v-model:activeIndex="activeTabIndex" class="w-full">
-      <TabPanel header="Variables & Units">
-        <DataTable :value="moduleData?.variables" :scrollable="true" scrollHeight="400px" stripedRows>
-          <Column field="name" header="Name" style="width: 180px" />
-          <Column field="units" header="Units" style="width: 150px" />
-          <Column field="access" header="Accessibility" />
-          <Column header="Type">
-            <template #body="slotProps">
-              <Tag>{{ slotProps.data.type }}</Tag>
-            </template>
-          </Column>
-        </DataTable>
-      </TabPanel>
+    <Tabs v-if="moduleData" v-model:value="activeTab" class="w-full">
+      <TabList>
+        <Tab value="variables">Variables &amp; Units</Tab>
+        <Tab value="ports">Ports</Tab>
+        <Tab v-if="moduleData.parameters" value="parameters">Parameters: {{ moduleData.parameters.ref }}</Tab>
+      </TabList>
+      <TabPanels>
+        <TabPanel value="variables">
+          <DataTable :value="moduleData?.variables" :scrollable="true" scrollHeight="400px" stripedRows>
+            <Column field="name" header="Name" style="width: 180px" />
+            <Column field="units" header="Units" style="width: 150px" />
+            <Column field="access" header="Accessibility" />
+            <Column header="Type">
+              <template #body="slotProps">
+                <Tag>{{ slotProps.data.type }}</Tag>
+              </template>
+            </Column>
+          </DataTable>
+        </TabPanel>
 
-      <TabPanel header="Ports">
-        <DataTable
-          :value="moduleData?.ports"
-          :scrollable="true"
-          scrollHeight="400px"
-          stripedRows
-          :sortField="'access'"
-          :sortOrder="1"
-        >
-          <Column field="portType" header="Type" style="width: 200px" sortable>
-            <template #body="slotProps">
-              <strong>{{ slotProps.data.portType }}</strong>
-            </template>
-          </Column>
+        <TabPanel value="ports">
+          <DataTable
+            :value="moduleData?.ports"
+            :scrollable="true"
+            scrollHeight="400px"
+            stripedRows
+            :sortField="'access'"
+            :sortOrder="1"
+          >
+            <Column field="portType" header="Type" style="width: 200px" sortable>
+              <template #body="slotProps">
+                <strong>{{ slotProps.data.portType }}</strong>
+              </template>
+            </Column>
 
-          <Column field="variables" header="Port Variable(s)">
-            <template #body="slotProps">
-              <div v-if="slotProps.data.variables && slotProps.data.variables.length" class="flex flex-wrap gap-1">
-                <MultiportChip v-for="v in slotProps.data.variables" :key="v" :port="slotProps.data" :name="v" />
-              </div>
-              <span v-else class="text-slate-500">-</span>
-            </template>
-          </Column>
+            <Column field="variables" header="Port Variable(s)">
+              <template #body="slotProps">
+                <div v-if="slotProps.data.variables && slotProps.data.variables.length" class="flex flex-wrap gap-1">
+                  <MultiportChip v-for="v in slotProps.data.variables" :key="v" :port="slotProps.data" :name="v" />
+                </div>
+                <span v-else class="text-slate-500">-</span>
+              </template>
+            </Column>
 
-        </DataTable>
-      </TabPanel>
+          </DataTable>
+        </TabPanel>
 
-      <TabPanel v-if="moduleData.parameters" :header="`Parameters: ${moduleData.parameters.ref}`">
-        <p class="preview-source">From {{ moduleData.parameters.file }}</p>
-        <DataTable :value="moduleData.parameters.rows" :scrollable="true" scrollHeight="400px" stripedRows>
-          <Column field="name" header="Name" style="width: 180px" />
-          <Column header="Value" style="width: 160px">
-            <template #body="slotProps">
-              <span v-if="slotProps.data.value !== null">{{ slotProps.data.value }}</span>
-              <span v-else class="preview-missing">needs a value</span>
-            </template>
-          </Column>
-          <Column field="units" header="Units" style="width: 150px" />
-          <Column header="Kind">
-            <template #body="slotProps">
-              <Tag :severity="slotProps.data.kind === 'global' ? 'info' : 'secondary'">{{ slotProps.data.kind }}</Tag>
-            </template>
-          </Column>
-        </DataTable>
-      </TabPanel>
-    </TabView>
+        <TabPanel v-if="moduleData.parameters" value="parameters">
+          <p class="preview-source">From {{ moduleData.parameters.file }}</p>
+          <DataTable :value="moduleData.parameters.rows" :scrollable="true" scrollHeight="400px" stripedRows>
+            <Column field="name" header="Name" style="width: 180px" />
+            <Column header="Value" style="width: 160px">
+              <template #body="slotProps">
+                <span v-if="slotProps.data.value !== null">{{ slotProps.data.value }}</span>
+                <span v-else class="preview-missing">needs a value</span>
+              </template>
+            </Column>
+            <Column field="units" header="Units" style="width: 150px" />
+            <Column header="Kind">
+              <template #body="slotProps">
+                <Tag :severity="slotProps.data.kind === 'global' ? 'info' : 'secondary'">{{ slotProps.data.kind }}</Tag>
+              </template>
+            </Column>
+          </DataTable>
+        </TabPanel>
+      </TabPanels>
+    </Tabs>
 
     <template #footer>
       <Button label="Close" severity="secondary" text @click="visible = false" />
@@ -80,8 +87,11 @@ import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
 import TabPanel from 'primevue/tabpanel'
-import TabView from 'primevue/tabview'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
 import Tag from 'primevue/tag'
 import MultiportChip from './MultiportChip.vue'
 import { moduleRefLabel } from '../utils/namespaces'
@@ -92,11 +102,11 @@ defineProps({
   moduleData: Object, // { moduleRef, variables, ports, parameters: {ref, file, rows}|null }
 })
 
-const activeTabIndex = ref(0)
+const activeTab = ref('variables')
 
 watch(visible, (newVal) => {
   if (newVal) {
-    activeTabIndex.value = 0
+    activeTab.value = 'variables'
   }
 })
 </script>

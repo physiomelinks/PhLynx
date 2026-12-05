@@ -130,9 +130,9 @@
           No variables match the current filters.
         </div>
 
-        <Accordion v-else :multiple="true" v-model:activeIndex="activePanels" class="node-accordion">
-          <AccordionTab v-for="(group, index) in groupedVisibleRows" :key="group.nodeName">
-            <template #header>
+        <Accordion v-else :multiple="true" v-model:value="activePanels" class="node-accordion">
+          <AccordionPanel v-for="(group, index) in groupedVisibleRows" :key="group.nodeName" :value="index">
+            <AccordionHeader>
               <div class="accordion-header-content">
                 <div class="node-title-group">
                   <i
@@ -148,50 +148,53 @@
                   </span>
                 </div>
               </div>
-            </template>
+              <!-- The chevron in the header is the dialog's own; an empty slot would bring PrimeVue's back -->
+              <template #toggleicon><span /></template>
+            </AccordionHeader>
+            <AccordionContent>
+              <DataTable
+                :value="group.rows"
+                dataKey="key"
+                size="small"
+                rowHover
+                :rowClass="(data) => ({ 'row-selected': data.selected })"
+                class="vars-datatable"
+              >
+                <Column style="width: 44px">
+                  <template #header>
+                    <Checkbox
+                      :modelValue="isGroupAllSelected(group.rows)"
+                      binary
+                      @update:modelValue="(val) => toggleGroupSelection(group.rows, val)"
+                    />
+                  </template>
+                  <template #body="{ data }">
+                    <Checkbox v-model="data.selected" binary />
+                  </template>
+                </Column>
 
-            <DataTable
-              :value="group.rows"
-              dataKey="key"
-              size="small"
-              rowHover
-              :rowClass="(data) => ({ 'row-selected': data.selected })"
-              class="vars-datatable"
-            >
-              <Column style="width: 44px">
-                <template #header>
-                  <Checkbox
-                    :modelValue="isGroupAllSelected(group.rows)"
-                    binary
-                    @update:modelValue="(val) => toggleGroupSelection(group.rows, val)"
-                  />
-                </template>
-                <template #body="{ data }">
-                  <Checkbox v-model="data.selected" binary />
-                </template>
-              </Column>
-
-              <Column field="variableName" header="Variable" sortable></Column>
-              <Column field="units" header="Units" style="width: 90px">
-                <template #body="{ data }">
-                  {{ data.units || '-' }}
-                </template>
-              </Column>
-              <Column header="Sign" style="width: 64px">
-                <template #body="{ data }">
-                  <Button
-                    :icon="data.sign === -1 ? 'pi pi-minus' : 'pi pi-plus'"
-                    text
-                    rounded
-                    size="small"
-                    :severity="data.sign === -1 ? 'danger' : 'success'"
-                    v-tooltip.top="data.sign === -1 ? 'Subtracted from total' : 'Added to total'"
-                    @click="toggleSign(data)"
-                  />
-                </template>
-              </Column>
-            </DataTable>
-          </AccordionTab>
+                <Column field="variableName" header="Variable" sortable></Column>
+                <Column field="units" header="Units" style="width: 90px">
+                  <template #body="{ data }">
+                    {{ data.units || '-' }}
+                  </template>
+                </Column>
+                <Column header="Sign" style="width: 64px">
+                  <template #body="{ data }">
+                    <Button
+                      :icon="data.sign === -1 ? 'pi pi-minus' : 'pi pi-plus'"
+                      text
+                      rounded
+                      size="small"
+                      :severity="data.sign === -1 ? 'danger' : 'success'"
+                      v-tooltip.top="data.sign === -1 ? 'Subtracted from total' : 'Added to total'"
+                      @click="toggleSign(data)"
+                    />
+                  </template>
+                </Column>
+              </DataTable>
+            </AccordionContent>
+          </AccordionPanel>
         </Accordion>
       </section>
     </div>
@@ -216,7 +219,9 @@ import { computed, ref, watch } from 'vue'
 import { sanitiseName, uniqueName } from '../../utils/identifiers'
 
 import Accordion from 'primevue/accordion'
-import AccordionTab from 'primevue/accordiontab'
+import AccordionContent from 'primevue/accordioncontent'
+import AccordionHeader from 'primevue/accordionheader'
+import AccordionPanel from 'primevue/accordionpanel'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
