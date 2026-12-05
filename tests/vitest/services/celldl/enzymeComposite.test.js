@@ -21,6 +21,7 @@ import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
 import { BASELINE_SIMULATION_SETTINGS } from '../../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
+import { withHappyDom } from '../../helpers/happyDom.js'
 
 // libOpenCOR gives Node a global Worker, which the library store would start the math worker with; analyse inline.
 // libOpenCOR's node build defines a Worker that can't load the libCellML worker, so its operations run here.
@@ -42,19 +43,6 @@ const DIAGRAMS = [
   { file: 'enzyme_composite_direct.celldl', drawn: 'bonded straight to composite stores' },
   { file: 'enzyme_canonical.celldl', drawn: 'with a 0-junction beside each store' },
 ]
-
-/** Runs `run` with happy-dom's DOMParser, XMLSerializer and Node in place of xmldom's. */
-async function withHappyDom(run) {
-  const window = new Window()
-  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
-  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
-  try {
-    return await run()
-  } finally {
-    Object.assign(globalThis, saved)
-    await window.happyDOM.close()
-  }
-}
 
 describe('an enzyme reaction', () => {
   let libcellml

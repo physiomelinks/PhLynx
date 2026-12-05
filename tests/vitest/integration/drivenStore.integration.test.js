@@ -21,6 +21,7 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { generateFlattenedModel, processCellMLData } from '../../../src/utils/cellml.js'
 import { BASELINE_SIMULATION_SETTINGS } from '../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { withHappyDom } from '../helpers/happyDom.js'
 
 // libOpenCOR gives Node a global Worker, which the library store would start the math worker with; analyse inline.
 // libOpenCOR's node build defines a Worker that can't load the libCellML worker, so its operations run here.
@@ -51,19 +52,6 @@ const sourceMath = (units) => `<model xmlns="http://www.cellml.org/cellml/2.0#" 
     </math>
   </component>
 </model>`
-
-/** Runs `run` with happy-dom's DOMParser, XMLSerializer and Node in place of xmldom's. */
-async function withHappyDom(run) {
-  const window = new Window()
-  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
-  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
-  try {
-    return await run()
-  } finally {
-    Object.assign(globalThis, saved)
-    await window.happyDOM.close()
-  }
-}
 
 const port = (variable) => ({ portType: 'general_ports', label: 'link', variables: [variable], multiportType: 'None' })
 

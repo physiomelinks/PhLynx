@@ -21,6 +21,7 @@ import { reconcileRows } from '../../../../src/services/math/reconcileRows.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
+import { withHappyDom } from '../../helpers/happyDom.js'
 
 globalThis.DOMParser ??= DOMParser
 globalThis.XMLSerializer ??= XMLSerializer
@@ -29,19 +30,6 @@ const fixture = (name) => fs.readFileSync(path.resolve(__dirname, '../../fixture
 const RC = fixture('rc.celldl')
 const ONE_REACTION = fs.readFileSync(path.resolve(__dirname, '../../../resources/celldl/one_reaction.celldl'), 'utf8')
 const DOCUMENT_URI = mintDocumentUri('rc.cellml:rc')
-
-/** Runs `run` with happy-dom's DOMParser, XMLSerializer and Node in place of xmldom's. */
-async function withHappyDom(run) {
-  const window = new Window()
-  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
-  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
-  try {
-    return await run()
-  } finally {
-    Object.assign(globalThis, saved)
-    await window.happyDOM.close()
-  }
-}
 
 /** The fixture with absolute IRIs in `document`, as a file from another tool may have. */
 const withAbsoluteIris = (celldl, document) =>

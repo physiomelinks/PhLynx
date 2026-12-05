@@ -18,24 +18,12 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../src/utils/cellml.js'
 import { notify } from '../../../src/utils/notify'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { withHappyDom } from '../helpers/happyDom.js'
 
 globalThis.DOMParser ??= DOMParser
 globalThis.XMLSerializer ??= XMLSerializer
 
 const fixture = (name) => fs.readFileSync(path.resolve(__dirname, '../fixtures/celldl', name), 'utf8')
-
-/** Runs `run` with happy-dom's DOMParser, XMLSerializer and Node, which flattening needs. */
-async function withHappyDom(run) {
-  const window = new Window()
-  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
-  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
-  try {
-    return await run()
-  } finally {
-    Object.assign(globalThis, saved)
-    await window.happyDOM.close()
-  }
-}
 
 /** The library's state, to check an import added nothing. */
 const librarySnapshot = (store) => ({

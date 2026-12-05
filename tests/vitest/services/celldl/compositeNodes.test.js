@@ -21,6 +21,7 @@ import { analyzeMathXml } from '../../../../src/services/math/analyzeMath.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
+import { withHappyDom } from '../../helpers/happyDom.js'
 
 globalThis.DOMParser ??= DOMParser
 globalThis.XMLSerializer ??= XMLSerializer
@@ -42,19 +43,6 @@ const DIAGRAMS = [
     variables: ['q_A_cell', 'q_B_cell', 'kappa_Rx_r_cell'],
   },
 ]
-
-/** Runs `run` with happy-dom's DOMParser, XMLSerializer and Node in place of xmldom's. */
-async function withHappyDom(run) {
-  const window = new Window()
-  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
-  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
-  try {
-    return await run()
-  } finally {
-    Object.assign(globalThis, saved)
-    await window.happyDOM.close()
-  }
-}
 
 /** A worker in this thread: bg2cellml's own message handler, with Node's libCellML and oxigraph. */
 function inThreadWorker() {

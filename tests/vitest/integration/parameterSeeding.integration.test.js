@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { patchUnderscoreTagSelectors } from '../helpers/happyDom.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { readParameterResource } from '../helpers/resources.js'
 
 // The canvas, stubbed: createInstanceNode hands its node to addNodes.
 const canvas = vi.hoisted(() => ({ addNodes: vi.fn() }))
@@ -32,8 +30,6 @@ const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
 const { processCellMLData } = await import('../../../src/utils/cellml.js')
 const { parseParametersJson } = await import('../../../src/utils/parameters/parse.js')
 
-const resourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../resources/parameters')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
 
 describe('enterocyte parameter seeding', () => {
   let restoreSelectors
@@ -54,14 +50,14 @@ describe('enterocyte parameter seeding', () => {
   async function loadNkaFolder() {
     const library = useLibraryStore()
     const deps = { nodes: ref([]), recordEdit: async ({ apply }) => apply(), confirm: vi.fn(), choose: vi.fn() }
-    const file = await parseParametersJson(readResource('NKA_parameters.json'), 'NKA_parameters.json')
+    const file = await parseParametersJson(readParameterResource('NKA_parameters.json'), 'NKA_parameters.json')
     await useParametersImport(deps).importParameterFile(file, 'NKA_parameters.json', { record: false })
 
-    const processed = processCellMLData(await prepareCellmlImport(readResource('NKA.cellml'), 'NKA.cellml'))
+    const processed = processCellMLData(await prepareCellmlImport(readParameterResource('NKA.cellml'), 'NKA.cellml'))
     expect(processed.type).toBe('success')
     library.addMathFile('NKA.cellml', processed.components)
     library.addUnitsFile({ componentFile: 'NKA.cellml', model: processed.units.model })
-    library.addConfigFile('NKA_NKA_modules_config.json', JSON.parse(readResource('NKA_NKA_modules_config.json')))
+    library.addConfigFile('NKA_NKA_modules_config.json', JSON.parse(readParameterResource('NKA_NKA_modules_config.json')))
     return { library, file }
   }
 

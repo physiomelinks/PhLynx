@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-
 import Papa from 'papaparse'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,12 +8,12 @@ import { generateFlattenedModel, processCellMLData } from '../../../src/utils/ce
 import { resolvePortCouplings } from '../../../src/utils/edges.js'
 import { applyParametersToNodes } from '../../../src/utils/parameters/applyValues.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { readResource } from '../helpers/resources.js'
 
 // A loaded parameter value never changes a row's type, so a connected boundary condition's value stays a fallback
 // the connection overrides (as in circulatory_autogen); otherwise libcellml finds two initial values in one
 // connected set. diffusion_volume files from physiomelinks/circulatory-autogen-modules, via #604.
-const resourceDir = path.resolve(process.cwd(), 'tests/resources/module_library')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
+const readLibraryResource = (name) => readResource('module_library', name)
 const VOLUME = 'tissue_diffusion_volume'
 const FACE = 'tissue_diffusion_face'
 
@@ -24,17 +21,17 @@ let libcellml
 
 function loadLibrary(store) {
   for (const file of ['diffusion_volume_units.cellml', 'diffusion_volume_modules.cellml']) {
-    const result = processCellMLData(readResource(file))
+    const result = processCellMLData(readLibraryResource(file))
     expect(result.type).toBe('success')
     if (result.components?.length) store.addMathFile(file, result.components)
     if (result.units.count > 0) store.addUnitsFile({ componentFile: file, model: result.units.model })
   }
-  store.addConfigFile('diffusion_volume_modules_config.json', JSON.parse(readResource('diffusion_volume_modules_config.json')))
+  store.addConfigFile('diffusion_volume_modules_config.json', JSON.parse(readLibraryResource('diffusion_volume_modules_config.json')))
 }
 
 /** The library's parameters file, one row per instance (`<variable>_<instance>`); globals go to the store. */
 function loadParameters(store, nodes, moduleTypes) {
-  const { data } = Papa.parse(readResource('diffusion_volume_parameters.csv'), { header: true, skipEmptyLines: true })
+  const { data } = Papa.parse(readLibraryResource('diffusion_volume_parameters.csv'), { header: true, skipEmptyLines: true })
   const rows = []
   for (const row of data) {
     if (row.vessel_type === 'global') {
