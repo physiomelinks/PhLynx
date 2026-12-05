@@ -1,6 +1,7 @@
 <template>
   <!-- One root, so the class the workspace gives it (its place over the diagram) lands -->
   <div
+    data-testid="bio-flow"
     :class="['bio-flow-root', { 'bio-flow-root--dragging': draggingId, 'bio-flow-root--placing': armedTile }]"
     @click.capture="onArmedClick"
     @pointermove="onArmedMove"

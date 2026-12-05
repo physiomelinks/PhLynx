@@ -2,6 +2,7 @@
   <Dialog
     v-model:visible="visible"
     class="macro-dialog"
+    data-testid="macro-builder-dialog"
     :modal="true"
     :draggable="false"
     :closable="true"
@@ -74,7 +75,7 @@
 
     <template #footer>
       <div class="config-panel">
-        <label class="repeat-count-control">
+        <label class="repeat-count-control" data-testid="macro-repeat-count">
           <span>Repeat Count</span>
           <InputNumber v-model="multiplier" :min="1" :showButtons="true" />
         </label>

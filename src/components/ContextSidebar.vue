@@ -3,6 +3,7 @@
     v-model:collapsed="isCollapsed"
     side="right"
     class="context-panel"
+    data-testid="context-panel"
     :title="activeTab.label"
     subject="context panel"
     :initial-width="initialWidth"
@@ -31,6 +32,7 @@
           :value="tab.id"
           :tabindex="tab.id === activeTabId ? 0 : -1"
           :aria-label="tab.label"
+          :data-testid="`context-tab-${tab.id}`"
           v-hint.left="tab.label"
           @click="activeTabId = tab.id"
         >

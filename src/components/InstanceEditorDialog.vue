@@ -7,6 +7,7 @@
     :draggable="false"
     :style="{ width: '95vw', maxWidth: '1680px', height: '90vh', maxHeight: '960px' }"
     class="module-editor-dialog"
+    data-testid="instance-editor"
     :pt="DIALOG_PT"
     @update:visible="onDialogVisibleChange"
   >
@@ -63,7 +64,7 @@
       :inert="isScreenTooSmall"
     >
       <!-- LEFT COLUMN: CellML Text, Math Editor or a format's own editor -->
-      <div class="pane left-pane" :style="leftPaneStyle">
+      <div class="pane left-pane" :style="leftPaneStyle" data-testid="instance-editor-left-pane">
         <Tabs :key="editorTabsKey" :value="editorKind" class="editor-tabs" @update:value="switchEditor">
           <TabList>
             <template v-for="option in editorOptions" :key="option.value">
@@ -168,7 +169,7 @@
       </div>
 
       <!-- RIGHT COLUMN: Parameter & Port Tabs -->
-      <div class="pane right-pane" :class="{ 'right-pane--collapsed': rightCollapsed }">
+      <div class="pane right-pane" :class="{ 'right-pane--collapsed': rightCollapsed }" data-testid="instance-editor-right-pane">
         <button
           v-if="rightCollapsed"
           type="button"

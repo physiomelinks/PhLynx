@@ -1,6 +1,7 @@
 <template>
   <Dialog
     :visible="true"
+    data-testid="ghost-setup-dialog"
     modal
     header="Configure Ghost Node"
     :style="{ width: '400px' }"

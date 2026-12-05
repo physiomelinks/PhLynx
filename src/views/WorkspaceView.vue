@@ -1,6 +1,6 @@
 <template>
   <div class="app-layout-container">
-    <header class="app-header">
+    <header class="app-header" data-testid="app-toolbar">
       <div class="file-uploads">
         <div class="file-io-buttons">
           <!-- Hidden File Input for Workspace Load -->
@@ -120,6 +120,7 @@
             variant="text"
             severity="info"
             aria-label="Open macro builder"
+            data-testid="toolbar-macro-builder"
             v-hint.bottom="'Open macro builder'"
             @click="onOpenMacroBuilderDialog"
           />
@@ -157,6 +158,7 @@
           <!-- Import Dropdown / SplitButton -->
           <SplitButton
             v-if="appSettings.toolbarImport"
+            data-testid="toolbar-import"
             text
             size="small"
             :model="importMenuItems"

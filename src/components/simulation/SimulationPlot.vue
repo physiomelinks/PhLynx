@@ -1,5 +1,5 @@
 <template>
-  <figure class="simulation-plot" :class="{ 'is-fill': fill }">
+  <figure class="simulation-plot" :class="{ 'is-fill': fill }" data-testid="simulation-plot">
     <figcaption class="plot-head">
       <span class="plot-title">
         <template v-if="titleParts">

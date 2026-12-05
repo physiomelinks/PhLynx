@@ -1,6 +1,7 @@
 <template>
   <Dialog
     :visible="modelValue"
+    data-testid="import-dialog"
     :header="config.title || 'Import File'"
     :style="{ width: '500px' }"
     modal

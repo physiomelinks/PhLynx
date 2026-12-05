@@ -9,12 +9,13 @@
     </Message>
     <!-- Hidden while opening, or after failing to, as the editor still shows the last module's diagram. -->
     <div ref="slotRef" class="celldl-pane-slot" :class="{ 'is-hidden': isPending || host.error.value }"></div>
-    <div v-if="isLiveShown" class="celldl-live" :data-state="liveState">
+    <div v-if="isLiveShown" class="celldl-live" :data-state="liveState" data-testid="celldl-live">
       <span class="celldl-live-status" role="status" :title="liveTitle">
         <button
           v-if="issueList.length"
           type="button"
           class="celldl-live-issues"
+          data-testid="celldl-live-issues"
           aria-haspopup="dialog"
           :aria-expanded="!!issuePopover?.visible"
           @click="toggleIssueList"
@@ -64,7 +65,7 @@
       </div>
     </div>
     <Popover ref="issuePopover">
-      <ul class="celldl-issue-list" aria-label="Conversion issues">
+      <ul class="celldl-issue-list" aria-label="Conversion issues" data-testid="celldl-issue-list">
         <li v-for="(item, index) in issueList" :key="item.key" :data-severity="item.severity">
           <i
             :class="['pi', item.severity === 'error' ? 'pi-times-circle' : 'pi-exclamation-triangle']"

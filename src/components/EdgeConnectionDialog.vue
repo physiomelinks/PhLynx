@@ -1,6 +1,7 @@
 <template>
   <Dialog
     v-model:visible="visible"
+    data-testid="edge-connection-dialog"
     :style="{ width: '1200px', maxHeight: '92vh' }"
     :draggable="false"
     :closable="false"
@@ -64,7 +65,7 @@
           <div :style="{ height: canvasHeight + 'px', position: 'relative' }">
             <!-- Loading Overlay -->
             <Transition name="fade">
-              <div v-if="!isFlowReady" class="flow-loading-overlay">
+              <div v-if="!isFlowReady" class="flow-loading-overlay" data-testid="edge-connection-loading">
                 <i class="pi pi-spin pi-spinner loading-icon" />
                 <span>Initializing connections...</span>
               </div>

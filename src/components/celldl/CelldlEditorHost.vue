@@ -1,6 +1,6 @@
 <template>
   <Teleport :to="host.target.value ?? parking">
-    <div ref="rootRef" class="celldl-host">
+    <div ref="rootRef" class="celldl-host" data-testid="celldl-host">
       <CellDLEditor
         :element-info="host.annotations.value"
         :arrow-style="settings.arrowStyle"

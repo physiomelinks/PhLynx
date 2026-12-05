@@ -1,5 +1,5 @@
 <template>
-  <div ref="pageEl" class="simulation-view" @keydown.f9.prevent="canPlay && play()">
+  <div ref="pageEl" class="simulation-view" data-testid="simulation-view" @keydown.f9.prevent="canPlay && play()">
     <!-- Named for screen readers and focused on arrival; the global nav shows which page this is. -->
     <h1 ref="titleEl" class="visually-hidden" tabindex="-1">Simulation</h1>
     <!-- An action bar, as the workspace's: run and what it runs, track and the protocol, then the exports. -->

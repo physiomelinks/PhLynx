@@ -19,7 +19,7 @@
           </button>
         </template>
         <span v-else class="toolbar-label toolbar-label--ok"><i class="pi pi-check-circle"></i> Every element is named and valued</span>
-        <label class="unit-system" :title="unitSystemTitle">
+        <label class="unit-system" :title="unitSystemTitle" data-testid="celldl-unit-system">
           <span>Units</span>
           <Select
             :model-value="host.unitSystem.value"
