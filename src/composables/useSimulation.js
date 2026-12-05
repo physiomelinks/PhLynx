@@ -138,6 +138,72 @@ export function useSimulation() {
       : buildParameterOverrides(simulationSettingsStore.parameterScanConfig?.selections, store.sliderValues)
 
   /**
+   * Flattens a scope with slider values written in. libOpenCOR checks the model and reports its issues, so the
+   * flatten's own check is skipped.
+   *
+   * @param {ReturnType<typeof resolveScope>} scope
+   * @param {{rows: Map<string, number>, globals: Map<string, number>}} overrides - See selectRunOverrides.
+   * @returns {Promise<string>} The CellML.
+   */
+  const flattenScope = (scope, overrides) => {
+    const withOverrides = applyParameterOverrides(scope, libraryStore, overrides)
+    return buildScopedModelInBackground(withOverrides.scope, withOverrides.libraryStore, { check: false })
+  }
+
+  /**
+   * A newly flattened model's record, before it is mapped (see mapResults) and kept.
+   *
+   * @param {string[]|null} nodeIds - Its scope's nodes.
+   * @param {string} structure - What it was flattened from (see runStarted).
+   * @param {string} cellml
+   * @param {{rows: Map<string, number>, globals: Map<string, number>}} overrides - The slider values written in.
+   * @returns {Object}
+   */
+  const newSessionRecord = (nodeIds, structure, cellml, overrides) => ({
+    key: ++sessionCount,
+    scopeKey: JSON.stringify(nodeIds),
+    structure,
+    cellml,
+    flattenedWith: { rows: new Set(overrides.rows.keys()), globals: new Set(overrides.globals.keys()) },
+  })
+
+  /** Whether a run is going: one still flattening its model hasn't started yet, but will read it with the simulator. */
+  const isBusy = () => !!currentRun || store.status === 'running'
+
+  /** Why the simulator isn't there to run. */
+  const simulatorProblem = () => libopencor.reason ?? 'The simulator couldn’t load.'
+
+  /**
+   * Has the simulator read a model flattened for an export, and maps its variables back to the nodes. The worker keeps
+   * one model, and reading this one replaces the one kept, so the next run flattens afresh: forgotten before reading,
+   * so a run started meanwhile doesn't rerun a model the worker no longer has.
+   *
+   * @param {Object} simulator
+   * @param {ReturnType<typeof resolveScope>} scope
+   * @param {string} cellml
+   * @returns {Promise<{errors: string[]}|{described: Object, mapped: Object, variables: Map<string, {kind: string,
+   *   unit: string}>, voi: {name: string, unit: string}}>} variables: with their units, unlike the kept model's, for
+   *   the SED-ML's axes.
+   */
+  async function describeForExport(simulator, scope, cellml) {
+    const built = { key: ++sessionCount, cellml }
+    session = null
+    let described
+    try {
+      described = await simulator.describeModel({ cellml, key: built.key })
+    } catch (error) {
+      return { errors: [error.message] }
+    }
+    const mapped = await mapResults(built, scope, described)
+    return {
+      described,
+      mapped,
+      variables: new Map([...described.variables].map(([name, { kind, unit }]) => [name, { kind, unit }])),
+      voi: { name: described.voi?.name ?? '', unit: described.voi?.unit ?? '' },
+    }
+  }
+
+  /**
    * Simulates some nodes, or the whole model, and maps its results back to the nodes. When nothing but
    * slider values has changed since the model the simulator keeps was flattened, it reruns that model with
    * the new values; otherwise it checks the scope, flattens it with the sliders' values and runs it. With the
@@ -243,7 +309,7 @@ export function useSimulation() {
       const simulator = await whenLibOpenCORReady()
       if (token !== runToken) return
       if (!simulator) {
-        store.failRun('error', { message: libopencor.reason ?? 'The simulator couldn’t load.', issues: [] })
+        store.failRun('error', { message: simulatorProblem(), issues: [] })
         return
       }
 
@@ -281,17 +347,9 @@ export function useSimulation() {
         }
         mapped = kept
       } else {
-        const withOverrides = applyParameterOverrides(scope, libraryStore, overrides)
-        // libOpenCOR checks the model and reports its issues, so the flatten's own check is skipped.
-        const cellml = await buildScopedModelInBackground(withOverrides.scope, withOverrides.libraryStore, { check: false })
+        const cellml = await flattenScope(scope, overrides)
         if (token !== runToken) return
-        built = {
-          key: ++sessionCount,
-          scopeKey: JSON.stringify(nodeIds),
-          structure,
-          cellml,
-          flattenedWith: { rows: new Set(overrides.rows.keys()), globals: new Set(overrides.globals.keys()) },
-        }
+        built = newSessionRecord(nodeIds, structure, cellml, overrides)
         session = null
         if (isSweepRun) {
           // A sweep needs only the model's variables, to find the swept parameter in it, before it runs. Until it
@@ -361,8 +419,7 @@ export function useSimulation() {
     let settings = givenSettings
     let source = kept
     if (!source) {
-      const withOverrides = applyParameterOverrides(scope, libraryStore, overrides)
-      let cellml = await buildScopedModelInBackground(withOverrides.scope, withOverrides.libraryStore, { check: false })
+      let cellml = await flattenScope(scope, overrides)
       if (token !== runToken) return
       if (drivers.length) {
         const added = await addProtocolDriversInBackground({ cellml, drivers })
@@ -374,13 +431,7 @@ export function useSimulation() {
         }
         cellml = added.cellml
       }
-      const built = {
-        key: ++sessionCount,
-        scopeKey: JSON.stringify(nodeIds),
-        structure,
-        cellml,
-        flattenedWith: { rows: new Set(overrides.rows.keys()), globals: new Set(overrides.globals.keys()) },
-      }
+      const built = newSessionRecord(nodeIds, structure, cellml, overrides)
       session = null
       const described = await simulator.describeModel({ cellml, key: built.key })
       if (token !== runToken) return
@@ -450,20 +501,17 @@ export function useSimulation() {
    *   PhLynx can't plan the run. `settings` are the run's, with CVODE's step clamped for the drivers.
    */
   async function prepareProtocolExport({ nodeIds = store.scopeNodeIds } = {}) {
-    // A run still flattening its model hasn't started yet, but will read it with the simulator.
-    const busy = () => !!currentRun || store.status === 'running'
     const refusal = { errors: ['Wait for the run to finish, or stop it, before exporting the protocol.'] }
-    if (busy()) return refusal
+    if (isBusy()) return refusal
     const scope = resolveCurrentScope(nodeIds)
     const report = summariseScopeReport(checkScope(scope, libraryStore))
     const errors = [...report.errors, ...protocolStore.validation.errors]
     if (errors.length || !protocolStore.view) return { errors: errors.length ? errors : ['The workspace has no protocol to export.'] }
 
     const simulator = await whenLibOpenCORReady()
-    if (!simulator) return { errors: [libopencor.reason ?? 'The simulator couldn’t load.'] }
+    if (!simulator) return { errors: [simulatorProblem()] }
     // As runProtocolOn flattens it: the model as it is, without the sliders' values.
-    const withOverrides = applyParameterOverrides(scope, libraryStore, selectRunOverrides(true))
-    let cellml = await buildScopedModelInBackground(withOverrides.scope, withOverrides.libraryStore, { check: false })
+    let cellml = await flattenScope(scope, selectRunOverrides(true))
     const { drivers } = protocolStore
     if (drivers.length) {
       const added = await addProtocolDriversInBackground({ cellml, drivers })
@@ -474,19 +522,11 @@ export function useSimulation() {
     const clocked = await addProtocolClockInBackground({ cellml })
     if (clocked.errors.length) return { errors: clocked.errors }
     cellml = clocked.cellml
-    if (busy()) return refusal
+    if (isBusy()) return refusal
 
-    const built = { key: ++sessionCount, cellml }
-    // The worker keeps one model, and reading this one replaces the one kept, so the next run flattens afresh. Forgotten
-    // before reading, so a run started meanwhile doesn't rerun a model the worker no longer has.
-    session = null
-    let described
-    try {
-      described = await simulator.describeModel({ cellml, key: built.key })
-    } catch (error) {
-      return { errors: [error.message] }
-    }
-    const mapped = await mapResults(built, scope, described)
+    const read = await describeForExport(simulator, scope, cellml)
+    if (read.errors) return read
+    const { described, mapped, variables, voi } = read
     const settings = clampSolverSettings({ ...simulationSettingsStore.simulationSettings }, drivers)
     const prepared = prepareProtocolRun({ view: protocolStore.view, drivers, nodes: scope.nodes, mapping: mapped.mapping, variables: described.variables, settings })
     if (prepared.errors.length) return { errors: prepared.errors }
@@ -494,9 +534,8 @@ export function useSimulation() {
       errors: [],
       settings,
       mapping: mapped.mapping,
-      // With their units, unlike the kept model's, for the SED-ML's axes.
-      variables: new Map([...described.variables].map(([name, { kind, unit }]) => [name, { kind, unit }])),
-      voi: { name: described.voi?.name ?? '', unit: described.voi?.unit ?? '' },
+      variables,
+      voi,
       needsNlaSolver: !!described.needsNlaSolver,
       // What the SED-ML runs: PhLynx's plan, on the model with its drivers and clock written in.
       sedml: { cellml, plan: prepared.plan, targets: prepared.targets, inputs: prepared.inputs },
@@ -516,36 +555,27 @@ export function useSimulation() {
    *   can't be flattened or read.
    */
   async function prepareRunExport({ nodeIds = store.scopeNodeIds } = {}) {
-    const busy = () => !!currentRun || store.status === 'running'
     const refusal = { errors: ['Wait for the run to finish, or stop it, before exporting it.'] }
-    if (busy()) return refusal
+    if (isBusy()) return refusal
     const scope = resolveCurrentScope(nodeIds)
     const { errors } = summariseScopeReport(checkScope(scope, libraryStore))
     if (errors.length) return { errors }
 
     const simulator = await whenLibOpenCORReady()
-    if (!simulator) return { errors: [libopencor.reason ?? 'The simulator couldn’t load.'] }
+    if (!simulator) return { errors: [simulatorProblem()] }
     // As run flattens it: with the sliders' values, as the results show them.
-    const withOverrides = applyParameterOverrides(scope, libraryStore, selectRunOverrides(false))
-    const cellml = await buildScopedModelInBackground(withOverrides.scope, withOverrides.libraryStore, { check: false })
-    if (busy()) return refusal
+    const cellml = await flattenScope(scope, selectRunOverrides(false))
+    if (isBusy()) return refusal
 
-    const built = { key: ++sessionCount, cellml }
-    // As prepareProtocolExport does: reading this model replaces the one the worker keeps.
-    session = null
-    let described
-    try {
-      described = await simulator.describeModel({ cellml, key: built.key })
-    } catch (error) {
-      return { errors: [error.message] }
-    }
-    const mapped = await mapResults(built, scope, described)
+    const read = await describeForExport(simulator, scope, cellml)
+    if (read.errors) return read
+    const { described, mapped, variables, voi } = read
     return {
       errors: [],
       settings: { ...simulationSettingsStore.simulationSettings },
       mapping: mapped.mapping,
-      variables: new Map([...described.variables].map(([name, { kind, unit }]) => [name, { kind, unit }])),
-      voi: { name: described.voi?.name ?? '', unit: described.voi?.unit ?? '' },
+      variables,
+      voi,
       isSteadyState: !!described.isSteadyState,
       needsNlaSolver: !!described.needsNlaSolver,
       inspectionOutputs: mapped.inspectionOutputs,
