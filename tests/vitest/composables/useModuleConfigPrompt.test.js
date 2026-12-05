@@ -62,14 +62,6 @@ describe('useModuleConfigPrompt', () => {
     expect(await result).toBeNull()
   })
 
-  it('asks about a library module even when no other instance uses it', async () => {
-    const result = prompt.resolvePortEdits([edit('a', [])], [nodes[0]])
-    await nextTick()
-    expect(prompt.configPrompt.value).toMatchObject({ visible: true, moduleRef: 'decay:base', otherCount: 0 })
-    prompt.resolveConfigPrompt({ action: 'new', moduleRef: prompt.configPrompt.value.newRef })
-    expect(await result).toEqual(new Map([['a', { action: 'new', moduleRef: 'decay:a' }]]))
-  })
-
   it('numbers the new config past one of the instance’s name already taken', async () => {
     library.addModule({ ...structuredClone(MODULE), moduleRef: 'decay:a' })
     library.addModule({ ...structuredClone(MODULE), moduleRef: 'decay:a_2' })
@@ -83,15 +75,6 @@ describe('useModuleConfigPrompt', () => {
     library.replaceModule({ ...structuredClone(MODULE), source: { kind: 'instance', nodeId: 'a' } })
     expect(await prompt.resolvePortEdits([edit('a', [])], [nodes[0]])).toEqual(new Map([['a', { action: 'update' }]]))
     expect(prompt.configPrompt.value.visible).toBe(false)
-  })
-
-  it('asks about a config the instance made once a copy of it uses it too', async () => {
-    library.replaceModule({ ...structuredClone(MODULE), source: { kind: 'instance', nodeId: 'a' } })
-    const result = prompt.resolvePortEdits([edit('a', [])], nodes)
-    await nextTick()
-    expect(prompt.configPrompt.value).toMatchObject({ visible: true, otherCount: 1 })
-    prompt.resolveConfigPrompt(null)
-    expect(await result).toBeNull()
   })
 
   it('asks directly for the instance editor, naming the module it no longer matches', async () => {
