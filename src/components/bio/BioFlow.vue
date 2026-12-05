@@ -1530,7 +1530,7 @@ function speciesMenu() {
   return [
     { label: isSpeciesOn.value ? 'Hide Species' : 'Show Species', command: toggleSpecies },
     { separator: true },
-    ...SPECIES_SCOPES.map(({ menuLabel, scope }) => scopeItem(menuLabel, scope)),
+    ...SPECIES_SCOPES.map(({ label, scope }) => scopeItem(label, scope)),
   ]
 }
 

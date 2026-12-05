@@ -765,7 +765,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(paths).to_have_count(2)
 
         # The same choice of scope as the pane's menu.
-        menu.get_by_label("Species with fluxes").check()
+        menu.get_by_label("Species with Fluxes").check()
         expect(menu.locator("input[type=radio]:checked")).to_have_value("fluxes")
 
     def test_species_mode_joins_a_process_in_the_cell_to_the_species_it_exchanges(self):

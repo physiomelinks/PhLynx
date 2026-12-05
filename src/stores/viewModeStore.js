@@ -1,14 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-/**
- * The species species mode can show, as speciesScope names them. The view's context menu names each in title case, as
- * its other items are named; the species menu in sentence case.
- */
+/** The species species mode can show, as speciesScope names them, with the label both menus give each. */
 export const SPECIES_SCOPES = Object.freeze([
-  { scope: 'coupled', label: 'Coupled species', menuLabel: 'Coupled Species' },
-  { scope: 'fluxes', label: 'Species with fluxes', menuLabel: 'Species with Fluxes' },
-  { scope: 'all', label: 'All annotated species', menuLabel: 'All Annotated Species' },
+  { scope: 'coupled', label: 'Coupled Species' },
+  { scope: 'fluxes', label: 'Species with Fluxes' },
+  { scope: 'all', label: 'All Annotated Species' },
 ])
 
 /**
