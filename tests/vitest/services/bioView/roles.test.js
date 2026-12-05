@@ -36,6 +36,23 @@ describe('physiological roles', () => {
     expect(resolveBioRole({ bioView: { role: 'region' } })).toMatchObject({ role: 'none', source: 'none' })
   })
 
+  it('leaves site out when a node is bound to none', () => {
+    expect(resolveBioRole({ name: 'p', bioView: { role: 'region' } })).not.toHaveProperty('site')
+    for (const site of ['', 42, null, { instance: 'pieces' }]) {
+      expect(resolveBioRole({ name: 'p', bioView: { role: 'region', site } })).not.toHaveProperty('site')
+    }
+  })
+
+  it('keeps the sidecar’s role on a site no piece offers', async () => {
+    const sidecar = await toySidecar('porter')
+    const bound = { name: 'porter', bioView: { site: 'pieces/cell.basolateral' } }
+    expect(resolveBioRole(bound, { sidecar })).toMatchObject({
+      role: 'membraneProtein',
+      source: 'sidecar',
+      site: 'pieces/cell.basolateral',
+    })
+  })
+
   it('reads the role from the module’s sidecar', async () => {
     const roleOf = async (name) => resolveBioRole({ name }, { sidecar: await toySidecar(name) })
     expect(await roleOf('porter')).toMatchObject({ role: 'membraneProtein', skin: 'symporter', source: 'sidecar' })
