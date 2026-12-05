@@ -711,7 +711,8 @@ export function layoutPieces(pieces, options) {
     for (const [id, depth] of laid.wants.folds) grown.folds.set(id, Math.max(grown.folds.get(id) ?? 0, depth))
     laid = layoutOnce(pieces, options, grown)
   }
-  return { places: laid.places, rects: laid.rects, sites: laid.sites }
+  const { places, sites } = placesOf(laid.scene)
+  return { places, rects: laid.rects, sites }
 }
 
 const NO_OUTSET = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 })
@@ -739,8 +740,9 @@ const GROW_PASSES = 6
  *   standing in a compartment, how far what is docked out from it reaches past each of its sides; gaps: by compartment
  *   drawn as the gap between two that face each other, how far apart they are at least, as it is drawn across; folds:
  *   by fold, how deep it is at least.
- * @returns {{places: Map, rects: Map, sites: Array, wants: {depths: Map, floors: Map}|null}} wants: what `grown`
- *   would need to say for every docked compartment to fit what stands in it; null where they all do.
+ * @returns {{rects: Map, wants: {depths: Map, floors: Map}|null, scene: Object}} wants: what `grown` would need to
+ *   say for every docked compartment to fit what stands in it; null where they all do. scene: what placesOf emits
+ *   the places and sites from.
  */
 function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const topology = topologyOf(pieces)
@@ -1939,6 +1941,76 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     return Object.freeze({ ...shape, facets: Object.freeze(facets) })
   }
 
+  const isWanting = wants.depths.size || wants.floors.size || wants.outsets.size || wants.gaps.size || wants.folds.size
+  return {
+    rects,
+    wants: isWanting ? wants : null,
+    scene: {
+      pieces,
+      nodes,
+      widthOf,
+      topology,
+      occupants,
+      byId,
+      shown,
+      ofKind,
+      membranes,
+      bulks,
+      isDocked,
+      sitePath,
+      membraneSkinOf,
+      areaSkinEntry,
+      standing,
+      shapeOf,
+      facetPath,
+      rects,
+      cutouts,
+      lumens,
+      clips,
+      bodies,
+      foldGap,
+      sideGap,
+      windowedShape,
+    },
+  }
+}
+
+/**
+ * The places and sites of a layout, from the last of its passes (see layoutOnce): what the pass worked out about
+ * each piece, as its `scene` holds it, emitted for the view. Nothing here feeds back into the sizes, so it is done
+ * once, after the passes have settled them.
+ *
+ * @param {Object} scene - What layoutOnce returns as `scene`.
+ * @returns {{places: Map<string, Object>, sites: Array<Object>}}
+ */
+function placesOf(scene) {
+  const {
+    pieces,
+    nodes,
+    widthOf,
+    topology,
+    occupants,
+    byId,
+    shown,
+    ofKind,
+    membranes,
+    bulks,
+    isDocked,
+    sitePath,
+    membraneSkinOf,
+    areaSkinEntry,
+    standing,
+    shapeOf,
+    facetPath,
+    rects,
+    cutouts,
+    lumens,
+    clips,
+    bodies,
+    foldGap,
+    sideGap,
+    windowedShape,
+  } = scene
   // ── The places ────────────────────────────────────────────────────────
   /** How a piece is dragged (see dragModeOf) and resized, as its place says for the view. */
   const handling = (id, resize) => {
@@ -2408,6 +2480,5 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }
   }
 
-  const isWanting = wants.depths.size || wants.floors.size || wants.outsets.size || wants.gaps.size || wants.folds.size
-  return { places, rects, sites, wants: isWanting ? wants : null }
+  return { places, sites }
 }
