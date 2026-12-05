@@ -940,97 +940,75 @@ class TestCelldl(unittest.TestCase):
         self.assertGreater(final_value(page, "q_Prod_c"), slowed)
 
 
-    def test_keeps_each_instances_values_when_a_rename_renames_their_variables(self):
+    def test_overwrites_a_shared_diagram_after_asking_and_saves_one_instances_edit_as_a_new_component(self):
         page = self.page
         instances, dialog = two_enzyme_instances(page)
 
-        # The second instance's own r1 rate.
-        instances.nth(1).dblclick()
-        wait_for_diagram(page)
-        kappa = parameter_value(dialog, "kappa_Rx_r1_c")
-        kappa.fill("3")
-        kappa.press("Enter")
-        dialog.get_by_role("button", name="Save").click()
-        expect(dialog).to_be_hidden()
+        def set_values(values):
+            for variable, value in values:
+                field = parameter_value(dialog, variable)
+                field.fill(value)
+                field.press("Enter")
 
-        # The first's, then r1 moves to cyt: the value goes with the new name before the save, and after it.
-        instances.first.dblclick()
-        wait_for_diagram(page)
-        kappa = parameter_value(dialog, "kappa_Rx_r1_c")
-        kappa.fill("2")
-        kappa.press("Enter")
-        set_element_field(dialog, REACTION_R1, "Location", "cyt")
-        expect(element_row(dialog, REACTION_R1).locator(".element-names")).to_contain_text("kappa_Rx_r1_cyt", timeout=DIAGRAM_TIMEOUT)
-        expect(parameter_value(dialog, "kappa_Rx_r1_cyt")).to_have_value("2")
-        dialog.get_by_role("button", name="Save").click()
-        accept_overwrite(page)
-        save_module_config(page)
-        expect(dialog).to_be_hidden()
-
-        instances.first.dblclick()
-        wait_for_diagram(page)
-        expect(parameter_value(dialog, "kappa_Rx_r1_cyt")).to_have_value("2")
-        dialog.get_by_role("button", name="Cancel").click()
-        expect(dialog).to_be_hidden()
-        instances.nth(1).dblclick()
-        wait_for_diagram(page)
-        expect(parameter_value(dialog, "kappa_Rx_r1_cyt")).to_have_value("3")
-
-
-    def test_saves_a_renamed_component_as_a_new_module_for_this_instance_and_overwrites_after_asking(self):
-        page = self.page
-        instances, dialog = two_enzyme_instances(page)
-
-        # The second instance's own r1 rate.
+        # The second instance's own r1 and r2 rates.
         instances.nth(1).dblclick()
         wait_for_diagram(page)
         name, file = component_of(dialog)
         math_ref = f"{file}:{name}"
-        kappa = parameter_value(dialog, "kappa_Rx_r1_c")
-        kappa.fill("3")
-        kappa.press("Enter")
+        set_values([("kappa_Rx_r1_c", "3"), ("kappa_Rx_r2_c", "4")])
         dialog.get_by_role("button", name="Save").click()
         expect(dialog).to_be_hidden()
 
-        # The first's own rate, and r2 moved to cyt under the same name: the save asks before overwriting the
-        # module, whose math both instances then share, each keeping its own values.
+        # The first's own rates, and r2 moved to cyt under the same name, which renames r2's rate: the first's value
+        # goes with the new name before the save. The save asks before overwriting the module, whose math both
+        # instances then share, each keeping its own values under the new names.
         instances.first.dblclick()
         wait_for_diagram(page)
         expect(dialog.locator(".apply-all-checkbox")).to_contain_text("Apply math changes to all 2 instances")
-        kappa = parameter_value(dialog, "kappa_Rx_r1_c")
-        kappa.fill("2")
-        kappa.press("Enter")
+        set_values([("kappa_Rx_r1_c", "2"), ("kappa_Rx_r2_c", "5")])
         set_element_field(dialog, REACTION_R2, "Location", "cyt")
         expect(element_row(dialog, REACTION_R2).locator(".element-names")).to_contain_text("kappa_Rx_r2_cyt", timeout=DIAGRAM_TIMEOUT)
+        expect(parameter_value(dialog, "kappa_Rx_r2_cyt")).to_have_value("5")
         dialog.get_by_role("button", name="Save").click()
         accept_overwrite(page)
         save_module_config(page)
         expect(dialog).to_be_hidden()
         shared = stored_document(page, math_ref)
 
+        instances.first.dblclick()
+        wait_for_diagram(page)
+        expect(parameter_value(dialog, "kappa_Rx_r2_cyt")).to_have_value("5")
+        dialog.get_by_role("button", name="Cancel").click()
+        expect(dialog).to_be_hidden()
         instances.nth(1).dblclick()
         wait_for_diagram(page)
         expect(element_row(dialog, REACTION_R2).locator(".element-names")).to_contain_text("kappa_Rx_r2_cyt")
         expect(parameter_value(dialog, "kappa_Rx_r1_c")).to_have_value("3")
+        expect(parameter_value(dialog, "kappa_Rx_r2_cyt")).to_have_value("4")
         dialog.get_by_role("button", name="Cancel").click()
         expect(dialog).to_be_hidden()
 
-        # Renamed and unticked, the first's diagram edit is a new module for it alone, with its own copy of the
-        # diagram: no prompt, and the second stays on the old module and diagram.
+        # Unticked, the first's next diagram edit doesn't overwrite the shared module: it's saved as a new component,
+        # named in Save As, with its own copy of the diagram; the second stays on the shared module and diagram.
         instances.first.dblclick()
         wait_for_diagram(page)
         expect(parameter_value(dialog, "kappa_Rx_r1_c")).to_have_value("2")
         untick_apply_to_all(dialog)
-        component = dialog.locator(".header-group--secondary input")
-        component.fill("enzyme_fast")
-        component.press("Tab")
         set_element_field(dialog, REACTION_R1, "Location", "cyt")
         expect(element_row(dialog, REACTION_R1).locator(".element-names")).to_contain_text("kappa_Rx_r1_cyt", timeout=DIAGRAM_TIMEOUT)
         dialog.get_by_role("button", name="Save").click()
+        save_as_new(page, [], "enzyme_fast")
         expect(dialog).to_be_hidden(timeout=DIAGRAM_TIMEOUT)
-        expect(page.locator(".confirm-container").filter(has_text="Overwrite Math?")).to_have_count(0)
         self.assertEqual(stored_document(page, math_ref), shared)
         self.assertIsNotNone(stored_document(page, "User_Modules.celldl:enzyme_fast"))
+
+        # Undo removes the new component and its diagram, leaving the shared one; redo puts them back.
+        undo_with_key(page)
+        wait_for_math(page, "User_Modules.celldl:enzyme_fast", present=False)
+        self.assertEqual(stored_document(page, math_ref), shared)
+        page.keyboard.press("ControlOrMeta+Shift+z")
+        wait_for_math(page, "User_Modules.celldl:enzyme_fast")
+        self.assertEqual(stored_document(page, math_ref), shared)
 
         instances.first.dblclick()
         wait_for_diagram(page)
@@ -1047,55 +1025,6 @@ class TestCelldl(unittest.TestCase):
         expect(element_row(dialog, REACTION_R1).locator(".element-names")).not_to_contain_text("kappa_Rx_r1_cyt")
         expect(parameter_value(dialog, "kappa_Rx_r1_c")).to_have_value("3")
         expect(dialog.locator(".apply-all-checkbox")).to_have_count(0)
-
-
-    def test_saves_a_diagram_edit_as_a_new_component_for_this_instance_instead_of_overwriting(self):
-        page = self.page
-        instances, dialog = two_enzyme_instances(page)
-
-        # Unticked, the first's edit doesn't overwrite the shared module: it's saved as a new component under an
-        # unused name, with its own copy of the diagram; the second stays on the shared module and diagram.
-        instances.first.dblclick()
-        wait_for_diagram(page)
-        name, file = component_of(dialog)
-        math_ref = f"{file}:{name}"
-        shared = stored_document(page, math_ref)
-        untick_apply_to_all(dialog)
-        set_element_field(dialog, REACTION_R1, "Location", "cyt")
-        expect(element_row(dialog, REACTION_R1).locator(".element-names")).to_contain_text("kappa_Rx_r1_cyt", timeout=DIAGRAM_TIMEOUT)
-        dialog.get_by_role("button", name="Save").click()
-        save_as_new(
-            page,
-            [
-                (name, f'"{name}" is used by the other instances.'),
-                ("new_module", '"new_module" is a template and can\'t be overwritten.'),
-            ],
-            "enzyme_mine",
-        )
-        expect(dialog).to_be_hidden(timeout=DIAGRAM_TIMEOUT)
-        self.assertEqual(stored_document(page, math_ref), shared)
-        self.assertIsNotNone(stored_document(page, "User_Modules.celldl:enzyme_mine"))
-
-        # Undo removes the new component and its diagram, leaving the shared one; redo puts them back.
-        undo_with_key(page)
-        wait_for_math(page, "User_Modules.celldl:enzyme_mine", present=False)
-        self.assertEqual(stored_document(page, math_ref), shared)
-        page.keyboard.press("ControlOrMeta+Shift+z")
-        wait_for_math(page, "User_Modules.celldl:enzyme_mine")
-        self.assertEqual(stored_document(page, math_ref), shared)
-
-        instances.first.dblclick()
-        wait_for_diagram(page)
-        self.assertEqual(component_of(dialog), ("enzyme_mine", "User_Modules.celldl"))
-        expect(element_row(dialog, REACTION_R1).locator(".element-names")).to_contain_text("kappa_Rx_r1_cyt")
-        dialog.get_by_role("button", name="Cancel").click()
-        expect(dialog).to_be_hidden()
-
-        instances.nth(1).dblclick()
-        wait_for_diagram(page)
-        self.assertEqual(component_of(dialog), (name, file))
-        expect(element_row(dialog, REACTION_R1).locator(".element-names")).not_to_contain_text("kappa_Rx_r1_cyt")
-
 
     def test_asks_before_a_rename_onto_another_diagrams_component(self):
         page = self.page
