@@ -42,7 +42,7 @@ import { contextOfPiece } from '../skinContext.js'
 import { resolveSkin } from '../skinRegistry.js'
 import { INNER_INSET, LIMITS, ROOM_INSIDE, isDefaultZoneLabel, isWithinPiece } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './moves.js'
-import { dockShapeOf, isLumen, spanPath, topologyOf } from './topology.js'
+import { dockShapeOf, holdsSeveral, isLumen, spanPath, topologyOf } from './topology.js'
 import { nameFits, nameInUpperCorner, proteinReach } from '../speciesLayout.js'
 
 /** The key a piece's place has in the view's layout. */
@@ -561,6 +561,11 @@ export function compartmentsTouch(a, b) {
 
 /** How far down a process zone its row starts: below its name, in its top-left corner, as a compartment's contents are. */
 const ZONE_ROW_TOP = 18
+/**
+ * How far above a compartment's bottom the row of its further modules starts: room for each symbol and its name, above
+ * the compartment's own.
+ */
+const POOL_ROW_HEIGHT = ZONE_ROW_TOP + SYMBOL_HEIGHT + 60
 
 /** Whether two rects overlap, not just touch. */
 const overlapping = (a, b) => a.x < rightOf(b) && b.x < rightOf(a) && a.y < bottomOf(b) && b.y < bottomOf(a)
@@ -650,8 +655,9 @@ function zoneSlots(zone, widths) {
 
 /**
  * Finds the nodes bound to the pieces' sites through their bioView.site ('pieces/<path>'). A site the pieces don't
- * offer leaves its node unbound; of several nodes on a one-module site, the first by name holds it and the rest are
- * unbound.
+ * offer leaves its node unbound; of several nodes on a membrane's or tube's one-module site, the first by name holds it
+ * and the rest are unbound. A compartment's holds them all (see holdsSeveral), the first in slot order being the
+ * compartment.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {Array<{id: string, data?: Object}>} nodes
@@ -669,7 +675,7 @@ export function boundToPieces(pieces, nodes) {
     const site = parsed?.instance === PIECES_INSTANCE && offered.get(parsed.path)
     if (!site) continue
     const ids = occupants.get(site.path) ?? []
-    if (site.kind === 'single' && ids.length) continue
+    if (site.kind === 'single' && !holdsSeveral(site) && ids.length) continue
     occupants.set(site.path, [...ids, id])
   }
   for (const [path, ids] of occupants) {
@@ -2055,8 +2061,24 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       label: (kind === 'single' && members[0] && nameOfNode.get(members[0])) || label,
       group,
       occupant: kind === 'single' ? (members[0] ?? null) : null,
-      ...(kind === 'slots' && { occupants: members }),
+      occupants: members,
       ...extra,
+    })
+  }
+
+  /**
+   * A compartment's modules past the one it is drawn as, which share its space: each its symbol, named under it, in a
+   * row along the compartment's bottom right, as a process zone's are. Each can be dragged out, to another site or none.
+   */
+  const placePools = (path, key, rect) => {
+    const pools = (occupants.get(path) ?? []).slice(1)
+    const widths = pools.map(widthOf)
+    // At its right, clear of its name in the corner opposite.
+    const x = Math.max(rect.x, rightOf(rect) - CELL_RADIUS - zoneLength(widths) + zoneRoom(0))
+    const row = zoneSlots({ x, y: bottomOf(rect) - POOL_ROW_HEIGHT }, widths)
+    pools.forEach((id, index) => {
+      const site = pieceSiteRef(path)
+      places.set(id, { kind: 'cytosolic', symbol: true, cell: key, order: index + 1, ...row[index], ...own, site })
     })
   }
 
@@ -2130,7 +2152,10 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       ...(necks.length && { necks }),
       zones: zonesIn(bulkId),
     })
-    if (bulk && bulk.site !== false) offer(bulkId, 'cytosol', 'single', bulk.label, key, { key, rect })
+    if (bulk && bulk.site !== false) {
+      offer(bulkId, 'cytosol', 'single', bulk.label, key, { key, rect })
+      placePools(bulkId, key, rect)
+    }
     // Its band is its module's node; a membrane is never without one but for the moment it is made.
     if (membraneNode) places.set(membraneNode, { kind: 'membrane', cell: key, ...own, site: pieceSiteRef(membrane.id) })
     if (membrane.site !== false) offer(membrane.id, 'membrane', 'single', membrane.label, key, { key, rect })
@@ -2221,6 +2246,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
         ...(inner && { inner: true }),
         ...(lumen && { lumen: true }),
       })
+      placePools(compartment.id, key, rect)
     }
   }
 

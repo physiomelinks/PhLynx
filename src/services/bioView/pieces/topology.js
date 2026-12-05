@@ -18,6 +18,15 @@ const known = new WeakMap()
 export const spanPath = (membrane, span) => `${membrane}.${span}`
 
 /**
+ * Whether a site is a compartment's: one module is the compartment, drawn and named as it, and more may share its
+ * space, each a pool joined to every protein on its membrane where their ports match. A membrane or tube takes one.
+ *
+ * @param {{kind: 'single'|'slots', role: string}|null|undefined} site - From topologyOf().sites, or a drop target.
+ * @returns {boolean}
+ */
+export const holdsSeveral = (site) => site?.kind === 'single' && (site.role === 'cytosol' || site.role === 'region')
+
+/**
  * Whether a dock covers a point along its side; the far end of a side belongs to the dock that reaches it.
  *
  * @param {{from: number, to: number}} dock

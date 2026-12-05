@@ -94,10 +94,10 @@ describe('piecesOrphanedBy', () => {
     expect(piecesOrphanedBy(scene(), nodes, [])).toEqual([])
   })
 
-  it('ignores a second module on a one-module site, which holds nothing', () => {
-    // The first by name holds the site: 'saline' before 'zz-second', but 'a-first' before 'saline'.
-    expect(piecesOrphanedBy(scene(), [...nodes, node('zz-second', 'pieces/bath')], ['saline'])).toEqual(['bath'])
-    expect(piecesOrphanedBy(scene(), [...nodes, node('a-first', 'pieces/bath')], ['saline'])).toEqual([])
+  it('keeps a compartment while a module sharing its space is left, and takes it with the last', () => {
+    const shared = [...nodes, node('pool', 'pieces/bath')]
+    expect(piecesOrphanedBy(scene(), shared, ['saline'])).toEqual([])
+    expect(piecesOrphanedBy(scene(), shared, ['saline', 'pool'])).toEqual(['bath'])
   })
 })
 

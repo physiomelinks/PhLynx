@@ -1,6 +1,6 @@
 /**
  * A compartment, membrane or tube is its module: each offers one one-module site, and is never without a module on
- * it. The two live in separate stores (the pieces, and the diagram's nodes bound to their sites), so the pairing is
+ * it. A compartment's may hold more, sharing its space, the first of them being the compartment (see holdsSeveral). The two live in separate stores (the pieces, and the diagram's nodes bound to their sites), so the pairing is
  * kept where either is edited: an edit to the pieces is given a module for each such piece it leaves without one, and
  * deleting such a module deletes its piece. Slots (a membrane's spans, folds and process zones) hold a row of modules,
  * which may be empty.
@@ -11,7 +11,9 @@ import { addCompartment } from './edits.js'
 import { boundToPieces, layoutPieces, pieceNames, pieceSiteRef } from './layout.js'
 
 export { pieceNames }
-import { topologyOf } from './topology.js'
+import { holdsSeveral, topologyOf } from './topology.js'
+
+export { holdsSeveral }
 import { LIMITS } from './constants.js'
 import { isPlaceholderNameFor } from '../placeholders.js'
 import { GAP } from '../layout.js'
@@ -50,7 +52,8 @@ export function owedSites(pieces, nodes) {
 export const modulesOwed = (pieces, nodes) => owedSites(pieces, nodes).map((site) => site.path)
 
 /**
- * The compartments, membranes and tubes whose module is among the nodes going, which go with it.
+ * The compartments, membranes and tubes whose modules are all among the nodes going, which go with them: one keeping a
+ * module that shares its space is drawn as that one.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {Array<{id: string, data?: Object}>} nodes - The diagram's nodes, those going among them.
@@ -62,7 +65,7 @@ export function piecesOrphanedBy(pieces, nodes, removedIds) {
   if (!pieces.length || !going.size) return []
   const { occupants } = boundToPieces(pieces, nodes)
   const orphaned = topologyOf(pieces)
-    .sites.filter((site) => isPieceModule(site) && (occupants.get(site.path) ?? []).some((id) => going.has(id)))
+    .sites.filter((site) => isPieceModule(site) && occupants.get(site.path)?.length && occupants.get(site.path).every((id) => going.has(id)))
     .map((site) => site.piece)
   return [...new Set(orphaned)]
 }
@@ -180,7 +183,7 @@ export function placedSites(pieces, nodes) {
       role,
       kind,
       label,
-      occupants: kind === 'slots' ? members : [],
+      occupants: members,
       occupant: kind === 'single' ? (members[0] ?? null) : null,
     }
   })

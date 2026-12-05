@@ -175,7 +175,7 @@ describe('physiological view edits', () => {
       redo: () => nodes.value.push(added),
     })
     const bioViews = new Map(nodes.value.map((n) => [n.id, n.data.bioView]))
-    const plan = planSiteBind({ id: 'saline', site, layout: places, roles, bioViews })
+    const plan = planSiteBind({ id: 'saline', site, layout: places, roles, bioViews, replaced: 'lumen' })
     // The occupant is the caller's to delete, never set loose.
     expect([...plan.keys()]).toEqual(['saline'])
     await edits.applyPlan(plan, 'bio-add')

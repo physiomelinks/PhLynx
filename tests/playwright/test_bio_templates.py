@@ -1181,6 +1181,21 @@ class TestBioTemplates(unittest.TestCase):
         expect(bound(page, "bioMembrane")).to_have_count(1)
         expect(bound(page, "bioCell")).to_have_count(1)
 
+    def test_a_second_module_dropped_in_a_cell_shares_its_inside(self):
+        page = self.page
+        self.open_physiology_with_template("Epithelial cell")
+        # The first replaces the cell's new, empty module; the second joins it, drawn as its symbol in the cell.
+        self.drop_module(0, self.cell_inside())
+        cell = bound(page, "bioCell")
+        first = cell.get_attribute("data-id")
+        self.drop_module(1, self.cell_inside())
+        expect(cell).to_have_count(1)
+        expect(cell).to_have_attribute("data-id", first)
+        pools = bound(page, "bioProtein")
+        expect(pools).to_have_count(1)
+        box, pool = cell.bounding_box(), centre(pools.first.bounding_box())
+        self.assertTrue(box["x"] < pool[0] < box["x"] + box["width"] and box["y"] < pool[1] < box["y"] + box["height"])
+
     def apical_prompts(self, y):
         """The slot prompts on the row at screen height y, left to right: (centre, is spare, has a plus)."""
         prompts = self.page.evaluate("""() => [...document.querySelectorAll('.bio-slot-prompt')].map((g) => {
@@ -1233,14 +1248,13 @@ class TestBioTemplates(unittest.TestCase):
         point = (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3)
         first = self.swap_onto("apical-fluid", 1, point).get_attribute("data-id")
 
-        # Another on the same fluid replaces it, once confirmed, and the one it replaced is deleted.
+        # Another on the same fluid joins it, unasked, drawn as its symbol there; the fluid is still the first.
         self.drop_module(2, point)
-        page.get_by_role("button", name="Replace").click()
-        expect(piece(page, "apical-fluid")).not_to_have_attribute("data-id", first)
-        expect(page.locator(f'{BIO_NODE}[data-id="{first}"]')).to_have_count(0)
+        expect(bound(page, "bioProtein")).to_have_count(2)
+        expect(piece(page, "apical-fluid")).to_have_attribute("data-id", first)
         expect(bound(page, "bioCard")).to_have_count(0)
 
-        # One undo takes back the whole replacing drop: the new instance goes, and the first is back.
+        # One undo takes back the drop: the new instance goes.
         undo(page)
         expect(piece(page, "apical-fluid")).to_have_attribute("data-id", first)
         expect(bound(page, "bioProtein")).to_have_count(1)
