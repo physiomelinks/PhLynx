@@ -4,10 +4,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import HEADLESS_MODE
-    from .fixtures import open_chain, undo_with_key, use_default_timeouts, wait_until_still
+    from .fixtures import open_chain, undo_with_key, use_default_timeouts, wait_for_viewport, wait_until_still
 except ImportError:
     from config import HEADLESS_MODE
-    from fixtures import open_chain, undo_with_key, use_default_timeouts, wait_until_still
+    from fixtures import open_chain, undo_with_key, use_default_timeouts, wait_for_viewport, wait_until_still
 
 
 # The screen point a fraction of the way along an edge's path: the first edge's, or [fraction, index] for another.
@@ -39,6 +39,8 @@ CROSSINGS = """() => {
 def open_settled_chain(page):
     """Opens the chain workspace and waits for its nodes and edges to stop moving."""
     open_chain(page)
+    # The first fit view can start a while after the nodes are drawn, and the edges are routed after it.
+    wait_for_viewport(page)
     wait_until_still(page, ".vue-flow__node, .vue-flow__edge-path")
 
 
