@@ -9,7 +9,7 @@ import {
   resolveTubeEnd,
   stretchAt,
 } from '../../../../../src/services/bioView/pieces/drop.js'
-import { encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
+import { dockInLumen, encloseCompartment, splitSpans } from '../../../../../src/services/bioView/pieces/edits.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { template, valid } from '../../../helpers/pieces.js'
@@ -167,24 +167,20 @@ describe('dropping a compartment in a fold', () => {
     return { x: lumen.x + lumen.width / 2, y: lumen.y + lumen.height / 2 }
   }
 
-  it('fills its lumen, standing in the fluid out from the cell’s top, the fold’s walls meeting it', () => {
+  it('fills its lumen', () => {
     const scene = dropScene(cardiomyocyte())
     const { pieces, id, drop } = dropped(cardiomyocyte(), 'compartment', inLumen(scene))
     expect(drop.label).toBe('In T-tubule’s lumen')
     expect(drop.highlights).toEqual([{ type: 'rect', rect: scene.folds.get('t-tubule') }])
-    expect(pieces.find((piece) => piece.id === id)).toMatchObject({
-      label: 'Lumen',
-      parent: 'extracellular',
-      docks: [{ on: 't-tubule', face: 'outside' }],
-    })
+    // What the lumen is, dockInLumen’s tests say; the drop puts it there.
     expect(topologyOf(pieces).outsideOf('t-tubule')).toEqual([id])
   })
 
-  it('refuses a second in the same lumen', () => {
+  it('refuses a second in the same lumen, for dockInLumen’s reason', () => {
     const { pieces } = dropped(cardiomyocyte(), 'compartment', inLumen(dropScene(cardiomyocyte())))
     const scene = dropScene(pieces)
     const drop = resolveDrop('compartment', inLumen(scene), scene)
-    expect(drop.invalid).toBe('T-tubule’s lumen is filled already.')
+    expect(drop.invalid).toBe(dockInLumen(pieces, { fold: 't-tubule' }).error)
   })
 })
 
