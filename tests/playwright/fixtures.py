@@ -1,6 +1,7 @@
 """Shared waits and the synthetic workspaces the end-to-end tests load."""
 import base64
 import gzip
+import json
 import os
 
 from playwright.sync_api import expect
@@ -39,6 +40,16 @@ def workspace_payload(name=CHAIN_WORKSPACE):
 def workspace_url(name=CHAIN_WORKSPACE):
     """The URL that opens a synthetic workspace."""
     return BASE_URL + "?open=workspace_json#" + workspace_payload(name)
+
+
+def read_workspace(name=CHAIN_WORKSPACE):
+    """Reads a synthetic workspace, for a test to change before opening it with workspace_url_of."""
+    return json.loads(read_synthetic(name))
+
+
+def workspace_url_of(workspace):
+    """The URL that opens a workspace given as a dict."""
+    return BASE_URL + "?open=workspace_json#" + base64.b64encode(gzip.compress(json.dumps(workspace).encode())).decode()
 
 
 def use_default_timeouts(page_or_context):
