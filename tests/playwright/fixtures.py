@@ -305,10 +305,9 @@ def plot_variable(page, path, within=None):
     pick_path(page, "Add a variable to plot", path, within)
 
 
-# The one case on a real model: PhLynx's protocol features against circulatory autogen's for the SN model, which
-# needs that model. The SN features case of the protocol parity checks (tests/resources/protocols/parity/features.json),
-# whose model the workspace's SN model is, with CA's values for it, and a data item measuring what its V_peak_e1
-# computes: V's max in the first experiment's second sub-experiment.
+# The SN features case of the protocol parity checks (tests/resources/protocols/parity/features.json), whose model the
+# SN workspace's is, for a protocol's features on a real model, with a data item measuring what its V_peak_e1 computes:
+# V's max in the first experiment's second sub-experiment.
 PARITY_PATH = os.path.join(RESOURCE_PATH, "protocols", "parity")
 with open(os.path.join(PARITY_PATH, "features.json")) as _features:
     _spec = json.load(_features)
@@ -318,8 +317,6 @@ FEATURES_SETTINGS = (
     f".setSimulationSettings({{ pointInterval: {FEATURES_CASE['pointInterval']}, timeStep: {FEATURES_CASE['maximumStep']},"
     f" relativeTolerance: {_spec['solver']['tolerance']}, maxSteps: 50000 }})"
 )
-with open(os.path.join(PARITY_PATH, "ca-features.json")) as _references:
-    CA_FEATURES = json.load(_references)["cases"][FEATURES_CASE["name"]]
 FEATURES_OBS_DATA = {
     **FEATURES_CASE["obs_data"],
     "data_items": [

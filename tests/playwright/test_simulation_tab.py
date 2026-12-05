@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from .fixtures import (
-        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, CA_FEATURES, FEATURES_CASE, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
+        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
         pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_default_timeouts,
         wait_for_library, wait_for_run_done,
@@ -17,7 +17,7 @@ try:
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from fixtures import (
-        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, CA_FEATURES, FEATURES_CASE, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
+        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
         pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_default_timeouts,
         wait_for_library, wait_for_run_done,
@@ -642,15 +642,11 @@ class TestSimulationTab(unittest.TestCase):
         expect(obs.locator(".plot-key-swatch")).to_have_class(re.compile(r"is-dashed"))
         expect(calc.locator(".plot-key-swatch")).not_to_have_class(re.compile(r"is-dashed"))
         self.assertEqual(float(obs.get_attribute("data-value")), -60)
-        # The run's value is CA's, as V_peak_e1 computes the same.
-        calc_value = float(calc.get_attribute("data-value"))
-        gap = abs(calc_value - CA_FEATURES["V_peak_e1"]) / abs(CA_FEATURES["V_peak_e1"])
-        print(f"\nV_peak_obs (calc max): PhLynx {calc_value!r}, CA {CA_FEATURES['V_peak_e1']!r}, relative difference {gap:.2e}")
-        self.assertLess(gap, 1e-12)
-        self.assertEqual(calc_value, page.evaluate(f"{RESULTS_STORE}.dataItemFeatures[0].value"))
+        # The value shown is the one the run's features computed (test_protocol_parity checks it against CA's).
+        self.assertEqual(float(calc.get_attribute("data-value")), page.evaluate(f"{RESULTS_STORE}.dataItemFeatures[0].value"))
+        # The prediction item's feature is on the chart of the variable it measures.
         current = panel.locator(".simulation-plot").filter(has=page.locator(".plot-title", has_text="soma_SN/i_M"))
-        peak = current.get_by_role("button", name="i_M peak at the step (calc max_in_range)")
-        self.assertLess(abs(float(peak.get_attribute("data-value")) - CA_FEATURES["iM_step_peak_e1"]) / CA_FEATURES["iM_step_peak_e1"], FEATURES_CASE["tolerance"])
+        expect(current.get_by_role("button", name="i_M peak at the step (calc max_in_range)")).to_be_visible()
         # Clicking a line's name hides it, and again shows it.
         calc.click()
         expect(calc).to_have_attribute("aria-pressed", "false")
