@@ -243,28 +243,6 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.browser.close()
         self.playwright.stop()
 
-    def test_imports_module_side_cars_from_the_menu_and_shows_species_mode(self):
-        page = self.page
-        open_toys_on_template(page, "Epithelial cell")
-        place_toys(page)
-        self.assertEqual(coupling_pairs(read_flow(page)), [])
-
-        # Each side-car goes to the library module its subject names, and the placed instances couple at once.
-        import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
-        self.assertEqual(
-            coupling_pairs(read_flow(page)),
-            [
-                "outside.c_A - porter_in.c_A_o",
-                "outside.v_A - porter_in.v_A_o",
-                "porter_out.c_A_o - vessel.c_A",
-                "porter_out.v_A_o - vessel.v_A",
-            ],
-        )
-
-        # Species mode is offered without leaving the view.
-        page.mouse.click(*empty_spot(page), button="right")
-        expect(page.locator(".p-contextmenu").get_by_text("Species Mode", exact=True)).to_be_visible()
-
     def show_species(self, scope, at=None):
         """Turn species mode on from the pane menu, showing the coupled species, those with fluxes, or every one."""
         page = self.page
@@ -307,7 +285,17 @@ class TestAnnotationCoupling(unittest.TestCase):
         page = self.page
         open_toys_on_template(page, "Epithelial cell")
         place_toys(page)
+        # Each side-car goes to the library module its subject names, and the placed instances couple at once.
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
+        self.assertEqual(
+            coupling_pairs(read_flow(page)),
+            [
+                "outside.c_A - porter_in.c_A_o",
+                "outside.v_A - porter_in.v_A_o",
+                "porter_out.c_A_o - vessel.c_A",
+                "porter_out.v_A_o - vessel.v_A",
+            ],
+        )
         self.show_species("Coupled Species")
         expect(page.locator("[data-testid=bio-species-token]")).to_have_count(2)
         dependences = page.locator("[data-testid=bio-species-dependence]")
