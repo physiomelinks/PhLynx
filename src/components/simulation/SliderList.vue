@@ -90,7 +90,7 @@
     <div v-if="withPicker && isAdding" ref="pickerEl" class="slider-picker">
       <VariablePathPicker
         :index="index"
-      :filter="(entry) => entry.slidable && !sliderKeys.has(entry.key)"
+      :filter="(entry) => isSlidableEntry(entry) && !sliderKeys.has(entry.key)"
       :describe="describeSlidable"
         placeholder="Add a slider…"
         aria-label="Add a slider"
@@ -164,10 +164,10 @@ import VariablePathPicker from './VariablePathPicker.vue'
 import SweepIcon from '../icons/SweepIcon.vue'
 import {
   createSliderDefinition,
-  isSlidableRow,
   pickDefaultValue,
   putSlider,
   removeSlider,
+  slidableTest,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
 import { createFamily, createSweep, familyValues } from '../../services/simulation/sweep'
@@ -187,7 +187,7 @@ const props = defineProps({
   scopeNodeIds: { type: Array, default: null },
   // Makes a change that keeps the shown results true (see useSimulation).
   keepCurrent: { type: Function, default: (change) => change() },
-  // With a search to add sliders for constants and global constants across the model.
+  // With a search to add sliders for the model's parameters (see slidableTest).
   withPicker: { type: Boolean, default: false },
   // Beside a Sweep view, which the sweep's menu can show (see `edit-sweep`).
   hasSweepView: { type: Boolean, default: false },
@@ -199,12 +199,16 @@ const libraryStore = useLibraryStore()
 const protocolStore = useProtocolStore()
 const resultsStore = useSimulationResultsStore()
 const settingsStore = useSimulationSettingsStore()
-const { updateNodeData } = useVueFlow(FLOW_IDS.MAIN)
+const { edges, updateNodeData } = useVueFlow(FLOW_IDS.MAIN)
 const { recordEdit } = useNodeDataHistory(FLOW_IDS.MAIN)
 const rangeId = useId()
 
 const definitions = computed(() => settingsStore.parameterScanConfig?.selections ?? [])
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
+// Whether a row is a parameter of the model, so a slider can vary it.
+const isSlidable = computed(() => slidableTest(props.nodes, edges.value, libraryStore))
+const isSlidableEntry = (entry) =>
+  isSlidable.value(entry.nodeId, nodesById.value.get(entry.nodeId)?.data.variables?.find((row) => row.name === entry.rowName))
 // The global constants the run's instances use: a global's slider counts for the run when any of them does.
 const globalsInScope = computed(() => {
   if (!props.scopeNodeIds) return null
@@ -275,7 +279,7 @@ const resolved = computed(() =>
     return {
       definition,
       node,
-      row: isSlidableRow(row) ? row : null,
+      row: node && isSlidable.value(node.id, row) ? row : null,
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
     }
   })

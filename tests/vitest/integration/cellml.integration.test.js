@@ -60,6 +60,16 @@ describe('CellML integration', () => {
     })
   })
 
+  it('maps a boundary condition that uses its own value to its instance parameter, as a constant', async () => {
+    const modelString = await loadModelFixtureAsText()
+    const [constant] = cellmlParameterInfoFixture.selections
+    const selections = [{ ...constant, type: 'boundary_condition' }]
+
+    const result = extractVoiAndParametersFromModel(modelString, { selections })
+
+    expect(result.mappedParameters).toEqual({ 'axon_SN/C': { name: 'C', componentName: 'instance_parameters' } })
+  })
+
   it('extracts VOI from a model whose state is initialised by a computed constant', () => {
     const result = extractVoiAndParametersFromModel(odeModel('<variable name="V" units="dimensionless" initial_value="k_eff"/>'))
 

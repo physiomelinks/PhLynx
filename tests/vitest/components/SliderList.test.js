@@ -5,8 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const history = vi.hoisted(() => ({ updateNodeData: vi.fn(), recordEdit: vi.fn((edit) => edit.apply()) }))
-vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({ updateNodeData: history.updateNodeData }) }))
+const history = vi.hoisted(() => ({ edges: { value: [] }, updateNodeData: vi.fn(), recordEdit: vi.fn((edit) => edit.apply()) }))
+vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({ edges: history.edges, updateNodeData: history.updateNodeData }) }))
 vi.mock('../../../src/composables/useNodeDataHistory', () => ({ useNodeDataHistory: () => ({ recordEdit: history.recordEdit }) }))
 vi.mock('../../../src/stores/protocolStore', async () => {
   const { reactive: makeReactive } = await import('vue')
@@ -40,6 +40,7 @@ describe('SliderList', () => {
     setActivePinia(createPinia())
     useProtocolStore().areSlidersOff = false
     vi.clearAllMocks()
+    history.edges.value = []
   })
 
   it('moves a slider by keys and asks for a run', async () => {
@@ -148,6 +149,7 @@ describe('SliderList sweep button', () => {
     setActivePinia(createPinia())
     useProtocolStore().areSlidersOff = false
     vi.clearAllMocks()
+    history.edges.value = []
   })
 
   const sweepButton = () => wrapper.find('[data-testid="slider-sweep-k"]')
@@ -200,5 +202,32 @@ describe('SliderList sweep button', () => {
     expect(wrapper.emitted('edit-sweep')).toHaveLength(1)
     items[1].command()
     expect(useSimulationSettingsStore().simulationSettings.sweep).toBeNull()
+  })
+
+  describe('a boundary condition', () => {
+    const bcNodes = [
+      { id: 'src', data: { name: 'src', variables: [{ name: 'P', type: 'variable', units: 'Pa' }] } },
+      { id: 'tv', data: { name: 'tv', variables: [{ name: 'P', type: 'boundary_condition', value: '5', units: 'Pa' }] } },
+    ]
+    const port = (variables) => ({ label: 'p', variables })
+    const mountOnBoundary = () => {
+      useSimulationSettingsStore().setParameterScanConfig({
+        selections: [{ key: 'tv::P', nodeId: 'tv', nodeName: 'tv', parameterName: 'P', type: 'boundary_condition', min: 0, default: 5, max: 10 }],
+      })
+      wrapper = mount(SliderList, { props: { nodes: reactive(bcNodes) }, global: { plugins: [PrimeVue] } })
+    }
+
+    it('slides while nothing is connected to it, as it uses its own value', () => {
+      mountOnBoundary()
+      expect(wrapper.find('.p-slider-handle').exists()).toBe(true)
+      expect(wrapper.find('.slider-missing').exists()).toBe(false)
+    })
+
+    it('is no longer a parameter once a connection supplies it', () => {
+      history.edges.value = [{ source: 'src', target: 'tv', data: { couplings: [{ sourcePort: port(['P']), targetPort: port(['P']) }] } }]
+      mountOnBoundary()
+      expect(wrapper.find('.p-slider-handle').exists()).toBe(false)
+      expect(wrapper.find('.slider-missing').text()).toContain('tv/P is no longer a parameter.')
+    })
   })
 })

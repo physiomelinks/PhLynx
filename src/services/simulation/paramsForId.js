@@ -6,7 +6,7 @@
  */
 import Papa from 'papaparse'
 
-import { createSliderDefinition, isSlidableRow } from './parameterSliders'
+import { createSliderDefinition } from './parameterSliders'
 
 export const PARAMS_FOR_ID_FORMAT = 'text/csv'
 export const PARAMS_FOR_ID_COLUMNS = ['vessel_name', 'param_name', 'param_type', 'min', 'max', 'name_for_plotting']
@@ -70,9 +70,10 @@ export function parseParamsForId(payload) {
  * @param {Array<Object>} rows - From parseParamsForId.
  * @param {Array<Object>} nodes - Workspace nodes.
  * @param {Function} getGlobalConstant - libraryStore.getGlobalConstant.
+ * @param {(nodeId: string, row: Object) => boolean} isSlidable - From slidableTest.
  * @returns {{selections: Array<Object>, warnings: Array<string>}}
  */
-export function resolveParamsForIdRows(rows, nodes, getGlobalConstant) {
+export function resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable) {
   const selections = []
   const warnings = []
   for (const row of rows) {
@@ -86,8 +87,10 @@ export function resolveParamsForIdRows(rows, nodes, getGlobalConstant) {
       warnings.push(`${row.vessel_name}/${row.param_name}: not found in this workspace.`)
       continue
     }
-    if (!isSlidableRow(variable)) {
-      warnings.push(`${row.vessel_name}/${row.param_name}: not a constant, so it can't have a slider.`)
+    if (!isSlidable(node.id, variable)) {
+      // As circulatory_autogen refuses it: a connection sets the variable, or a boundary condition has no value.
+      const why = variable.type === 'variable' ? 'its math computes it' : 'a connection sets it, or it has no value'
+      warnings.push(`${row.vessel_name}/${row.param_name}: ${why}, so it can't have a slider.`)
       continue
     }
 

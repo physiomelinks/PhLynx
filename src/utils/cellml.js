@@ -1,7 +1,7 @@
 import { findImplicitVariables, findVoiNames, inferType, isEmpty, isNumericLiteral } from './variables.js'
 import { Parser as HtmlParser } from 'htmlparser2'
 import { analyzeMathXml } from '../services/math/analyzeMath.js'
-import { resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues.js'
+import { isSetAsConstant as isConstantValue, resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues.js'
 import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
@@ -1393,10 +1393,7 @@ export function generateFlattenedModel(
     }
     // A value something else supplies is dropped (see resolveBoundaryValues).
     const isIgnored = (nodeId, v) => !!boundaryValues.ignored.get(nodeId)?.has(v.name)
-    // A supplied boundary condition is set like a constant.
-    const isSetAsConstant = (nodeId, v) =>
-      (v.type === 'constant' && !isIgnored(nodeId, v)) ||
-      (v.type === 'boundary_condition' && !!boundaryValues.supplied.get(nodeId)?.has(v.name))
+    const isSetAsConstant = (nodeId, v) => isConstantValue(boundaryValues, nodeId, v)
 
     // Count how many nodes use each constant variable name
     const constantNameRefCount = new Map()
@@ -2099,7 +2096,8 @@ export function extractVoiAndParametersFromModel(modelString, parameterInfo) {
                 componentName: mappedParentName,
               }
               break
-            } else if (param.type === 'constant' && isGeneratedComponent(mappedParent, PHLYNX_GENERATED_COMPONENTS.instanceParameters)) {
+            } else if (param.type !== 'global_constant' && isGeneratedComponent(mappedParent, PHLYNX_GENERATED_COMPONENTS.instanceParameters)) {
+              // A boundary condition that uses its own value is an instance parameter too.
               mappedParameters[`${param.nodeName}/${param.parameterName}`] = {
                 name: eqVar.name(),
                 componentName: mappedParentName,

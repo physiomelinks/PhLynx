@@ -9,10 +9,10 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import node, use_default_timeouts, workspace_url
+    from .fixtures import node, read_workspace, use_default_timeouts, workspace_url, workspace_url_of
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import node, use_default_timeouts, workspace_url
+    from fixtures import node, read_workspace, use_default_timeouts, workspace_url, workspace_url_of
 
 
 # Automated browsers skip the isolation service worker unless they opt in (see index.html).
@@ -309,6 +309,60 @@ class TestSimulationTab(unittest.TestCase):
             context.close()
             browser.close()
 
+
+    def test_slider_tries_a_boundary_condition_nothing_is_connected_to(self):
+        # The chain without source -> relay: relay's input u_in uses its own value, as circulatory_autogen makes it a
+        # constant, while sink's v still comes from relay.
+        workspace = read_workspace()
+        workspace["flow"]["edges"] = [edge for edge in workspace["flow"]["edges"] if edge["source"] != "dndnode_0"]
+        relay = next(each for each in workspace["flow"]["nodes"] if each["data"]["name"] == "relay")
+        next(row for row in relay["data"]["variables"] if row["name"] == "u_in")["value"] = "1"
+        final_relay_y = (
+            f"(() => {{ const store = {RESULTS_STORE}; const name = store.mapping.get('dndnode_1::y');"
+            " return store.results.variables.get(name).values.at(-1) })()"
+        )
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
+
+            context = browser.new_context(viewport={"width": 1600, "height": 1000})
+            context.add_init_script(OPT_IN_TO_ISOLATION)
+            use_default_timeouts(context)
+            page = context.new_page()
+            page.goto(workspace_url_of(workspace), wait_until="commit")
+
+            # ---------- START -----------
+            relay_node = node(page, "relay")
+            relay_node.wait_for(timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.evaluate(SHORTEN_SIMULATION)
+            relay_node.click()
+            page.locator(".context-panel .library-toggle").click()
+            page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
+            simulate_selection(page)
+            expect(page.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=120000)
+            before = page.evaluate(final_relay_y)
+
+            # A boundary condition a connection supplies is no parameter, so the search doesn't offer it.
+            page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
+            open_slider_search(page)
+            page.get_by_role("combobox", name="Add a slider").fill("v")
+            expect(page.locator(".p-autocomplete-option").first).to_be_visible()
+            expect(page.locator(".p-autocomplete-option[aria-label*='sink/v']")).to_have_count(0)
+
+            pick_path(page, "Add a slider", "relay/u_in")
+            page.get_by_role("slider", name="u_in value").focus()
+            for _ in range(300):
+                page.keyboard.press("ArrowRight")
+            expect(page.locator(".slider-value--changed")).to_have_text("1.06 mM")
+            # The slider asks for a run, which follows the new input.
+            page.wait_for_function(
+                f"{RESULTS_STORE}.status === 'done' && {final_relay_y} > {before!r}",
+                timeout=120000,
+            )
+            # ----------- END ------------
+
+            context.close()
+            browser.close()
 
     def test_sweeps_a_parameter_of_a_model_with_odes(self):
         with sync_playwright() as playwright:

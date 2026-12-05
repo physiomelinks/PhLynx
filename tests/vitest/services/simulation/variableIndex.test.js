@@ -38,9 +38,9 @@ describe('buildVariableIndex', () => {
       'Na_channel/V',
     ].sort((a, b) => a.localeCompare(b)))
     const byPath = new Map(index.map((entry) => [entry.path, entry]))
-    expect(byPath.get('Na_channel/g_Na')).toMatchObject({ plottable: true, slidable: true, kind: 'constant' })
-    expect(byPath.get('Na_channel/V')).toMatchObject({ plottable: true, slidable: false })
-    expect(byPath.get('global_parameters/R')).toMatchObject({ key: 'global::R', nodeId: 'n1', slidable: true, plottable: true })
+    expect(byPath.get('Na_channel/g_Na')).toMatchObject({ plottable: true, kind: 'constant' })
+    expect(byPath.get('Na_channel/V')).toMatchObject({ plottable: true, kind: 'variable' })
+    expect(byPath.get('global_parameters/R')).toMatchObject({ key: 'global::R', nodeId: 'n1', plottable: true })
   })
 
   it('marks what a run left out, and names the variables a run made one', () => {
@@ -85,7 +85,7 @@ describe('searchVariableIndex', () => {
   })
 
   it('filters and limits the results', () => {
-    expect(searchVariableIndex(index, '', { filter: (entry) => entry.slidable }).map((entry) => entry.path)).toEqual([
+    expect(searchVariableIndex(index, '', { filter: (entry) => entry.kind.endsWith('constant') }).map((entry) => entry.path)).toEqual([
       'Na_channel/g_Na',
       'global_parameters/R',
     ])
@@ -99,7 +99,7 @@ describe('inspection modules', () => {
   it('lists each one as inspection_modules/<name>, to plot but not slide', () => {
     const index = buildVariableIndex(NODES, { inspectionModules: MODULES, inspectionOutputs: [] })
     const entry = index.find((candidate) => candidate.kind === 'inspection')
-    expect(entry).toMatchObject({ path: 'inspection_modules/Total current', plottable: true, slidable: false, inScope: false, units: 'nA' })
+    expect(entry).toMatchObject({ path: 'inspection_modules/Total current', plottable: true, inScope: false, units: 'nA' })
     expect(searchVariableIndex(index, 'total').map((candidate) => candidate.path)).toEqual(['inspection_modules/Total current'])
   })
 

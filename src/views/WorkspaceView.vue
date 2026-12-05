@@ -688,7 +688,7 @@ import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/o
 import { withAnnotationData } from '../services/annotations/nodeData'
 import { drivenSummary } from '../services/annotations/edgeCouplings'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
-import { putSlider } from '../services/simulation/parameterSliders'
+import { putSlider, slidableTest } from '../services/simulation/parameterSliders'
 
 import useDragAndDrop from '../composables/useDnD'
 import { useHandleManagement } from '../composables/useHandleManagement'
@@ -1770,7 +1770,8 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
   if (paramsForIdExtra) {
     try {
       const rows = parseParamsForId(paramsForIdExtra.entry.payload)
-      const { selections, warnings } = resolveParamsForIdRows(rows, nodes.value, libraryStore.getGlobalConstant)
+      const isSlidable = slidableTest(nodes.value, edges.value, libraryStore)
+      const { selections, warnings } = resolveParamsForIdRows(rows, nodes.value, libraryStore.getGlobalConstant, isSlidable)
       if (selections.length) {
         let scanConfig = simulationSettingsStore.parameterScanConfig
         for (const selection of selections) scanConfig = putSlider(scanConfig, selection)
