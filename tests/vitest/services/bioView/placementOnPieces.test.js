@@ -3,9 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { topologyOf } from '../../../../src/services/bioView/pieces/topology.js'
 import { locatePlace, preparePlacement } from '../../../../src/services/bioView/placement.js'
 import { GO } from '../../../../src/services/annotations/iris.js'
-import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../fixtures/pieces.js'
 import PLACES from '../../fixtures/piecePlaces.json'
-import { valid } from '../../helpers/pieces.js'
+import { template, valid } from '../../helpers/pieces.js'
+
+const CARDIOMYOCYTE = template('cardiomyocyte')
+const ROD = template('rod-photoreceptor')
+const CHEMICAL_SYNAPSE = template('chemical-synapse')
+const TWO_CELL_EPITHELIUM = template('two-cell-epithelium')
 
 /** A node bound to a site, as a drop leaves it. */
 const boundTo = (site) => ({ id: `on:${site}`, data: { name: 'm', bioView: { site } } })
@@ -20,9 +24,9 @@ const comparable = (place) => ({
 })
 
 /**
- * Each site's places on a fixture template (fixtures/pieces.js), through locatePlace, against those recorded in
- * fixtures/piecePlaces.json. The fixtures and recordings date from the schema 1-3 templates, and have diverged from the
- * built-in templates since: these test placement, not the built-ins.
+ * Each site's places on a built-in template, through locatePlace, against those recorded from the old templates
+ * (schema 1-3) before they were removed (fixtures/piecePlaces.json, its paths since renamed to the built-ins' ids): the
+ * pieces mean what those templates did.
  */
 function compare(templateId, raw) {
   const pieces = valid(raw)
@@ -36,7 +40,7 @@ function compare(templateId, raw) {
   return recorded.map(([path]) => path)
 }
 
-describe('places of nodes on the fixture templates’ sites, as recorded', () => {
+describe('places of nodes on the built-in templates’ sites, as the old templates gave them', () => {
   it('match the cardiomyocyte’s, through its fold, cleft and organelle', () => {
     const compared = compare('cardiomyocyte', CARDIOMYOCYTE)
     expect(compared).toContain('t-tubule')
@@ -54,8 +58,8 @@ describe('places of nodes on the fixture templates’ sites, as recorded', () =>
   it('match the rod’s, but for its membrane, which no longer meets an inside it has none of', () => {
     compare('rod-photoreceptor', ROD)
     const prepared = preparePlacement({ pieces: valid(ROD) })
-    expect(locatePlace(boundTo('pieces/rod-membrane'), prepared)).toEqual([
-      expect.objectContaining({ key: 'site:pieces/rod-membrane', kind: 'membrane', as: ['self'] }),
+    expect(locatePlace(boundTo('pieces/plasma-membrane'), prepared)).toEqual([
+      expect.objectContaining({ key: 'site:pieces/plasma-membrane', kind: 'membrane', as: ['self'] }),
     ])
   })
 })

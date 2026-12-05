@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { validatePieces, validatePiecesTemplate } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
-import { CARDIOMYOCYTE, ROD } from '../../../fixtures/pieces.js'
+import { template } from '../../../helpers/pieces.js'
+
+const CARDIOMYOCYTE = template('cardiomyocyte')
+const ROD = template('rod-photoreceptor')
 
 const cell = (extra = {}) => [
   { id: 'cell', kind: 'compartment', label: 'Cell' },
@@ -50,7 +53,7 @@ describe('validatePieces', () => {
 
   it('gives each span the stretch from where the one before it ends', () => {
     const { pieces } = validatePieces(ROD)
-    const membrane = pieces.find((piece) => piece.id === 'rod-membrane')
+    const membrane = pieces.find((piece) => piece.id === 'plasma-membrane')
     expect(membrane.sides.top.map(({ id, from, to }) => [id, from, to])).toEqual([
       ['os-upper', 0, 0.5],
       ['is-upper', 0.5, 1],
@@ -305,7 +308,7 @@ describe('validatePieces', () => {
         : piece,
     )
     expect(errorsOf(bare)).toEqual([
-      'The left side of membrane "rod-membrane" meets no compartment inside at "os-tip": dock one there, or leave it a bulk.',
+      'The left side of membrane "plasma-membrane" meets no compartment inside at "os-tip": dock one there, or leave it a bulk.',
     ])
   })
 })

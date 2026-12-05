@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
-import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../../fixtures/pieces.js'
-import { valid } from '../../../helpers/pieces.js'
+import { template, valid } from '../../../helpers/pieces.js'
+
+const CARDIOMYOCYTE = template('cardiomyocyte')
+const ROD = template('rod-photoreceptor')
+const CHEMICAL_SYNAPSE = template('chemical-synapse')
+const TWO_CELL_EPITHELIUM = template('two-cell-epithelium')
 
 /** The validated pieces' topology; fails the test on any error. */
 function topology(raw) {
@@ -27,33 +31,32 @@ const table = (raw) => {
   )
 }
 
-// Each table is a fixture template's siteNeighbours (fixtures/pieces.js), as the built-in templates related their sites
-// when the fixtures were written. The built-ins have changed since; these test the topology, not the built-ins.
-describe('neighbours of the fixture templates’ sites', () => {
+// Each table is a built-in template's siteNeighbours.
+describe('neighbours of the built-in templates’ sites', () => {
   it('joins a cardiomyocyte’s fold to the cleft inside it and the SR’s sides to the cleft and cytosol', () => {
     expect(table(CARDIOMYOCYTE)).toEqual({
       myocyte: [
         'cytosol',
         'mitochondria process',
-        'myocyte-membrane membrane',
-        'myocyte-membrane.sarcolemma protein',
         'myofilaments process',
+        'sarcolemma membrane',
+        'sarcolemma.surface protein',
         'sr-membrane.network protein',
         't-tubule embedded',
       ],
-      'myocyte-membrane': ['membrane', 'myocyte inside', 'myocyte-membrane.sarcolemma protein', 't-tubule protein'],
-      'myocyte-membrane.sarcolemma': [
+      sarcolemma: ['membrane', 'myocyte inside', 'sarcolemma.surface protein', 't-tubule protein'],
+      'sarcolemma.surface': [
         'membraneProtein',
         'extracellular outside',
         'myocyte inside',
-        'myocyte-membrane membrane',
+        'sarcolemma membrane',
       ],
       't-tubule': [
         'membraneProtein',
         'cleft inside',
         'extracellular outside',
         'myocyte membrane',
-        'myocyte-membrane membrane',
+        'sarcolemma membrane',
       ],
       myofilaments: ['cytosolic', 'myocyte inside'],
       mitochondria: ['cytosolic', 'myocyte inside'],
@@ -61,7 +64,7 @@ describe('neighbours of the fixture templates’ sites', () => {
       'sr-membrane': ['membrane', 'sr inside', 'sr-membrane.junctional protein', 'sr-membrane.network protein'],
       'sr-membrane.junctional': ['membraneProtein', 'cleft outside', 'sr inside', 'sr-membrane membrane'],
       'sr-membrane.network': ['membraneProtein', 'myocyte outside', 'sr inside', 'sr-membrane membrane'],
-      extracellular: ['region', 'myocyte-membrane.sarcolemma protein', 't-tubule protein'],
+      extracellular: ['region', 'sarcolemma.surface protein', 't-tubule protein'],
       cleft: ['region', 'sr-membrane.junctional protein', 't-tubule protein'],
     })
   })
@@ -71,76 +74,76 @@ describe('neighbours of the fixture templates’ sites', () => {
       'outer-segment': [
         'region',
         'cilium downstream',
-        'rod-membrane membrane',
-        'rod-membrane.os-lower protein',
-        'rod-membrane.os-tip protein',
-        'rod-membrane.os-upper protein',
+        'plasma-membrane membrane',
+        'plasma-membrane.os-lower protein',
+        'plasma-membrane.os-tip protein',
+        'plasma-membrane.os-upper protein',
       ],
       'inner-segment': [
         'region',
         'cilium upstream',
-        'rod-membrane membrane',
-        'rod-membrane.is-lower protein',
-        'rod-membrane.is-upper protein',
-        'rod-membrane.terminal protein',
+        'plasma-membrane membrane',
+        'plasma-membrane.is-lower protein',
+        'plasma-membrane.is-upper protein',
+        'plasma-membrane.terminal protein',
       ],
       // With no bulk, the membrane still meets each segment it encloses.
-      'rod-membrane': [
+      'plasma-membrane': [
         'membrane',
         'inner-segment inside',
         'outer-segment inside',
-        'rod-membrane.is-lower protein',
-        'rod-membrane.is-upper protein',
-        'rod-membrane.os-lower protein',
-        'rod-membrane.os-tip protein',
-        'rod-membrane.os-upper protein',
-        'rod-membrane.terminal protein',
+        'plasma-membrane.is-lower protein',
+        'plasma-membrane.is-upper protein',
+        'plasma-membrane.os-lower protein',
+        'plasma-membrane.os-tip protein',
+        'plasma-membrane.os-upper protein',
+        'plasma-membrane.terminal protein',
       ],
-      'rod-membrane.os-upper': [
+      'plasma-membrane.os-upper': [
         'membraneProtein',
         'extracellular outside',
         'outer-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
-      'rod-membrane.is-upper': [
+      'plasma-membrane.is-upper': [
         'membraneProtein',
         'extracellular outside',
         'inner-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
-      'rod-membrane.terminal': [
+      'plasma-membrane.terminal': [
         'membraneProtein',
         'extracellular outside',
         'inner-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
-      'rod-membrane.os-lower': [
+      'plasma-membrane.os-lower': [
         'membraneProtein',
         'extracellular outside',
         'outer-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
-      'rod-membrane.is-lower': [
+      'plasma-membrane.is-lower': [
         'membraneProtein',
         'extracellular outside',
         'inner-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
-      'rod-membrane.os-tip': [
+      'plasma-membrane.os-tip': [
         'membraneProtein',
         'extracellular outside',
         'outer-segment inside',
-        'rod-membrane membrane',
+        'plasma-membrane membrane',
       ],
       cilium: ['cytosolic', 'inner-segment downstream', 'outer-segment upstream'],
       extracellular: [
         'region',
-        'rod-membrane.is-lower protein',
-        'rod-membrane.is-upper protein',
-        'rod-membrane.os-lower protein',
-        'rod-membrane.os-tip protein',
-        'rod-membrane.os-upper protein',
-        'rod-membrane.terminal protein',
+        'plasma-membrane.is-lower protein',
+        'plasma-membrane.is-upper protein',
+        'plasma-membrane.os-lower protein',
+        'plasma-membrane.os-tip protein',
+        'plasma-membrane.os-upper protein',
+        'plasma-membrane.terminal protein',
       ],
     })
   })
@@ -221,7 +224,7 @@ describe('neighbour context', () => {
     expect(topology(CARDIOMYOCYTE).neighbours('cleft')).toContainEqual({
       path: 't-tubule',
       relation: 'protein',
-      context: { kind: 'fold', membrane: 'myocyte-membrane' },
+      context: { kind: 'fold', membrane: 'sarcolemma' },
     })
   })
 
@@ -248,8 +251,8 @@ describe('neighbour context', () => {
 
   it('leaves out sites switched off', () => {
     const t = topology(CARDIOMYOCYTE)
-    expect(t.sites.map((site) => site.path)).not.toContain('myocyte-membrane.left')
-    expect(t.neighbours('myocyte-membrane.left')).toEqual([])
+    expect(t.sites.map((site) => site.path)).not.toContain('sarcolemma.left')
+    expect(t.neighbours('sarcolemma.left')).toEqual([])
   })
 })
 
@@ -263,10 +266,10 @@ describe('relative sides', () => {
 
   it('finds what a stretch of membrane meets from its middle', () => {
     const t = topology(ROD)
-    expect(t.insideOf('rod-membrane.os-upper')).toBe('outer-segment')
-    expect(t.insideOf('rod-membrane.is-upper')).toBe('inner-segment')
-    expect(t.outsideOf('rod-membrane.terminal')).toEqual(['extracellular'])
-    expect(t.bulkOf('rod-membrane')).toBeNull()
+    expect(t.insideOf('plasma-membrane.os-upper')).toBe('outer-segment')
+    expect(t.insideOf('plasma-membrane.is-upper')).toBe('inner-segment')
+    expect(t.outsideOf('plasma-membrane.terminal')).toEqual(['extracellular'])
+    expect(t.bulkOf('plasma-membrane')).toBeNull()
   })
 
   it('gives a fold the lumen outside the side it dips in from, or the compartment docked into it', () => {
@@ -283,7 +286,7 @@ describe('relative sides', () => {
     const t = topology(withLumen)
     expect(t.foldLumen('t-tubule')).toEqual(['tt-lumen'])
     // The rest of the top side still meets the extracellular space.
-    expect(t.outsideOf('myocyte-membrane.sarcolemma')).toEqual(['extracellular'])
+    expect(t.outsideOf('sarcolemma.surface')).toEqual(['extracellular'])
   })
 
   it('lets a fold’s lumen stand in the fluid out from the side it dips in from, or where its membrane stands', () => {
@@ -308,8 +311,8 @@ describe('relative sides', () => {
 
   it('gives a stretch of membrane with no compartment docked inside the membrane’s bulk', () => {
     const t = topology(CARDIOMYOCYTE)
-    expect(t.bulkOf('myocyte-membrane')).toBe('myocyte')
-    expect(t.insideOf('myocyte-membrane.sarcolemma')).toBe('myocyte')
+    expect(t.bulkOf('sarcolemma')).toBe('myocyte')
+    expect(t.insideOf('sarcolemma.surface')).toBe('myocyte')
     expect(t.enclosureOf('sr')).toBe('sr-membrane')
     expect(t.enclosureOf('cleft')).toBeNull()
   })
@@ -317,7 +320,7 @@ describe('relative sides', () => {
   it('counts the membranes round a site', () => {
     const t = topology(CARDIOMYOCYTE)
     expect(t.depthOf('extracellular')).toBe(0)
-    expect(t.depthOf('myocyte-membrane')).toBe(0)
+    expect(t.depthOf('sarcolemma')).toBe(0)
     expect(t.depthOf('myocyte')).toBe(1)
     expect(t.depthOf('cleft')).toBe(1)
     expect(t.depthOf('sr-membrane.network')).toBe(1)
@@ -435,11 +438,11 @@ describe('necks', () => {
       if (piece.id === 'inner-segment') return { ...piece, docks: inner }
       return piece
     })
-  const dock = (side, stretch = {}) => ({ on: 'rod-membrane', side, face: 'inside', ...stretch })
+  const dock = (side, stretch = {}) => ({ on: 'plasma-membrane', side, face: 'inside', ...stretch })
 
   it('pinches a rod’s membrane where its cilium joins its segments, half way along its top and bottom', () => {
     expect(topology(ROD).necks).toEqual([
-      { tube: 'cilium', membrane: 'rod-membrane', sides: ['top', 'bottom'], at: 0.5 },
+      { tube: 'cilium', membrane: 'plasma-membrane', sides: ['top', 'bottom'], at: 0.5 },
     ])
   })
 
@@ -448,7 +451,7 @@ describe('necks', () => {
       [dock('left', { to: 0.4 }), dock('right', { to: 0.4 }), dock('top')],
       [dock('left', { from: 0.4 }), dock('right', { from: 0.4 }), dock('bottom')],
     ).map((piece) =>
-      piece.id === 'rod-membrane'
+      piece.id === 'plasma-membrane'
         ? {
             ...piece,
             sides: {
@@ -467,12 +470,12 @@ describe('necks', () => {
         : piece,
     )
     expect(topology(stacked).necks).toEqual([
-      { tube: 'cilium', membrane: 'rod-membrane', sides: ['left', 'right'], at: 0.4 },
+      { tube: 'cilium', membrane: 'plasma-membrane', sides: ['left', 'right'], at: 0.4 },
     ])
   })
 
   it('makes none where a fold dips in from one of the sides', () => {
-    const folded = [...ROD, { id: 'f', kind: 'fold', label: 'F', membrane: 'rod-membrane', side: 'top', at: 0.25 }]
+    const folded = [...ROD, { id: 'f', kind: 'fold', label: 'F', membrane: 'plasma-membrane', side: 'top', at: 0.25 }]
     expect(topology(folded).necks).toEqual([])
   })
 
@@ -498,7 +501,7 @@ describe('necks', () => {
   })
 
   it('says what lies outside a side at a point along it', () => {
-    expect(topology(ROD).outsideAtSide('rod-membrane', 'top', 0.5)).toEqual(['extracellular'])
+    expect(topology(ROD).outsideAtSide('plasma-membrane', 'top', 0.5)).toEqual(['extracellular'])
     expect(topology(ROD).outsideAtSide('cilium', 'top', 0.5)).toEqual([])
   })
 })
