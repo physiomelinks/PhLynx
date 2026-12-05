@@ -111,6 +111,7 @@ describe('SimulationToolbar float', () => {
 
   const findFloat = (wrapper) => wrapper.find('button[aria-label="Float the results over the canvas"]')
 
+  // When floating collapses the sidebar is useFloatingViewer's; this is that the toolbar says where it is.
   it('hides the sidebar as the sidebar’s results float', async () => {
     const wrapper = mountToolbar({ isInSidebar: true })
     await findFloat(wrapper).trigger('click')
@@ -119,13 +120,6 @@ describe('SimulationToolbar float', () => {
     wrapper.unmount()
   })
 
-  it('leaves the sidebar open as an instance editor’s results float', async () => {
-    const wrapper = mountToolbar()
-    await findFloat(wrapper).trigger('click')
-    expect(viewer.state.visible).toBe(true)
-    expect(collapse).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
 })
 
 describe('SimulationToolbar placement', () => {

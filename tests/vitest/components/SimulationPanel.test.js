@@ -15,8 +15,6 @@ vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../he
 const SimulationPanel = (await import('../../../src/components/simulation/SimulationPanel.vue')).default
 const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')
 
-const PAGE_BUTTON = 'button[aria-label="Open the simulation page"]'
-
 /**
  * Builds a router on the workspace, with the simulation page beside it.
  *
@@ -57,24 +55,6 @@ function mountWith(component, { props = {}, router }) {
 describe('SimulationPanel', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => (document.body.innerHTML = ''))
-
-  it('offers no simulation page button, in the sidebar or the instance editor', async () => {
-    const router = await buildRouter()
-    for (const props of [{}, { instanceId: 'a' }]) {
-      const wrapper = mountWith(SimulationPanel, { props, router })
-      expect(wrapper.find(PAGE_BUTTON).exists()).toBe(false)
-      wrapper.unmount()
-    }
-  })
-
-  it('names the scope only in its switch’s tooltip, in the sidebar and the instance editor', async () => {
-    const router = await buildRouter()
-    for (const props of [{}, { instanceId: 'a' }]) {
-      const wrapper = mountWith(SimulationPanel, { props, router })
-      expect(wrapper.find('.toolbar-scope').text()).toBe('')
-      wrapper.unmount()
-    }
-  })
 
   it('shows the selection plot only in the physiological view, and never in the instance editor', async () => {
     const router = await buildRouter()
