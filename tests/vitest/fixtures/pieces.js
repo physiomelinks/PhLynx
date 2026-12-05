@@ -1,9 +1,9 @@
 /**
  * Four templates written as pieces (schema 4), to test topology and placement on. They were the built-in templates
- * when written and have diverged from them since (ids, pieces and sides), so they are fixtures, not the built-ins. Old paths map to new ones as: a cell's inside -> its compartment, '<cell>.membrane' -> its
- * membrane piece, a facet -> '<membrane>.<span>', a fold facet -> a fold piece, a process zone -> a zone piece, a
- * junction or link -> a tube, a compartment or microdomain -> a compartment. Sides a cell had no facet on are spans
- * with no site.
+ * when written and have diverged from them since (ids, pieces and sides), so they are fixtures, not the built-ins.
+ * Old paths map to new ones as: a cell's inside -> its compartment, '<cell>.membrane' -> its membrane piece, a facet
+ * -> '<membrane>.<span>', a fold facet -> a fold piece, a process zone -> a zone piece, a junction or link -> a tube,
+ * a compartment or microdomain -> a compartment. Sides a cell had no facet on are spans with no site.
  */
 
 /** Spans with no site, for the sides of a cell that had no facet. */
