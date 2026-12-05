@@ -1,4 +1,3 @@
-import os
 import re
 import sys
 import unittest
@@ -18,10 +17,6 @@ except ImportError:
         BIO, BIO_NODE, LIBRARY_CARD, DRAG_OVER_AND_DROP_JS, add_template, centre, drop_named, inside_of, open_app,
         open_toys_on_template, piece, show_physiology, undo_with_button, use_default_timeouts, wait_until_still,
     )
-
-
-# Where some tests leave screenshots of what they drew, to look at: none unless it is set.
-SHOTS = os.environ.get("PHLYNX_SHOTS")
 
 
 # Drag a library card over a screen point without dropping it, so the drop prompts show.
@@ -134,11 +129,6 @@ class TestBioTemplates(unittest.TestCase):
         self.playwright.stop()
 
     # ---------- helpers -----------
-
-    def shot(self, name):
-        """A screenshot of the page, in PHLYNX_SHOTS where that is set."""
-        if SHOTS:
-            self.page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
 
     def open_physiology(self):
         """Open the app on the physiological view, with the library's first group open to drag from."""
@@ -1392,17 +1382,9 @@ class TestBioTemplates(unittest.TestCase):
             except PlaywrightTimeoutError:
                 unsettled.append(pointer)
             ends.append((move, pointer, centre(grip.bounding_box())[0], cell.bounding_box()))
-            if SHOTS and len(ends) == 8:
-                self.shot("stretch-drag-mid")
-            if SHOTS and len(ends) > 2 and abs(ends[-1][2] - ends[-2][2]) < 0.5 and abs(ends[-2][2] - ends[-3][2]) > 0.5:
-                self.shot(f"stretch-drag-limit-{'low' if move < 0 else 'high'}")
         page.mouse.up()
         wait_until_still(page)
 
-        if SHOTS:
-            with open(os.path.join(SHOTS, "stretch-drag.txt"), "w") as out:
-                for move, pointer, end, box in ends:
-                    out.write(f"{move:+d} pointer {pointer:7.1f} end {end:7.1f} cell {box['x']:.0f} {box['width']:.0f}\n")
         problems = [f"pointer {pointer:.0f}: the view never settled" for pointer in unsettled]
         # The end follows the pointer from where the drag started, a few pixels on from where it was pressed.
         following = sorted(end - pointer for move, pointer, end, _ in ends if abs(end - pointer) < 20)
@@ -1455,14 +1437,12 @@ class TestBioTemplates(unittest.TestCase):
             return gap
 
         dropped = assert_in_cleft("as dropped")
-        self.shot("cleft-protein-dropped")
         # The SR dragged up beside the fold, and down until it overlaps only the fold's end: the protein stays in the
         # cleft, which is shorter each time.
         for when, dy in (("up", -80), ("down", 160)):
             self.drag(inside_of(page, "sr"), (0, dy))
             wait_until_still(page)
             gap = assert_in_cleft(f"dragged {when}")
-            self.shot(f"cleft-protein-{when}")
         self.assertLess(gap["height"], dropped["height"])
 
     def joined_in_diagram(self, a, b):
@@ -1488,7 +1468,6 @@ class TestBioTemplates(unittest.TestCase):
             x, gy = centre(grip.bounding_box())
             self.assertAlmostEqual(gy, y, delta=3)
             self.assertAlmostEqual(x, gap["x"] + gap["width"] / 2, delta=3)
-        self.shot("cleft-stretch-shipped")
 
         # As shipped, the SR is too short for two stretches: the end grip doesn't move, nor does anything else.
         self.drag(centre(end.bounding_box()), (0, -box["height"] * 0.5))
@@ -1525,7 +1504,6 @@ class TestBioTemplates(unittest.TestCase):
             each for each in (proteins.nth(i).get_attribute("data-id") for i in range(2)) if each != junction
         )
         wait_until_still(page)
-        self.shot("cleft-stretch-shortened")
         self.assertTrue(self.joined_in_diagram(junction, cleft_module))
         self.assertFalse(self.joined_in_diagram(junction, myocyte))
         self.assertTrue(self.joined_in_diagram(free, myocyte))
@@ -1539,7 +1517,6 @@ class TestBioTemplates(unittest.TestCase):
         wait_until_still(page)
         gap = cleft.bounding_box()
         self.assertAlmostEqual(gap["y"] + gap["height"], centre(end.bounding_box())[1], delta=3)
-        self.shot("cleft-stretch-deep-fold")
         self.assertTrue(self.joined_in_diagram(junction, cleft_module))
         self.assertTrue(self.joined_in_diagram(free, myocyte))
 
@@ -1554,8 +1531,6 @@ class TestBioTemplates(unittest.TestCase):
             menu.get_by_text(submenu, exact=True).hover()
         item = menu.get_by_text(label, exact=True)
         expect(item).to_be_visible()
-        # Faded in, for a screenshot.
-        expect(menu).not_to_have_class(re.compile(r"enter-active"))
         return menu, item
 
     def test_a_stretch_of_membrane_switched_off_takes_no_proteins_until_switched_on(self):
@@ -1573,13 +1548,11 @@ class TestBioTemplates(unittest.TestCase):
 
         # The outline's menu names the stretch under the pointer.
         menu, item = self.outline_menu(on_top, 'Take No Proteins on "Membrane (top)"')
-        self.shot("site-switch-menu")
         item.click()
         expect(menu).to_be_hidden()
         expect(top).to_have_count(0)
         expect(names).to_have_count(3)
         wait_until_still(page)
-        self.shot("site-switch-off")
 
         # Dragged over it, a module finds no slot there: no stretch is named.
         label = page.locator("[data-testid=bio-drop-label]")
