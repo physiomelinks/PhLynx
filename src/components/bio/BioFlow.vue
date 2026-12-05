@@ -865,9 +865,9 @@ const isConfirming = ref(false)
  * @returns {Promise<boolean>} Whether to go ahead.
  */
 async function confirmReplace(site, id, name) {
-  const occupant = replacedOccupant(site, id)
+  const occupant = replacedAt(site, id)
   // A placeholder is there to be replaced, so it goes without asking (see addModuleAt and settleNodeDrag).
-  if (!occupant || isPlaceholder(main.findNode(occupant), main.edges.value)) return true
+  if (!occupant || isSpare(occupant)) return true
   isConfirming.value = true
   try {
     const answer = await choose({
@@ -884,6 +884,15 @@ async function confirmReplace(site, id, name) {
     isConfirming.value = false
   }
 }
+
+/** Whether a module is a placeholder, there to be replaced. */
+const isSpare = (id) => isPlaceholder(main.findNode(id), main.edges.value)
+
+/**
+ * The module a drop on a site replaces (see replacedOccupant): a compartment's only while it is a placeholder, else
+ * the dropped one joins it.
+ */
+const replacedAt = (site, id) => replacedOccupant(site, id, isSpare)
 
 /** The piece a site belongs to, 'pieces/<piece>', so prompts show only its sites. */
 function pieceOfRef(ref) {
@@ -977,7 +986,7 @@ const dropText = computed(() => {
       hasPorts: hasPorts(main.findNode(other)?.data),
     }))
   )
-  const replaced = replacedOccupant(site, id)
+  const replaced = replacedAt(site, id)
   return { text, replace: replaced ? `Replaces ${nameOf(replaced)}` : null }
 })
 /** The label that follows the pointer, where it is: only its place changes as the pointer moves. */
@@ -1142,7 +1151,7 @@ async function settleNodeDrag({ nodes }) {
   const binds = !!target?.site && nodes.some((moved) => moved.id === dropped)
   if (binds && !(await confirmReplace(target.site, dropped, nameOf(dropped)))) return putBack(nodes)
   // What is on a compartment, membrane or tube goes, for the node dropped there to take its place.
-  const replaced = binds ? replacedOccupant(target.site, dropped) : null
+  const replaced = binds ? replacedAt(target.site, dropped) : null
   // A compartment's, membrane's or tube's module is that piece, so it is never set loose: let go off a site, it goes
   // back.
   const kept = []
@@ -1157,7 +1166,7 @@ async function settleNodeDrag({ nodes }) {
     }
     if (isDropped || place?.instance) relocated.push(moved.id)
     if (isDropped) {
-      add(planSiteBind({ id: moved.id, site: target.site, ...planContext() }))
+      add(planSiteBind({ id: moved.id, site: target.site, replaced, ...planContext() }))
     } else if (place?.instance) {
       // Out of its site, to where it was dropped.
       add(planUnbind({ id: moved.id, position: { x: at.x, y: at.y }, ...planContext() }))
@@ -1184,10 +1193,14 @@ async function settleNodeDrag({ nodes }) {
   }
 }
 
-/** Whether a node is a compartment's, membrane's or tube's module: on a site that takes one module. */
+/**
+ * Whether a node is a compartment's, membrane's or tube's module, the one it is drawn as. Others sharing a
+ * compartment's space are not, and can be dragged out of it.
+ */
 function isPieceModuleNode(id) {
   const ref = layout.value.get(id)?.site
-  return !!ref && isPieceModule(sites.value.find((site) => site.ref === ref))
+  const site = ref && sites.value.find((each) => each.ref === ref)
+  return isPieceModule(site) && site.occupant === id
 }
 
 function onNodeDoubleClick({ node }) {
@@ -3197,10 +3210,10 @@ function onNodeContextMenu({ event, node }) {
   else if (place?.kind === 'card' && layout.value.get(place.link)?.piece) {
     items.push(...pieceMenu(layout.value.get(place.link), node.id))
   }
-  // Bound to a row of a membrane or zone: unbound, it is drawn as its annotations say, beside the pieces. A
-  // compartment's, membrane's or tube's module is that piece, and is never unbound.
+  // Bound to a row of a membrane or zone, or sharing a compartment's space: unbound, it is drawn as its annotations
+  // say, beside the pieces. A compartment's, membrane's or tube's own module is that piece, and is never unbound.
   const bound = role?.site && place?.instance ? sites.value.find((entry) => entry.ref === role.site) : null
-  const site = bound && !isPieceModule(bound) ? bound : null
+  const site = bound && !isPieceModuleNode(node.id) ? bound : null
   const unbind = () =>
     takeOut(node.id, planUnbind({ id: node.id, position: trayPosition(), ...planContext() }), 'bio-unbind')
   if (site && place?.kind === 'protein') {
@@ -3621,8 +3634,8 @@ async function addModuleAt(module, target) {
   try {
     // The compartment's, membrane's or tube's module there goes, for this one to take its place: once this one is
     // made, so it never takes the id the other had.
-    const replaced = replacedOccupant(target.site, null)
-    const id = await addModuleIn(module, target)
+    const replaced = replacedAt(target.site, null)
+    const id = await addModuleIn(module, target, replaced)
     if (replaced) {
       main.removeNodes([replaced], true)
       // The handles at the far ends of its edges turn ghost a tick later, which belongs in this step.
@@ -3639,10 +3652,10 @@ async function addModuleAt(module, target) {
  *
  * @returns {Promise<string>} The new instance's id.
  */
-async function addModuleIn(module, { site }) {
+async function addModuleIn(module, { site }, replaced = null) {
   // An instance of the module, bound to the site; planned against the sites as they were drawn.
   const id = props.createInstance(module, {})
-  await applyPlan(planSiteBind({ id, site, ...planContext() }), 'bio-add')
+  await applyPlan(planSiteBind({ id, site, replaced, ...planContext() }), 'bio-add')
   await connectToNeighbours(id, site)
   return id
 }

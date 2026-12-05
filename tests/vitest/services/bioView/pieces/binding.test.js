@@ -19,20 +19,26 @@ const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
 const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
 
 describe('boundToPieces', () => {
-  it('finds the nodes on each site, in slot order, one only on a one-module site', () => {
+  it('finds the nodes on each site, in slot order, all on a compartment and one only on a membrane', () => {
     const nodes = [
       node('b-cytosol', 'pieces/myocyte'),
       node('a-cytosol', 'pieces/myocyte'),
+      node('ca-pool', 'pieces/myocyte', { order: 1 }),
+      node('na-pool', 'pieces/myocyte', { order: 0 }),
+      node('b-wall', 'pieces/sarcolemma'),
+      node('a-wall', 'pieces/sarcolemma'),
       node('ncx', 'pieces/sarcolemma.surface', { order: 1 }),
       node('nka', 'pieces/sarcolemma.surface', { order: 0 }),
       node('lost', 'pieces/nowhere'),
       node('template', 'bt-1/cell'),
     ]
     const { occupants, bound } = boundToPieces(cardiomyocyte, nodes)
-    // The first by name holds a one-module site.
-    expect(occupants.get('myocyte')).toEqual(['a-cytosol'])
+    // A compartment holds every module on it, those in order first, the rest by name; the first is the compartment.
+    expect(occupants.get('myocyte')).toEqual(['na-pool', 'ca-pool', 'a-cytosol', 'b-cytosol'])
+    // The first by name holds a membrane's one-module site.
+    expect(occupants.get('sarcolemma')).toEqual(['a-wall'])
     expect(occupants.get('sarcolemma.surface')).toEqual(['nka', 'ncx'])
-    expect([...bound.keys()].sort()).toEqual(['a-cytosol', 'ncx', 'nka'])
+    expect([...bound.keys()].sort()).toEqual(['a-cytosol', 'a-wall', 'b-cytosol', 'ca-pool', 'na-pool', 'ncx', 'nka'])
     expect(bound.get('nka')).toBe('pieces/sarcolemma.surface')
   })
 })

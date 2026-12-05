@@ -13,6 +13,7 @@ import {
   leafletDistance,
 } from './geometry.js'
 import { processSize } from './layout.js'
+import { holdsSeveral } from './pieces/topology.js'
 import { FACET_BAND } from './metrics.js'
 import { facetById } from './shape.js'
 
@@ -49,17 +50,26 @@ export function patchBioView(bioView, patch) {
 /** Whole flow units, so a saved workspace holds no rounding noise from the screen. */
 export const whole = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) })
 
+/** The kinds of place a piece is drawn as, by its module once it has one: a compartment's first, the rest after it. */
+const PIECE_PLACES = new Set(['cell', 'region'])
+
 /**
- * The nodes in one row of a template's slot site as now drawn, in slot order.
+ * The nodes in one row of a template's slot site as now drawn, in slot order: a compartment's, the module drawn as it
+ * first, then those sharing its space.
  *
  * @param {Map<string, Object>} layout
  * @param {string} ref - The site.
  * @returns {string[]}
  */
 function rowOf(layout, ref) {
+  const order = (place) => (PIECE_PLACES.has(place.kind) ? -1 : place.order)
   return [...layout]
-    .filter(([, place]) => place.site === ref && (place.kind === 'protein' || place.kind === 'cytosolic'))
-    .sort(([, a], [, b]) => a.order - b.order)
+    .filter(
+      ([, place]) =>
+        place.site === ref &&
+        (place.kind === 'protein' || place.kind === 'cytosolic' || (PIECE_PLACES.has(place.kind) && !place.empty))
+    )
+    .sort(([, a], [, b]) => order(a) - order(b))
     .map(([id]) => id)
 }
 
@@ -296,9 +306,10 @@ export function nearestSite(targets, point, snap = 60, { areas = true, membrane 
  * @param {Object} options.site - From nearestSite.
  * @param {Map<string, Object>} options.layout - The layout before the drop.
  * @param {Map<string, Object>} options.bioViews - Node id -> its data.bioView.
+ * @param {string|null} [options.replaced] - The module the drop replaces (see replacedOccupant), whose place it takes.
  * @returns {Map<string, Object>} Node id -> its new bioView.
  */
-export function planSiteBind({ id, site, layout, bioViews }) {
+export function planSiteBind({ id, site, layout, bioViews, replaced = null }) {
   const plan = new Map()
   const write = (nodeId, patch) => plan.set(nodeId, patchBioView(plan.get(nodeId) ?? bioViews.get(nodeId), patch))
   const from = layout.get(id)
@@ -316,19 +327,28 @@ export function planSiteBind({ id, site, layout, bioViews }) {
     const row = rowOf(layout, site.ref).filter((other) => other !== id)
     row.splice(Math.min(site.order ?? row.length, row.length), 0, id)
     row.forEach((other, order) => write(other, { order }))
+  } else if (holdsSeveral(site)) {
+    // Joins those sharing a compartment's space after them, the compartment's own module staying first; one replacing
+    // a module takes its place.
+    const others = (site.occupants ?? []).filter((other) => other !== id)
+    const row = others.includes(replaced) ? others.map((other) => (other === replaced ? id : other)) : [...others, id]
+    if (row.length > 1) row.forEach((other, order) => write(other, { order }))
   }
   return plan
 }
 
 /**
- * The node a drop on a one-module site would replace: the one there, unless it is the node dropped.
+ * The node a drop on a one-module site would replace: the one there, unless it is the node dropped. A compartment's
+ * module is replaced only while it is a spare, a placeholder there to be replaced; else the dropped one joins it.
  *
  * @param {Object|null} site - A drop target.
  * @param {string|null} id - The node dropped, or null for a new one.
+ * @param {(id: string) => boolean} [isSpare] - Whether a module is a placeholder.
  * @returns {string|null}
  */
-export function replacedOccupant(site, id) {
-  return site?.kind === 'single' && site.occupant && site.occupant !== id ? site.occupant : null
+export function replacedOccupant(site, id, isSpare = () => false) {
+  const occupant = site?.kind === 'single' && site.occupant !== id ? site.occupant : null
+  return occupant && (!holdsSeveral(site) || isSpare(occupant)) ? occupant : null
 }
 
 /** The fields that unbind a node: no site or order, so its annotations say what it is. */
@@ -383,7 +403,7 @@ export function planRelayout(bioViews) {
 export function neighbourNodes(targets, neighbours, { id, edges = [] }) {
   const occupants = new Map()
   for (const target of targets) {
-    const ids = target.kind === 'slots' ? target.occupants : [target.occupant]
+    const ids = target.occupants ?? [target.occupant]
     occupants.set(target.ref, new Set([...(occupants.get(target.ref) ?? []), ...ids.filter(Boolean)]))
   }
   const joined = new Set(
