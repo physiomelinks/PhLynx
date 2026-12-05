@@ -279,64 +279,57 @@ const widest = (a = NO_OUTSET, b = NO_OUTSET) => ({
 /** How many times a layout is done again for docked compartments still too small for what stands in them. */
 const GROW_PASSES = 6
 
+const ofKind = (pieces, kind) => pieces.filter((piece) => piece.kind === kind)
+const isDocked = (compartment) => !!compartment.docks?.length
+/** How far a compartment docked inside a membrane reaches in from it. */
+const insideDepthOf = ({ grown }, compartment) =>
+  Math.max(compartment.depth ?? INNER_DEPTH, grown.depths.get(compartment.id) ?? 0)
+/** Where a dock inside a membrane's side puts its compartment, in from the stretch it is docked to. */
+const insideDockBox = (rect, dock, depth) => {
+  const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
+  const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
+  return between(p, { x: isAcross(dock.side) ? q.x : r.x, y: isAcross(dock.side) ? r.y : q.y })
+}
+const sitePath = (piece) => (piece.site === false ? null : pieceSiteRef(piece.id))
+/** The line skin a membrane is drawn with (see resolveSkin): a lipid bilayer unless chosen otherwise. */
+const membraneSkinOf = ({ topology }, membrane) =>
+  resolveSkin(contextOfPiece(topology, membrane.id), membrane.skin)?.id ?? DEFAULT_MEMBRANE_SKIN
+/** The area skin a compartment or image is drawn with (see resolveSkin), as a piece's skin is kept; null for none. */
+const areaSkinOf = ({ topology }, compartment) => {
+  const skin = compartment && resolveSkin(contextOfPiece(topology, compartment.id), compartment.skin)
+  if (skin?.renderer !== 'area') return null
+  return compartment.skin?.ref === skin.id ? compartment.skin : { ref: skin.id }
+}
+/** A place's `skin`, where the piece is drawn with an area skin (see areaSkinOf), to spread into the place. */
+const areaSkinEntry = (ctx, piece) => {
+  const skin = areaSkinOf(ctx, piece)
+  return skin && { skin }
+}
+/** The path of the site a facet of a membrane's shape offers: a fold's own, or the span's. */
+const facetPath = (membraneId, facet) => (facet.fold ? facet.id : spanPath(membraneId, facet.id))
+
 /**
- * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
- * `grown` says.
+ * What one pass of the layout works from and works out (see layoutOnce): the pieces, the nodes on their sites and
+ * what is read off them, and the maps each step fills in for the later ones to read.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {Object} [options] - As layoutPieces takes.
- * @param {{depths: Map<string, number>, floors: Map<string, {width: number, height: number}>, outsets: Map<string,
- *   {top: number, right: number, bottom: number, left: number}>, gaps: Map<string, number>, folds: Map<string,
- *   number>}} grown - depths: by docked
- *   compartment, how far it reaches at least; floors: by membrane, how big it is at least; outsets: by membrane
- *   standing in a compartment, how far what is docked out from it reaches past each of its sides; gaps: by compartment
- *   drawn as the gap between two that face each other, how far apart they are at least, as it is drawn across; folds:
- *   by fold, how deep it is at least.
- * @returns {{rects: Map, wants: {depths: Map, floors: Map}|null, scene: Object}} wants: what `grown` would need to
- *   say for every docked compartment to fit what stands in it; null where they all do. scene: what placesOf emits
- *   the places and sites from.
+ * @param {Object} grown - As layoutOnce takes.
+ * @returns {Object}
  */
-function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
+function createLayoutContext(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   const topology = topologyOf(pieces)
   const { occupants } = boundToPieces(pieces, nodes)
   const byId = new Map(pieces.map((piece) => [piece.id, piece]))
-  /** Each piece's name as it is shown: its module's, where it has one. */
-  const shown = namesFrom(pieces, occupants, nodes)
-  const ofKind = (kind) => pieces.filter((piece) => piece.kind === kind)
-  const membranes = ofKind('membrane')
+  const membranes = ofKind(pieces, 'membrane')
   const bulks = new Map(membranes.map((membrane) => [topology.bulkOf(membrane.id), membrane.id]))
   bulks.delete(null)
-  const isDocked = (compartment) => !!compartment.docks?.length
-  /** How far a compartment docked inside a membrane reaches in from it. */
-  const insideDepthOf = (compartment) =>
-    Math.max(compartment.depth ?? INNER_DEPTH, grown.depths.get(compartment.id) ?? 0)
-  /** Where a dock inside a membrane's side puts its compartment, in from the stretch it is docked to. */
-  const insideDockBox = (rect, dock, depth) => {
-    const [p, q] = sideLine(rect, dock.side, dock.from, dock.to, -INNER_INSET)
-    const [r] = sideLine(rect, dock.side, dock.from, dock.from, -INNER_INSET - depth)
-    return between(p, { x: isAcross(dock.side) ? q.x : r.x, y: isAcross(dock.side) ? r.y : q.y })
-  }
   const isEnclosed = (compartment) => !!topology.enclosureOf(compartment.id)
   /** A compartment that stands by its own frame: neither docked nor filling a membrane. */
   const isFree = (piece) => piece.kind === 'compartment' && !isDocked(piece) && !isEnclosed(piece)
-  const sitePath = (piece) => (piece.site === false ? null : pieceSiteRef(piece.id))
-  /** The line skin a membrane is drawn with (see resolveSkin): a lipid bilayer unless chosen otherwise. */
-  const membraneSkinOf = (membrane) =>
-    resolveSkin(contextOfPiece(topology, membrane.id), membrane.skin)?.id ?? DEFAULT_MEMBRANE_SKIN
-  /** The area skin a compartment or image is drawn with (see resolveSkin), as a piece's skin is kept; null for none. */
-  const areaSkinOf = (compartment) => {
-    const skin = compartment && resolveSkin(contextOfPiece(topology, compartment.id), compartment.skin)
-    if (skin?.renderer !== 'area') return null
-    return compartment.skin?.ref === skin.id ? compartment.skin : { ref: skin.id }
-  }
-  /** A place's `skin`, where the piece is drawn with an area skin (see areaSkinOf), to spread into the place. */
-  const areaSkinEntry = (piece) => {
-    const skin = areaSkinOf(piece)
-    return skin && { skin }
-  }
 
   // What stands in each compartment, or on the canvas (''), by its own frame or in a row: membranes, free
-  // compartments and process zones. Images stand apart, on the canvas by their frames (see below).
+  // compartments and process zones. Images stand apart, on the canvas by their frames (see layoutOnce).
   const standing = new Map()
   const stand = (parent, piece) => standing.set(parent ?? '', [...(standing.get(parent ?? '') ?? []), piece])
   for (const piece of pieces) {
@@ -347,7 +340,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   // Each membrane's shape: its spans along its sides and its folds, as the view's geometry reads a cell's.
   const shapeOf = new Map()
   for (const membrane of membranes) {
-    const folds = ofKind('fold').filter((fold) => fold.membrane === membrane.id)
+    const folds = ofKind(pieces, 'fold').filter((fold) => fold.membrane === membrane.id)
     const facets = [
       ...topology.spansOf(membrane.id).map(({ id, label, side, from, to, group, annotation }) =>
         Object.freeze({
@@ -383,8 +376,83 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }))
     shapeOf.set(membrane.id, shape)
   }
+
+  /**
+   * The compartments docked inside each membrane, by the membrane: each takes over the part of the cell it is drawn
+   * in, whether it holds anything or not.
+   */
+  const dockedInside = new Map()
+  for (const compartment of ofKind(pieces, 'compartment')) {
+    const { within } = dockFormOf(compartment, byId)
+    if (within) dockedInside.set(within, [...(dockedInside.get(within) ?? []), compartment])
+  }
+
+  return {
+    pieces,
+    nodes,
+    widthOf,
+    grown,
+    topology,
+    occupants,
+    byId,
+    /** Each piece's name as it is shown: its module's, where it has one. */
+    shown: namesFrom(pieces, occupants, nodes),
+    membranes,
+    bulks,
+    standing,
+    shapeOf,
+    dockedInside,
+    /** By piece standing in a container: how big it is drawn (see measure). */
+    sizes: new Map(),
+    /** Where what stands in a compartment goes, from its corner, and how far it reaches. */
+    arrangements: new Map(),
+    /**
+     * By compartment in a ring round a cell: where the cell is from the ring's corner, and whether it runs along its
+     * top.
+     */
+    ringCells: new Map(),
+    /** By piece id: where it is drawn. */
+    rects: new Map(),
+    /** By docked compartment: the holes it leaves in itself over a fold's or a neck's pocket (see pocketHole). */
+    cutouts: new Map(),
+    /** By a fold's lumen's id (see isLumen): the side its fold dips in from, and how rounded its end is. */
+    lumens: new Map(),
+    /** By compartment id: the inside of the membrane it is docked within, as a rounded rect in its own coordinates. */
+    clips: new Map(),
+    /** By compartment id: its body, an end of a bridge that pinches its membrane to a neck (see bodyOf). */
+    bodies: new Map(),
+    /** What `grown` would need to say for the docked compartments to fit what stands in them (see layoutOnce). */
+    wants: { depths: new Map(), floors: new Map(), outsets: new Map(), gaps: new Map(), folds: new Map() },
+    /**
+     * By membrane, by facet id: where along it the proteins facing a gap compartment stand (see gapWindows), which
+     * its shape carries as it is drawn (see windowedShape).
+     */
+    windows: new Map(),
+  }
+}
+
+/**
+ * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
+ * `grown` says.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {Object} [options] - As layoutPieces takes.
+ * @param {{depths: Map<string, number>, floors: Map<string, {width: number, height: number}>, outsets: Map<string,
+ *   {top: number, right: number, bottom: number, left: number}>, gaps: Map<string, number>, folds: Map<string,
+ *   number>}} grown - depths: by docked
+ *   compartment, how far it reaches at least; floors: by membrane, how big it is at least; outsets: by membrane
+ *   standing in a compartment, how far what is docked out from it reaches past each of its sides; gaps: by compartment
+ *   drawn as the gap between two that face each other, how far apart they are at least, as it is drawn across; folds:
+ *   by fold, how deep it is at least.
+ * @returns {{rects: Map, wants: {depths: Map, floors: Map}|null, scene: Object}} wants: what `grown` would need to
+ *   say for every docked compartment to fit what stands in it; null where they all do. scene: what placesOf emits
+ *   the places and sites from.
+ */
+function layoutOnce(pieces, options, grown) {
+  const ctx = createLayoutContext(pieces, options, grown)
+  const { nodes, widthOf, topology, occupants, byId, shown, membranes, bulks, standing, shapeOf } = ctx
+  const { dockedInside, sizes, arrangements, ringCells, rects, cutouts, lumens, clips, bodies, wants, windows } = ctx
   /** Proteins per facet of a membrane's shape, and their names' widths. */
-  const facetPath = (membraneId, facet) => (facet.fold ? facet.id : spanPath(membraneId, facet.id))
   const countsOf = (membraneId) =>
     Object.fromEntries(
       shapeOf
@@ -513,9 +581,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   }
 
   // ── 1. Sizes, from the inside out ─────────────────────────────────────
-  const sizes = new Map()
-  /** Where what stands in a compartment goes, from its corner, and how far it reaches. */
-  const arrangements = new Map()
 
   /**
    * What each fold of a membrane keeps clear of what stands in its cell, its walls and end and the proteins on them,
@@ -537,15 +602,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   }
 
   /**
-   * The compartments docked inside each membrane, by the membrane: each takes over the part of the cell it is drawn
-   * in, whether it holds anything or not.
-   */
-  const dockedInside = new Map()
-  for (const compartment of ofKind('compartment')) {
-    const { within } = dockFormOf(compartment, byId)
-    if (within) dockedInside.set(within, [...(dockedInside.get(within) ?? []), compartment])
-  }
-  /**
    * What each compartment docked inside a membrane takes of its cell, from the cell's corner, as big as `size`: where
    * it is drawn (see placeDocked), and the side it lies in from.
    */
@@ -553,14 +609,12 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     const rect = { x: 0, y: 0, width: size.width, height: size.height }
     return (dockedInside.get(membraneId) ?? []).map((compartment) => ({
       edge: compartment.docks[0].side,
-      box: boxOf(compartment.docks.map((dock) => insideDockBox(rect, dock, insideDepthOf(compartment)))),
+      box: boxOf(compartment.docks.map((dock) => insideDockBox(rect, dock, insideDepthOf(ctx, compartment)))),
     }))
   }
   /** The same, as a name looking for a corner reads them (see nameInUpperCorner). */
   const nameDocks = (membraneId, size) => docksIn(membraneId, size).map(({ edge, box }) => ({ edge, rect: box }))
 
-  /** By compartment in a ring round a cell: where the cell is from the ring's corner, and whether it runs along its top. */
-  const ringCells = new Map()
   /**
    * What keeps each cleft that must be wider than it is drawn (see `grown.gaps`) that wide, in the container the two
    * it lies between stand in: the further of the two is pushed on, right or down, or the container grows, so its own
@@ -953,7 +1007,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   arrange(null, 0)
 
   // ── 2. Places, from the outside in ────────────────────────────────────
-  const rects = new Map()
   /** Places what stands in a container, from its corner. */
   function placeIn(containerId, corner) {
     for (const [id, rel] of arrangements.get(containerId ?? '') ?? []) {
@@ -971,7 +1024,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
   }
   placeIn(null, { x: 0, y: 0 })
   // Images on the canvas, each where its frame says: under what overlaps it, neither pushing nor pushed.
-  for (const image of ofKind('image')) rects.set(image.id, { ...image.frame })
+  for (const image of ofKind(pieces, 'image')) rects.set(image.id, { ...image.frame })
 
   /** Where a fold is in its membrane, and the rect of its lumen. */
   const pocketOf = (fold) => {
@@ -1033,13 +1086,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
 
   // Docked compartments, drawn from their docks: inside ones in from the stretches they are docked to, outside ones
   // out from them.
-  const cutouts = new Map()
-  /** By a fold's lumen's id (see isLumen): the side its fold dips in from, and how rounded its end is. */
-  const lumens = new Map()
-  /** By compartment id: the inside of the membrane it is docked within, as a rounded rect in its own coordinates. */
-  const clips = new Map()
-  /** By compartment id: its body, an end of a bridge that pinches its membrane to a neck (see bodyOf). */
-  const bodies = new Map()
   /**
    * The membrane a compartment is docked inside of on every dock, as a dock on each of several of its sides is.
    *
@@ -1174,7 +1220,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       const rect = rects.get(target.id)
       if (!rect) continue
       if (dock.face === 'inside') {
-        const depth = insideDepthOf(compartment)
+        const depth = insideDepthOf(ctx, compartment)
         reach = Math.max(reach, depth)
         parts.push(insideDockBox(rect, dock, depth))
         continue
@@ -1267,8 +1313,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }
     return true
   }
-  /** What `grown` would need to say for the docked compartments to fit what stands in them (see layoutOnce). */
-  const wants = { depths: new Map(), floors: new Map(), outsets: new Map(), gaps: new Map(), folds: new Map() }
   /**
    * Notes what a cleft drawn too small for the process zones in it needs: across it, the two it lies between to be
    * further apart; along it, each membrane whose side it lies along to be long enough, or the fold whose wall it lies
@@ -1390,12 +1434,12 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }
   }
   // One docked to a membrane that stands in another docked compartment waits for that one to be placed.
-  let pending = ofKind('compartment').filter(isDocked)
+  let pending = ofKind(pieces, 'compartment').filter(isDocked)
   for (let pass = 0; pending.length && pass < 4; pass++)
     pending = pending.filter((compartment) => !placeDocked(compartment))
   // What is docked out from membranes standing in a compartment reaches past them, where the compartment must be big
   // enough to hold it: each such membrane is laid out again that much further in, and counted that much bigger.
-  for (const compartment of ofKind('compartment').filter(isDocked)) {
+  for (const compartment of ofKind(pieces, 'compartment').filter(isDocked)) {
     const rect = rects.get(compartment.id)
     const hosts = compartment.docks.map((dock) => byId.get(dock.on))
     const isOut = compartment.docks.every((dock, index) => dock.face === 'outside' && hosts[index].kind === 'membrane')
@@ -1415,11 +1459,6 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     }
   }
 
-  /**
-   * By membrane, by facet id: where along it the proteins facing a gap compartment stand (see gapWindows), which
-   * its shape carries as it is drawn (see windowedShape).
-   */
-  const windows = new Map()
   /**
    * Notes where the proteins on each membrane span, and fold, that face a compartment drawn as the gap between two
    * (see foldGap, sideGap) stand: within the stretch of their side, or of the fold's wall, that the gap covers, clear
@@ -1481,7 +1520,7 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
     if (depth) short = Math.min(short, LIMITS.fold.max - depth)
     if (short >= 0.5) deepenFold(compartment, gap, short)
   }
-  for (const compartment of ofKind('compartment').filter(isDocked)) gapWindows(compartment)
+  for (const compartment of ofKind(pieces, 'compartment').filter(isDocked)) gapWindows(compartment)
   /** A membrane's shape as it is drawn: its spans and folds facing a gap with where their proteins stand. */
   const windowedShape = (membraneId) => {
     const shape = shapeOf.get(membraneId)
@@ -1505,13 +1544,13 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
       occupants,
       byId,
       shown,
-      ofKind,
+      ofKind: (kind) => ofKind(pieces, kind),
       membranes,
       bulks,
       isDocked,
       sitePath,
-      membraneSkinOf,
-      areaSkinEntry,
+      membraneSkinOf: (membrane) => membraneSkinOf(ctx, membrane),
+      areaSkinEntry: (piece) => areaSkinEntry(ctx, piece),
       standing,
       shapeOf,
       facetPath,
