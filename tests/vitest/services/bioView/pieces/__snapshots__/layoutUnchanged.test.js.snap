@@ -1850,6 +1850,346 @@ exports[`layouts with nothing in a docked compartment > draws the epithelial-cel
 }
 `;
 
+exports[`layouts with nothing in a docked compartment > draws the neuron template where it did 1`] = `
+{
+  "places": {
+    "grip:reach:extracellular": {
+      "extra": false,
+      "grip": "reach",
+      "instance": "pieces",
+      "kind": "grip",
+      "piece": "extracellular",
+      "x": 440,
+      "y": -110,
+    },
+    "pc:axon": {
+      "channel": {
+        "from": {
+          "x": 360,
+          "y": 150,
+        },
+        "half": 28,
+        "to": {
+          "x": 620,
+          "y": 150,
+        },
+        "vertical": false,
+      },
+      "empty": true,
+      "flow": "bridge",
+      "instance": "pieces",
+      "joint": "bridge",
+      "jointSkin": "open-way",
+      "kind": "link",
+      "label": "Axon",
+      "path": "axon",
+      "piece": "axon",
+      "rect": {
+        "height": 88,
+        "width": 284,
+        "x": 348,
+        "y": 106,
+      },
+      "site": "pieces/axon",
+      "tone": "teal",
+      "zone": {
+        "height": 88,
+        "width": 196,
+        "x": 392,
+        "y": 106,
+      },
+    },
+    "pc:extracellular": {
+      "adjacent": null,
+      "empty": true,
+      "form": "band",
+      "instance": "pieces",
+      "kind": "region",
+      "label": "Extracellular space",
+      "path": "extracellular",
+      "piece": "extracellular",
+      "rect": {
+        "height": 520,
+        "width": 1100,
+        "x": -110,
+        "y": -110,
+      },
+      "side": null,
+      "site": "pieces/extracellular",
+      "tone": "sky",
+    },
+    "pc:soma-er": {
+      "cell": "pc:soma-membrane",
+      "compartment": "soma",
+      "drag": "frame",
+      "empty": true,
+      "instance": "pieces",
+      "kind": "zone",
+      "label": "ER Ca²⁺ release",
+      "named": true,
+      "path": "soma-er",
+      "piece": "soma-er",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 30,
+      },
+      "resize": {
+        "mode": "frame",
+        "position": "bottom-right",
+      },
+      "site": "pieces/soma-er",
+    },
+    "pc:soma-membrane": {
+      "bulk": "soma",
+      "drag": "frame",
+      "empty": true,
+      "facetLabels": [
+        {
+          "edge": "top",
+          "facetId": "na-k-channels",
+          "label": "Na⁺ and K⁺ channels",
+        },
+        {
+          "edge": "bottom",
+          "facetId": "ca-channels",
+          "label": "Ca²⁺ channels, pumps and exchangers",
+        },
+        {
+          "edge": "left",
+          "facetId": "leaks",
+          "label": "Leak channels and Na⁺/K⁺ pump",
+        },
+      ],
+      "hintAt": {
+        "x": 180,
+        "y": 189,
+      },
+      "instance": "pieces",
+      "kind": "cell",
+      "label": "Soma",
+      "membrane": null,
+      "membraneSite": "pieces/soma-membrane",
+      "membraneSkin": "bilayer",
+      "path": "soma-membrane",
+      "piece": "soma-membrane",
+      "rect": {
+        "height": 300,
+        "width": 360,
+        "x": 0,
+        "y": 0,
+      },
+      "resize": {
+        "mode": "frame",
+        "position": "bottom-right",
+      },
+      "shape": {
+        "facets": [
+          {
+            "edge": "top",
+            "from": 0,
+            "id": "na-k-channels",
+            "label": "Na⁺ and K⁺ channels",
+            "to": 1,
+          },
+          {
+            "edge": "right",
+            "from": 0,
+            "id": "hillock",
+            "label": "Axon hillock",
+            "to": 1,
+          },
+          {
+            "edge": "bottom",
+            "from": 0,
+            "id": "ca-channels",
+            "label": "Ca²⁺ channels, pumps and exchangers",
+            "to": 1,
+          },
+          {
+            "edge": "left",
+            "from": 0,
+            "id": "leaks",
+            "label": "Leak channels and Na⁺/K⁺ pump",
+            "to": 1,
+          },
+        ],
+        "processes": [],
+      },
+      "site": "pieces/soma",
+      "tone": null,
+      "zones": [
+        {
+          "rect": {
+            "height": 88,
+            "width": 300,
+            "x": 30,
+            "y": 30,
+          },
+        },
+      ],
+    },
+    "pc:varicosity-er": {
+      "cell": "pc:varicosity-membrane",
+      "compartment": "varicosity",
+      "drag": "frame",
+      "empty": true,
+      "instance": "pieces",
+      "kind": "zone",
+      "label": "ER Ca²⁺ release",
+      "named": true,
+      "path": "varicosity-er",
+      "piece": "varicosity-er",
+      "rect": {
+        "height": 88,
+        "width": 200,
+        "x": 650,
+        "y": 80,
+      },
+      "resize": {
+        "mode": "frame",
+        "position": "bottom-right",
+      },
+      "site": "pieces/varicosity-er",
+    },
+    "pc:varicosity-membrane": {
+      "bulk": "varicosity",
+      "drag": "frame",
+      "empty": true,
+      "facetLabels": [
+        {
+          "edge": "top",
+          "facetId": "ca-channels",
+          "label": "Ca²⁺ channels",
+        },
+        {
+          "edge": "right",
+          "facetId": "release",
+          "label": "Release sites",
+        },
+        {
+          "edge": "bottom",
+          "facetId": "pumps",
+          "label": "Ca²⁺ pumps and exchangers",
+        },
+      ],
+      "hintAt": {
+        "x": 130,
+        "y": 139,
+      },
+      "instance": "pieces",
+      "kind": "cell",
+      "label": "Varicosity",
+      "membrane": null,
+      "membraneSite": "pieces/varicosity-membrane",
+      "membraneSkin": "bilayer",
+      "path": "varicosity-membrane",
+      "piece": "varicosity-membrane",
+      "rect": {
+        "height": 200,
+        "width": 260,
+        "x": 620,
+        "y": 50,
+      },
+      "resize": {
+        "mode": "frame",
+        "position": "bottom-right",
+      },
+      "shape": {
+        "facets": [
+          {
+            "edge": "top",
+            "from": 0,
+            "id": "ca-channels",
+            "label": "Ca²⁺ channels",
+            "to": 1,
+          },
+          {
+            "edge": "right",
+            "from": 0,
+            "id": "release",
+            "label": "Release sites",
+            "to": 1,
+          },
+          {
+            "edge": "bottom",
+            "from": 0,
+            "id": "pumps",
+            "label": "Ca²⁺ pumps and exchangers",
+            "to": 1,
+          },
+          {
+            "edge": "left",
+            "from": 0,
+            "id": "axon-end",
+            "label": "Varicosity membrane (axon)",
+            "to": 1,
+          },
+        ],
+        "processes": [],
+      },
+      "site": "pieces/varicosity",
+      "tone": null,
+      "zones": [
+        {
+          "rect": {
+            "height": 88,
+            "width": 200,
+            "x": 650,
+            "y": 80,
+          },
+        },
+      ],
+    },
+  },
+  "rects": {
+    "extracellular": {
+      "height": 520,
+      "width": 1100,
+      "x": -110,
+      "y": -110,
+    },
+    "soma": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "soma-er": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 30,
+    },
+    "soma-membrane": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "varicosity": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+    "varicosity-er": {
+      "height": 88,
+      "width": 200,
+      "x": 650,
+      "y": 80,
+    },
+    "varicosity-membrane": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+  },
+}
+`;
+
 exports[`layouts with nothing in a docked compartment > draws the rod-photoreceptor template where it did 1`] = `
 {
   "places": {

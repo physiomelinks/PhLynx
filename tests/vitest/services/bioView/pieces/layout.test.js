@@ -60,6 +60,7 @@ describe('the built-in templates written as pieces', () => {
       'chemical-synapse',
       'cardiomyocyte',
       'rod-photoreceptor',
+      'neuron',
     ])
   })
 
