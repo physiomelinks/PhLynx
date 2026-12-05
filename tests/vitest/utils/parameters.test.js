@@ -6,6 +6,7 @@ import {
   applyParameterValues,
   applyParametersToNodes,
   globalParameters,
+  loadGlobalParameters,
   skippedParametersMessage,
 } from '../../../src/utils/parameters.js'
 
@@ -14,7 +15,7 @@ const node = (id, variables) => ({ id, data: { name: id, variables } })
 const param = (variable_name, value, units = 'mM') => ({ variable_name, value, units, data_reference: 'paper' })
 
 describe('applyParametersToNodes', () => {
-  it("applies each instance's values without changing any row's type", () => {
+  it("applies each instance's values without changing any row's type, leaving globals to their bare names", () => {
     const face = node('face', [
       row('C_up', 'boundary_condition'),
       row('A_f', 'constant'),
@@ -26,12 +27,12 @@ describe('applyParametersToNodes', () => {
       [param('C_up_face', '0.06'), param('A_f_face', '4e-10'), param('sigma_face', '2')]
     )
 
-    expect(updated).toBe(3)
+    expect(updated).toBe(2)
     expect(skipped).toEqual([])
     expect(variablesById.get('face')).toEqual([
       { ...row('C_up', 'boundary_condition'), value: '0.06', data_reference: 'paper' },
       { ...row('A_f', 'constant'), value: '4e-10', data_reference: 'paper' },
-      { ...row('sigma', 'global_constant'), value: '2', data_reference: 'paper' },
+      row('sigma', 'global_constant'),
       row('other', 'constant', '7'),
     ])
   })
@@ -137,7 +138,8 @@ describe('applyParametersToNodes with <instance>/<variable> names', () => {
     const { updated } = applyParametersToNodes([node('global', [dimensionless('R', '1')])], rows)
 
     expect(updated).toBe(0)
-    expect(globalParameters(rows, new Set(['R', 'rho', 'p'])).map(({ name, value }) => [name, value])).toEqual([
+    const units = new Map([['R', 'J_per_K_per_mol'], ['rho', 'kg_per_m3'], ['p', 'dimensionless']])
+    expect(globalParameters(rows, units).globals.map(({ name, value }) => [name, value])).toEqual([
       ['R', '8.314'],
       ['rho', '1050'],
     ])
@@ -153,7 +155,8 @@ describe('applyParametersToNodes with <instance>/<variable> names', () => {
     expect(skippedParametersMessage(skipped)).toBe(
       "1 value wasn't applied, as a global/ row sets only a global constant, and its name has a path after global/: global/lv/E."
     )
-    expect(globalParameters(rows, new Set(['E', 'lv/E'])).map(({ name }) => name)).toEqual(['E'])
+    const units = new Map([['E', 'dimensionless'], ['lv/E', 'dimensionless']])
+    expect(globalParameters(rows, units).globals.map(({ name }) => name)).toEqual(['E'])
   })
 
   it('keeps reading <variable>_<instance> names, with the slash name winning for the same row', () => {
@@ -165,6 +168,96 @@ describe('applyParametersToNodes with <instance>/<variable> names', () => {
 
     expect(updated).toBe(2)
     expect(variablesById.get('C').map(({ value }) => value)).toEqual(['3', '4'])
+  })
+})
+
+describe('matching parameters rows as circulatory_autogen does (#694)', () => {
+  const csvRow = (line) => {
+    const [variable_name, units, value, data_reference = ''] = line.split(',')
+    return { variable_name, units, value, data_reference }
+  }
+  const aorta = () =>
+    node('aorta', [
+      row('R', 'constant', '1', 'Js_per_m6'),
+      row('C', 'constant', '1', 'm6_per_J'),
+      row('L', 'constant', '1', 'Js2_per_m6'),
+      row('rho', 'global_constant', '', 'kg_per_m3'),
+    ])
+  const valuesOf = (variablesById, id) => Object.fromEntries(variablesById.get(id).map(({ name, value }) => [name, value]))
+
+  it('matches <variable>_<instance> exactly, the first of duplicate rows winning', () => {
+    const rows = ['R_aorta,Js_per_m6,1e6', 'R_aorta,Js_per_m6,2e6', 'Caorta,m6_per_J,1e-8', 'C__aorta,m6_per_J,2e-8']
+    const { variablesById, updated } = applyParametersToNodes([aorta()], rows.map(csvRow))
+
+    expect(updated).toBe(1)
+    expect(valuesOf(variablesById, 'aorta')).toMatchObject({ R: '1e6', C: '1' })
+  })
+
+  it('gives a row to the instance its whole name ends in, not to one whose name it merely ends with', () => {
+    const left = node('left_aorta', [row('R', 'constant', '1', 'Js_per_m6')])
+    const { variablesById } = applyParametersToNodes([aorta(), left], [csvRow('R_left_aorta,Js_per_m6,5')])
+
+    expect(variablesById.has('aorta')).toBe(false)
+    expect(valuesOf(variablesById, 'left_aorta')).toEqual({ R: '5' })
+  })
+
+  it('refuses a row whose units differ from its variable, and names both units', () => {
+    const rows = ['L_aorta,Pa_s2_per_m3,3', 'aorta/C,Pa,4', 'R_aorta,Js_per_m6,7'].map(csvRow)
+    const { variablesById, updated, skipped } = applyParametersToNodes([aorta()], rows)
+
+    expect(updated).toBe(1)
+    expect(valuesOf(variablesById, 'aorta')).toMatchObject({ R: '7', C: '1', L: '1' })
+    expect(skipped).toEqual([
+      { nodeName: 'aorta', name: 'C', unitMismatch: true, detail: 'Pa, not m6_per_J' },
+      { nodeName: 'aorta', name: 'L', unitMismatch: true, detail: 'Pa_s2_per_m3, not Js2_per_m6' },
+    ])
+    expect(skippedParametersMessage(skipped)).toBe(
+      "2 values weren't applied, as their units differ from their variables': aorta.C (Pa, not m6_per_J), aorta.L (Pa_s2_per_m3, not Js2_per_m6)."
+    )
+  })
+})
+
+describe('loadGlobalParameters', () => {
+  const store = (entries = {}) => {
+    const globals = new Map(Object.entries(entries))
+    return {
+      globals,
+      getGlobalConstant: (name) => globals.get(name),
+      assignGlobalConstant: (name, value, units, data_reference, overwrite = false) => {
+        if (globals.has(name) && !overwrite) return
+        globals.set(name, { value, units, data_reference })
+      },
+    }
+  }
+  const nodes = [
+    node('aorta', [
+      row('rho', 'global_constant', '', 'kg_per_m3'),
+      row('mu', 'global_constant', '', 'Pa_s'),
+      row('R', 'constant'),
+    ]),
+    node('vc', [row('rho', 'global_constant', '', 'kg_per_m3')]),
+  ]
+  const rows = [
+    param('rho', '1060', 'kg_per_m3'),
+    param('rho', '1070', 'kg_per_m3'),
+    param('mu', '0.004', 'mPa_s'),
+    param('R', '9'),
+  ]
+
+  it('replaces a global already set, the first row winning, and counts only values that changed', () => {
+    const library = store({ rho: { value: '1050', units: 'kg_per_m3', data_reference: '' } })
+    expect(loadGlobalParameters(nodes, rows, library).updated).toBe(1)
+    expect(library.globals.get('rho')).toEqual({ value: '1060', units: 'kg_per_m3', data_reference: 'paper' })
+
+    expect(loadGlobalParameters(nodes, rows, library).updated).toBe(0)
+  })
+
+  it('refuses a global in other units, and sets only variables declared global', () => {
+    const library = store()
+    const { skipped } = loadGlobalParameters(nodes, rows, library)
+
+    expect([...library.globals.keys()]).toEqual(['rho'])
+    expect(skipped).toEqual([{ nodeName: 'global', name: 'mu', unitMismatch: true, detail: 'mPa_s, not Pa_s' }])
   })
 })
 
