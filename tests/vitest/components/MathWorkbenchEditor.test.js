@@ -1,11 +1,10 @@
 import { defineComponent, h, nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EquationWorkbench } from 'vue3-math-editor'
 
 import MathWorkbenchEditor from '../../../src/components/MathWorkbenchEditor.vue'
 import { MATH_EDIT_DEBOUNCE_MS } from '../../../src/utils/constants'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   <component name="decay">
@@ -69,9 +68,9 @@ afterEach(() => {
 
 /** Mounts the editor and waits for its `init` report. */
 async function mountEditor({ stub = true, props = {} } = {}) {
-  wrapper = mount(MathWorkbenchEditor, {
+  wrapper = mountWithPrime(MathWorkbenchEditor, {
     props: { modelValue: XML, variableDefinitions: DEFINITIONS, ...props },
-    global: { plugins: [PrimeVue], ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
+    global: { ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
   })
   await nextTick()
   await nextTick()

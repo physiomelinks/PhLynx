@@ -1,19 +1,16 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import CreateInspectionModule from '../../../src/components/dialogs/CreateInspectionModule.vue'
 import SanitisedInput from '../../../src/components/SanitisedInput.vue'
-
-const DialogStub = { template: '<div><slot /><slot name="footer" /></div>' }
+import { DialogStub, mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 afterEach(() => wrapper?.unmount())
 
 async function nameModule(name) {
-  wrapper = mount(CreateInspectionModule, {
+  wrapper = mountWithPrime(CreateInspectionModule, {
     props: { modelValue: true, existingModules: [{ id: 'm1', name: 'Total' }] },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub } },
+    global: { stubs: { Dialog: DialogStub } },
   })
   await wrapper.findComponent(SanitisedInput).vm.$emit('update:modelValue', name)
 }

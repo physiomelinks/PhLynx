@@ -1,7 +1,8 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const FEED = {
   schema: 1,
@@ -27,8 +28,8 @@ async function mountAbout(path = '/about') {
   })
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(AboutView, {
-    global: { plugins: [PrimeVue, router], stubs: { ChangelogViewer: true } },
+  const wrapper = mountWithPrime(AboutView, {
+    global: { plugins: [router], stubs: { ChangelogViewer: true } },
   })
   await flushPromises()
   return { wrapper, router, ...useNotices() }

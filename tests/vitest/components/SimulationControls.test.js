@@ -1,10 +1,9 @@
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import SimulationControls from '../../../src/components/simulation/SimulationControls.vue'
 import { addPlotSelection, createSinglePlotConfig } from '../../../src/services/simulation/plotSelections.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const variables = [
   { name: 'V', units: 'mV', type: 'variable' },
@@ -24,9 +23,9 @@ afterEach(() => wrapper?.unmount())
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountControls(props) {
-  wrapper = mount(SimulationControls, {
+  wrapper = mountWithPrime(SimulationControls, {
     props: { nodes, plotNodeId: 'a', ...props },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} }, stubs: { PlotListEditor: true } },
+    global: { directives: { tooltip: {}, hint: {} }, stubs: { PlotListEditor: true } },
   })
   return wrapper
 }
@@ -72,9 +71,9 @@ describe('SimulationControls sweep', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('gives the sweep editor the scope play runs next', async () => {
-    wrapper = mount(SimulationControls, {
+    wrapper = mountWithPrime(SimulationControls, {
       props: { nodes, view: 'sweep', playScopeNodeIds: ['a'] },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} }, stubs: { SweepEditor: true } },
+      global: { directives: { tooltip: {}, hint: {} }, stubs: { SweepEditor: true } },
     })
     const editor = () => wrapper.findComponent({ name: 'SweepEditor' })
     expect(editor().props('playScopeNodeIds')).toEqual(['a'])

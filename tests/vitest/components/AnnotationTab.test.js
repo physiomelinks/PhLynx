@@ -1,5 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,6 +10,7 @@ import { rememberTerms, resetTermCache } from '../../../src/services/ontology/te
 import { notify } from '../../../src/utils/notify.js'
 import { createMemoryStorage } from '../helpers/memoryStorage.js'
 import { readToy } from '../services/annotations/toyModel.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/utils/notify.js', () => {
   const notify = vi.fn()
@@ -83,7 +83,7 @@ afterEach(() => {
  */
 async function mountTab(props = {}, text = SIDECAR) {
   const sidecar = await parseSidecar(text, { mathRef: MATH_REF, cellml: CELLML })
-  wrapper = mount(AnnotationTab, {
+  wrapper = mountWithPrime(AnnotationTab, {
     props: {
       rows: ROWS,
       variableKinds: KINDS,
@@ -95,7 +95,7 @@ async function mountTab(props = {}, text = SIDECAR) {
       'onUpdate:draft': (draft) => wrapper.setProps({ draft }),
       ...props,
     },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
   })
   await flushPromises()
   return wrapper
@@ -714,9 +714,9 @@ describe('AnnotationTab placement and held flows', () => {
     const cellml = readToy('pool.cellml')
     const text = readToy('pool.ttl')
     const sidecar = await parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml })
-    wrapper = mount(AnnotationTab, {
+    wrapper = mountWithPrime(AnnotationTab, {
       props: { rows: POOL_ROWS, sidecar, sidecarText: text, cellml, draft: createAnnotationDraft(), mathRef: 'pool.cellml:pool', ...props },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+      global: { directives: { tooltip: {}, hint: {} } },
     })
     await flushPromises()
     return wrapper

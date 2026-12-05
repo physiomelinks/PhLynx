@@ -1,7 +1,6 @@
 import { defineComponent, h, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ToastEventBus from 'primevue/toasteventbus'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const confirm = vi.fn(async () => true)
 const alert = vi.fn(async () => true)
@@ -29,12 +29,13 @@ const run = vi.hoisted(() => vi.fn())
 const simulation = vi.hoisted(() => ({ isStale: null }))
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { ref } = await import('vue')
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
   simulation.isStale = ref(false)
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: simulation.isStale }) }
+  return { useSimulation: () => fakeSimulation({ run, isStale: simulation.isStale }) }
 })
 const convertCelldl = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/services/celldl/convert.js', () => ({ convertCelldl, knownUnitsFor: () => [], knownUnitsForModule: () => [] }))
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
 const { default: InstanceEditorDialog } = await import('../../../src/components/InstanceEditorDialog.vue')
 const { default: ComponentSaveAsDialog } = await import('../../../src/components/dialogs/ComponentSaveAsDialog.vue')
@@ -146,10 +147,10 @@ afterEach(() => wrapper?.unmount())
  */
 function mountDialog(props = {}, { isPanelReal = false } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
-  wrapper = mount(InstanceEditorDialog, {
+  wrapper = mountWithPrime(InstanceEditorDialog, {
     props: { modelValue: false, id: 'a', initialName: 'a', mathRef: MATH_REF, ...props },
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       stubs: {
         Dialog: DialogStub,
         CellMLTextEditor: FakeEditor,

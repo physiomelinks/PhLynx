@@ -1,12 +1,12 @@
 import { reactive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { SVG_EXCLUDE_SELECTOR } from '../../../src/services/export/svg.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 const notifyError = vi.hoisted(() => vi.fn())
@@ -38,9 +38,9 @@ let wrapper
 
 /** Mounts node `a` with the data the store holds for it. */
 function mountNode() {
-  wrapper = mount(InstanceNode, {
+  wrapper = mountWithPrime(InstanceNode, {
     props: { id: 'a', data: nodes.value[0].data },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
     attachTo: document.body,
   })
 }
@@ -216,9 +216,9 @@ describe('InstanceNode warning', () => {
 
   function mountWith(variables) {
     nodes.value = [reactive({ id: 'a', data: { name: 'soma', mathRef: 'cell.cellml:soma', variables, handles: [] } })]
-    wrapper = mount(InstanceNode, {
+    wrapper = mountWithPrime(InstanceNode, {
       props: { id: 'a', data: nodes.value[0].data },
-      global: { plugins: [PrimeVue], directives: { tooltip, hint: {} } },
+      global: { directives: { tooltip, hint: {} } },
     })
   }
   const warning = () => wrapper.find('.status-indicator .warning-icon')

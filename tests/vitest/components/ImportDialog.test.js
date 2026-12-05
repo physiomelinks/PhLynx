@@ -1,8 +1,9 @@
 import { ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const notify = vi.hoisted(() => {
   const fn = vi.fn(() => ({ close: vi.fn() }))
@@ -101,10 +102,9 @@ const dropEvent = (...entries) => ({ dataTransfer: { items: entries.map((e) => (
 
 let wrapper
 function mountDialog(importKey = IMPORT_KEYS.INSTANCE_ARRAY) {
-  wrapper = mount(ImportDialog, {
+  wrapper = mountWithPrime(ImportDialog, {
     props: { modelValue: true, config: getImportConfig(importKey) },
     global: {
-      plugins: [PrimeVue],
       stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } },
     },
   })

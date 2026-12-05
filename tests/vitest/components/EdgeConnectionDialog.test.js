@@ -1,6 +1,5 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const choose = vi.fn()
@@ -11,6 +10,7 @@ import EdgeConnectionDialog from '../../../src/components/EdgeConnectionDialog.v
 import ModuleConfigSaveDialog from '../../../src/components/dialogs/ModuleConfigSaveDialog.vue'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { resolvePortCouplings } from '../../../src/utils/edges.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const port = (label, variables, multiportType = 'None') => ({ label, portType: 'general_ports', variables, multiportType })
 const sum = port('v_tot', ['v_tot'], 'Sum')
@@ -23,7 +23,7 @@ let wrapper
 /** Opens the dialog on a sum → pump edge storing the given couplings. */
 async function openDialog(couplings, { targetModuleRef } = {}) {
   const edge = { id: 's--t', source: 's', target: 't', data: { couplings } }
-  wrapper = mount(EdgeConnectionDialog, {
+  wrapper = mountWithPrime(EdgeConnectionDialog, {
     props: {
       modelValue: false,
       sourceNode: { id: 's', data: { name: 'membrane', ports: [sum], variables: [] } },
@@ -32,7 +32,6 @@ async function openDialog(couplings, { targetModuleRef } = {}) {
       subgraph: new Map([[edge.id, edge]]),
     },
     global: {
-      plugins: [PrimeVue],
       stubs: { Dialog: DialogStub, VueFlow: true, Handle: true, MultiportKey: true },
       directives: { tooltip: {}, hint: {} },
     },

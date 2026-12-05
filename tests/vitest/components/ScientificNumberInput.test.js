@@ -1,8 +1,7 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ScientificNumberInput from '../../../src/components/ScientificNumberInput.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 afterEach(() => wrapper?.unmount())
@@ -14,7 +13,7 @@ afterEach(() => wrapper?.unmount())
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountInput(props = {}) {
-  wrapper = mount(ScientificNumberInput, {
+  wrapper = mountWithPrime(ScientificNumberInput, {
     props: {
       modelValue: null,
       inputId: 'tol',
@@ -22,7 +21,6 @@ function mountInput(props = {}) {
       'onUpdate:modelValue': (value) => wrapper.setProps({ modelValue: value }),
       ...props,
     },
-    global: { plugins: [PrimeVue] },
   })
   return wrapper
 }

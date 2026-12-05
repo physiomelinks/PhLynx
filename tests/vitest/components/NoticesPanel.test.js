@@ -1,6 +1,7 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const entry = (id, overrides = {}) => ({ id, title: `Notice ${id}`, targets: ['phlynx'], ...overrides })
 const feedOf = (...notices) => ({ schema: 1, notices })
@@ -16,7 +17,7 @@ async function mountPanel(props = {}) {
   vi.resetModules()
   const { useNotices } = await import('../../../src/composables/useNotices')
   const NoticesPanel = (await import('../../../src/components/NoticesPanel.vue')).default
-  const wrapper = mount(NoticesPanel, { props, global: { plugins: [PrimeVue] } })
+  const wrapper = mountWithPrime(NoticesPanel, { props })
   await flushPromises()
   return { wrapper, ...useNotices() }
 }

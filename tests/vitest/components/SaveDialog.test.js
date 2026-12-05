@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 
@@ -17,9 +17,9 @@ let wrapper
 afterEach(() => wrapper?.unmount())
 
 function mountDialog(props = {}) {
-  wrapper = mount(SaveDialog, {
+  wrapper = mountWithPrime(SaveDialog, {
     props: { modelValue: false, defaultName: 'Model', ...props },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub } },
+    global: { stubs: { Dialog: DialogStub } },
   })
   return wrapper
 }

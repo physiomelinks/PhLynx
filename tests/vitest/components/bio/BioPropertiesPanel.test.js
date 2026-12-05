@@ -1,12 +1,11 @@
 import { computed, reactive, ref } from 'vue'
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
 import { NO_SKIN } from '../../../../src/services/bioView/skinContext.js'
 import { TONES } from '../../../../src/services/bioView/pieces/constants.js'
+import { mountWithPrime } from '../../helpers/mounting.js'
 
 const nodes = ref([])
 
@@ -25,7 +24,7 @@ let properties
 
 function mountPanel(roles) {
   properties = { roles: ref(new Map(Object.entries(roles))), chooseSkin: vi.fn() }
-  wrapper = mount(BioPropertiesPanel, { props: { properties }, global: { plugins: [PrimeVue] } })
+  wrapper = mountWithPrime(BioPropertiesPanel, { props: { properties } })
 }
 
 const select = (...ids) => {
@@ -101,7 +100,7 @@ describe('BioPropertiesPanel', () => {
         chooseTone: vi.fn(),
         toneOf: (id) => tones[id] ?? null,
       }
-      wrapper = mount(BioPropertiesPanel, { props: { properties }, global: { plugins: [PrimeVue] } })
+      wrapper = mountWithPrime(BioPropertiesPanel, { props: { properties } })
     }
 
     it('offers the seven tones for a compartment, its own marked, and sets the choice for the selection', async () => {

@@ -1,10 +1,10 @@
 import { defineComponent, h, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFlowHistoryStore } from '../../../src/stores/historyStore'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 const edges = ref([])
@@ -53,10 +53,9 @@ const Passthrough = defineComponent({
 })
 
 function mountDialog() {
-  return mount(MacroBuilderDialog, {
+  return mountWithPrime(MacroBuilderDialog, {
     props: { modelValue: true },
     global: {
-      plugins: [PrimeVue],
       directives: { tooltip: {}, hint: {} },
       stubs: {
         Dialog: Passthrough,

@@ -1,10 +1,8 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ParameterSetSaveDialog from '../../../src/components/dialogs/ParameterSetSaveDialog.vue'
+import { DialogStub, mountWithPrime } from '../helpers/mounting.js'
 
-const DialogStub = { template: '<div><slot /><slot name="footer" /></div>' }
 const changes = [
   { nodeId: 'b', nodeName: 'enterocyte_2', name: 'pH', from: '7.4', to: '6.8' },
   { nodeId: 'c', nodeName: 'lumen', name: 'pH', from: '', to: '6.8' },
@@ -14,9 +12,9 @@ let wrapper
 afterEach(() => wrapper?.unmount())
 
 function mountDialog(props = {}) {
-  wrapper = mount(ParameterSetSaveDialog, {
+  wrapper = mountWithPrime(ParameterSetSaveDialog, {
     props: { modelValue: true, paramRef: 'enterocyte', newRef: 'compartment', otherCount: 2, changes, ...props },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub } },
+    global: { stubs: { Dialog: DialogStub } },
   })
   return wrapper
 }

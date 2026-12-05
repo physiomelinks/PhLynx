@@ -14,8 +14,8 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
 })
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
 const libopencor = vi.hoisted(() => ({ status: 'ready' }))
 vi.mock('../../../src/services/simulation/libopencorLoader', async () => {

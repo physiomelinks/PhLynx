@@ -1,6 +1,4 @@
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addPredictionItem, createPredictionItem, ensureProtocol } from '@physiomelinks/protocol-kit'
@@ -15,6 +13,7 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { useOmexStore } from '../../../src/stores/omexStore.js'
 import { useProtocolStore } from '../../../src/stores/protocolStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const NODES = [
   {
@@ -46,10 +45,10 @@ beforeEach(() => {
  * @returns {Object} The stubbed editor's props.
  */
 function mountEditor() {
-  wrapper = mount(ProtocolDialog, {
+  wrapper = mountWithPrime(ProtocolDialog, {
     props: { modelValue: true, nodes: NODES },
     global: {
-      plugins: [PrimeVue, ConfirmationService],
+      plugins: [ConfirmationService],
       stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' }, ObsDataEditor: true },
       directives: { tooltip: {}, hint: {} },
     },
@@ -115,9 +114,9 @@ describe('ProtocolDialog', () => {
     /** Opens the dialog with the real editor. */
     const open = async () => {
       wrapper?.unmount()
-      wrapper = mount(ProtocolDialog, {
+      wrapper = mountWithPrime(ProtocolDialog, {
         props: { modelValue: false, nodes: NODES },
-        global: { plugins: [PrimeVue, ConfirmationService], stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } }, directives: { tooltip: {}, hint: {} } },
+        global: { plugins: [ConfirmationService], stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } }, directives: { tooltip: {}, hint: {} } },
       })
       await wrapper.setProps({ modelValue: true })
     }

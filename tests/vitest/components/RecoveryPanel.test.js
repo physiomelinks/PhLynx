@@ -1,8 +1,7 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { describe, expect, it } from 'vitest'
 
 import RecoveryPanel from '../../../src/components/RecoveryPanel.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const drafts = [
   { id: 'a', savedAt: Date.UTC(2026, 10, 16, 2, 30), name: 'heart', nodeCount: 3 },
@@ -10,9 +9,9 @@ const drafts = [
 ]
 
 const mountPanel = (props, options = {}) =>
-  mount(RecoveryPanel, {
+  mountWithPrime(RecoveryPanel, {
     props: { drafts, ...props },
-    global: { plugins: [PrimeVue], directives: { hint: {} } },
+    global: { directives: { hint: {} } },
     ...options,
   })
 

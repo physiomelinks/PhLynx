@@ -1,5 +1,3 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 
@@ -9,6 +7,8 @@ import PortVariableChips from '../../../src/components/PortVariableChips.vue'
 import PortVariableSelect from '../../../src/components/PortVariableSelect.vue'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const annotation = (source) => ({
   subject: 'pump.cellml#pump.v_Na',
@@ -45,14 +45,14 @@ let wrapper
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountRow(props = {}) {
-  wrapper = mount(PortRow, {
+  wrapper = mountWithPrime(PortRow, {
     props: {
       side: 'source',
       port: reactive({ portType: 'exit_ports', label: 'out', variables: ['v'], multiportType: 'None' }),
       variables: [{ name: 'v' }, { name: 'q' }],
       ...props,
     },
-    global: { plugins: [PrimeVue], stubs: { Handle: true }, directives: { tooltip: {}, hint: {} } },
+    global: { stubs: { Handle: true }, directives: { tooltip: {}, hint: {} } },
   })
   return wrapper
 }

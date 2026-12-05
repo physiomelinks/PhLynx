@@ -1,18 +1,15 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ModuleConfigSaveDialog from '../../../src/components/dialogs/ModuleConfigSaveDialog.vue'
-
-const DialogStub = { template: '<div><slot /><slot name="footer" /></div>' }
+import { DialogStub, mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 afterEach(() => wrapper?.unmount())
 
 function mountDialog(props = {}) {
-  wrapper = mount(ModuleConfigSaveDialog, {
+  wrapper = mountWithPrime(ModuleConfigSaveDialog, {
     props: { modelValue: true, moduleRef: 'glut:base', otherCount: 2, newRef: 'glut:a', ...props },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub } },
+    global: { stubs: { Dialog: DialogStub } },
   })
   return wrapper
 }

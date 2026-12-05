@@ -1,10 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSessionMetadataStore } from '../../../src/stores/sessionMetadataStore'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.stubGlobal('__APP_VERSION__', '1.2.3')
 vi.stubGlobal('__BUILD_STATE_MARKER__', '-dirty')
@@ -50,10 +50,10 @@ async function mountApp(path = '/') {
   await router.push(path)
   await router.isReady()
   const store = useSessionMetadataStore()
-  const wrapper = mount(App, {
+  const wrapper = mountWithPrime(App, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       directives: { tooltip, hint: tooltip },
       stubs: { ConfirmDialog: true },
     },

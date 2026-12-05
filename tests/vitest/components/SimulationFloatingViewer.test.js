@@ -1,14 +1,15 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
 const SimulationFloatingViewer = (await import('../../../src/components/simulation/SimulationFloatingViewer.vue')).default
 const { useFloatingViewer } = await import('../../../src/composables/useFloatingViewer.js')
@@ -24,11 +25,10 @@ const { FLOW_IDS } = await import('../../../src/utils/constants.js')
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountViewer(isCanvasShown) {
-  return mount(SimulationFloatingViewer, {
+  return mountWithPrime(SimulationFloatingViewer, {
     props: { isCanvasShown },
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue],
       directives: { tooltip: {}, hint: {} },
       stubs: { SimulationPlot: true, FeaturePlot: true, SliderList: true, VariablePathPicker: true },
     },

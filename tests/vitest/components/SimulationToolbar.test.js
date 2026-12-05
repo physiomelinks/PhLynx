@@ -1,20 +1,14 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import SimulationToolbar from '../../../src/components/simulation/SimulationToolbar.vue'
 import { useFloatingViewer } from '../../../src/composables/useFloatingViewer.js'
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
+import { mountWithPrime, recordingTooltip } from '../helpers/mounting.js'
 
 const SWEEP = { key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', from: 1, to: 3, points: 3 }
-
-// Keeps each tooltip's text on its element, for the tests to read.
-const tooltip = {
-  mounted: (el, binding) => (el.dataset.tooltip = binding.value),
-  updated: (el, binding) => (el.dataset.tooltip = binding.value),
-}
 
 /**
  * Mounts the toolbar.
@@ -22,7 +16,7 @@ const tooltip = {
  * @param {Object} [props]
  * @returns {import('@vue/test-utils').VueWrapper}
  */
-const mountToolbar = (props = {}) => mount(SimulationToolbar, { props, global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } } })
+const mountToolbar = (props = {}) => mountWithPrime(SimulationToolbar, { props, global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } } })
 
 describe('SimulationToolbar run modes', () => {
   beforeEach(() => setActivePinia(createPinia()))
@@ -214,8 +208,8 @@ describe('SimulationToolbar slots', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('puts a view’s own actions after the spacer, and its end ones last', () => {
-    const wrapper = mount(SimulationToolbar, {
-      global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } },
+    const wrapper = mountWithPrime(SimulationToolbar, {
+      global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } },
       slots: { default: '<span class="own-action">Mine</span>', end: '<span class="own-end">End</span>' },
     })
     expect(wrapper.find('.toolbar-spacer').element.nextElementSibling.classList.contains('own-action')).toBe(true)

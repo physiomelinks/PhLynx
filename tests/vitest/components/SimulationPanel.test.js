@@ -1,15 +1,16 @@
 import { nextTick } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mountWithPrime } from '../helpers/mounting.js'
+
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run: vi.fn(), stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation() }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
 const SimulationPanel = (await import('../../../src/components/simulation/SimulationPanel.vue')).default
 const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')
@@ -42,11 +43,11 @@ async function buildRouter() {
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountWith(component, { props = {}, router }) {
-  return mount(component, {
+  return mountWithPrime(component, {
     props,
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       directives: { tooltip: {}, hint: {} },
       stubs: { SimulationPlot: true, FeaturePlot: true, SimulationControls: true },
     },

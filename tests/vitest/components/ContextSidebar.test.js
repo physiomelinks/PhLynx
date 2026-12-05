@@ -1,11 +1,11 @@
 import { computed, reactive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 
@@ -36,7 +36,7 @@ async function waitForRows() {
 
 /** Mounts the sidebar on the Params tab and waits for its rows. */
 async function mountOnParams() {
-  wrapper = mount(ContextSidebar, { global: { plugins: [PrimeVue], stubs: { DataTable: { render: () => null }, NodeColourPanel: true }, directives: { tooltip: {}, hint: {} } } })
+  wrapper = mountWithPrime(ContextSidebar, { global: { stubs: { DataTable: { render: () => null }, NodeColourPanel: true }, directives: { tooltip: {}, hint: {} } } })
   wrapper.vm.isCollapsed = false
   wrapper.vm.activeTabId = 'params'
   await waitForRows()
@@ -180,9 +180,9 @@ describe('ContextSidebar opening and closing', () => {
 
   /** Mounts the sidebar closed, as it starts. */
   async function mountCollapsed() {
-    wrapper = mount(ContextSidebar, {
+    wrapper = mountWithPrime(ContextSidebar, {
       props: { initialWidth: 320 },
-      global: { plugins: [PrimeVue], stubs: { DataTable: { render: () => null }, NodeColourPanel: true, BioPropertiesPanel: true, SimulationPanel: true }, directives: { tooltip: {}, hint: {} } },
+      global: { stubs: { DataTable: { render: () => null }, NodeColourPanel: true, BioPropertiesPanel: true, SimulationPanel: true }, directives: { tooltip: {}, hint: {} } },
     })
     await flushPromises()
   }

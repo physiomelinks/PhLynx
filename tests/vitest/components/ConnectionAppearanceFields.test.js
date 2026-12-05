@@ -1,16 +1,15 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ConnectionAppearanceFields from '../../../src/components/ConnectionAppearanceFields.vue'
 import { resolveEdgeAppearance } from '../../../src/utils/edges.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 
 function mountFields(props = {}) {
-  wrapper = mount(ConnectionAppearanceFields, {
+  wrapper = mountWithPrime(ConnectionAppearanceFields, {
     props: { appearance: resolveEdgeAppearance(), ...props },
-    global: { plugins: [PrimeVue], directives: { tooltip: {} } },
+    global: { directives: { tooltip: {} } },
   })
   return wrapper
 }

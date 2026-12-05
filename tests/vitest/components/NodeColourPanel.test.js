@@ -1,13 +1,13 @@
 import { computed, reactive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useColorScheme } from '../../../src/composables/useColorScheme.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useNodeThemeStore } from '../../../src/stores/nodeThemeStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 
@@ -42,8 +42,8 @@ const sharedIndex = {
 let wrapper
 
 async function mountPanel() {
-  wrapper = mount(NodeColourPanel, {
-    global: { plugins: [PrimeVue, ConfirmationService], directives: { tooltip: {}, hint: {} } },
+  wrapper = mountWithPrime(NodeColourPanel, {
+    global: { plugins: [ConfirmationService], directives: { tooltip: {}, hint: {} } },
   })
   await flushPromises()
 }

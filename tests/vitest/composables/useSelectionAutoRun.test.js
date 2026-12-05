@@ -13,7 +13,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
 })
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', () => ({ useSimulation: () => ({ run }) }))
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' }, isSimulatorDown: () => false }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 const store = vi.hoisted(() => ({ scopeMode: 'selection', scopeNodeIds: ['a'], results: {} }))
 vi.mock('../../../src/stores/simulationResultsStore', () => ({ useSimulationResultsStore: () => store }))
 

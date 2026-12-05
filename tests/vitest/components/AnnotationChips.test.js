@@ -1,10 +1,10 @@
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import AnnotationChips from '../../../src/components/AnnotationChips.vue'
 import { mirrorAnnotation, quantityOfPort } from '../../../src/services/annotations/couple.js'
 import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 let toy
@@ -16,11 +16,11 @@ let toy
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountChips(props, { provide = {}, attrs = {} } = {}) {
-  wrapper = mount(AnnotationChips, {
+  wrapper = mountWithPrime(AnnotationChips, {
     props,
     attrs,
     attachTo: document.body,
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} }, provide },
+    global: { directives: { tooltip: {}, hint: {} }, provide },
   })
   return wrapper
 }

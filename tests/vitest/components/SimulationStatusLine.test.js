@@ -1,8 +1,7 @@
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { describe, expect, it } from 'vitest'
 
 import SimulationStatusLine from '../../../src/components/simulation/SimulationStatusLine.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 /**
  * Mounts the status line, its tooltip's text kept on the element it is on.
@@ -12,7 +11,7 @@ import SimulationStatusLine from '../../../src/components/simulation/SimulationS
  */
 function mountLine(status) {
   const tooltip = { mounted: (el, { value }) => (el.dataset.tooltip = value), updated: (el, { value }) => (el.dataset.tooltip = value) }
-  return mount(SimulationStatusLine, { props: { status }, global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } } })
+  return mountWithPrime(SimulationStatusLine, { props: { status }, global: { directives: { tooltip, hint: tooltip } } })
 }
 
 describe('SimulationStatusLine', () => {

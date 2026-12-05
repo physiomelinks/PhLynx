@@ -1,10 +1,9 @@
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import SimulationSettingsSection from '../../../src/components/simulation/SimulationSettingsSection.vue'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 
@@ -14,7 +13,7 @@ let wrapper
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountSection() {
-  wrapper = mount(SimulationSettingsSection, { global: { plugins: [PrimeVue] } })
+  wrapper = mountWithPrime(SimulationSettingsSection)
   return wrapper
 }
 
