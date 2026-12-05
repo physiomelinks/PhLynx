@@ -195,35 +195,12 @@ describe('useConnect', () => {
       expect(history.canUndo).toBe(false)
     }
 
-    it('rejects two handles on the same instance', async () => {
-      await connect({
-        source: 'a',
-        target: 'a',
-        sourceHandle: 'handle_s1',
-        targetHandle: 'handle_t1',
-      })
-
-      expectNothingHappened()
-    })
-
-    it('rejects a connection whose source instance does not exist', async () => {
-      await connect({
-        source: 'missing',
-        target: 'b',
-        sourceHandle: 'handle_s1',
-        targetHandle: 'handle_t1',
-      })
-
-      expectNothingHappened()
-    })
-
-    it('rejects a connection whose target instance does not exist', async () => {
-      await connect({
-        source: 'a',
-        target: 'missing',
-        sourceHandle: 'handle_s1',
-        targetHandle: 'handle_t1',
-      })
+    it.each([
+      ['two handles on the same instance', 'a', 'a'],
+      ['a connection whose source instance does not exist', 'missing', 'b'],
+      ['a connection whose target instance does not exist', 'a', 'missing'],
+    ])('rejects %s', async (_, source, target) => {
+      await connect({ source, target, sourceHandle: 'handle_s1', targetHandle: 'handle_t1' })
 
       expectNothingHappened()
     })

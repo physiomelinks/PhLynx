@@ -2384,23 +2384,23 @@ describe('InstanceEditorDialog locked math', () => {
           expect(wrapper.emitted('confirm')).toBeUndefined()
         })
 
-        it("goes straight to Save As for a CellML module's name", async () => {
-          useLibraryStore().setMathSource(FAST_REF, null)
-          await openRenamed()
+        it.each([
+          [
+            "a CellML module's name",
+            () => {
+              useLibraryStore().setMathSource(FAST_REF, null)
+              return openRenamed()
+            },
+            'A component named "fast" already exists.',
+          ],
+          ["a template's name", () => openRenamed('new_module'), 'is a template'],
+        ])('goes straight to Save As for %s', async (_, open, message) => {
+          await open()
           await wrapper.findAll('button').find((candidate) => candidate.text() === 'Save').trigger('click')
           await vi.waitFor(() => expect(wrapper.findComponent(ComponentSaveAsDialog).exists()).toBe(true))
 
           expect(choose).not.toHaveBeenCalled()
-          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain('A component named "fast" already exists.')
-        })
-
-        it("goes straight to Save As for a template's name", async () => {
-          await openRenamed('new_module')
-          await wrapper.findAll('button').find((candidate) => candidate.text() === 'Save').trigger('click')
-          await vi.waitFor(() => expect(wrapper.findComponent(ComponentSaveAsDialog).exists()).toBe(true))
-
-          expect(choose).not.toHaveBeenCalled()
-          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain('is a template')
+          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain(message)
         })
       })
     })
