@@ -707,7 +707,7 @@ import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
 import { useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
-import { getUndoRedoAction, shouldIgnoreShortcut } from '../utils/keyboard'
+import { getUndoRedoAction, runShortcuts, shouldIgnoreShortcut } from '../utils/keyboard'
 import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
 import { owedSites, pieceNameOf, piecesOrphanedBy, piecesOwed } from '../services/bioView/pieces/pairing'
 import { topologyOf } from '../services/bioView/pieces/topology'
@@ -2515,81 +2515,51 @@ const { imageExportTitle, doImageExport, exportImageOf } = useImageExport({
   viewport,
 })
 
-const handleKeyDown = (event) => {
-  if (shouldIgnoreShortcut(event, dialogVisible.value)) return
+/** Whether a keydown is Ctrl (Cmd on a Mac) with a letter. */
+const isCtrlKey = (event, key) => (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === key
 
-  const isCtrl = event.ctrlKey || event.metaKey
-  const isShift = event.shiftKey
-
-  if (isCtrl && event.key.toLowerCase() === 'c') {
-    event.preventDefault()
-    copySelection()
-  }
-
+/** The workspace's keyboard shortcuts, in the order they are tried (see runShortcuts). */
+const shortcuts = [
+  { when: (event) => isCtrlKey(event, 'c'), run: () => copySelection() },
   // Pasting places by the diagram's coordinates, so it waits for the diagram.
-  if (isCtrl && event.key.toLowerCase() === 'v' && !viewMode.isBio) {
-    event.preventDefault()
-    pasteWithPieces(true)
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'd' && !viewMode.isBio) {
-    event.preventDefault()
-    copySelection()
-    pasteWithPieces()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'a') {
-    event.preventDefault()
-    selectAllNodes()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 's') {
-    event.preventDefault()
-    if (hasWorkspaceContent.value) handleSaveWorkspace()
-  }
-
-  const undoRedoAction = getUndoRedoAction(event)
-  if (undoRedoAction === 'undo' && historyStore.canUndo) {
-    event.preventDefault()
-    historyStore.undo()
-  }
-  if (undoRedoAction === 'redo' && historyStore.canRedo) {
-    event.preventDefault()
-    historyStore.redo()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'e' && !currentExportDisabled.value) {
-    event.preventDefault()
-    triggerCurrentExport()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'i' && !currentImportDisabled.value) {
-    event.preventDefault()
-    triggerCurrentImport()
-  }
-
+  { when: (event) => isCtrlKey(event, 'v') && !viewMode.isBio, run: () => pasteWithPieces(true) },
+  {
+    when: (event) => isCtrlKey(event, 'd') && !viewMode.isBio,
+    run: () => {
+      copySelection()
+      pasteWithPieces()
+    },
+  },
+  { when: (event) => isCtrlKey(event, 'a'), run: () => selectAllNodes() },
+  { when: (event) => isCtrlKey(event, 's'), run: () => hasWorkspaceContent.value && handleSaveWorkspace() },
+  { when: (event) => getUndoRedoAction(event) === 'undo' && historyStore.canUndo, run: () => historyStore.undo() },
+  { when: (event) => getUndoRedoAction(event) === 'redo' && historyStore.canRedo, run: () => historyStore.redo() },
+  { when: (event) => isCtrlKey(event, 'e') && !currentExportDisabled.value, run: () => triggerCurrentExport() },
+  { when: (event) => isCtrlKey(event, 'i') && !currentImportDisabled.value, run: () => triggerCurrentImport() },
   // A selection holding a piece's module deletes the piece with it, which the diagram's own Delete would not.
-  if (!viewMode.isBio && deletesPieces.value && isDeleteKey(event)) {
-    event.preventDefault()
-    deleteDiagramSelection()
-  }
-
+  {
+    when: (event) => !viewMode.isBio && deletesPieces.value && isDeleteKey(event),
+    run: () => deleteDiagramSelection(),
+  },
   // The hidden diagram never deletes (see its delete-key-code); in the physiology view the view deletes its
   // selection the diagram's way, unless its menu is open.
-  if (viewMode.isBio && isDeleteKey(event) && !bioFlowRef.value?.isMenuOpen) {
-    event.preventDefault()
-    bioFlowRef.value?.deleteSelection()
-  }
-
+  {
+    when: (event) => viewMode.isBio && isDeleteKey(event) && !bioFlowRef.value?.isMenuOpen,
+    run: () => bioFlowRef.value?.deleteSelection(),
+  },
   // Search shortcuts
-  if (!viewMode.isBio && ((isCtrl && event.key.toLowerCase() === 'f') || (event.key === '/' && !isCtrl && !event.altKey))) {
-    event.preventDefault()
-    focusSearch()
-  }
+  {
+    when: (event) =>
+      !viewMode.isBio &&
+      (isCtrlKey(event, 'f') || (event.key === '/' && !(event.ctrlKey || event.metaKey) && !event.altKey)),
+    run: () => focusSearch(),
+  },
+  { when: (event) => event.key === 'Escape' && searchQuery.value, run: () => clearSearch(), keepDefault: true },
+]
 
-  if (event.key === 'Escape' && searchQuery.value) {
-    clearSearch()
-  }
+const handleKeyDown = (event) => {
+  if (shouldIgnoreShortcut(event, dialogVisible.value)) return
+  runShortcuts(event, shortcuts)
 }
 
 const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {

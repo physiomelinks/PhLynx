@@ -31,3 +31,19 @@ export function shouldIgnoreShortcut(event, dialogOpen) {
   if (event.target.closest('.cm-editor')) return true
   return false
 }
+
+/**
+ * Runs every shortcut a keydown matches, in the order given: each one's `when` is read once the ones before it have
+ * run, so an earlier shortcut can change what a later one finds. A match stops the key's default action unless it
+ * says to keep it.
+ *
+ * @param {KeyboardEvent} event
+ * @param {Array<{when: (event: KeyboardEvent) => boolean, run: () => void, keepDefault?: boolean}>} shortcuts
+ */
+export function runShortcuts(event, shortcuts) {
+  for (const { when, run, keepDefault = false } of shortcuts) {
+    if (!when(event)) continue
+    if (!keepDefault) event.preventDefault()
+    run()
+  }
+}

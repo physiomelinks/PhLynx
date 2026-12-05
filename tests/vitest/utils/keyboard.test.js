@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { getUndoRedoAction, shouldIgnoreShortcut } from '../../../src/utils/keyboard.js'
+import { getUndoRedoAction, runShortcuts, shouldIgnoreShortcut } from '../../../src/utils/keyboard.js'
 
 describe('getUndoRedoAction', () => {
   const key = (k, mods = {}) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
@@ -57,5 +57,40 @@ describe('shouldIgnoreShortcut', () => {
     expect(shouldIgnoreShortcut(eventOn('INPUT', closest), false)).toBe(true)
     expect(shouldIgnoreShortcut(eventOn('DIV', closest), true)).toBe(true)
     expect(closest).not.toHaveBeenCalled()
+  })
+})
+
+describe('runShortcuts', () => {
+  const keydown = (key) => ({ key, preventDefault: vi.fn() })
+
+  it('runs every shortcut a key matches, in order, stopping its default action', () => {
+    const ran = []
+    const event = keydown('a')
+    runShortcuts(event, [
+      { when: (e) => e.key === 'a', run: () => ran.push('first') },
+      { when: (e) => e.key === 'b', run: () => ran.push('other') },
+      { when: (e) => e.key === 'a', run: () => ran.push('second') },
+    ])
+    expect(ran).toEqual(['first', 'second'])
+    expect(event.preventDefault).toHaveBeenCalledTimes(2)
+  })
+
+  it('reads each one’s condition once the ones before it have run', () => {
+    let canRedo = false
+    const ran = []
+    runShortcuts(keydown('z'), [
+      { when: () => !canRedo, run: () => (canRedo = true) },
+      { when: () => canRedo, run: () => ran.push('redo') },
+    ])
+    expect(ran).toEqual(['redo'])
+  })
+
+  it('keeps the default action where a shortcut says to, and leaves it where none matches', () => {
+    const kept = keydown('Escape')
+    runShortcuts(kept, [{ when: () => true, run: () => {}, keepDefault: true }])
+    expect(kept.preventDefault).not.toHaveBeenCalled()
+    const unmatched = keydown('q')
+    runShortcuts(unmatched, [{ when: () => false, run: () => {} }])
+    expect(unmatched.preventDefault).not.toHaveBeenCalled()
   })
 })
