@@ -18,31 +18,25 @@ let connectHandler = null
 // Stands in for useFlowHistory recording added edges.
 let onEdgesAdded = null
 
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    updateNodeData: (id, update, { replace } = {}) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = replace ? patch : { ...node.data, ...patch }
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { asList, createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    useVueFlow: () => {
+      const flow = createFakeFlow({ nodes, edges })
+      return {
+        ...flow,
+        addEdges: (added) => {
+          flow.addEdges(added)
+          onEdgesAdded?.(asList(added))
+        },
+        onConnect: (handler) => {
+          connectHandler = handler
+        },
+      }
     },
-    addEdges: (added) => {
-      edges.value.push(...toIds(added))
-      onEdgesAdded?.(toIds(added))
-    },
-    removeEdges: (ids) => (edges.value = edges.value.filter((edge) => !toIds(ids).includes(edge.id))),
-    onConnect: (handler) => {
-      connectHandler = handler
-    },
-  }),
-}))
+  }
+})
 
 const port = (portType, label, variables = ['v']) => ({
   portType,

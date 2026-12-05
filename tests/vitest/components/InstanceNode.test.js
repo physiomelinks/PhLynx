@@ -14,27 +14,18 @@ const notifyError = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/utils/notify', () => ({ notify: Object.assign(vi.fn(), { error: notifyError }) }))
 
 vi.mock('@vue-flow/core', async (importOriginal) => {
-  const findNode = (id) => nodes.value.find((node) => node.id === id)
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
   return {
     ...(await importOriginal()),
     Handle: { name: 'Handle', template: '<div class="handle-stub"><slot /></div>' },
     useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges: ref([]) }),
       id: 'main-flow-editor',
-      nodes,
       getNodes: nodes,
-      edges: ref([]),
       viewport: ref({ x: 0, y: 0, zoom: 1 }),
       addEdges: vi.fn(),
       removeEdges: vi.fn(),
       updateNodeInternals: vi.fn(),
-      findNode,
-      findEdge: () => undefined,
-      updateNodeData: (id, update, options = { replace: false }) => {
-        const node = findNode(id)
-        if (!node) return
-        const patch = typeof update === 'function' ? update(node) : update
-        node.data = options.replace ? patch : { ...node.data, ...patch }
-      },
     }),
   }
 })

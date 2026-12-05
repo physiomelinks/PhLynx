@@ -8,12 +8,12 @@ import { prepareCellmlImport, prepareCellmlImports, resolveCellmlImports } from 
 import { loadParametersFromCellML } from '../../../src/utils/cellml/parameters'
 import { readFileAsText } from '../../../src/utils/misc'
 import { notify } from '../../../src/utils/notify'
+import { asList } from '../helpers/fakeVueFlow.js'
 
 const nodes = ref([])
 const edges = ref([])
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-const addNodes = vi.fn((added) => nodes.value.push(...toIds(added)))
-const addEdges = vi.fn((added) => edges.value.push(...toIds(added)))
+const addNodes = vi.fn((added) => nodes.value.push(...asList(added)))
+const addEdges = vi.fn((added) => edges.value.push(...asList(added)))
 
 vi.mock('@vue-flow/core', async (importOriginal) => ({
   ...(await importOriginal()),

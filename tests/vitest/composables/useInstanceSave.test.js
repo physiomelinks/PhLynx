@@ -16,22 +16,10 @@ import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 const nodes = ref([])
 const edges = ref([])
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  // Writes data the way vue-flow does: a new data object on the same node.
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    updateNodeData: (id, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = options.replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return { ...(await importOriginal()), useVueFlow: () => createFakeFlow({ nodes, edges }) }
+})
 
 // Loaded after the mock, since it calls useVueFlow on import.
 const { isModuleConfig } = await import('../../../src/services/moduleConfig.js')

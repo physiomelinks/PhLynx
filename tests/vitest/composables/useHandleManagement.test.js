@@ -1,31 +1,20 @@
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useHandleManagement } from '../../../src/composables/useHandleManagement.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { HANDLE_VARIANT } from '../../../src/utils/constants.js'
+import { createFakeFlow } from '../helpers/fakeVueFlow.js'
 
-const { nodes, edges, updateNodeInternals, flowOf, current } = vi.hoisted(() => {
-  const updateNodeInternals = vi.fn()
-  /** A flow's store, as useVueFlow gives it, over its own nodes and edges. */
-  const flowOf = (id, nodes, edges) => ({
-    id,
-    getNodes: nodes,
-    nodes,
-    edges,
-    findNode: (nodeId) => nodes.value.find((node) => node.id === nodeId),
-    updateNodeData: (nodeId, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === nodeId)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = options.replace ? patch : { ...node.data, ...patch }
-    },
-    updateNodeInternals,
-  })
-  // `flow`, when set, is the flow useVueFlow gives instead of the main one.
-  return { nodes: { value: [] }, edges: { value: [] }, updateNodeInternals, flowOf, current: { flow: null } }
-})
+const nodes = ref([])
+const edges = ref([])
+const updateNodeInternals = vi.fn()
+// `flow`, when set, is the flow useVueFlow gives instead of the main one.
+const current = { flow: null }
+
+/** A flow's store, as useVueFlow gives it, over its own nodes and edges. */
+const flowOf = (id, nodes, edges) => ({ ...createFakeFlow({ nodes, edges }), id, getNodes: nodes, updateNodeInternals })
 
 vi.mock('@vue-flow/core', async (importOriginal) => ({
   ...(await importOriginal()),

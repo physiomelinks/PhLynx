@@ -16,21 +16,13 @@ vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: 
 vi.mock('../../../src/utils/layout', () => ({ waitUntilStable: () => Promise.resolve() }))
 vi.mock('@vue-flow/core', async (importOriginal) => {
   const { computed } = await import('vue')
-  const findNode = (id) => nodes.value.find((node) => node.id === id)
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
   return {
     ...(await importOriginal()),
     useVueFlow: () => ({
-      nodes,
-      edges,
+      ...createFakeFlow({ nodes, edges }),
       getNodes: nodes,
       getSelectedNodes: computed(() => nodes.value.filter((node) => node.selected)),
-      findNode,
-      updateNodeData: (id, update, options = { replace: false }) => {
-        const node = findNode(id)
-        if (!node) return
-        const patch = typeof update === 'function' ? update(node) : update
-        node.data = options.replace ? patch : { ...node.data, ...patch }
-      },
       updateNodeInternals: vi.fn(),
       addEdges: flow.addEdges,
       removeEdges: flow.removeEdges,

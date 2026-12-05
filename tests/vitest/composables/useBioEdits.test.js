@@ -15,28 +15,22 @@ import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 const nodes = ref([])
 const removals = []
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges: ref([]),
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: () => undefined,
-    removeNodes: (ids) => {
-      const going = [...ids]
-      const removed = nodes.value.filter((node) => going.includes(node.id))
-      nodes.value = nodes.value.filter((node) => !going.includes(node.id))
-      // As the diagram's history records a removal.
-      removals.push(removed)
-    },
-    updateNodeData: (id, update, { replace = false } = {}) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges: ref([]) }),
+      removeNodes: (ids) => {
+        const going = [...ids]
+        const removed = nodes.value.filter((node) => going.includes(node.id))
+        nodes.value = nodes.value.filter((node) => !going.includes(node.id))
+        // As the diagram's history records a removal.
+        removals.push(removed)
+      },
+    }),
+  }
+})
 
 const node = (id, bioView) => reactive({ id, data: { name: id, ...(bioView && { bioView }) } })
 const bioView = (id) => nodes.value.find((n) => n.id === id).data.bioView

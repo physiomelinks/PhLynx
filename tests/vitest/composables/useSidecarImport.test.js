@@ -13,21 +13,10 @@ const nodes = ref([])
 const edges = ref([])
 const confirm = vi.fn()
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    updateNodeData: (id, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = options.replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return { ...(await importOriginal()), useVueFlow: () => createFakeFlow({ nodes, edges }) }
+})
 vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm }) }))
 vi.mock('../../../src/utils/notify', () => ({
   notify: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() }),

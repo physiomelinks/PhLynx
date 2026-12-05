@@ -10,33 +10,27 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 const nodes = ref([])
 const edges = ref([])
 
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  // Applies the change types the composable produces, the way vue-flow would.
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    addNodes: (added) => nodes.value.push(...toIds(added)),
-    removeNodes: (ids) => (nodes.value = nodes.value.filter((node) => !toIds(ids).includes(node.id))),
-    addEdges: (added) => edges.value.push(...toIds(added)),
-    removeEdges: (ids) => (edges.value = edges.value.filter((edge) => !toIds(ids).includes(edge.id))),
-    applyNodeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') nodes.value.push(c.item)
-        else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
-        else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
-      }),
-    applyEdgeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') edges.value.push(c.item)
-        else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
-      }),
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    // Applies the change types the composable produces, the way vue-flow would.
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges }),
+      applyNodeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') nodes.value.push(c.item)
+          else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
+          else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
+        }),
+      applyEdgeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') edges.value.push(c.item)
+          else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
+        }),
+    }),
+  }
+})
 
 const createNode = (id, extra = {}) => ({
   id,
