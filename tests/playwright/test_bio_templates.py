@@ -1176,6 +1176,16 @@ class TestBioTemplates(unittest.TestCase):
         expect(page.locator(f'{BIO} .vue-flow__edge[data-id="{basolateral}--{p}"]')).to_have_count(1)
         expect(page.locator(f'{BIO} .vue-flow__edge[data-id="{apical}--{p}"]')).to_have_count(0)
 
+        # Saving either instance as it stands asks nothing: placing and moving touch no config.
+        for node in (protein, piece(page, "apical-fluid")):
+            node.dispatch_event("dblclick")
+            editor = page.locator(".module-editor-dialog")
+            expect(editor.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
+            editor.get_by_role("button", name="Save", exact=True).click()
+            expect(editor).to_be_hidden()
+            expect(page.get_by_role("dialog", name="Save Module Config")).to_have_count(0)
+            expect(page.get_by_role("dialog", name=re.compile("Parameter Set"))).to_have_count(0)
+
         undo_with_button(page)
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"], delta=4)
         in_diagram(apical, basolateral)
@@ -2311,25 +2321,6 @@ class TestBioTemplates(unittest.TestCase):
         undo_with_button(page)
         menu = self.set_menu(region)
         expect(self.ticked(menu)).to_have_count(0)
-
-    def test_placing_and_moving_leave_the_module_configs_alone(self):
-        page = self.page
-        protein, _ = self.protein_by_its_lumen()
-        # Moved to the basolateral membrane, it is coupled to its new neighbour.
-        cell = piece(page, "cell").bounding_box()
-        start = centre(protein.bounding_box())
-        self.drag(start, (cell["x"] + cell["width"] / 2 - start[0], cell["y"] + cell["height"] - start[1]))
-        self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"] + cell["height"], delta=4)
-
-        # Saving either instance as it stands asks nothing: placing and moving touch no config.
-        for node in (protein, piece(page, "apical-fluid")):
-            node.dispatch_event("dblclick")
-            editor = page.locator(".module-editor-dialog")
-            expect(editor.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
-            editor.get_by_role("button", name="Save", exact=True).click()
-            expect(editor).to_be_hidden()
-            expect(page.get_by_role("dialog", name="Save Module Config")).to_have_count(0)
-            expect(page.get_by_role("dialog", name=re.compile("Parameter Set"))).to_have_count(0)
 
 
 if __name__ == "__main__":
