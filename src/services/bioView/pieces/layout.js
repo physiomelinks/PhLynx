@@ -561,8 +561,11 @@ export function compartmentsTouch(a, b) {
 
 /** How far down a process zone its row starts: below its name, in its top-left corner, as a compartment's contents are. */
 const ZONE_ROW_TOP = 18
-/** How far above a compartment's bottom the row of its further modules starts: room for each symbol and its name. */
-const POOL_ROW_HEIGHT = ZONE_ROW_TOP + SYMBOL_HEIGHT + 36
+/**
+ * How far above a compartment's bottom the row of its further modules starts: room for each symbol and its name, above
+ * the compartment's own.
+ */
+const POOL_ROW_HEIGHT = ZONE_ROW_TOP + SYMBOL_HEIGHT + 60
 
 /** Whether two rects overlap, not just touch. */
 const overlapping = (a, b) => a.x < rightOf(b) && b.x < rightOf(a) && a.y < bottomOf(b) && b.y < bottomOf(a)
@@ -2065,11 +2068,14 @@ function layoutOnce(pieces, { nodes = [], widthOf = () => 0 } = {}, grown) {
 
   /**
    * A compartment's modules past the one it is drawn as, which share its space: each its symbol, named under it, in a
-   * row along the compartment's bottom, as a process zone's are. Each can be dragged out, to another site or none.
+   * row along the compartment's bottom right, as a process zone's are. Each can be dragged out, to another site or none.
    */
   const placePools = (path, key, rect) => {
     const pools = (occupants.get(path) ?? []).slice(1)
-    const row = zoneSlots({ x: rect.x, y: bottomOf(rect) - POOL_ROW_HEIGHT }, pools.map(widthOf))
+    const widths = pools.map(widthOf)
+    // At its right, clear of its name in the corner opposite.
+    const x = Math.max(rect.x, rightOf(rect) - CELL_RADIUS - zoneLength(widths) + zoneRoom(0))
+    const row = zoneSlots({ x, y: bottomOf(rect) - POOL_ROW_HEIGHT }, widths)
     pools.forEach((id, index) => {
       const site = pieceSiteRef(path)
       places.set(id, { kind: 'cytosolic', symbol: true, cell: key, order: index + 1, ...row[index], ...own, site })
