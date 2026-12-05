@@ -48,16 +48,18 @@ from test_annotations import (  # noqa: E402
     BIO_NODE,
     DRAG_OVER_AND_DROP_JS,
     LIBRARY_CARD,
-    PLACED,
     POOL_FILES,
     READ_FLOW,
     TOY_MATHS,
+    add_template,
     import_files,
     mock_ontology_services,
     open_app,
     piece,
+    placed_ids,
     toy,
     toy_names,
+    wait_for_new_module,
 )
 from test_annotations import place as place_module  # noqa: E402
 
@@ -115,8 +117,8 @@ def close_search(page):
 
 
 def open_simulation_tab(page):
-    page.locator(".context-panel .library-toggle").click()
-    page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
+    page.get_by_test_id("context-panel-toggle").click()
+    page.get_by_test_id("context-tab-sim").click()
 
 
 def run_whole_model(page):
@@ -149,7 +151,7 @@ def clip_around(locators, margin=24):
 
 def open_instance_editor(page, name="soma_SN"):
     node_by_name(page, name).dblclick()
-    dialog = page.locator(".module-editor-dialog")
+    dialog = page.get_by_test_id("instance-editor")
     expect(dialog.get_by_role("tab", name=re.compile(r"Ports \("))).to_be_visible(timeout=30000)
     return dialog
 
@@ -161,7 +163,7 @@ def phlynx_ui(page):
     open_workspace(page)
     run_whole_model(page)
     plot_variable(page, "soma_SN/V")
-    expect(page.locator(".simulation-plot canvas")).to_have_count(1)
+    expect(page.get_by_test_id("simulation-plot").locator("canvas")).to_have_count(1)
     close_search(page)
     dismiss_toasts(page)
     save(page, "phlynx_ui")
@@ -172,7 +174,9 @@ def toolbar(page):
     # With an instance selected the add-handle buttons are enabled.
     node_by_name(page, "soma_SN").click()
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
-    save(page, "toolbar", clip=page.locator(".app-header").bounding_box(), scale="device")
+    toolbar = page.get_by_test_id("app-toolbar")
+    expect(toolbar).to_be_visible()
+    save(page, "toolbar", clip=toolbar.bounding_box(), scale="device")
 
 
 def module_elements(page):
@@ -220,15 +224,14 @@ def cellml_text_edit(page):
     dialog.get_by_text("CellML Text", exact=True).click()
     expect(dialog.locator(".cm-content")).to_be_visible()
     page.wait_for_timeout(400)
-    save(dialog.locator(".left-pane"), "cellml-text-edit")
+    save(dialog.get_by_test_id("instance-editor-left-pane"), "cellml-text-edit")
 
 
 def import_vessel_array(page):
     open_workspace(page)
-    import_menu = page.locator(".file-io-buttons .p-splitbutton").first
-    import_menu.locator(".p-splitbutton-dropdown").click()
+    page.get_by_test_id("toolbar-import").locator(".p-splitbutton-dropdown").click()
     page.get_by_role("menuitem", name="Instance Array").click()
-    dialog = page.locator(".p-dialog").filter(has_text="Instance Array")
+    dialog = page.get_by_test_id("import-dialog")
     expect(dialog).to_be_visible()
     page.wait_for_timeout(300)
     save(dialog, "import-vessel-array")
@@ -239,11 +242,11 @@ def simulation_sidebar(page):
     run_whole_model(page)
     plot_variable(page, "soma_SN/V")
     plot_variable(page, "soma_SN/m")
-    expect(page.locator(".simulation-plot")).to_have_count(2)
+    expect(page.get_by_test_id("simulation-plot")).to_have_count(2)
     close_search(page)
     page.mouse.move(5, VIEWPORT["height"] - 5)
     dismiss_toasts(page)
-    save(page, "simulation-sidebar", clip=page.locator(".context-panel").bounding_box())
+    save(page, "simulation-sidebar", clip=page.get_by_test_id("context-panel").bounding_box())
 
 
 def simulation_page(page):
@@ -252,9 +255,9 @@ def simulation_page(page):
     plot_variable(page, "soma_SN/V")
     page.get_by_role("link", name="Simulation", exact=True).click()
     expect(page).to_have_url(re.compile(r"/simulation$"))
-    sim_page = page.locator(".simulation-view")
+    sim_page = page.get_by_test_id("simulation-view")
     plot_variable(page, "soma_SN/m", within=sim_page)
-    expect(sim_page.locator(".simulation-plot")).to_have_count(2)
+    expect(sim_page.get_by_test_id("simulation-plot")).to_have_count(2)
     close_search(page)
     sim_page.get_by_text("Simulation settings", exact=True).click()
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
@@ -271,10 +274,10 @@ def protocol_results(page):
     page.evaluate(FEATURES_SETTINGS)
     page.evaluate(ADD_FEATURES_PROTOCOL)
     open_simulation_tab(page)
-    page.locator(".simulation-panel").get_by_test_id("sim-protocol-mode").click()
+    page.get_by_test_id("context-panel").get_by_test_id("sim-protocol-mode").click()
     page.wait_for_function(SIMULATION_DONE, timeout=120000)
     page.get_by_role("link", name="Simulation", exact=True).click()
-    expect(page.locator(".simulation-view .simulation-plot").first).to_be_visible()
+    expect(page.get_by_test_id("simulation-view").get_by_test_id("simulation-plot").first).to_be_visible()
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
     page.wait_for_timeout(500)
     dismiss_toasts(page)
@@ -283,9 +286,21 @@ def protocol_results(page):
 
 def connections_dialog(page):
     open_workspace(page)
-    page.locator(".vue-flow__edge").first.dblclick(force=True)
-    dialog = page.locator(".p-dialog").filter(has_text="Connections")
+    # From the edge's own menu, on the line itself (the middle of a bent edge's box can be off it). A double-click there
+    # would land its second click on the route handle the first click brings up.
+    middle = page.locator(".vue-flow__edge-path").first.evaluate(
+        """(path) => {
+            const point = path.getPointAtLength(path.getTotalLength() / 2)
+            const screen = point.matrixTransform(path.getScreenCTM())
+            return [screen.x, screen.y]
+        }"""
+    )
+    page.mouse.click(*middle, button="right")
+    page.locator(".context-menu__item", has_text="Edit Couplings").click()
+    dialog = page.get_by_test_id("edge-connection-dialog")
     expect(dialog).to_be_visible()
+    # Its ports are laid out once the dialog has read the instances.
+    expect(dialog.get_by_test_id("edge-connection-loading")).to_be_hidden(timeout=APP_MOUNT_TIMEOUT)
     page.wait_for_timeout(300)
     save(dialog, "connections-dialog")
 
@@ -320,7 +335,7 @@ def edge_routing(page):
         }"""
     )
     page.mouse.click(point["x"], point["y"])
-    expect(page.locator(".edge-route-handle").first).to_be_visible()
+    expect(page.locator("[data-testid^=edge-route-handle-]").first).to_be_visible()
     page.mouse.move(VIEWPORT["width"] - 5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(300)
     save(page, "edge-routing", clip=clip_around([soma, axon, var, page.locator(".vue-flow__edge").first], margin=40))
@@ -328,8 +343,8 @@ def edge_routing(page):
 
 def macro_builder(page):
     open_workspace(page)
-    page.locator("button:has(.pi-hammer)").click()
-    dialog = page.locator(".macro-dialog")
+    page.get_by_test_id("toolbar-macro-builder").click()
+    dialog = page.get_by_test_id("macro-builder-dialog")
     canvas = dialog.locator(".dnd-flow")
     expect(dialog.locator(".vue-flow__pane")).to_be_visible()
 
@@ -340,7 +355,7 @@ def macro_builder(page):
     cards.filter(has_text="SN_axon").first.drag_to(canvas, target_position={"x": 470, "y": 380})
     dialog.get_by_role("button", name=re.compile(r"ghost modules", re.I)).click()
     cards.filter(has_text="ghost").first.drag_to(canvas, target_position={"x": 820, "y": 380})
-    ghost_setup = page.locator(".p-dialog").filter(has_text="Configure Ghost Node")
+    ghost_setup = page.get_by_test_id("ghost-setup-dialog")
     expect(ghost_setup).to_be_visible()
     ghost_setup.locator(".p-select").click()
     page.get_by_role("option", name=re.compile(r"soma", re.I)).first.click()
@@ -361,7 +376,7 @@ def macro_builder(page):
         page.mouse.move(*end, steps=15)
         page.mouse.up()
     expect(dialog.locator(".vue-flow__edge")).to_have_count(2)
-    dialog.locator(".repeat-count-control input").fill("4")
+    dialog.get_by_test_id("macro-repeat-count").locator("input").fill("4")
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
     page.wait_for_timeout(300)
     save(dialog, "macro-builder")
@@ -371,17 +386,19 @@ def units_create(page):
     open_workspace(page)
     dialog = open_instance_editor(page)
     # c_SL's Units field (the first row is I_out): typing an expression offers library equivalents and a new unit.
-    field = dialog.locator(".right-pane input[placeholder='e.g. mV or mV/ms']").nth(1)
+    field = dialog.get_by_test_id("instance-editor-right-pane").locator("input[placeholder='e.g. mV or mV/ms']").nth(1)
     field.click()
     field.press("ControlOrMeta+a")
     field.press_sequentially("mV/ms", delay=40)
-    expect(page.locator(".sanitised-input__option").filter(has_text="mV_per_ms")).to_be_visible()
+    expect(page.get_by_test_id("sanitised-input-suggestions").get_by_role("option").filter(has_text="mV_per_ms")).to_be_visible()
     for _ in range(3):
         field.press("ArrowDown")
     page.wait_for_timeout(300)
     # No Esc: with no list open it closes the editor.
     row = field.locator("xpath=ancestor::tr[1]")
-    save(page, "units-create", clip=clip_around([row, page.locator(".sanitised-input__suggestions")], margin=16))
+    suggestions = page.get_by_test_id("sanitised-input-suggestions")
+    expect(suggestions).to_be_visible()
+    save(page, "units-create", clip=clip_around([row, suggestions], margin=16))
 
 
 def math_editor(page):
@@ -431,7 +448,7 @@ def sweep_view(page):
     page.mouse.move(5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(300)
     dismiss_toasts(page)
-    save(page, "sweep-view", clip=page.locator(".context-panel").bounding_box())
+    save(page, "sweep-view", clip=page.get_by_test_id("context-panel").bounding_box())
 
 
 # Two experiments stepping the soma's input current, each recording V's peak, plotted against the step.
@@ -478,7 +495,7 @@ def protocol_editor(page):
 def open_celldl_module(page, path, module):
     """Imports a CellDL diagram into an empty workspace, places it and opens its editor on the diagram."""
     page.goto(BASE_URL, wait_until="commit")
-    page.locator(".file-io-buttons .p-splitbutton").first.wait_for(timeout=APP_MOUNT_TIMEOUT)
+    page.get_by_test_id("toolbar-import").wait_for(timeout=APP_MOUNT_TIMEOUT)
     import_diagram(page, path)
     expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
     dismiss_toasts(page)
@@ -498,43 +515,43 @@ def celldl_editor(page):
 
 def celldl_reactions(page):
     dialog = open_celldl_module(page, REACTIONS_PANEL, REACTIONS_MODULE)
-    page.locator(".celldl-pane .celldl-host #reactions-panel").click()
-    expect(page.locator(".celldl-pane .celldl-host").get_by_label("Equation of r1")).to_be_visible()
+    page.get_by_test_id("celldl-host").locator("#reactions-panel").click()
+    expect(page.get_by_test_id("celldl-host").get_by_label("Equation of r1")).to_be_visible()
     page.mouse.move(5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(600)
     dismiss_toasts(page)
-    save(dialog.locator(".left-pane"), "celldl-reactions")
+    save(dialog.get_by_test_id("instance-editor-left-pane"), "celldl-reactions")
 
 
 def celldl_parameters(page):
     dialog = open_celldl_module(page, ENZYME, ENZYME_MODULE)
     dialog.get_by_role("tab", name=re.compile(r"Parameters \(")).click()
-    expect(dialog.locator(".celldl-parameters .unit-system")).to_contain_text("SI (mol, L)")
-    dialog.locator(".celldl-parameters .unit-system .p-select").click()
+    expect(dialog.get_by_test_id("celldl-unit-system")).to_contain_text("SI (mol, L)")
+    dialog.get_by_test_id("celldl-unit-system").locator(".p-select").click()
     expect(page.locator(".p-select-option").filter(has_text="Cellular (fmol, pL)")).to_be_visible()
     page.mouse.move(5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(400)
     dismiss_toasts(page)
-    save(dialog.locator(".right-pane"), "celldl-parameters")
+    save(dialog.get_by_test_id("instance-editor-right-pane"), "celldl-parameters")
 
 
 def celldl_issues(page):
     dialog = open_celldl_module(page, ENZYME, ENZYME_MODULE)
     # Naming the product's store S as well gives two pools named q_S_c, which live conversion warns of.
     set_element_field(dialog, PRODUCT, "Species", "S")
-    issues = dialog.locator(".celldl-live-issues")
+    issues = dialog.get_by_test_id("celldl-live-issues")
     expect(issues).to_have_text(re.compile(r"^\s*Converts, with 1 warning"), timeout=DIAGRAM_TIMEOUT)
     issues.click()
     popover = page.locator(".p-popover")
-    expect(popover.locator(".celldl-issue-list li")).to_have_count(1)
+    expect(popover.get_by_test_id("celldl-issue-list").locator("li")).to_have_count(1)
     page.wait_for_timeout(400)
     dismiss_toasts(page)
-    save(page, "celldl-issues", clip=clip_around([dialog.locator(".celldl-live"), popover], margin=16))
+    save(page, "celldl-issues", clip=clip_around([dialog.get_by_test_id("celldl-live"), popover], margin=16))
 
 
 def celldl_annotations(page):
     dialog = open_celldl_module(page, ENZYME, ENZYME_MODULE)
-    host = page.locator(".celldl-pane .celldl-host")
+    host = page.get_by_test_id("celldl-host")
     host.locator("#annotations-panel").click()
     # The panel rereads the diagram as it opens, dropping an entry made first, so it's entered again until kept.
     chebi = host.get_by_label(re.compile(r"^ChEBI ID of S\b"))
@@ -552,7 +569,7 @@ def celldl_annotations(page):
     page.mouse.move(5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(600)
     dismiss_toasts(page)
-    save(dialog.locator(".left-pane"), "celldl-annotations")
+    save(dialog.get_by_test_id("instance-editor-left-pane"), "celldl-annotations")
 
 
 def annotations_tab(page):
@@ -564,7 +581,7 @@ def annotations_tab(page):
     wait_for_settled_transform(page)
     dismiss_toasts(page)
     page.locator(".vue-flow__node").first.dblclick()
-    dialog = page.locator(".module-editor-dialog")
+    dialog = page.get_by_test_id("instance-editor")
     dialog.get_by_role("tab", name=re.compile(r"Annotations \(")).click()
     dialog.locator("[data-test=module-kind]").get_by_text("Compartment", exact=True).click()
     row = dialog.locator(".annotation-row[data-variable=c_A]")
@@ -599,7 +616,7 @@ def open_toy_editor(page, toy_name):
     names = toy_names(flow)
     node_id = next(n["id"] for n in flow["nodes"] if names[n["name"]] == toy_name)
     page.locator(f'{BIO_NODE}[data-id="{node_id}"]').dispatch_event("dblclick")
-    dialog = page.locator(".module-editor-dialog")
+    dialog = page.get_by_test_id("instance-editor")
     expect(dialog.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
     return dialog
 
@@ -622,10 +639,7 @@ def place_toy_on_epithelial_cell(page):
     import_files(page, "CellML File", [toy(name) for name in TOY_MATHS])
     page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
     expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-    page.mouse.click(450, 200, button="right")
-    menu = page.locator(".p-contextmenu")
-    menu.get_by_text("Add Template", exact=True).hover()
-    menu.get_by_text("Epithelial cell", exact=True).click()
+    add_template(page, "Epithelial cell")
     expect(piece(page, "cell")).to_be_visible()
     page.keyboard.press("Escape")
     page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
@@ -640,9 +654,11 @@ def place_toy_on_epithelial_cell(page):
         ("porter", (cell["x"] + cell["width"] / 2, cell["y"])),
         ("porter", (cell["x"] + cell["width"] / 2, cell["y"] + cell["height"])),
     ]
-    for count, (module, point) in enumerate(drops, start=1):
+    # A drop on a compartment or membrane replaces the module the template gave it, so wait for a new one, not a count.
+    for module, point in drops:
+        before = set(placed_ids(page))
         drop_toy_module(page, module, point)
-        expect(page.locator(PLACED)).to_have_count(count)
+        wait_for_new_module(page, before)
     import_toy_sidecar(page, "outside", "pool.ttl")
     import_toy_sidecar(page, "porter_in", "porter.ttl")
     wait_for_settled_transform(page)
@@ -654,14 +670,16 @@ def physiology_view(page):
     page.locator(f"{BIO} .vue-flow__controls-fitview").click()
     page.mouse.move(VIEWPORT["width"] - 5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(600)
-    save(page.locator(BIO), "physiology-view")
+    view = page.get_by_test_id("bio-flow")
+    expect(view).to_be_visible()
+    save(view, "physiology-view")
 
 
 def annotations_port_chips(page):
     place_toy_on_epithelial_cell(page)
     dialog = open_toy_editor(page, "porter_in")
     dialog.get_by_role("tab", name=re.compile(r"Ports \(")).click()
-    expect(dialog.locator(".annotation-chips").first).to_be_visible()
+    expect(dialog.get_by_test_id("annotation-chips").first).to_be_visible()
     page.mouse.move(5, VIEWPORT["height"] - 5)
     page.wait_for_timeout(400)
     save(dialog, "annotations-port-chips")
