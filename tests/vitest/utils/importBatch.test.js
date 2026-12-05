@@ -194,14 +194,14 @@ describe('parseForRole', () => {
   })
 
   it("refuses a config whose multi_port CA refuses, with CA's message", async () => {
-    const port = { port_type: 'vessel_port', variables: ['q', 'p'], multi_port: ['multiply', 'true'] }
+    const port = { port_type: 'vessel_port', variables: ['q', 'p'], multi_port: ['multiply'] }
     const result = await parseForRole(entry('config.json', JSON.stringify([{ ...CONFIG[0], general_ports: [port] }])).file, [
       { ...fieldFor(IMPORT_KEYS.MODULE_CONFIG), processUpload: 'config' },
     ])
 
     expect(result.key).toBeUndefined()
     expect(result.error).toContain(
-      'module config entry (heart, simple): port "vessel_port" has multi_port entry "true" for variable "p". List-form entries must be "sum", "True" or "multiply".'
+      'module config entry (heart, simple): port "vessel_port" has a list-form multi_port ["multiply"] of length 1, but 2 variables ["q","p"]. The list must have one entry per port variable.'
     )
   })
 
