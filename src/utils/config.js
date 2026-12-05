@@ -1,7 +1,7 @@
 import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
 import { extractVariablesFromMath } from './cellml'
-import { multiplyFactor, parseMultiport, variableTypes } from './multiport'
+import { configMultiport, multiplyFactor, parseMultiport, readMultiport, variableTypes } from './multiport'
 import { moduleRefOf, namespaceOfModuleRef } from './namespaces'
 
 export function parseMathRef(mathRef) {
@@ -70,7 +70,7 @@ export function normaliseConfig(config, { namespace = null } = {}) {
   const module = {
     moduleRef: moduleRefOf(config.module_type, config.module_subtype, namespace),
     mathRef: `${config.component_file}:${config.component_type}`,
-    ports: normalisePorts(config),
+    ports: normalisePorts(config, { strict: true }),
     variables: normaliseVariables(config.variables_and_units),
   }
   if (config.default_parameterisation) module.defaultParameterisation = config.default_parameterisation
@@ -90,9 +90,18 @@ export function buildModule(moduleRef, mathRef, math, defaults) {
   }
 }
 
-// applied on import
-export function normalisePorts(config) {
+/**
+ * A config's ports as PhLynx stores them.
+ *
+ * @param {Object} config - A CA module config entry.
+ * @param {Object} [options]
+ * @param {boolean} [options.strict] - Refuse a multi_port CA refuses, with CA's message (see readMultiport);
+ *   otherwise read it leniently, as old workspaces need.
+ * @throws {Error} when strict, for a multi_port CA refuses.
+ */
+export function normalisePorts(config, { strict = false } = {}) {
   const ports = []
+  const description = `module config entry (${config?.module_type ?? '?'}, ${config?.module_subtype ?? '?'})`
 
   PORT_TYPE_OPTIONS.forEach((portType) => {
     const list = config?.[portType.value] || []
@@ -101,7 +110,7 @@ export function normalisePorts(config) {
         portType: portType.value,
         label: p.port_type, 
         variables: p.variables || [],
-        multiportType: parseMultiport(p.multi_port),
+        multiportType: strict ? readMultiport(p, description) : parseMultiport(p.multi_port),
         ...(p.multiply_factor != null && { multiplyFactor: p.multiply_factor }),
         ...(isTrue(p.only_one_port) && { onlyOnePort: true }),
       })
@@ -128,7 +137,7 @@ export function restorePorts(ports) {
       variables: toRaw(p.variables) || [],
     }
 
-    const multiPortValue = unparseMultiport(p.multiportType, p.variables)
+    const multiPortValue = configMultiport(p)
     if (multiPortValue !== undefined) portEntry.multi_port = multiPortValue
     const factor = exportedMultiplyFactor(p)
     if (factor !== undefined) portEntry.multiply_factor = factor
@@ -180,12 +189,3 @@ function exportedMultiplyFactor(port) {
   return !Array.isArray(port.multiplyFactor) && new Set(used).size === 1 ? used[0] : factors
 }
 
-/**
- * A port's `multi_port`. A whole-port Sum or Multiply over several variables is written as a list, one entry
- * per variable, as CA takes the whole-port form for one variable only.
- */
-function unparseMultiport(value, variables = []) {
-  if (value === "None") return undefined
-  if ((value === 'Sum' || value === 'Multiply') && variables.length > 1) return variables.map(() => value.toLowerCase())
-  return value
-}

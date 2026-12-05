@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 
@@ -390,6 +391,32 @@ class TestWorkspaceCanvas(unittest.TestCase):
         # The save button is disabled on an empty canvas, and so is its shortcut.
         expect(page.locator("button:has(.pi-save)")).to_be_disabled()
         self.assertEqual(page.evaluate("window.__savePickerCalls"), 0)
+
+    # ---------- importing module configs -----------
+
+    def test_refuses_a_module_config_whose_multi_port_circulatory_autogen_refuses(self):
+        page = self.page
+        self.open_empty_workspace()
+        port = {"port_type": "vessel_port", "variables": ["q_in", "p"], "multi_port": ["sum", "true"]}
+        config = [{
+            "module_type": "mixer", "module_subtype": "simple", "module_format": "cellml",
+            "component_file": "mixer.cellml", "component_type": "mixer",
+            "entrance_ports": [port], "exit_ports": [], "general_ports": [], "variables_and_units": [],
+        }]
+
+        page.locator(".file-io-buttons .p-splitbutton").first.locator(".p-splitbutton-dropdown").click()
+        page.get_by_role("menuitem", name="Module Config", exact=True).click()
+        dialog = page.locator(".p-dialog").filter(has=page.locator("input[type=file]"))
+        dialog.locator("input[type=file]").set_input_files(
+            {"name": "mixer_config.json", "mimeType": "application/json", "buffer": json.dumps(config).encode()})
+        dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$")).click()
+
+        # The toast gives circulatory_autogen's own message, and the module stays out of the library.
+        expect(page.locator(".p-toast-message").filter(has_text="Loading Configuration Error")).to_contain_text(
+            'module config entry (mixer, simple): port "vessel_port" has multi_port entry "true" for variable "p". '
+            'List-form entries must be "sum", "True" or "multiply".')
+        page.get_by_placeholder("Search Library…").fill("mixer")
+        expect(page.get_by_text("No modules match 'mixer'")).to_be_visible()
 
 
 if __name__ == '__main__':

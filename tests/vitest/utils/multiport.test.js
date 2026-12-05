@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { normaliseConfig, restorePorts } from '../../../src/utils/config.js'
+import { normaliseConfig, normalisePorts, restorePorts } from '../../../src/utils/config.js'
 import {
+  configMultiport,
   couplingConflicts,
   cycleMultiportType,
   isMultiport,
   multiplyFactor,
   multiportSummary,
   parseMultiport,
+  readMultiport,
   restorePortVariables,
   setMultiport,
   setPortVariables,
@@ -39,9 +41,70 @@ describe('parseMultiport', () => {
     expect(parseMultiport(list)).not.toBe(list)
   })
 
-  it('reads a list whose entries all agree as that one value', () => {
-    expect(parseMultiport(['None', false])).toBe('None')
-    expect(parseMultiport(['sum', 'SUM'])).toBe('Sum')
+  it('keeps a list whose entries all agree as a list', () => {
+    expect(parseMultiport(['sum', 'SUM'])).toEqual(['sum', 'SUM'])
+    expect(parseMultiport(['True', 'True'])).toEqual(['True', 'True'])
+  })
+})
+
+describe('readMultiport', () => {
+  const read = (multi_port, variables = ['a']) => readMultiport({ port_type: 'p', variables, multi_port }, 'entry (t, s)')
+
+  it.each([
+    [undefined, 'None'],
+    [null, 'None'],
+    [false, 'None'],
+    [true, 'True'],
+    ['true', 'True'],
+    ['Sum', 'Sum'],
+    ['MULTIPLY', 'Multiply'],
+  ])('reads %j as %j, as CA does', (value, expected) => {
+    expect(read(value)).toBe(expected)
+  })
+
+  it("keeps a list as a list, in CA's spelling", () => {
+    expect(read(['sum', 'SUM'], ['a', 'b'])).toEqual(['sum', 'sum'])
+    expect(read(['True', true], ['a', 'b'])).toEqual(['True', 'True'])
+    expect(read(['Multiply', 'True'], ['a', 'b'])).toEqual(['multiply', 'True'])
+  })
+
+  it.each([
+    ['yes', ['a'], 'port "p" has multi_port "yes". It must be "True", "Sum" or "Multiply" (any case), true/false, or a list'],
+    ['None', ['a'], 'port "p" has multi_port "None". It must be'],
+    ['False', ['a'], 'port "p" has multi_port "False". It must be'],
+    [1, ['a'], 'port "p" has multi_port 1. It must be'],
+    ['sum', [], 'port "p" has multi_port "sum" but no variables. A "Sum" port must map at least one variable.'],
+    ['Multiply', ['a', 'b'], 'port "p" has multi_port "Multiply" but variables ["a","b"]. A "Multiply" port must map exactly one variable.'],
+    [['sum'], ['a', 'b'], 'port "p" has a list-form multi_port ["sum"] of length 1, but 2 variables ["a","b"].'],
+    [['sum', 'true'], ['a', 'b'], 'port "p" has multi_port entry "true" for variable "b". List-form entries must be "sum", "True" or "multiply".'],
+    [['sum', null], ['a', 'b'], 'port "p" has multi_port entry null for variable "b"'],
+    [['sum', false], ['a', 'b'], 'port "p" has multi_port entry false for variable "b"'],
+    [['None', 'sum'], ['a', 'b'], 'port "p" has multi_port entry "None" for variable "a"'],
+  ])("refuses %j on %j with CA's message", (value, variables, message) => {
+    expect(() => read(value, variables)).toThrow(`entry (t, s): ${message}`)
+  })
+})
+
+describe('configMultiport', () => {
+  const written = (variables, multiportType) => configMultiport({ variables, multiportType })
+
+  it('writes a list as a list, even when its entries agree', () => {
+    expect(written(['a', 'b'], ['sum', 'sum'])).toEqual(['sum', 'sum'])
+    expect(written(['a', 'b'], ['True', 'True'])).toEqual(['True', 'True'])
+  })
+
+  it("writes a list's entries as CA takes them, a None entry as True", () => {
+    expect(written(['a', 'b', 'c'], ['SUM', null, 'true'])).toEqual(['sum', 'True', 'True'])
+    expect(written(['a', 'b'], [null, 'None'])).toBeUndefined()
+  })
+
+  it('writes a whole-port value, as a list for a Sum or Multiply over several variables', () => {
+    expect(written(['a', 'b'], 'True')).toBe('True')
+    expect(written(['a'], 'Sum')).toBe('Sum')
+    expect(written(['a'], 'Multiply')).toBe('Multiply')
+    expect(written(['a', 'b'], 'Multiply')).toEqual(['multiply', 'multiply'])
+    expect(written(['a'], 'None')).toBeUndefined()
+    expect(written(['a'], 'yes')).toBeUndefined()
   })
 })
 
@@ -127,18 +190,31 @@ describe('cycleMultiportType', () => {
     expect(seen).toEqual(['Sum', 'Multiply', 'True'])
   })
 
-  it('changes only the clicked variable, storing one value when they agree', () => {
+  it('changes only the clicked variable, a list then staying a list', () => {
     const p = port(['a', 'b'], 'True')
     cycleMultiportType(p, 'a')
     expect(p.multiportType).toEqual(['sum', 'True'])
     cycleMultiportType(p, 'b')
+    expect(p.multiportType).toEqual(['sum', 'sum'])
+  })
+
+  it('keeps a whole-port value while every variable agrees', () => {
+    const p = port(['a'], 'True')
+    cycleMultiportType(p, 'a')
     expect(p.multiportType).toBe('Sum')
+  })
+
+  it('keeps an all-True list a list, as CA maps it per variable', () => {
+    const p = port(['a', 'b'], ['True', 'sum'])
+    cycleMultiportType(p, 'b')
+    cycleMultiportType(p, 'b')
+    expect(p.multiportType).toEqual(['True', 'True'])
   })
 
   it('gives a new Multiply variable a factor of 1, keeping the others', () => {
     const p = port(['a', 'b'], ['multiply', 'sum'], 2)
     cycleMultiportType(p, 'b')
-    expect(p).toMatchObject({ multiportType: 'Multiply', multiplyFactor: [2, 1] })
+    expect(p).toMatchObject({ multiportType: ['multiply', 'multiply'], multiplyFactor: [2, 1] })
   })
 })
 
@@ -159,6 +235,14 @@ describe('restorePortVariables', () => {
     setPortVariables(p, ['b'])
     cycleMultiportType(p, 'b')
     restorePortVariables(p, earlier)
+    expect(p).toMatchObject({ variables: ['a', 'b'], multiportType: ['sum', 'sum'] })
+  })
+
+  it('puts back a whole-port value as one', () => {
+    const p = port(['a', 'b'], 'Sum')
+    const earlier = { ...p }
+    setPortVariables(p, ['a', 'b', 'c'])
+    restorePortVariables(p, earlier)
     expect(p).toMatchObject({ variables: ['a', 'b'], multiportType: 'Sum' })
   })
 
@@ -178,7 +262,13 @@ describe('setPortVariables', () => {
     setPortVariables(p, ['c', 'a', 'b'])
     expect(p).toMatchObject({ variables: ['c', 'a', 'b'], multiportType: ['True', 'multiply', 'sum'], multiplyFactor: 2 })
     setPortVariables(p, ['b'])
-    expect(p).toMatchObject({ variables: ['b'], multiportType: 'Sum' })
+    expect(p).toMatchObject({ variables: ['b'], multiportType: ['sum'] })
+  })
+
+  it('keeps an all-True list a list through a rename', () => {
+    const p = port(['a', 'b'], ['True', 'True'])
+    setPortVariables(p, ['x', 'b'], (name) => (name === 'x' ? 'a' : name))
+    expect(p.multiportType).toEqual(['True', 'True'])
   })
 
   it('adds a variable as True on a multiport and None otherwise', () => {
@@ -218,6 +308,31 @@ it('round-trips a per-variable multi_port through a bundled config', () => {
   const exitPort = module.ports.find((p) => p.portType === 'exit_ports')
   expect(variableTypes(exitPort)).toEqual(['Sum', 'True'])
   expect(restorePorts(module.ports).exit_ports[0].multi_port).toEqual(['sum', 'True'])
+})
+
+describe('multi_port lists through a CA module config', () => {
+  const roundTrip = (multi_port, variables) =>
+    restorePorts(normaliseConfig({ module_type: 't', module_subtype: 's', general_ports: [{ port_type: 'p', variables, multi_port }] }).ports)
+      .general_ports[0].multi_port
+
+  it('writes back a list whose entries agree as the list it was', () => {
+    expect(roundTrip(['sum', 'sum'], ['v_in', 'w_in'])).toEqual(['sum', 'sum'])
+    expect(roundTrip(['True', 'True'], ['a', 'b'])).toEqual(['True', 'True'])
+    expect(roundTrip(['sum'], ['q'])).toEqual(['sum'])
+  })
+
+  it("writes back a list in CA's spelling", () => {
+    expect(roundTrip([true, 'SUM', 'Multiply'], ['a', 'b', 'c'])).toEqual(['True', 'sum', 'multiply'])
+  })
+
+  it("refuses a config CA refuses, with CA's message", () => {
+    expect(() => roundTrip('yes', ['a'])).toThrow('module config entry (t, s): port "p" has multi_port "yes".')
+  })
+
+  it('reads an old workspace config leniently', () => {
+    const [p] = normalisePorts({ general_ports: [{ port_type: 'p', variables: ['a'], multi_port: 'yes' }] })
+    expect(p.multiportType).toBe('None')
+  })
 })
 
 describe('multiply_factor in a CA module config', () => {
