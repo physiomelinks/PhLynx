@@ -158,31 +158,6 @@ class TestSimulationTab(unittest.TestCase):
         self.browser.close()
         self.playwright.stop()
 
-    def test_simulate_a_selected_instance_and_plot_a_variable(self):
-        page = self.page
-        open_chain_for_simulation(page)
-        source = node(page, "source")
-        source.click(button="right")
-        expect(page.get_by_text("Simulate Instance")).to_be_visible()
-        page.keyboard.press("Escape")
-        source.click()
-
-        open_simulation_tab(page)
-        simulate_selection(page)
-
-        expect(page.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=SIMULATION_TIMEOUT)
-        plot_variable(page, "source/x")
-        expect(page.locator(".simulation-plot canvas")).to_have_count(1)
-        expect(page.locator(".simulation-plot .plot-title")).to_have_text("source/x")
-        expect(page.locator(".instance-node--simulated")).to_have_count(1)
-
-        # A variable in another unit gets its own chart, which the tab scrolls to.
-        plot_variable(page, "source/k")
-        expect(page.locator(".simulation-plot")).to_have_count(2)
-        second_chart = page.locator(".simulation-plot").nth(1)
-        second_chart.scroll_into_view_if_needed()
-        expect(second_chart).to_be_in_viewport()
-
     def test_slider_tries_a_parameter_value_and_applies_it(self):
         page = self.page
         open_chain_for_simulation(page, select=["source"])
@@ -734,6 +709,17 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_text("Simulate Instance").click()
         expect(page.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=SIMULATION_TIMEOUT)
         expect(switch).not_to_be_checked()
+        expect(page.locator(".instance-node--simulated")).to_have_count(1)
+        plot_variable(page, "relay/y")
+        expect(page.locator(".simulation-plot canvas")).to_have_count(1)
+        expect(page.locator(".simulation-plot .plot-title")).to_have_text("relay/y")
+
+        # A variable in another unit gets its own chart, which the tab scrolls to.
+        plot_variable(page, "relay/T_relax")
+        expect(page.locator(".simulation-plot")).to_have_count(2)
+        second_chart = page.locator(".simulation-plot").nth(1)
+        second_chart.scroll_into_view_if_needed()
+        expect(second_chart).to_be_in_viewport()
 
     def test_instance_editor_simulates_its_instance_and_applies_without_closing(self):
         page = self.page
