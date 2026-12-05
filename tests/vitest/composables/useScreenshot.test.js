@@ -144,17 +144,14 @@ describe('useScreenshot', () => {
   })
 
   describe('jpeg capture', () => {
-    it('uses toJpeg and downloads with a .jpeg extension', async () => {
+    it('uses toJpeg', async () => {
       const { capture, dataUrl } = useScreenshot()
       const el = document.createElement('div')
-      const result = await capture(el, { format: 'jpeg', shouldDownload: true, fileName: 'pic' })
+      const result = await capture(el, { format: 'jpeg' })
       expect(toJpeg).toHaveBeenCalledWith(el, expect.objectContaining({ format: 'jpeg' }))
       expect(toPng).not.toHaveBeenCalled()
       expect(result).toBe('data:image/jpeg;base64,BBB')
       expect(dataUrl.value).toBe('data:image/jpeg;base64,BBB')
-      expect(anchors).toHaveLength(1)
-      expect(anchors[0].download).toBe('pic.jpeg')
-      expect(anchors[0].href).toBe('data:image/jpeg;base64,BBB')
     })
   })
 
@@ -170,15 +167,6 @@ describe('useScreenshot', () => {
       const blob = URL.createObjectURL.mock.calls[0][0]
       expect(blob.type).toBe('image/svg+xml')
       expect(dataUrl.value).toBe('blob:fake-svg')
-    })
-
-    it('downloads with a .svg extension', async () => {
-      await useScreenshot().capture(document.createElement('div'), {
-        format: 'svg',
-        shouldDownload: true,
-        fileName: 'fig',
-      })
-      expect(anchors).toEqual([{ download: 'fig.svg', href: 'blob:fake-svg' }])
     })
 
     it('returns null and leaves the data url empty when there is nothing to draw', async () => {
@@ -223,11 +211,15 @@ describe('useScreenshot', () => {
       expect(clickSpy).not.toHaveBeenCalled()
     })
 
-    it('uses a phlynx-screenshot default file name with a .png extension', async () => {
-      await useScreenshot().capture(document.createElement('div'), { shouldDownload: true })
+    it.each([
+      ['png', undefined, /^phlynx-screenshot-D\d{4}-\d{2}-\d{2}-T\d{2}-\d{2}-\d{2}\.png$/, 'data:image/png;base64,AAA'],
+      ['jpeg', 'pic', /^pic\.jpeg$/, 'data:image/jpeg;base64,BBB'],
+      ['svg', 'fig', /^fig\.svg$/, 'blob:fake-svg'],
+    ])('downloads a %s with its extension, under the name given or a dated one', async (format, fileName, name, href) => {
+      await useScreenshot().capture(document.createElement('div'), { format, shouldDownload: true, fileName })
       expect(anchors).toHaveLength(1)
-      expect(anchors[0].download).toMatch(/^phlynx-screenshot-D\d{4}-\d{2}-\d{2}-T\d{2}-\d{2}-\d{2}\.png$/)
-      expect(anchors[0].href).toBe('data:image/png;base64,AAA')
+      expect(anchors[0].download).toMatch(name)
+      expect(anchors[0].href).toBe(href)
     })
 
     it('skips the download when the file name is empty', async () => {
@@ -237,39 +229,29 @@ describe('useScreenshot', () => {
   })
 
   describe('errors', () => {
-    it('sets error and rejects when toPng fails', async () => {
-      toPng.mockRejectedValue('render failed')
+    it.each([
+      ['png', toPng, 'png failed'],
+      ['jpeg', toJpeg, new Error('jpeg failed')],
+    ])('sets error, rejects and downloads nothing when the %s render fails', async (format, render, failure) => {
+      render.mockRejectedValue(failure)
       const { capture, error, dataUrl } = useScreenshot()
-      await expect(capture(document.createElement('div'), { shouldDownload: true })).rejects.toThrow('render failed')
-      expect(error.value).toBe('render failed')
+      await expect(capture(document.createElement('div'), { format, shouldDownload: true })).rejects.toThrow(`${format} failed`)
+      expect(error.value).toBe(failure)
       expect(dataUrl.value).toBe('')
       expect(clickSpy).not.toHaveBeenCalled()
     })
 
-    it('sets error and rejects when toJpeg fails', async () => {
-      toJpeg.mockRejectedValue(new Error('jpeg failed'))
-      const { capture, error } = useScreenshot()
-      await expect(capture(document.createElement('div'), { format: 'jpeg' })).rejects.toThrow('jpeg failed')
-      expect(error.value).toBeInstanceOf(Error)
-    })
-
-    it('clears a previous error on the next successful svg capture', async () => {
-      toPng.mockRejectedValueOnce('first')
-      const { capture, error } = useScreenshot()
-      const el = document.createElement('div')
-      await expect(capture(el)).rejects.toThrow()
-      expect(error.value).toBe('first')
-      await capture(el, { format: 'svg' })
-      expect(error.value).toBeNull()
-    })
-
-    it('clears a previous error on the next successful capture', async () => {
-      toPng.mockRejectedValueOnce('first').mockResolvedValue('data:ok')
+    it('clears a previous error on the next successful capture, in any format', async () => {
+      toPng.mockRejectedValueOnce('first').mockResolvedValueOnce('data:ok').mockRejectedValueOnce('second')
       const { capture, error } = useScreenshot()
       const el = document.createElement('div')
       await expect(capture(el)).rejects.toThrow()
       expect(error.value).toBe('first')
       await capture(el)
+      expect(error.value).toBeNull()
+      await expect(capture(el)).rejects.toThrow()
+      expect(error.value).toBe('second')
+      await capture(el, { format: 'svg' })
       expect(error.value).toBeNull()
     })
   })
