@@ -140,30 +140,34 @@ describe('resolveBoundaryValues', () => {
     expect(namesFor(missing, 'b')).toEqual(['T'])
   })
 
-  it('counts a sum result as computed', () => {
-    const nodes = [node('hub', [row('total', 'boundary_condition', '1')]), node('leaf', [row('q', 'variable')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
+  it.each([
+    [
+      'a sum result',
+      [node('hub', [row('total', 'boundary_condition', '1')]), node('leaf', [row('q', 'variable')])],
       edge('hub', 'leaf', port(['total'], 'Sum'), port(['q'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
-  })
-
-  it('counts a multiply output as computed', () => {
-    const nodes = [node('src', [row('q', 'variable')]), node('dst', [row('q_in', 'boundary_condition', '2')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
+    ],
+    [
+      'a multiply output',
+      [node('src', [row('q', 'variable')]), node('dst', [row('q_in', 'boundary_condition', '2')])],
       edge('src', 'dst', port(['q'], 'Multiply'), port(['q_in'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
-  })
-
-  it('counts the converted side of an affine unit conversion as computed', () => {
-    const nodes = [
-      node('a', [row('T', 'variable', '', 'kelvin')]),
-      node('b', [row('T_c', 'boundary_condition', '37', 'celsius')]),
-    ]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [edge('a', 'b', port(['T']), port(['T_c']))])
+    ],
+    [
+      'the converted side of an affine unit conversion',
+      [node('a', [row('T', 'variable', '', 'kelvin')]), node('b', [row('T_c', 'boundary_condition', '37', 'celsius')])],
+      edge('a', 'b', port(['T']), port(['T_c'])),
+    ],
+    [
+      'the neighbour of a multiply on the target side',
+      [node('src', [row('q_in', 'boundary_condition', '2')]), node('dst', [row('q', 'variable')])],
+      edge('src', 'dst', port(['q_in']), port(['q'], ['multiply'])),
+    ],
+    [
+      'a sum fed by a multiply',
+      [node('src', [row('q', 'variable')]), node('hub', [row('total', 'boundary_condition')])],
+      edge('src', 'hub', port(['q'], 'Multiply'), port(['total'], 'Sum')),
+    ],
+  ])('counts %s as computed', (_, nodes, connection) => {
+    const { supplied, missing } = resolveBoundaryValues(nodes, [connection])
     expect(supplied.size).toBe(0)
     expect(missing.size).toBe(0)
   })
@@ -241,38 +245,28 @@ describe('resolveBoundaryValues', () => {
     expect(() => resolveBoundaryValues(nodes, [])).toThrow('"a" port "s, t": Port "s, t" has 1 multiport entries')
   })
 
-  it('counts the neighbour of a multiply on the target side as computed', () => {
-    const nodes = [node('src', [row('q_in', 'boundary_condition', '2')]), node('dst', [row('q', 'variable')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
-      edge('src', 'dst', port(['q_in']), port(['q'], ['multiply'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
-  })
-
-  it('counts a sum fed by a multiply as computed', () => {
-    const nodes = [node('src', [row('q', 'variable')]), node('hub', [row('total', 'boundary_condition')])]
-    const { missing } = resolveBoundaryValues(nodes, [edge('src', 'hub', port(['q'], 'Multiply'), port(['total'], 'Sum'))])
-    expect(missing.size).toBe(0)
-  })
-
   describe('values a connection supplies instead', () => {
-    it('ignores a constant coupled to a computed variable', () => {
-      const nodes = [node('vol', [row('C', 'variable')]), node('face', [row('C_up', 'constant', '0.06')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('vol', 'face', port(['C']), port(['C_up']))])
-      expect(namesFor(ignored, 'face')).toEqual(['C_up'])
-    })
-
-    it('ignores a global constant coupled to a computed variable', () => {
-      const nodes = [node('src', [row('P', 'variable')]), node('v', [row('P', 'global_constant')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('src', 'v', port(['P']), port(['P']))])
-      expect(namesFor(ignored, 'v')).toEqual(['P'])
-    })
-
-    it('ignores a constant on a connected Sum variable', () => {
-      const nodes = [node('hub', [row('total', 'constant', '1')]), node('leaf', [row('q', 'variable')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('hub', 'leaf', port(['total'], 'Sum'), port(['q']))])
-      expect(namesFor(ignored, 'hub')).toEqual(['total'])
+    it.each([
+      [
+        'a constant coupled to a computed variable',
+        [node('vol', [row('C', 'variable')]), node('face', [row('C_up', 'constant', '0.06')])],
+        edge('vol', 'face', port(['C']), port(['C_up'])),
+        ['face', 'C_up'],
+      ],
+      [
+        'a global constant coupled to a computed variable',
+        [node('src', [row('P', 'variable')]), node('v', [row('P', 'global_constant')])],
+        edge('src', 'v', port(['P']), port(['P'])),
+        ['v', 'P'],
+      ],
+      [
+        'a constant on a connected Sum variable',
+        [node('hub', [row('total', 'constant', '1')]), node('leaf', [row('q', 'variable')])],
+        edge('hub', 'leaf', port(['total'], 'Sum'), port(['q'])),
+        ['hub', 'total'],
+      ],
+    ])('ignores %s', (_, nodes, connection, [nodeId, name]) => {
+      expect(namesFor(resolveBoundaryValues(nodes, [connection]).ignored, nodeId)).toEqual([name])
     })
 
     it('ignores a constant fed by a Multiply on either end, or by a per-variable one', () => {
