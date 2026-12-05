@@ -434,6 +434,35 @@ export function textTurn(writingMode, transforms = []) {
 }
 
 /**
+ * A <text>'s font and fill as its style draws it, the weight and style only where they aren't the defaults.
+ *
+ * @param {CSSStyleDeclaration} style
+ * @param {string|number} size - The font size, as written.
+ * @param {*} ink - The fill colour (see paintAttrs).
+ * @returns {Object} Attributes.
+ */
+const textAttrs = (style, size, ink) => ({
+  'font-family': style.fontFamily,
+  'font-size': size,
+  'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
+  'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
+  ...paintAttrs('fill', ink),
+})
+
+/**
+ * Adds an element's parts to the output, in a group at its opacity where it is see-through.
+ *
+ * @param {string[]} out
+ * @param {string[]} parts
+ * @param {CSSStyleDeclaration} style - The element's.
+ */
+function pushWithOpacity(out, parts, style) {
+  const opacity = parseFloat(style.opacity)
+  if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
+  else out.push(...parts)
+}
+
+/**
  * Draws the workflow inside a Vue Flow element as a standalone SVG document.
  *
  * @param {HTMLElement} root - The `.vue-flow` element.
@@ -679,11 +708,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
               y: cy + (ascent - descent) / 2,
               'text-anchor': 'middle',
               transform: `rotate(${turn} ${num(cx)} ${num(cy)})`,
-              'font-family': style.fontFamily,
-              'font-size': size,
-              'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
-              'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
-              ...paintAttrs('fill', ink),
+              ...textAttrs(style, size, ink),
             },
             escapeXml(line)
           )
@@ -706,11 +731,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
           {
             x: rect.x,
             y: baseline,
-            'font-family': style.fontFamily,
-            'font-size': size,
-            'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
-            'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
-            ...paintAttrs('fill', ink),
+            ...textAttrs(style, size, ink),
             'xml:space': preserve ? 'preserve' : null,
           },
           escapeXml(shown)
@@ -756,9 +777,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
     if (element instanceof win.SVGSVGElement) {
       const parts = []
       emitInlineSvg(element, style, parts)
-      const opacity = parseFloat(style.opacity)
-      if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
-      else out.push(...parts)
+      pushWithOpacity(out, parts, style)
       return
     }
     const parts = []
@@ -771,9 +790,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
         else if (child.nodeType === 1) walk(child, nodeRoot, parts)
       }
     }
-    const opacity = parseFloat(style.opacity)
-    if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
-    else out.push(...parts)
+    pushWithOpacity(out, parts, style)
   }
 
   const nodeParts = []
