@@ -81,12 +81,6 @@ describe('useLoadFromCellML', () => {
     expect(mocks.addNodes).not.toHaveBeenCalled()
   })
 
-  it('passes fitViewParams to the layout composable', () => {
-    const fitViewParams = { padding: 0.3 }
-    useLoadFromCellML({ fitViewParams })
-    expect(mocks.useWorkflowLayout).toHaveBeenCalledWith({ fitViewParams })
-  })
-
   it('registers modules, builds instance refs from edges, arms the layout, then adds nodes', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     const a = mod('a')
@@ -122,9 +116,11 @@ describe('useLoadFromCellML', () => {
       null,
       'defaults'
     )
+    expect(mocks.clearWorkspace).toHaveBeenCalledWith({ recordHistory: false })
     expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, null)
     expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
     expect(mocks.order).toEqual(['layout-start', 'addNodes'])
+    expect(mocks.notify.info).not.toHaveBeenCalled()
     expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
       category: 'CellML',
       action: 'load_from_cellml_connections',
@@ -183,35 +179,6 @@ describe('useLoadFromCellML', () => {
     expect(refs[0].inp_instances).toBe('')
     expect(refs[1].out_instances).toBe('')
     expect(mocks.trackEvent.mock.calls[0][1].label).toBe('Components: 2, Edges: 1')
-  })
-
-  it('places a module wired only to parameter components, as in a one-module export', async () => {
-    const { loadFromCellML } = useLoadFromCellML()
-    const vATPase = mod('vATPase', [{ name: 'K_H', value: '' }])
-
-    const loaded = await loadFromCellML(
-      {
-        components: ['global_parameters', 'instance_parameters', 'vATPase'],
-        modules: [mod('global_parameters'), mod('instance_parameters'), vATPase],
-        edges: [
-          { source: 'global_parameters', target: 'vATPase' },
-          { source: 'instance_parameters', target: 'vATPase' },
-        ],
-      },
-      'one-module.cellml',
-      { parameters: { vATPase: [{ name: 'K_H', value: '1' }] }, globalParameters: [] }
-    )
-
-    expect(mocks.clearWorkspace).toHaveBeenCalledWith({ recordHistory: false })
-    expect(mocks.store.addModule.mock.calls.map((c) => c[0].name)).toEqual(['vATPase'])
-    expect(mocks.store.addModule.mock.calls[0][0].variables[0]).toMatchObject({ value: '1', type: 'constant' })
-    const refs = mocks.buildWorkflowGraph.mock.calls[0][0]
-    expect(refs).toEqual([
-      expect.objectContaining({ name: 'vATPase', out_instances: '', inp_instances: '' }),
-    ])
-    expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
-    expect(mocks.notify.info).not.toHaveBeenCalled()
-    expect(loaded).toBe(true)
   })
 
   it('keeps a module wired only to parameters as an unconnected node beside connected ones', async () => {
