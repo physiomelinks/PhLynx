@@ -4,7 +4,7 @@ import {
   BUILT_IN_PIECE_TEMPLATES,
   getBuiltInPieceTemplate,
 } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { layoutPieces, pieceKey, routeTube, runAt } from '../../../../../src/services/bioView/pieces/layout.js'
+import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { MEMBRANE_BAND_HALF, NECK, neckPocket, notchPath } from '../../../../../src/services/bioView/geometry.js'
 import {
@@ -30,23 +30,6 @@ const right = (rect) => rect.x + rect.width
 const bottom = (rect) => rect.y + rect.height
 const contains = (outer, inner) =>
   inner.x >= outer.x && inner.y >= outer.y && right(inner) <= right(outer) && bottom(inner) <= bottom(outer)
-
-describe('runAt', () => {
-  const way = [
-    { x: 0, y: 0 },
-    { x: 100, y: 0 },
-    { x: 100, y: -300 },
-  ]
-
-  it('gives the way the stretch nearest a point runs', () => {
-    expect(runAt(way, { x: 50, y: 2 })).toEqual({ vertical: false, reverse: false })
-    expect(runAt(way, { x: 98, y: -150 })).toEqual({ vertical: true, reverse: true })
-  })
-
-  it('takes the longer stretch at a bend', () => {
-    expect(runAt(way, { x: 100, y: 0 })).toEqual({ vertical: true, reverse: true })
-  })
-})
 
 describe('the built-in templates written as pieces', () => {
   it('all validate', () => {
@@ -308,56 +291,6 @@ describe('layoutPieces', () => {
       { x: 600, y: 50 },
       { x: 600, y: 300 },
     ])
-  })
-})
-
-describe('routeTube', () => {
-  const a = { x: 0, y: 0, width: 100, height: 100 }
-
-  it('runs straight across where the two face each other', () => {
-    expect(routeTube(a, { x: 300, y: 50, width: 100, height: 100 })).toEqual([
-      { x: 100, y: 75 },
-      { x: 300, y: 75 },
-    ])
-    expect(routeTube(a, { x: 20, y: 300, width: 100, height: 100 })).toEqual([
-      { x: 60, y: 100 },
-      { x: 60, y: 300 },
-    ])
-    expect(routeTube({ x: 300, y: 0, width: 100, height: 100 }, a)).toEqual([
-      { x: 300, y: 50 },
-      { x: 100, y: 50 },
-    ])
-  })
-
-  it('bends once where they don’t, the bend inside neither', () => {
-    const b = { x: 300, y: 300, width: 100, height: 100 }
-    expect(routeTube(a, b)).toEqual([
-      { x: 100, y: 50 },
-      { x: 350, y: 50 },
-      { x: 350, y: 300 },
-    ])
-    expect(routeTube(b, a)).toEqual([
-      { x: 300, y: 350 },
-      { x: 50, y: 350 },
-      { x: 50, y: 100 },
-    ])
-  })
-
-  it('goes through the bends it is given, square at each', () => {
-    const b = { x: 300, y: 300, width: 100, height: 100 }
-    const points = routeTube(a, b, [
-      { x: 200, y: 50 },
-      { x: 200, y: 350 },
-    ])
-    expect(points).toEqual([
-      { x: 100, y: 50 },
-      { x: 200, y: 50 },
-      { x: 200, y: 350 },
-      { x: 300, y: 350 },
-    ])
-    for (let i = 1; i < points.length; i++) {
-      expect(points[i].x === points[i - 1].x || points[i].y === points[i - 1].y).toBe(true)
-    }
   })
 })
 

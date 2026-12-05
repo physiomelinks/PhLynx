@@ -22,12 +22,13 @@ import {
   freeStretch,
   joinsTwoCells,
 } from './edits.js'
-import { compartmentsTouch, layoutPieces, pieceNames } from './layout.js'
+import { layoutPieces, pieceNames } from './layout.js'
 import { validatePieces } from './model.js'
 import { reattachTube } from './moves.js'
 import { foldMouths, leastStretch, overlapsAny } from './stretches.js'
 import { dockPiece, liftedWith, standPiece, standingIn, whyHoldsNothing } from './relocate.js'
 import { topologyOf } from './topology.js'
+import { compartmentsTouch } from './tubeRoute.js'
 import {
   between,
   boxOf,

@@ -7,7 +7,7 @@
 
 import { LIMITS, containerIdOf, fail, isWithinKind, isWithinPiece, leastCornerOf } from './constants.js'
 import { dockedParentOf, dockOnto, refluxTubes, rehomeLumens } from './edits.js'
-import { seenRect } from './layout.js'
+import { seenRect } from './layoutRects.js'
 import { writtenPieces } from './model.js'
 import { foldMouths, overlapsAny } from './stretches.js'
 import { dockFormOf, isLumen, topologyOf } from './topology.js'
