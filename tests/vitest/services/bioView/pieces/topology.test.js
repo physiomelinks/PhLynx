@@ -27,8 +27,9 @@ const table = (raw) => {
   )
 }
 
-// Each table is the built-in template's siteNeighbours today, with its paths mapped as fixtures/pieces.js says.
-describe('neighbours, as template sites relate today', () => {
+// Each table is a fixture template's siteNeighbours (fixtures/pieces.js), as the built-in templates related their sites
+// when the fixtures were written. The built-ins have changed since; these test the topology, not the built-ins.
+describe('neighbours of the fixture templates’ sites', () => {
   it('joins a cardiomyocyte’s fold to the cleft inside it and the SR’s sides to the cleft and cytosol', () => {
     expect(table(CARDIOMYOCYTE)).toEqual({
       myocyte: [

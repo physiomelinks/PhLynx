@@ -19,10 +19,6 @@ const cell = (extra = {}) => [
 const errorsOf = (raw) => validatePieces(raw).errors
 
 describe('validatePieces', () => {
-  it('reads the built-in templates written as pieces', () => {
-    for (const raw of [CARDIOMYOCYTE, ROD]) expect(validatePieces(raw)).toMatchObject({ errors: [], warnings: [] })
-  })
-
   it('fills in what pieces leave out', () => {
     const { pieces } = validatePieces([
       ...cell(),

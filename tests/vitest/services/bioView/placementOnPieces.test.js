@@ -20,8 +20,9 @@ const comparable = (place) => ({
 })
 
 /**
- * Each site's places, through locatePlace, against those recorded from the old templates (schema 1-3) before they
- * were removed (fixtures/piecePlaces.json): the pieces were checked to mean what those templates did.
+ * Each site's places on a fixture template (fixtures/pieces.js), through locatePlace, against those recorded in
+ * fixtures/piecePlaces.json. The fixtures and recordings date from the schema 1-3 templates, and have diverged from the
+ * built-in templates since: these test placement, not the built-ins.
  */
 function compare(templateId, raw) {
   const pieces = valid(raw)
@@ -35,7 +36,7 @@ function compare(templateId, raw) {
   return recorded.map(([path]) => path)
 }
 
-describe('places of nodes on the pieces’ sites, as the old templates gave them', () => {
+describe('places of nodes on the fixture templates’ sites, as recorded', () => {
   it('match the cardiomyocyte’s, through its fold, cleft and organelle', () => {
     const compared = compare('cardiomyocyte', CARDIOMYOCYTE)
     expect(compared).toContain('t-tubule')
