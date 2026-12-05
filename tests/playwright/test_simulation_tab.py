@@ -1,5 +1,4 @@
 import io
-import json
 import os
 import re
 import unittest
@@ -90,18 +89,6 @@ SAVED_OBS_DATA = (
     f"(() => {{ const extras = {store_js('omex')}.preservedExtras;"
     " return JSON.parse(new TextDecoder().decode(extras.find(({ location }) => location === 'chain_obs_data.json').payload)) })()"
 )
-# ADD_PROTOCOL's obs_data with data items as CUFLynx writes them: relay's peak level in the second sub-experiment
-# of each experiment, with what a calibration fits it with.
-ADD_DATA_ITEMS_PROTOCOL = ADD_PROTOCOL.replace(
-    "data_items: []",
-    "data_items: "
-    + json.dumps([
-        {"data_item_name": f"y_peak_{label}", "operands": ["relay/y"], "unit": "mM", "operation": "max",
-         "data_type": "constant", "value": 0.2, "std": 0.02, "weight": 1, "experiment_idx": e, "subexperiment_idx": 1}
-        for e, label in enumerate(["slow", "fast"])
-    ]),
-)
-
 
 
 def click_math_variable(page, dialog, name):
@@ -681,49 +668,6 @@ class TestSimulationTab(unittest.TestCase):
         sedml = bundle.read("protocol.sedml").decode()
         self.assertIn('source="protocol_model.cellml"', sedml)
         self.assertIn("relay", sedml)
-
-    def test_lists_the_data_items_read_only_unless_the_settings_hide_them(self):
-        page = self.page
-        open_chain_for_simulation(page)
-        open_simulation_tab(page)
-        page.evaluate(ADD_DATA_ITEMS_PROTOCOL)
-        saved = page.evaluate(SAVED_OBS_DATA)
-
-        # A row each, without what a calibration needs or a way to edit them.
-        page.get_by_role("button", name="Edit protocol", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Edit obs_data")
-        section = dialog.get_by_role("region", name="data_items")
-        rows = section.get_by_test_id("od-data-row")
-        expect(rows).to_have_count(2)
-        expect(rows.first).to_contain_text("y_peak_slow")
-        expect(rows.first).to_contain_text("max")
-        expect(rows.nth(1)).to_contain_text("y_peak_fast")
-        expect(section.locator("input, select")).to_have_count(0)
-        expect(section.get_by_role("button", name="remove")).to_have_count(0)
-        expect(dialog.get_by_text("2 data item(s)")).to_be_visible()
-        # Its details show its operands, but not its weight.
-        rows.first.get_by_role("button", name="details").click()
-        expect(rows.first).to_contain_text("relay/y")
-        expect(rows.first).not_to_contain_text("weight")
-        expect(section.locator("input, select")).to_have_count(0)
-        # Listing them changes nothing to save.
-        expect(dialog.get_by_role("button", name="Save")).to_be_disabled()
-        dialog.get_by_role("button", name="Cancel").click()
-        expect(dialog).to_be_hidden()
-
-        # Turned off in Settings, the section goes; the obs_data is as it was.
-        page.get_by_role("button", name="Settings", exact=True).click()
-        settings = page.get_by_role("dialog", name="Settings")
-        settings.get_by_role("tab", name="Simulation", exact=True).click()
-        show_data_items = page.get_by_role("switch", name="Show data items")
-        expect(show_data_items).to_be_checked()
-        show_data_items.uncheck()
-        settings.get_by_role("button", name="Done").click()
-        page.get_by_role("button", name="Edit protocol", exact=True).click()
-        expect(dialog.get_by_role("region", name="prediction_items")).to_be_visible()
-        expect(dialog.get_by_role("region", name="data_items")).to_have_count(0)
-        dialog.get_by_role("button", name="Cancel").click()
-        self.assertEqual(page.evaluate(SAVED_OBS_DATA), saved)
 
     def test_plots_the_obs_data_items_and_prediction_plots_of_a_protocol_run(self):
         page = self.page

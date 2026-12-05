@@ -130,6 +130,14 @@ describe('ProtocolDialog', () => {
     expect(row.find('button[aria-label="remove"]').exists()).toBe(false)
     expect(wrapper.find('.footer-count').text()).toBe('1 data item(s)')
     expect(section.find('[data-testid="od-preserved"]').text()).toContain('1 non-editable item(s)')
+    // Its details show its operands, but not what a calibration weighs it by, and still nothing to change.
+    await row.find('button[aria-label="details"]').trigger('click')
+    const opened = wrapper.find('section[aria-label="data_items"] [data-testid="od-data-row"]')
+    expect(opened.text()).toContain('cell/V')
+    expect(opened.text()).not.toContain('weight')
+    expect(wrapper.find('section[aria-label="data_items"]').findAll('input, select')).toHaveLength(0)
+    // Listing them changes nothing to save.
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Save').attributes('disabled')).toBeDefined()
 
     saveAppSettings({ showDataItems: false })
     await open()
