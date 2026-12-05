@@ -6,49 +6,19 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import CHAIN_NODES, use_default_timeouts, workspace_url
+    from .fixtures import (
+        APP_READY_TIMEOUT, CHAIN_NODES, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES,
+        evaluate_within_a_minute, use_default_timeouts, workspace_url,
+    )
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE
-    from fixtures import CHAIN_NODES, use_default_timeouts, workspace_url
+    from fixtures import (
+        APP_READY_TIMEOUT, CHAIN_NODES, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES,
+        evaluate_within_a_minute, use_default_timeouts, workspace_url,
+    )
 
 
-# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
-OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
-# Gives the page importAppModule('/src/...'), for in-page scripts to use in place of import('/src/...'). Once the dev
-# server has hot-reloaded a module it serves it as /src/...?t=<time>, and the browser counts each URL as its own
-# module: a bare import would get a second copy, with state apart from the app's (its settings, its simulator).
-# importAppModule takes the URL the app loaded, read from the page's resource timings, kept beyond the default 250.
-# A module the app hasn't loaded yet is imported as is.
-TRACK_APP_MODULES = """
-performance.setResourceTimingBufferSize(10000)
-window.importAppModule = (path) => {
-  const loaded = performance.getEntriesByType('resource').map((entry) => new URL(entry.name))
-    .filter((url) => url.pathname === path && [...url.searchParams.keys()].every((key) => key === 't'))
-  return import(loaded.length ? loaded[loaded.length - 1].href : path)
-}
-"""
 SIMULATOR_STATE = "({ ...document.querySelector('#app').__vue_app__._context.provides.$libopencor })"
-SIMULATOR_STATUS = "document.querySelector('#app')?.__vue_app__?._context?.provides?.$libopencor?.status"
-# A cold dev server compiles the app on its first request, which can take a while on CI.
-APP_MOUNT_TIMEOUT = 60000
-
-# Whether the page comes from Vite's dev server, which serves the app's source modules.
-# Fails an in-page script that hasn't finished in time, rather than letting the test hang.
-WITHIN_A_MINUTE = (
-    "(script) => Promise.race([script(), new Promise((resolve, reject) =>"
-    " setTimeout(() => reject(new Error('The in-page script took over a minute.')), 60000))])"
-)
-
-
-def evaluate_within_a_minute(page, script):
-    """Runs an async in-page script, failing it after a minute."""
-    return page.evaluate(f"({WITHIN_A_MINUTE})({script})")
-
-
-IS_DEV_SERVER = (
-    "fetch('/@vite/client').then((response) => response.ok"
-    " && /javascript/.test(response.headers.get('content-type') ?? ''), () => false)"
-)
 
 # A decay model, dx/dt = -k x, solved by the app's simulator, in its worker. It imports source modules, so it needs the
 # dev server (as CI uses).
@@ -165,7 +135,7 @@ class TestSimulator(unittest.TestCase):
             # ---------- START -----------
             page.wait_for_function(
                 f"['ready', 'error', 'unavailable'].includes({SIMULATOR_STATUS})",
-                timeout=APP_MOUNT_TIMEOUT + 90000,
+                timeout=APP_READY_TIMEOUT + 90000,
             )
             state = page.evaluate(SIMULATOR_STATE)
             self.assertEqual(state["status"], "ready", state["reason"])
@@ -187,7 +157,7 @@ class TestSimulator(unittest.TestCase):
             page.goto(BASE_URL, wait_until="commit")
 
             # ---------- START -----------
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
             if not page.evaluate(IS_DEV_SERVER):
                 self.skipTest("The app's source modules aren't served here; run against the dev server.")
             result = evaluate_within_a_minute(page, SOLVE_DECAY)
@@ -211,10 +181,10 @@ class TestSimulator(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
             if not page.evaluate(IS_DEV_SERVER):
                 self.skipTest("The app's source modules aren't served here; run against the dev server.")
-            expect(page.locator(".vue-flow__node")).to_have_count(len(CHAIN_NODES), timeout=APP_MOUNT_TIMEOUT)
+            expect(page.locator(".vue-flow__node")).to_have_count(len(CHAIN_NODES), timeout=APP_READY_TIMEOUT)
             result = evaluate_within_a_minute(page, MAP_WORKSPACE_RESULTS)
             self.assertEqual(result["mapped"], result["rows"])
             self.assertGreater(result["underAnotherName"], 0)
@@ -239,11 +209,11 @@ class TestSimulator(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
             if not page.evaluate(IS_DEV_SERVER):
                 self.skipTest("The app's source modules aren't served here; run against the dev server.")
-            expect(page.locator(".vue-flow__node")).to_have_count(len(CHAIN_NODES), timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
+            expect(page.locator(".vue-flow__node")).to_have_count(len(CHAIN_NODES), timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_READY_TIMEOUT)
             time_course = {"initialPoint": 0, "startingPoint": 0, "endingPoint": 1, "pointInterval": 0.01}
             final_values = []
             for solver in (
@@ -281,7 +251,7 @@ class TestSimulator(unittest.TestCase):
             page.goto(BASE_URL)
 
             # ---------- START -----------
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'unavailable'", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function(f"{SIMULATOR_STATUS} === 'unavailable'", timeout=APP_READY_TIMEOUT)
             self.assertEqual(requests, [])
             # ----------- END ------------
 

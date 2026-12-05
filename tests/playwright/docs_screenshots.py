@@ -17,51 +17,52 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, os.path.dirname(__file__))
 
 from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH  # noqa: E402
-from test_simulation_tab import (  # noqa: E402
+from fixtures import (  # noqa: E402
     ADD_FEATURES_PROTOCOL,
-    APP_MOUNT_TIMEOUT,
-    FEATURES_SETTINGS,
-    OPT_IN_TO_ISOLATION,
-    RESULTS_STORE,
-    SIMULATOR_READY,
-    pick_path,
-    plot_variable,
-    simulate_whole_model,
-)
-from test_celldl import (  # noqa: E402
+    APP_READY_TIMEOUT,
+    BIO,
+    BIO_NODE,
     CELLDL_GROUP,
     DIAGRAM_TIMEOUT,
+    DRAG_OVER_AND_DROP_JS,
     ENZYME,
     ENZYME_MODULE,
+    FEATURES_SETTINGS,
+    LIBRARY_CARD,
+    OPT_IN_TO_ISOLATION,
+    POOL_FILES,
     PRODUCT,
     REACTIONS_MODULE,
     REACTIONS_PANEL,
-    import_diagram,
-    open_editor,
-    place,
-    set_element_field,
-    wait_for_diagram,
-)
-from test_workspace import centre, ghost_handle, node_by_name, wait_for_settled_transform  # noqa: E402
-from test_annotations import (  # noqa: E402
-    BIO,
-    BIO_NODE,
-    DRAG_OVER_AND_DROP_JS,
-    LIBRARY_CARD,
-    POOL_FILES,
     READ_FLOW,
+    RESULTS_STORE,
+    RUN_ENDED,
+    SIMULATOR_READY,
     TOY_MATHS,
     add_template,
+    centre,
+    ghost_handle,
+    import_diagram,
     import_files,
     mock_ontology_services,
+    node,
     open_app,
+    open_editor,
+    open_simulation_tab,
+    pick_path,
     piece,
+    place_from_group,
+    place_module,
     placed_ids,
+    plot_variable,
+    set_element_field,
+    simulate_whole_model,
     toy,
     toy_names,
+    wait_for_diagram,
     wait_for_new_module,
+    wait_until_still,
 )
-from test_annotations import place as place_module  # noqa: E402
 
 IMAGES = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "docs", "assets", "images"))
 VIEWPORT = {"width": 1440, "height": 900}
@@ -78,7 +79,6 @@ APP_DEFAULT_SIMULATION = (
     "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('simulationSettings')"
     ".setSimulationSettings({ startingPoint: 0, endingPoint: 10, pointInterval: 0.001, relativeTolerance: 1e-7, maxSteps: 500 })"
 )
-SIMULATION_DONE = f"['done', 'error', 'blocked'].includes({RESULTS_STORE}.status)"
 
 
 def read_workspace():
@@ -89,8 +89,8 @@ def read_workspace():
 
 def open_workspace(page, unconnected=False):
     page.goto(BASE_URL + f"?open=workspace_json#{read_workspace()}", wait_until="commit")
-    expect(page.locator(".vue-flow__node")).to_have_count(3, timeout=APP_MOUNT_TIMEOUT)
-    wait_for_settled_transform(page)
+    expect(page.locator(".vue-flow__node")).to_have_count(3, timeout=APP_READY_TIMEOUT)
+    wait_until_still(page, ".vue-flow__transformationpane")
     if unconnected:
         # Deleting a connection turns its handles back into ghosts, as when the instances were first placed.
         edges = page.locator(".vue-flow__edge")
@@ -116,19 +116,14 @@ def close_search(page):
     page.wait_for_timeout(300)
 
 
-def open_simulation_tab(page):
-    page.get_by_test_id("context-panel-toggle").click()
-    page.get_by_test_id("context-tab-sim").click()
-
-
 def run_whole_model(page):
-    page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-    page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
+    page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+    page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
     # The whole 0–10 s: the soma only starts firing at about 6 s.
     page.evaluate(APP_DEFAULT_SIMULATION)
     open_simulation_tab(page)
     simulate_whole_model(page)
-    page.wait_for_function(SIMULATION_DONE, timeout=120000)
+    page.wait_for_function(RUN_ENDED, timeout=120000)
 
 
 def save(locator_or_page, name, **options):
@@ -150,7 +145,7 @@ def clip_around(locators, margin=24):
 
 
 def open_instance_editor(page, name="soma_SN"):
-    node_by_name(page, name).dblclick()
+    node(page, name).dblclick()
     dialog = page.get_by_test_id("instance-editor")
     expect(dialog.get_by_role("tab", name=re.compile(r"Ports \("))).to_be_visible(timeout=30000)
     return dialog
@@ -172,7 +167,7 @@ def phlynx_ui(page):
 def toolbar(page):
     open_workspace(page)
     # With an instance selected the add-handle buttons are enabled.
-    node_by_name(page, "soma_SN").click()
+    node(page, "soma_SN").click()
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
     toolbar = page.get_by_test_id("app-toolbar")
     expect(toolbar).to_be_visible()
@@ -181,8 +176,8 @@ def toolbar(page):
 
 def module_elements(page):
     open_workspace(page, unconnected=True)
-    soma = node_by_name(page, "soma_SN")
-    page.mouse.move(*centre(ghost_handle(page, "soma_SN", "right")))
+    soma = node(page, "soma_SN")
+    page.mouse.move(*centre(ghost_handle(page, "soma_SN", "right").bounding_box()))
     page.wait_for_timeout(300)
     save(page, "module-elements", clip=clip_around([soma], margin=40))
 
@@ -199,14 +194,14 @@ def quick_start_step_two(page):
 
 def connect_port_nodes(page):
     open_workspace(page, unconnected=True)
-    start = centre(ghost_handle(page, "soma_SN", "right"))
-    end = centre(ghost_handle(page, "axon_SN", "left"))
+    start = centre(ghost_handle(page, "soma_SN", "right").bounding_box())
+    end = centre(ghost_handle(page, "axon_SN", "left").bounding_box())
     page.mouse.move(*start)
     page.mouse.down()
     # Over the target's ghost handle, so it shows where the connection will land.
     page.mouse.move(*end, steps=15)
     page.wait_for_timeout(300)
-    save(page, "connect-port-nodes", clip=clip_around([node_by_name(page, "soma_SN"), node_by_name(page, "axon_SN")], margin=40))
+    save(page, "connect-port-nodes", clip=clip_around([node(page, "soma_SN"), node(page, "axon_SN")], margin=40))
     page.mouse.up()
 
 
@@ -268,14 +263,14 @@ def simulation_page(page):
 
 def protocol_results(page):
     open_workspace(page)
-    page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-    page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
+    page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+    page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
     # The protocol parity check's SN protocol, whose data items give obs_data plots.
     page.evaluate(FEATURES_SETTINGS)
     page.evaluate(ADD_FEATURES_PROTOCOL)
     open_simulation_tab(page)
     page.get_by_test_id("context-panel").get_by_test_id("sim-protocol-mode").click()
-    page.wait_for_function(SIMULATION_DONE, timeout=120000)
+    page.wait_for_function(RUN_ENDED, timeout=120000)
     page.get_by_role("link", name="Simulation", exact=True).click()
     expect(page.get_by_test_id("simulation-view").get_by_test_id("simulation-plot").first).to_be_visible()
     page.mouse.move(VIEWPORT["width"] / 2, VIEWPORT["height"] - 5)
@@ -298,16 +293,16 @@ def connections_dialog(page):
     dialog = page.get_by_test_id("edge-connection-dialog")
     expect(dialog).to_be_visible()
     # Its ports are laid out once the dialog has read the instances.
-    expect(dialog.get_by_test_id("edge-connection-loading")).to_be_hidden(timeout=APP_MOUNT_TIMEOUT)
+    expect(dialog.get_by_test_id("edge-connection-loading")).to_be_hidden(timeout=APP_READY_TIMEOUT)
     page.wait_for_timeout(300)
     save(dialog, "connections-dialog")
 
 
 def edge_routing(page):
     open_workspace(page)
-    soma = node_by_name(page, "soma_SN")
-    axon = node_by_name(page, "axon_SN")
-    var = node_by_name(page, "var_SN")
+    soma = node(page, "soma_SN")
+    axon = node(page, "axon_SN")
+    var = node(page, "var_SN")
     # Drag soma_SN up against axon_SN, so its arrow into axon_SN's lower handle runs down between them.
     soma_box = soma.bounding_box()
     axon_box = axon.bounding_box()
@@ -368,7 +363,7 @@ def macro_builder(page):
 
     soma, axon, ghost = (nodes.filter(has_text=text).first for text in ("SN_soma", "SN_axon", "Next:"))
     for source, target in ((soma, axon), (axon, ghost)):
-        start, end = centre(handle(source, "right")), centre(handle(target, "left"))
+        start, end = centre(handle(source, "right").bounding_box()), centre(handle(target, "left").bounding_box())
         page.mouse.move(*start)
         page.mouse.down()
         page.mouse.move(*end, steps=15)
@@ -493,11 +488,11 @@ def protocol_editor(page):
 def open_celldl_module(page, path, module):
     """Imports a CellDL diagram into an empty workspace, places it and opens its editor on the diagram."""
     page.goto(BASE_URL, wait_until="commit")
-    page.get_by_test_id("toolbar-import").wait_for(timeout=APP_MOUNT_TIMEOUT)
+    page.get_by_test_id("toolbar-import").wait_for(timeout=APP_READY_TIMEOUT)
     import_diagram(page, path)
     expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
     dismiss_toasts(page)
-    place(page, CELLDL_GROUP, module)
+    place_from_group(page, CELLDL_GROUP, module)
     dialog = open_editor(page, module)
     wait_for_diagram(page)
     return dialog
@@ -576,7 +571,7 @@ def annotations_tab(page):
     open_app(page)
     import_files(page, "CellML File", [toy(name) for name in POOL_FILES])
     place_module(page, "pool")
-    wait_for_settled_transform(page)
+    wait_until_still(page, ".vue-flow__transformationpane")
     dismiss_toasts(page)
     page.locator(".vue-flow__node").first.dblclick()
     dialog = page.get_by_test_id("instance-editor")
@@ -659,7 +654,7 @@ def place_toy_on_epithelial_cell(page):
         wait_for_new_module(page, before)
     import_toy_sidecar(page, "outside", "pool.ttl")
     import_toy_sidecar(page, "porter_in", "porter.ttl")
-    wait_for_settled_transform(page)
+    wait_until_still(page, ".vue-flow__transformationpane")
     dismiss_toasts(page)
 
 

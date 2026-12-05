@@ -7,20 +7,24 @@ import unittest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, sync_playwright
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .test_simulator import IS_DEV_SERVER, SIMULATOR_STATUS, TRACK_APP_MODULES
-    from .fixtures import use_default_timeouts
+    from .config import HEADLESS_MODE, RESOURCE_PATH
+    from .fixtures import (
+        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, OPT_IN_TO_ISOLATION,
+        PRODUCT, PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
+        SIMULATION_TIMEOUT, SIMULATOR_READY, TRACK_APP_MODULES, element_row, import_diagram, open_app, open_editor,
+        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, use_default_timeouts,
+        wait_for_diagram,
+    )
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from test_simulator import IS_DEV_SERVER, SIMULATOR_STATUS, TRACK_APP_MODULES
-    from fixtures import use_default_timeouts
+    from config import HEADLESS_MODE, RESOURCE_PATH
+    from fixtures import (
+        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, OPT_IN_TO_ISOLATION,
+        PRODUCT, PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
+        SIMULATION_TIMEOUT, SIMULATOR_READY, TRACK_APP_MODULES, element_row, import_diagram, open_app, open_editor,
+        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, use_default_timeouts,
+        wait_for_diagram,
+    )
 
-
-# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
-OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
-APP_MOUNT_TIMEOUT = 60000
-DIAGRAM_TIMEOUT = 90000
-SIMULATION_TIMEOUT = 120000
 
 # An RC circuit's discharge drawn in the CellDL editor: a 0-junction (ID-00000001) bonded to a capacitor
 # (ID-00000002) and a resistor (ID-00000003).
@@ -30,24 +34,8 @@ JUNCTION, CAPACITOR, RESISTOR = "ID-00000001", "ID-00000002", "ID-00000003"
 # An RC circuit's BG-RDF with an empty group for each element: bg2cellml converts it, but the CellDL editor can't
 # open it.
 UNDRAWN_RC = os.path.join(RESOURCE_PATH, "..", "vitest", "fixtures", "celldl", "rc.celldl")
-# The enzyme cycle S + E <=> C -> P + E: its reaction r1 (ID-00000006) has kappa 10. bg2cellml declares Faraday's
-# constant F, which no equation uses.
-ENZYME = os.path.join(RESOURCE_PATH, "celldl", "enzyme.celldl")
-ENZYME_MODULE = "enzyme"
-# The library group imported and new diagrams go in, User_Modules.celldl.
-CELLDL_GROUP = "User Modules (CellDL)"
-REACTION_R1 = "ID-00000006"
-# Its reaction r2, and its product P's store and 0-junction.
-REACTION_R2 = "ID-00000011"
-PRODUCT, PRODUCT_JUNCTION = "ID-00000014", "ID-00000013"
-
-# A + 2 B + ATP <=> C and C + ATP <=> D, drawn in the editor's Reactions panel: composite reaction nodes bonded
-# straight to stores, a bondCount of 2, and a copy of the ATP chemostat beside each reaction.
-REACTIONS_PANEL = os.path.join(RESOURCE_PATH, "celldl", "reactions_panel.celldl")
-REACTIONS_MODULE = "reactions_panel"
-# Its A store (ID-00000003), bonded straight to r1's node (ID-00000002).
+# The Reactions panel diagram's A store (ID-00000003), bonded straight to r1's node (ID-00000002).
 STORE_A, BOND_A = "ID-00000003", "ID-00000004"
-
 # S1 -> R1 -> S2: two stores and the reaction between them.
 ONE_REACTION = os.path.join(RESOURCE_PATH, "celldl", "one_reaction.celldl")
 ONE_REACTION_MODULE = "one_reaction"
@@ -82,7 +70,6 @@ STORAGE_NODES = [
     "Mechanical storage with Zero Node",
 ]
 
-DIAGRAM_SVG = ".celldl-pane .celldl-host #svg-container > svg"
 # The layer the editor draws location shading in.
 REGION_LAYER = "celldl-region-layer"
 # The marker a bond is drawn with: its arrowhead style's display marker, whatever the document saved.
@@ -99,13 +86,9 @@ COMPONENT_CENTRES = """() => Object.fromEntries(
             return [g.id, [Math.round(m.a * (box.x + box.width / 2) + m.e), Math.round(m.d * (box.y + box.height / 2) + m.f)]]
         })
 )"""
-SHORT_SIMULATION = (
-    "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s"
-    ".get('simulationSettings').setSimulationSettings({ endingPoint: 1, pointInterval: 0.01 })"
-)
 
 
-def open_app(playwright, engine="chromium"):
+def launch_app(playwright, engine="chromium"):
     """Opens an empty workspace, isolated so it can simulate, in Chromium unless another engine is asked for."""
     browser = getattr(playwright, engine).launch(headless=HEADLESS_MODE)
     context = browser.new_context(viewport={"width": 1600, "height": 1000})
@@ -113,57 +96,18 @@ def open_app(playwright, engine="chromium"):
     context.add_init_script(TRACK_APP_MODULES)
     use_default_timeouts(context)
     page = context.new_page()
-    page.goto(BASE_URL, wait_until="commit")
-    page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-    page.locator(".file-io-buttons .p-splitbutton").first.wait_for(timeout=APP_MOUNT_TIMEOUT)
+    open_app(page, isolated=True)
     return browser, page
 
 
-def skip_unless_dev_server(test, page):
-    """Skips a test that imports the app's source modules, which only the dev server serves."""
-    if not page.evaluate(IS_DEV_SERVER):
-        test.skipTest("The app's source modules aren't served here; run against the dev server.")
-
-
-def import_diagram(page, files):
-    """Imports CellDL diagrams from the Import menu: paths, or Playwright file payloads."""
-    page.locator(".file-io-buttons .p-splitbutton").first.locator(".p-splitbutton-dropdown").click()
-    page.get_by_role("menuitem", name="CellDL Diagram").click()
-    dialog = page.locator(".p-dialog").filter(has_text="Import CellDL Diagram")
-    dialog.locator("input[type=file]").set_input_files(files)
-    dialog.get_by_role("button", name="Import", exact=True).click()
-
-
-def place(page, group, name, x=700, y=450):
-    """Drags a library module, from its group, onto the canvas."""
-    page.locator(".mlc__group-header").filter(has_text=re.compile(rf"^\s*{re.escape(group)}\s*\d+\s*$", re.IGNORECASE)).first.click()
-    card = page.locator(".mlc__card--draggable").filter(has_text=name).first
-    card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": x, "y": y})
-    expect(page.locator(".vue-flow__node").filter(has_text=name)).to_have_count(1)
-
-
-def open_editor(page, name):
-    """Opens an instance's editor, waiting for its diagram if it opens on the CellDL tab."""
-    page.locator(".vue-flow__node").filter(has_text=name).first.dblclick()
-    dialog = page.locator(".module-editor-dialog")
-    dialog.wait_for()
-    return dialog
-
-
-def import_and_open(page):
-    """Imports the RC discharge diagram, places it and opens its editor on its diagram."""
-    import_diagram(page, RC_DISCHARGE)
+def import_and_open(page, path=RC_DISCHARGE, module=MODULE):
+    """Imports a diagram, the RC discharge unless another is given, places it and opens its editor on its diagram."""
+    import_diagram(page, path)
     expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-    place(page, CELLDL_GROUP, MODULE)
-    dialog = open_editor(page, MODULE)
+    place_from_group(page, CELLDL_GROUP, module)
+    dialog = open_editor(page, module)
     wait_for_diagram(page)
     return dialog
-
-
-def wait_for_diagram(page):
-    """Waits for the CellDL tab to show its diagram's elements."""
-    page.locator(f"{DIAGRAM_SVG} #celldl-diagram-layer > g.celldl-Component").first.wait_for(timeout=DIAGRAM_TIMEOUT)
-    expect(page.locator(".celldl-pane-pending")).to_have_count(0, timeout=DIAGRAM_TIMEOUT)
 
 
 def path_points(page, path_id):
@@ -303,18 +247,6 @@ def parameter_value(dialog, name):
     return dialog.locator(f'.celldl-parameters [data-variable="{name}"] input')
 
 
-def element_row(dialog, element_id):
-    """A diagram element's row in the CellDL Parameters tab."""
-    return dialog.locator(f'.celldl-parameters tr.element-row--main[data-element-id="{element_id}"]')
-
-
-def set_element_field(dialog, element_id, label, value):
-    """Sets an element's species or location from the CellDL Parameters tab."""
-    field = element_row(dialog, element_id).get_by_label(re.compile(rf"^{label} of"))
-    field.fill(value)
-    field.press("Enter")
-
-
 def choose_element_type(page, dialog, element_id, template):
     """Chooses an element's type from the CellDL Parameters tab."""
     element_row(dialog, element_id).locator(".p-select").click()
@@ -390,10 +322,14 @@ def save_as_new(page, taken, name):
 
 def has_math(page, math_ref):
     """Whether the library has math under a reference."""
-    return page.evaluate(
-        """(mathRef) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-            .get('library').availableMath.has(mathRef)""",
-        math_ref,
+    return store(page, "library").evaluate("(library, mathRef) => library.availableMath.has(mathRef)", math_ref)
+
+
+def wait_for_math(page, math_ref, present=True):
+    """Waits for the library to have math under a reference, or with present False, not to."""
+    page.wait_for_function(
+        "([library, mathRef, present]) => library.availableMath.has(mathRef) === present",
+        arg=[store(page, "library"), math_ref, present],
     )
 
 
@@ -405,19 +341,15 @@ def component_of(dialog):
 
 def stored_document(page, math_ref):
     """The diagram stored for a module's math."""
-    return page.evaluate(
-        """(mathRef) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-            .get('library').getMathSource(mathRef)?.document ?? null""",
-        math_ref,
+    return store(page, "library").evaluate(
+        "(library, mathRef) => library.getMathSource(mathRef)?.document ?? null", math_ref
     )
 
 
 def saved_math_has(page, text):
     """Whether any of the library's math, as saved, has some text."""
-    return page.evaluate(
-        """(text) => [...document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-            .get('library').availableMath.values()].some((math) => String(math).includes(text))""",
-        text,
+    return store(page, "library").evaluate(
+        "(library, text) => [...library.availableMath.values()].some((math) => String(math).includes(text))", text
     )
 
 
@@ -474,17 +406,17 @@ def connect(page, source, target):
     expect(page.locator(".vue-flow__edge")).to_have_count(edges + 1)
 
 
+# A variable's values in the latest run's results, by its name or its name's ending: null if it has none.
+VALUES_JS = """(results, name) => {
+    const entry = [...(results.results?.variables ?? [])].find(([key]) => key === name || key.endsWith('/' + name))
+    return entry ? [...entry[1].values] : null
+}"""
+
+
 def first_value(page, name):
     """The first value of a variable in the latest run's results, by its name's ending."""
-    return page.evaluate(
-        """(name) => {
-            const results = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                .get('simulationResults').results
-            const entry = [...(results?.variables ?? [])].find(([key]) => key === name || key.endsWith('/' + name))
-            return entry ? entry[1].values[0] : null
-        }""",
-        name,
-    )
+    values = store(page, "simulationResults").evaluate(VALUES_JS, name)
+    return values[0] if values else None
 
 
 def run_this_instance(page, dialog):
@@ -497,14 +429,17 @@ def run_this_instance(page, dialog):
 
 def final_value(page, name):
     """The last value of a variable in the latest run's results, by its name's ending."""
-    return page.evaluate(
-        """(name) => {
-            const results = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                .get('simulationResults').results
-            const entry = [...(results?.variables ?? [])].find(([key]) => key === name || key.endsWith('/' + name))
-            return entry ? entry[1].values[entry[1].values.length - 1] : null
-        }""",
-        name,
+    values = store(page, "simulationResults").evaluate(VALUES_JS, name)
+    return values[-1] if values else None
+
+
+def wait_for_final_value_change(page, name, before):
+    """Waits for the latest run's last value of a variable, by its name's ending, to be other than before."""
+    page.wait_for_function(
+        "([results, name, before]) => {"
+        f" const values = ({VALUES_JS})(results, name); return !!values && values.at(-1) !== before }}",
+        arg=[store(page, "simulationResults"), name, before],
+        timeout=SIMULATION_TIMEOUT,
     )
 
 
@@ -512,7 +447,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_imports_a_diagram_whose_math_is_read_only_and_values_editable(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             dialog = import_and_open(page)
@@ -543,7 +478,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_rejects_a_diagram_the_editor_cannot_open(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             with open(UNDRAWN_RC) as f:
@@ -561,7 +496,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_a_diagram_edit_as_the_module_math_unless_it_cannot_convert(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             dialog = import_and_open(page)
@@ -594,7 +529,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_a_moved_element_without_asking_to_overwrite_and_undoes_it_in_one_step(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             dialog = import_and_open(page)
@@ -623,12 +558,10 @@ class TestCelldl(unittest.TestCase):
             expect(dialog).to_be_hidden()
 
             # One undo puts the diagram back where it was.
-            expect(page.locator("button:has(.pi-undo)")).to_be_enabled()
-            page.keyboard.press("ControlOrMeta+z")
+            undo_with_key(page)
             page.wait_for_function(
-                """([mathRef, original]) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').getMathSource(mathRef)?.document === original""",
-                arg=[math_ref, original],
+                "([library, mathRef, original]) => library.getMathSource(mathRef)?.document === original",
+                arg=[store(page, "library"), math_ref, original],
                 timeout=DIAGRAM_TIMEOUT,
             )
             open_editor(page, MODULE)
@@ -640,7 +573,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_shows_the_diagram_math_live_until_cancelled(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             dialog = import_and_open(page)
@@ -670,7 +603,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_plots_a_clicked_element_only_from_the_plot_tab(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
@@ -684,7 +617,7 @@ class TestCelldl(unittest.TestCase):
             # With the Plot tab shown, clicking the junction plots its potential, and the tab stays.
             dialog.get_by_role("tab", name=re.compile(r"Plot \(")).click()
             # Flipping the switch runs at once, but only once the simulator has loaded.
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
             dialog.get_by_role("switch", name="Simulate the whole model, not this instance").uncheck()
             expect(dialog.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=SIMULATION_TIMEOUT)
             click_element(page, JUNCTION)
@@ -705,12 +638,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_takes_an_issue_to_its_element_at_the_same_zoom(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE)
             dialog = open_editor(page, ENZYME_MODULE)
             wait_for_diagram(page)
 
@@ -769,10 +702,10 @@ class TestCelldl(unittest.TestCase):
 
     def test_converts_a_composite_storage_node_drawn_in_the_template(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             show_diagram_tab(page, dialog)
             add_component(page, "chemical/species")
@@ -799,11 +732,11 @@ class TestCelldl(unittest.TestCase):
 
     def test_offers_a_store_the_types_its_properties_panel_does_from_its_parameters_tab(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             skip_unless_dev_server(self, page)
 
             # ---------- START -----------
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             show_diagram_tab(page, dialog)
             add_component(page, "chemical/species")
@@ -848,12 +781,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_every_generated_constant_from_the_template_so_the_whole_model_runs(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             skip_unless_dev_server(self, page)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             show_diagram_tab(page, dialog)
             draw_in_editor(page, ENZYME)
@@ -876,12 +809,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_shows_a_variable_the_math_computes_as_computed_not_as_a_value_to_enter(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             skip_unless_dev_server(self, page)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             show_diagram_tab(page, dialog)
             draw_in_editor(page, MECHANICAL_INDUCTOR)
@@ -907,13 +840,13 @@ class TestCelldl(unittest.TestCase):
 
     def test_runs_an_instance_value_set_after_the_first_save(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE)
             dialog = open_editor(page, ENZYME_MODULE)
             wait_for_diagram(page)
             expect(parameter_value(dialog, "kappa_Rx_r1_c")).to_have_attribute("placeholder", "10")
@@ -921,7 +854,7 @@ class TestCelldl(unittest.TestCase):
             # Run this instance on its own, as saved.
             dialog.get_by_role("tab", name=re.compile(r"Plot \(")).click()
             # Flipping the switch runs at once, but only once the simulator has loaded.
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
             dialog.get_by_role("switch", name="Simulate the whole model, not this instance").uncheck()
             dialog.get_by_role("button", name="Simulate this instance").click()
             expect(dialog.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=SIMULATION_TIMEOUT)
@@ -947,20 +880,11 @@ class TestCelldl(unittest.TestCase):
 
             dialog.get_by_role("tab", name=re.compile(r"Plot \(")).click()
             # Flipping the switch runs at once, but only once the simulator has loaded.
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
             dialog.get_by_role("switch", name="Simulate the whole model, not this instance").uncheck()
             dialog.get_by_role("button", name="Simulate this instance").click()
             expect(dialog.get_by_text("Simulated 1 instance on their own")).to_be_visible(timeout=SIMULATION_TIMEOUT)
-            page.wait_for_function(
-                """([name, before]) => {
-                    const results = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                        .get('simulationResults').results
-                    const entry = [...(results?.variables ?? [])].find(([key]) => key === name || key.endsWith('/' + name))
-                    return entry && entry[1].values[entry[1].values.length - 1] !== before
-                }""",
-                arg=["q_P_c", before],
-                timeout=SIMULATION_TIMEOUT,
-            )
+            wait_for_final_value_change(page, "q_P_c", before)
             self.assertLess(final_value(page, "q_P_c"), before)
             # ----------- END ------------
 
@@ -968,10 +892,10 @@ class TestCelldl(unittest.TestCase):
 
     def test_typing_cellml_in_the_template_locks_its_diagram_until_undone(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             locked = dialog.locator(".editor-tab-locked")
             expect(editor_tab(dialog, "CellDL")).to_be_enabled()
@@ -1000,7 +924,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_undoes_in_the_diagram_only_while_working_in_it(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             dialog = import_and_open(page)
@@ -1030,13 +954,13 @@ class TestCelldl(unittest.TestCase):
 
     def test_names_and_values_a_diagram_from_its_parameters_tab(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
             card = page.locator(".mlc__card--draggable").filter(has_text=ENZYME_MODULE).first
             card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": 900, "y": 600})
             instances = page.locator(".vue-flow__node").filter(has_text=ENZYME_MODULE)
@@ -1092,16 +1016,7 @@ class TestCelldl(unittest.TestCase):
             expect(kappa).to_have_value("")
             expect(kappa).to_have_attribute("placeholder", "10")
             run_this_instance(page, dialog)
-            page.wait_for_function(
-                """([name, before]) => {
-                    const results = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                        .get('simulationResults').results
-                    const entry = [...(results?.variables ?? [])].find(([key]) => key.endsWith('/' + name))
-                    return entry && entry[1].values[entry[1].values.length - 1] !== before
-                }""",
-                arg=["q_Prod_c", slowed],
-                timeout=SIMULATION_TIMEOUT,
-            )
+            wait_for_final_value_change(page, "q_Prod_c", slowed)
             self.assertGreater(final_value(page, "q_Prod_c"), slowed)
             # ----------- END ------------
 
@@ -1110,12 +1025,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_keeps_each_instances_values_when_a_rename_renames_their_variables(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
             card = page.locator(".mlc__card--draggable").filter(has_text=ENZYME_MODULE).first
             card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": 900, "y": 600})
             instances = page.locator(".vue-flow__node").filter(has_text=ENZYME_MODULE)
@@ -1159,12 +1074,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_a_renamed_component_as_a_new_module_for_this_instance_and_overwrites_after_asking(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
             card = page.locator(".mlc__card--draggable").filter(has_text=ENZYME_MODULE).first
             card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": 900, "y": 600})
             instances = page.locator(".vue-flow__node").filter(has_text=ENZYME_MODULE)
@@ -1243,12 +1158,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_a_diagram_edit_as_a_new_component_for_this_instance_instead_of_overwriting(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
             card = page.locator(".mlc__card--draggable").filter(has_text=ENZYME_MODULE).first
             card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": 900, "y": 600})
             instances = page.locator(".vue-flow__node").filter(has_text=ENZYME_MODULE)
@@ -1279,18 +1194,11 @@ class TestCelldl(unittest.TestCase):
             self.assertIsNotNone(stored_document(page, "User_Modules.celldl:enzyme_mine"))
 
             # Undo removes the new component and its diagram, leaving the shared one; redo puts them back.
-            expect(page.locator("button:has(.pi-undo)")).to_be_enabled()
-            page.keyboard.press("ControlOrMeta+z")
-            page.wait_for_function(
-                """() => !document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').availableMath.has('User_Modules.celldl:enzyme_mine')"""
-            )
+            undo_with_key(page)
+            wait_for_math(page, "User_Modules.celldl:enzyme_mine", present=False)
             self.assertEqual(stored_document(page, math_ref), shared)
             page.keyboard.press("ControlOrMeta+Shift+z")
-            page.wait_for_function(
-                """() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').availableMath.has('User_Modules.celldl:enzyme_mine')"""
-            )
+            wait_for_math(page, "User_Modules.celldl:enzyme_mine")
             self.assertEqual(stored_document(page, math_ref), shared)
 
             instances.first.dblclick()
@@ -1310,12 +1218,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_asks_before_a_rename_onto_another_diagrams_component(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=600, y=350)
             card = page.locator(".mlc__card--draggable").filter(has_text=ENZYME_MODULE).first
             card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": 900, "y": 600})
             instances = page.locator(".vue-flow__node").filter(has_text=ENZYME_MODULE)
@@ -1382,11 +1290,10 @@ class TestCelldl(unittest.TestCase):
             expect(dialog).to_be_hidden()
 
             # Undo puts its diagram back, and the second on its own component.
-            page.keyboard.press("ControlOrMeta+z")
+            undo_with_key(page)
             page.wait_for_function(
-                """(diagram) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').getMathSource('User_Modules.celldl:enzyme_other')?.document === diagram""",
-                arg=other,
+                "([library, diagram]) => library.getMathSource('User_Modules.celldl:enzyme_other')?.document === diagram",
+                arg=[store(page, "library"), other],
             )
             instances.nth(1).dblclick()
             wait_for_diagram(page)
@@ -1397,11 +1304,11 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_a_cellml_edit_as_a_new_component_instead_of_overwriting(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             # The template always saves as a new component, here "mine", in User_Modules.cellml.
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             content = cellml_text(dialog)
             content.click()
@@ -1446,22 +1353,14 @@ class TestCelldl(unittest.TestCase):
             self.assertTrue(has_math(page, "User_Modules.cellml:mine_too"))
 
             # Undo removes the new component, and redo puts it back.
-            expect(page.locator("button:has(.pi-undo)")).to_be_enabled()
-            page.keyboard.press("ControlOrMeta+z")
-            page.wait_for_function(
-                """() => !document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').availableMath.has('User_Modules.cellml:mine_too')"""
-            )
+            undo_with_key(page)
+            wait_for_math(page, "User_Modules.cellml:mine_too", present=False)
             page.keyboard.press("ControlOrMeta+Shift+z")
-            page.wait_for_function(
-                """() => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').availableMath.has('User_Modules.cellml:mine_too')"""
-            )
+            wait_for_math(page, "User_Modules.cellml:mine_too")
             self.assertTrue(saved_math_has(page, '<ci>d</ci>'))
             self.assertFalse(
-                page.evaluate(
-                    """() => String(document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                        .get('library').availableMath.get('User_Modules.cellml:mine')).includes('<ci>d</ci>')"""
+                store(page, "library").evaluate(
+                    "(library) => String(library.availableMath.get('User_Modules.cellml:mine')).includes('<ci>d</ci>')"
                 )
             )
             # ----------- END ------------
@@ -1480,13 +1379,13 @@ class TestCelldl(unittest.TestCase):
                     if os.environ.get("CI"):
                         self.fail(f"{engine} isn't installed")
                     self.skipTest(f"{engine} isn't installed")
-                browser, page = open_app(playwright, engine)
+                browser, page = launch_app(playwright, engine)
                 skip_unless_dev_server(self, page)
 
                 # ---------- START -----------
                 import_diagram(page, REACTIONS_PANEL)
                 expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-                place(page, CELLDL_GROUP, REACTIONS_MODULE)
+                place_from_group(page, CELLDL_GROUP, REACTIONS_MODULE)
                 dialog = open_editor(page, REACTIONS_MODULE)
                 wait_for_diagram(page)
                 glyph = page.locator(f'{DIAGRAM_SVG} [id="{STORE_A}"]')
@@ -1546,13 +1445,13 @@ class TestCelldl(unittest.TestCase):
 
     def test_draws_bonds_with_the_chosen_arrowheads_and_shows_the_reactions_panel(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             skip_unless_dev_server(self, page)
 
             # ---------- START -----------
             import_diagram(page, REACTIONS_PANEL)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, REACTIONS_MODULE)
+            place_from_group(page, CELLDL_GROUP, REACTIONS_MODULE)
             dialog = open_editor(page, REACTIONS_MODULE)
             wait_for_diagram(page)
 
@@ -1597,13 +1496,13 @@ class TestCelldl(unittest.TestCase):
 
     def test_keeps_a_species_annotation_from_the_annotations_panel_in_the_saved_diagram(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             skip_unless_dev_server(self, page)
 
             # ---------- START -----------
             import_diagram(page, REACTIONS_PANEL)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, REACTIONS_MODULE)
+            place_from_group(page, CELLDL_GROUP, REACTIONS_MODULE)
             dialog = open_editor(page, REACTIONS_MODULE)
             wait_for_diagram(page)
             name, file = component_of(dialog)
@@ -1640,12 +1539,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_switches_location_shading_from_the_status_bar_and_remembers_it(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, REACTIONS_PANEL)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, REACTIONS_MODULE)
+            place_from_group(page, CELLDL_GROUP, REACTIONS_MODULE)
             dialog = open_editor(page, REACTIONS_MODULE)
             wait_for_diagram(page)
 
@@ -1678,7 +1577,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_offers_no_grouping_in_the_context_menu(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_and_open(page)
@@ -1705,12 +1604,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_reorganises_from_the_status_line_in_the_chosen_mode_and_undoes_it(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE)
             dialog = open_editor(page, ENZYME_MODULE)
             wait_for_diagram(page)
             before = page.evaluate(COMPONENT_CENTRES)
@@ -1746,12 +1645,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_values_a_term_added_in_the_reactions_panel_and_a_chemostat_from_the_parameters_tab(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, REACTIONS_PANEL)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, REACTIONS_MODULE)
+            place_from_group(page, CELLDL_GROUP, REACTIONS_MODULE)
             dialog = open_editor(page, REACTIONS_MODULE)
             wait_for_diagram(page)
 
@@ -1803,15 +1702,15 @@ class TestCelldl(unittest.TestCase):
 
     def test_shows_a_value_a_connection_supplies_as_set_by_it_and_runs_with_it(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=450)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=450)
             import_cellml(page, INITIAL_AMOUNT)
-            place(page, "initial amount", INITIAL_AMOUNT_MODULE, x=950)
+            place_from_group(page, "initial amount", INITIAL_AMOUNT_MODULE, x=950)
 
             # A port on each instance, one carrying the computed amount, the other the store S's initial value.
             dialog = open_editor(page, INITIAL_AMOUNT_MODULE)
@@ -1851,15 +1750,15 @@ class TestCelldl(unittest.TestCase):
 
     def test_drives_a_store_from_a_connection_after_asking_and_restores_it_when_the_edge_goes(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE, x=950)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE, x=950)
             import_cellml(page, DRIVEN_AMOUNT)
-            place(page, "driven amount", DRIVEN_AMOUNT_MODULE, x=450)
+            place_from_group(page, "driven amount", DRIVEN_AMOUNT_MODULE, x=450)
 
             # A port on each instance, one carrying the computed amount X, the other the store S's amount.
             dialog = open_editor(page, DRIVEN_AMOUNT_MODULE)
@@ -1925,12 +1824,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_builds_a_new_module_in_cellular_units_and_rescales_its_values_when_switched_to_si(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
             page.evaluate(SHORT_SIMULATION)
 
             # ---------- START -----------
             # A new module's diagram is Cellular, the default: a reaction drawn in it values its stores in fmol.
-            place(page, "TEMPLATE MODULES", "new_module")
+            place_from_group(page, "TEMPLATE MODULES", "new_module")
             dialog = open_editor(page, "new_module")
             show_diagram_tab(page, dialog)
             host = page.locator(".celldl-pane .celldl-host")
@@ -1984,16 +1883,7 @@ class TestCelldl(unittest.TestCase):
             expect(dialog.locator('.celldl-parameters [data-variable="q_A_c_init"] .value-units')).to_have_text("mole")
 
             run_this_instance(page, dialog)
-            page.wait_for_function(
-                """([name, before]) => {
-                    const results = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                        .get('simulationResults').results
-                    const entry = [...(results?.variables ?? [])].find(([key]) => key === name || key.endsWith('/' + name))
-                    return entry && entry[1].values[entry[1].values.length - 1] !== before
-                }""",
-                arg=["q_B_c", cellular],
-                timeout=SIMULATION_TIMEOUT,
-            )
+            wait_for_final_value_change(page, "q_B_c", cellular)
             self.assertAlmostEqual(final_value(page, "q_B_c") / (cellular * 1e-15), 1, places=5)
             # ----------- END ------------
 
@@ -2001,12 +1891,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_keeps_an_imported_diagram_without_a_unit_system_in_si(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ENZYME)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ENZYME_MODULE)
+            place_from_group(page, CELLDL_GROUP, ENZYME_MODULE)
             dialog = open_editor(page, ENZYME_MODULE)
             wait_for_diagram(page)
             parameter_value(dialog, "kappa_Rx_r1_c")
@@ -2035,12 +1925,12 @@ class TestCelldl(unittest.TestCase):
 
     def test_heads_each_section_of_a_diagrams_cellml_text_with_a_comment(self):
         with sync_playwright() as playwright:
-            browser, page = open_app(playwright)
+            browser, page = launch_app(playwright)
 
             # ---------- START -----------
             import_diagram(page, ONE_REACTION)
             expect(page.get_by_text("CellDL Diagram Loaded")).to_be_visible(timeout=DIAGRAM_TIMEOUT)
-            place(page, CELLDL_GROUP, ONE_REACTION_MODULE)
+            place_from_group(page, CELLDL_GROUP, ONE_REACTION_MODULE)
             dialog = open_editor(page, ONE_REACTION_MODULE)
             wait_for_diagram(page)
             content = cellml_text(dialog)
@@ -2054,10 +1944,8 @@ class TestCelldl(unittest.TestCase):
             # comments.
             dialog.get_by_role("button", name="Cancel", exact=True).click()
             expect(dialog).to_be_hidden()
-            math = page.evaluate(
-                """(ref) => document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s
-                    .get('library').availableMath.get(ref)""",
-                f"User_Modules.celldl:{ONE_REACTION_MODULE}",
+            math = store(page, "library").evaluate(
+                "(library, ref) => library.availableMath.get(ref)", f"User_Modules.celldl:{ONE_REACTION_MODULE}"
             )
             self.assertIn("v_Rx_R1_c", math)
             self.assertNotIn("<!--", math)

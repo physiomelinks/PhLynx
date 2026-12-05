@@ -14,11 +14,11 @@ from playwright.sync_api import sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
+    from .fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
     from .fixtures import use_default_timeouts
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
+    from fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
     from fixtures import use_default_timeouts
 
 PARITY = os.path.join(RESOURCE_PATH, "protocols", "parity")
@@ -108,7 +108,7 @@ class TestProtocolParity(unittest.TestCase):
             context.add_init_script(TRACK_APP_MODULES)
             page = context.new_page()
             page.goto(BASE_URL, wait_until="commit")
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
             if not page.evaluate(IS_DEV_SERVER):
                 context.close()
                 self.skipTest("The app's source modules aren't served here; run against the dev server.")
@@ -155,7 +155,7 @@ class TestProtocolParity(unittest.TestCase):
             context.add_init_script(TRACK_APP_MODULES)
             page = context.new_page()
             page.goto(BASE_URL, wait_until="commit")
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
             if not page.evaluate(IS_DEV_SERVER):
                 context.close()
                 self.skipTest("The app's source modules aren't served here; run against the dev server.")

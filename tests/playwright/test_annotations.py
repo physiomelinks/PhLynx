@@ -9,98 +9,28 @@ import os
 import re
 import tempfile
 import unittest
-from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from .config import HEADLESS_MODE
+    from .fixtures import (
+        BIO, BIO_NODE, PLACED, POOL_FILES, READ_FLOW, TOY_MATHS, added_modules, centre, drop_named, drop_placed,
+        import_files, import_sidecar, inside_of, mock_ontology_services, open_app, open_toy_editor,
+        open_toys_on_template, piece, place_module, place_toys, placed_ids, read_flow, save_editor, show_physiology,
+        toy, toy_names, undo_with_button, use_default_timeouts, wait_until_still,
+    )
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import use_default_timeouts, wait_for_library, wait_until_still
+    from config import HEADLESS_MODE
+    from fixtures import (
+        BIO, BIO_NODE, PLACED, POOL_FILES, READ_FLOW, TOY_MATHS, added_modules, centre, drop_named, drop_placed,
+        import_files, import_sidecar, inside_of, mock_ontology_services, open_app, open_toy_editor,
+        open_toys_on_template, piece, place_module, place_toys, placed_ids, read_flow, save_editor, show_physiology,
+        toy, toy_names, undo_with_button, use_default_timeouts, wait_until_still,
+    )
 
 
 NODE = ".vue-flow__node"
-APP_MOUNT_TIMEOUT = 60000
-
-TOY = os.path.join(RESOURCE_PATH, "annotations", "toy")
-POOL_FILES = ["pool.cellml", "toy-units.cellml"]
-TOY_MATHS = ["pool.cellml", "porter.cellml", "toy-units.cellml"]
-
-BIO = ".bio-flow"
-BIO_NODE = f"{BIO} .vue-flow__node"
-LIBRARY_CARD = ".mlc__card--draggable"
-
-# Drag a library card onto the screen point the way the browser would: dragstart on the card, then dragover and
-# drop on whatever is under the point, sharing one DataTransfer so the drop sees what the card put in it.
-DRAG_OVER_AND_DROP_JS = """
-([x, y, transfer]) => {
-    const target = document.elementFromPoint(x, y);
-    for (const type of ['dragover', 'drop']) {
-        target.dispatchEvent(new DragEvent(type, {
-            dataTransfer: transfer, clientX: x, clientY: y, bubbles: true, cancelable: true,
-        }));
-    }
-}
-"""
-
-# The main canvas's nodes and edges, by instance name, whichever view is shown.
-READ_FLOW = """() => {
-    let c = [...document.querySelectorAll('.vue-flow')].find((el) => !el.closest('.bio-flow')).__vueParentComponent
-    while (c && !c.exposed?.edges) c = c.parent
-    const { nodes, edges } = c.exposed
-    const name = (id) => nodes.value.find((n) => n.id === id)?.data.name
-    return {
-        nodes: nodes.value.map((n) => ({
-            id: n.id,
-            name: n.data.name,
-            site: n.data.bioView?.site ?? null,
-            held: !!n.data.annotationOverlay?.heldConstant,
-        })),
-        edges: edges.value.map((e) => ({
-            source: name(e.source),
-            target: name(e.target),
-            couplings: (e.data?.couplings ?? []).map((c) => ({
-                source: c.sourcePort.variables?.[0],
-                target: c.targetPort.variables?.[0],
-                annotated: !!(c.sourcePort.annotation && c.targetPort.annotation),
-            })),
-        })),
-    }
-}"""
-
-OLS_ROUTE = "https://www.ebi.ac.uk/ols4/api/**"
-UNIPROT_ROUTE = "https://rest.uniprot.org/**"
-# The ChEBI terms the mocked OLS knows.
-OLS_TERMS = [
-    {"iri": "http://purl.obolibrary.org/obo/CHEBI_26708", "obo_id": "CHEBI:26708", "label": "sodium atom",
-     "synonym": ["Na"], "is_obsolete": False},
-    {"iri": "http://purl.obolibrary.org/obo/CHEBI_29101", "obo_id": "CHEBI:29101", "label": "sodium(1+)",
-     "synonym": ["Na+"], "is_obsolete": False},
-    {"iri": "http://purl.obolibrary.org/obo/GO_0001750", "obo_id": "GO:0001750", "label": "photoreceptor outer segment",
-     "synonym": [], "is_obsolete": False, "annotation": {"has_obo_namespace": ["cellular_component"]}},
-    {"iri": "http://purl.obolibrary.org/obo/GO_0001917", "obo_id": "GO:0001917", "label": "photoreceptor inner segment",
-     "synonym": [], "is_obsolete": False, "annotation": {"has_obo_namespace": ["cellular_component"]}},
-]
-
-
-def toy(name):
-    return os.path.join(TOY, name)
-
-
-# The toy instance each epithelial-cell site holds in the coupling test.
-TOY_SITES = {
-    "apical-fluid": "outside",
-    "basolateral-fluid": "vessel",
-    "plasma-membrane.apical": "porter_in",
-    "plasma-membrane.basolateral": "porter_out",
-}
-
-
-def toy_names(flow):
-    """Node name -> the toy instance its site makes it."""
-    return {n["name"]: TOY_SITES.get((n["site"] or "").split("/", 1)[-1]) for n in flow["nodes"]}
 
 
 def coupling_pairs(flow):
@@ -143,35 +73,6 @@ RUN_WITH_RISING_CONCENTRATIONS = """(ids) => {
     store.results = { voi: { name: 't', unit: 's', values: t }, variables }
 }"""
 
-def piece(page, path):
-    """The node drawing a site of the pieces, by its path ('cell', 'apical-fluid', ...)."""
-    return page.locator(f'{BIO_NODE}:has([data-site="pieces/{path}"])').first
-
-
-# The view's nodes that are diagram instances: not a piece with no module on it, a process zone or a grip.
-PLACED = f'{BIO_NODE}:not([data-id^="pc:"]):not([data-id^="grip:"])'
-
-
-def mock_ontology_services(target, requests):
-    """Answer OLS from OLS_TERMS and fail UniProt on a page or context, recording each OLS URL in requests."""
-
-    def answer_ols(route):
-        url = route.request.url
-        requests.append(url)
-        if "/select?" in url:
-            query = parse_qs(urlparse(url).query).get("q", [""])[0].lower()
-            docs = [t for t in OLS_TERMS if any(query in v.lower() for v in [t["label"], *t["synonym"]])]
-            route.fulfill(json={"response": {"numFound": len(docs), "docs": docs}})
-            return
-        term = next((t for t in OLS_TERMS if t["iri"].rsplit("/", 1)[1] in url), None)
-        if term:
-            route.fulfill(json=term)
-        else:
-            route.fulfill(status=404, json={})
-
-    target.route(OLS_ROUTE, answer_ols)
-    target.route(UNIPROT_ROUTE, lambda route: route.fulfill(status=503, body=""))
-
 
 def empty_spot(page):
     """A screen point of the physiological view with nothing drawn on it, for the pane's own menu: the first, in a
@@ -189,106 +90,6 @@ def empty_spot(page):
     )
     assert point, "No empty spot in the physiological view"
     return tuple(point)
-
-
-def open_menu(page, index, label):
-    """Open the toolbar's index-th split button menu (0 Import, 1 Export) and pick an item."""
-    page.locator(".file-io-buttons .p-splitbutton").nth(index).locator(".p-splitbutton-dropdown").click()
-    item = page.get_by_role("menuitem", name=label, exact=True)
-    # The menu fills once the app has mounted.
-    expect(item).to_be_enabled(timeout=APP_MOUNT_TIMEOUT)
-    item.click()
-
-
-def import_files(page, label, *file_groups):
-    """Import through the named Import item, one file group per field of its dialog."""
-    open_menu(page, 0, label)
-    dialog = page.locator(".p-dialog").filter(has=page.locator("input[type=file]"))
-    expect(dialog).to_be_visible()
-    for index, files in enumerate(file_groups):
-        dialog.locator("input[type=file]").nth(index).set_input_files(files)
-    confirm = dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$"))
-    expect(confirm).to_be_enabled()
-    confirm.click()
-    expect(dialog).to_be_hidden(timeout=30000)
-
-
-def open_app(page):
-    page.goto(BASE_URL)
-    expect(page.locator(".vue-flow__pane")).to_be_visible(timeout=APP_MOUNT_TIMEOUT)
-    # Drops and the library's cards wait for the built-in library.
-    wait_for_library(page)
-
-
-def placed_ids(page):
-    """The ids of the modules drawn in the physiological view."""
-    return page.locator(PLACED).evaluate_all("(els) => els.map((el) => el.dataset.id)")
-
-
-def added_modules(page, before):
-    """The new, empty modules a template has just come with, one on each compartment, membrane and tube of it: those
-    not in before, once they stop coming."""
-    added, steady = [], 0
-    while steady < 3:
-        page.wait_for_timeout(100)
-        now = [node_id for node_id in placed_ids(page) if node_id not in before]
-        steady = steady + 1 if now and now == added else 0
-        added = now
-    return added
-
-
-def add_template(page, name, at=(450, 200)):
-    """Place a template from the physiological view's menu, each compartment, membrane and tube of it with the new,
-    empty module it comes with. Gives their ids."""
-    before = set(placed_ids(page))
-    page.mouse.click(*at, button="right")
-    menu = page.locator(".p-contextmenu")
-    menu.get_by_text("Add Template", exact=True).hover()
-    menu.get_by_text(name, exact=True).click()
-    expect(menu).to_be_hidden()
-    return added_modules(page, before)
-
-
-def inside_of(page, path, margin=40):
-    """A screen point on a cell's or compartment's own inside, clear of what is drawn in it (its process zones, the
-    compartments in it), of its name and of its edges: where a drop goes to its inside."""
-    node = piece(page, path)
-    node_id = node.get_attribute("data-id")
-    point = page.evaluate(
-        """([id, margin]) => {
-            const node = document.querySelector(`.bio-flow .vue-flow__node[data-id="${id}"]`)
-            const { left, top, width, height } = node.getBoundingClientRect()
-            for (let y = top + margin; y < top + height - margin; y += 10)
-                for (let x = left + margin; x < left + width - margin; x += 10) {
-                    const el = document.elementFromPoint(x, y)
-                    if (el?.closest('.vue-flow__node') === node && !el.closest('[data-testid=bio-piece-name]')) return [x, y]
-                }
-            return null
-        }""",
-        [node_id, margin],
-    )
-    assert point, f"No clear point inside {path}"
-    return tuple(point)
-
-
-def wait_for_new_module(page, before):
-    """Waits for a module not in before to be drawn in the physiological view: a drop on a compartment, membrane or tube
-    replaces its module, so the count alone may not change. Gives its id."""
-    for _ in range(100):
-        new = [node_id for node_id in placed_ids(page) if node_id not in before]
-        if new:
-            return new[0]
-        page.wait_for_timeout(100)
-    raise AssertionError("No new module was placed")
-
-
-def place(page, name, x=700, y=450):
-    """Drags the named library module onto the canvas."""
-    card = page.locator(".mlc__card--draggable").filter(has_text=name).first
-    if not card.is_visible():
-        page.locator(".mlc__group-header").filter(has_text=re.compile(re.escape(name), re.IGNORECASE)).first.click()
-    card.drag_to(page.locator(".vue-flow__pane").first, target_position={"x": x, "y": y})
-    expect(page.locator(NODE)).to_have_count(1)
 
 
 def pool_with_glucose():
@@ -333,6 +134,11 @@ LEG_ENDS_JS = """([species, nodeId]) => {
 }"""
 
 
+def place_cell_pool(page):
+    """Drop a pool inside the cell, under its name, so the porters carry species between it and the fluids."""
+    drop_placed(page, "pool", inside_of(page, "cell"))
+
+
 class TestAnnotationsTab(unittest.TestCase):
     """The instance editor's Annotations tab, on the toy pool."""
 
@@ -361,7 +167,7 @@ class TestAnnotationsTab(unittest.TestCase):
         page = self.page
         open_app(page)
         import_files(page, "CellML File", [toy(name) for name in POOL_FILES])
-        place(page, "pool")
+        place_module(page, "pool")
 
         editor = self.open_editor()
         tab = editor.get_by_role("tab", name=re.compile(r"Annotations \("))
@@ -397,7 +203,7 @@ class TestAnnotationsTab(unittest.TestCase):
         page = self.page
         open_app(page)
         import_files(page, "CellML File", [toy(name) for name in POOL_FILES])
-        place(page, "pool")
+        place_module(page, "pool")
         # The volume's OPB id has a GO id's digits, and the sodium is a ChEBI id the mocked OLS doesn't know.
         with open(toy("pool.ttl")) as source:
             pool = source.read().replace("opb:00154", "opb:0006096").replace("chebi:29101", "chebi:99999999")
@@ -437,97 +243,16 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.browser.close()
         self.playwright.stop()
 
-    def flow(self):
-        return self.page.evaluate(READ_FLOW)
-
-    def open_physiology_with_cell(self):
-        """Import the toy maths, switch to the physiological view and place an epithelial cell."""
-        page = self.page
-        open_app(page)
-        import_files(page, "CellML File", [toy(name) for name in TOY_MATHS])
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-        add_template(page, "Epithelial cell")
-        menu = page.locator(".p-contextmenu")
-        expect(piece(page, "cell")).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(page.locator(".p-contextmenu")).to_be_hidden()
-        page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
-
-    def drop_placed(self, name, point):
-        """Drop the named library module on a screen point and wait for it to be placed."""
-        before = set(placed_ids(self.page))
-        self.drop_module(name, point)
-        return wait_for_new_module(self.page, before)
-
-    def drop_module(self, name, point):
-        """Drag the named library module onto a screen point of the physiological view."""
-        page = self.page
-        card = page.locator(LIBRARY_CARD).filter(has_text=f"{name}:default").first
-        if not card.is_visible():
-            page.locator(".mlc__group-header").filter(has_text=re.compile(re.escape(name), re.IGNORECASE)).first.click()
-        expect(card).to_be_visible()
-        transfer = page.evaluate_handle("() => new DataTransfer()")
-        card.dispatch_event("dragstart", {"dataTransfer": transfer})
-        page.evaluate(DRAG_OVER_AND_DROP_JS, [point[0], point[1], transfer])
-        card.dispatch_event("dragend", {"dataTransfer": transfer})
-
-    def open_editor(self, toy_name):
-        """Open the editor of the instance standing for a toy instance from the physiological view."""
-        page = self.page
-        flow = self.flow()
-        names = toy_names(flow)
-        node_id = next(n["id"] for n in flow["nodes"] if names[n["name"]] == toy_name)
-        page.locator(f'{BIO_NODE}[data-id="{node_id}"]').dispatch_event("dblclick")
-        editor = page.locator(".module-editor-dialog")
-        expect(editor.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
-        editor.get_by_role("tab", name=re.compile(r"Annotations \(")).click()
-        return editor
-
-    def save_editor(self, editor, removes_couplings=False):
-        page = self.page
-        editor.get_by_role("button", name="Save", exact=True).click()
-        if removes_couplings:
-            confirm = page.locator(".p-confirmdialog").filter(has_text="Remove Couplings?")
-            expect(confirm).to_be_visible()
-            confirm.get_by_role("button", name="Save", exact=True).click()
-        expect(editor).to_be_hidden(timeout=30000)
-
-    def import_sidecar(self, name, sidecar):
-        """Import a module's side-car through one of its instances' Annotations tab, and save it."""
-        editor = self.open_editor(name)
-        editor.locator("[data-test=import-file]").set_input_files(toy(sidecar))
-        confirm = self.page.locator(".p-confirmdialog").filter(has_text="Import annotations")
-        expect(confirm).to_be_visible()
-        confirm.get_by_role("button", name="Import", exact=True).click()
-        expect(editor.get_by_role("tab", name=re.compile(r"Annotations \("))).not_to_have_text(re.compile(r"\(0/"))
-        self.save_editor(editor)
-
-    def place_toys(self):
-        """Drop the pools in the apical and basolateral fluids, and the porters on the apical and basolateral facets."""
-        page = self.page
-        cell = piece(page, "cell").bounding_box()
-        lumen = piece(page, "apical-fluid").bounding_box()
-        interstitium = piece(page, "basolateral-fluid").bounding_box()
-        drops = [
-            ("pool", (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3)),
-            ("pool", (interstitium["x"] + 20, interstitium["y"] + interstitium["height"] * 2 / 3)),
-            ("porter", (cell["x"] + cell["width"] / 2, cell["y"])),
-            ("porter", (cell["x"] + cell["width"] / 2, cell["y"] + cell["height"])),
-        ]
-        for module, point in drops:
-            self.drop_placed(module, point)
-
     def test_imports_module_side_cars_from_the_menu_and_shows_species_mode(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.assertEqual(coupling_pairs(self.flow()), [])
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        self.assertEqual(coupling_pairs(read_flow(page)), [])
 
         # Each side-car goes to the library module its subject names, and the placed instances couple at once.
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         self.assertEqual(
-            coupling_pairs(self.flow()),
+            coupling_pairs(read_flow(page)),
             [
                 "outside.c_A - porter_in.c_A_o",
                 "outside.v_A - porter_in.v_A_o",
@@ -551,8 +276,8 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_focusing_a_species_sets_the_others_back(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
         # The pools also hold glucose, uncoupled.
         import_files(page, "Module Annotations", [pool_with_glucose(), toy("porter.ttl")])
         self.show_species("All Annotated Species")
@@ -580,8 +305,8 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_a_held_reservoir_shows_as_a_dependence_of_its_protein(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         self.show_species("Coupled Species")
         expect(page.locator("[data-testid=bio-species-token]")).to_have_count(2)
@@ -590,10 +315,10 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(dependences).to_have_count(0)
 
         # Held, the lumen's sodium is only read by the porter facing it.
-        editor = self.open_editor("outside")
+        editor = open_toy_editor(page, "outside", "Annotations")
         editor.locator("[data-test=hold-constant-checkbox]").click()
-        self.save_editor(editor, removes_couplings=True)
-        ids = {toy_names(self.flow())[n["name"]]: n["id"] for n in self.flow()["nodes"]}
+        save_editor(page, editor, removes_couplings=True)
+        ids = {toy_names(read_flow(page))[n["name"]]: n["id"] for n in read_flow(page)["nodes"]}
         expect(dependences).to_have_count(1)
         expect(dependences).to_have_attribute("data-node", ids["outside"])
         expect(dependences).to_have_attribute("data-protein", ids["porter_in"])
@@ -604,32 +329,16 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(dependences).to_have_class(re.compile(r"bio-species-dependence--focused"))
         expect(dependences).not_to_have_class(re.compile(r"bio-species--dimmed"))
 
-    def place_cell_pool(self):
-        """Drop a pool inside the cell, under its name, so the porters carry species between it and the fluids."""
-        page = self.page
-        self.drop_placed("pool", inside_of(page, "cell"))
-
     def test_a_cardiomyocyte_couples_each_protein_to_the_spaces_either_side_of_it(self):
         page = self.page
-        open_app(page)
-        import_files(page, "CellML File", [toy(name) for name in TOY_MATHS])
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-        add_template(page, "Cardiomyocyte")
-        menu = page.locator(".p-contextmenu")
-        expect(piece(page, "myocyte")).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(menu).to_be_hidden()
+        open_toys_on_template(page, "Cardiomyocyte")
         fit = page.locator(f"{BIO} .vue-flow__controls-fitview")
         placed = page.locator(PLACED)
 
         def drop(name, point):
-            self.drop_placed(name, point)
+            drop_placed(page, name, point)
             fit.click()
             wait_until_still(page)
-
-        def centre(box):
-            return (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
         def cells():
             """The cell nodes' boxes, smallest first: the SR, then the myocyte."""
@@ -658,7 +367,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
 
         def couplings():
-            flow = self.flow()
+            flow = read_flow(page)
             site = {n["name"]: (n["site"] or "/").split("/", 1)[1] for n in flow["nodes"]}
             found = set()
             for edge in flow["edges"]:
@@ -684,8 +393,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         page = self.page
         open_app(page)
         import_files(page, "CellML File", [toy(name) for name in [*TOY_MATHS, "duct.cellml"]])
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        show_physiology(page)
         # A rod: an outer and an inner segment inside one cell, each with its own GO term, and a tube between them, the
         # cilium.
         page.locator("[data-testid=library-tab-build]").click()
@@ -700,7 +408,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         placed = page.locator(PLACED)
 
         def drop(name, box):
-            self.drop_placed(name, (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
+            drop_placed(page, name, (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2))
             fit.click()
             wait_until_still(page)
 
@@ -710,11 +418,11 @@ class TestAnnotationCoupling(unittest.TestCase):
         drop("pool", piece(page, "inner-segment").bounding_box())
         # The duct on the cilium, the tube between them.
         # The tube's new module, drawn as the tube, takes the duct's drop.
-        cilium = next(n["id"] for n in self.flow()["nodes"] if n["site"] == "pieces/cilium")
+        cilium = next(n["id"] for n in read_flow(page)["nodes"] if n["site"] == "pieces/cilium")
         drop("duct", page.locator(f'{BIO_NODE}[data-id="{cilium}"]').bounding_box())
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("duct.ttl")])
 
-        flow = self.flow()
+        flow = read_flow(page)
         site = {n["name"]: (n["site"] or "/").split("/", 1)[1] for n in flow["nodes"]}
         found = set()
         for edge in flow["edges"]:
@@ -736,9 +444,9 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_the_species_menu_hides_a_species_with_its_paths_and_still_lists_it(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
         spare = (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2)
@@ -770,14 +478,14 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_species_mode_joins_a_process_in_the_cell_to_the_species_it_exchanges(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         # A porter dropped in the cell's process zone is a process, coupled to the cell's pool.
         before = set(page.locator(PLACED).evaluate_all("(els) => els.map((el) => el.dataset.id)"))
         zone = page.locator(f'{BIO_NODE}[data-id="pc:metabolism"]').bounding_box()
         # On its hint: an empty zone takes a drop anywhere in it.
-        self.drop_module("porter", (zone["x"] + zone["width"] / 2, zone["y"] + zone["height"] / 2))
+        drop_named(page, "porter", (zone["x"] + zone["width"] / 2, zone["y"] + zone["height"] / 2))
         expect(page.locator(PLACED)).to_have_count(len(before) + 1)
         added = set(page.locator(PLACED).evaluate_all("(els) => els.map((el) => el.dataset.id)")) - before
         card = page.locator(f'{BIO_NODE}[data-id="{added.pop()}"]')
@@ -795,9 +503,9 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_species_mode_scrubs_and_plays_a_run_s_flows(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
         self.show_species("Coupled Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
@@ -805,7 +513,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(bar).to_have_count(0)
 
         # A run in which each porter's flow into the cell falls from 1 through nothing to -1.
-        page.evaluate(RUN_WITH_FALLING_FLOWS, [n["id"] for n in self.flow()["nodes"]])
+        page.evaluate(RUN_WITH_FALLING_FLOWS, [n["id"] for n in read_flow(page)["nodes"]])
         expect(bar).to_be_visible()
         readout = page.locator("[data-testid=bio-species-voi]")
         expect(readout).to_have_text("t = 10 s")
@@ -830,13 +538,13 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_focusing_a_species_tints_its_compartments_by_its_concentration(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
         self.show_species("Coupled Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
-        page.evaluate(RUN_WITH_RISING_CONCENTRATIONS, [n["id"] for n in self.flow()["nodes"]])
+        page.evaluate(RUN_WITH_RISING_CONCENTRATIONS, [n["id"] for n in read_flow(page)["nodes"]])
         regions = page.locator("[data-testid=bio-region][data-tint]")
         cell_tint = page.locator("[data-testid=bio-concentration-tint]")
         expect(regions).to_have_count(0)
@@ -872,9 +580,9 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_species_with_fluxes_hides_tokens_with_no_path_but_keeps_the_focused_one(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         # The pools also hold glucose, uncoupled: tokens with no path.
         import_files(page, "Module Annotations", [pool_with_glucose(), toy("porter.ttl")])
         tokens = page.locator("[data-testid=bio-species-token]")
@@ -885,10 +593,10 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(paths).to_have_count(2)
 
         # Held, the lumen keeps its path: the porter facing it still carries sodium into it, its flow just not summed.
-        editor = self.open_editor("outside")
+        editor = open_toy_editor(page, "outside", "Annotations")
         editor.locator("[data-test=hold-constant-checkbox]").click()
-        self.save_editor(editor, removes_couplings=True)
-        ids = {toy_names(self.flow())[n["name"]]: n["id"] for n in self.flow()["nodes"]}
+        save_editor(page, editor, removes_couplings=True)
+        ids = {toy_names(read_flow(page))[n["name"]]: n["id"] for n in read_flow(page)["nodes"]}
         lumen = tokens.and_(page.locator(f'[data-node="{ids["outside"]}"]'))
         expect(paths).to_have_count(2)
         expect(page.locator("[data-testid=bio-species-dependence]")).to_have_count(0)
@@ -931,11 +639,11 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_dragging_a_species_chip_reorders_its_compartment_in_one_undo_step(self):
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
         import_files(page, "Module Annotations", [pool_with_glucose(), toy("porter.ttl")])
         self.show_species("All Annotated Species")
-        ids = {toy_names(self.flow())[n["name"]]: n["id"] for n in self.flow()["nodes"]}
+        ids = {toy_names(read_flow(page))[n["name"]]: n["id"] for n in read_flow(page)["nodes"]}
         lumen = ids["outside"]
         chips = page.locator(f'[data-testid=bio-species-token][data-node="{lumen}"]')
         expect(chips).to_have_count(2)
@@ -961,7 +669,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(chips).to_have_count(2)
 
         # One undo puts the automatic order back.
-        page.locator("button:has(.pi-undo)").first.click()
+        undo_with_button(page)
         self.wait_for_order(lumen, None)
         self.assertEqual(self.chip_order(lumen), auto)
 
@@ -982,17 +690,13 @@ class TestAnnotationCoupling(unittest.TestCase):
     def species_with_glucose(self):
         """An epithelial cell with the toys placed, glucose in the pools, and every annotated species shown."""
         page = self.page
-        self.open_physiology_with_cell()
-        self.place_toys()
-        self.place_cell_pool()
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        place_cell_pool(page)
         import_files(page, "Module Annotations", [pool_with_glucose(), toy("porter.ttl")])
         pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
         self.show_species("All Annotated Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
-        return {toy_names(self.flow())[n["name"]]: n["id"] for n in self.flow()["nodes"]}
-
-    def centre(self, locator):
-        box = locator.bounding_box()
-        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        return {toy_names(read_flow(page))[n["name"]]: n["id"] for n in read_flow(page)["nodes"]}
 
     def leg_ends(self, species, node_id):
         """The screen points a species' paths' legs end at, nearest the given compartment's token first."""
@@ -1007,7 +711,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         token = page.locator(f'[data-testid=bio-species-token][data-node="{lumen}"][data-species="{species}"]')
         expect(page.locator("[data-testid=bio-species-path]")).not_to_have_count(0)
         path = page.locator(f'[data-testid=bio-species-path][data-species="{species}"] > path.bio-species-leg').first
-        token_at, path_at = self.centre(token), self.centre(path)
+        token_at, path_at = centre(token.bounding_box()), centre(path.bounding_box())
 
         # Partway through a drag of the cell, by its inside clear of what is in it, the fluid against it, its tokens
         # and their paths have gone with it.
@@ -1025,7 +729,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         box = cell.bounding_box()
         dx, dy = box["x"] - cell_at[0], box["y"] - cell_at[1]
         self.assertGreater(dx, 60)
-        moved, path_moved = self.centre(token), self.centre(path)
+        moved, path_moved = centre(token.bounding_box()), centre(path.bounding_box())
         self.assertAlmostEqual(moved[0] - token_at[0], dx, delta=2)
         self.assertAlmostEqual(moved[1] - token_at[1], dy, delta=2)
         self.assertAlmostEqual(path_moved[0] - path_at[0], dx, delta=2)
@@ -1035,15 +739,15 @@ class TestAnnotationCoupling(unittest.TestCase):
         # Let go, the layout takes over where the drag left them.
         page.mouse.up()
         wait_until_still(page)
-        dropped = self.centre(token)
+        dropped = centre(token.bounding_box())
         self.assertAlmostEqual(dropped[0], moved[0], delta=4)
         self.assertAlmostEqual(dropped[1], moved[1], delta=4)
         self.assertIsNone(token.evaluate("(el) => el.style.transform || null"))
 
         # One undo puts the cell, and its species, back.
-        page.locator("button:has(.pi-undo)").first.click()
+        undo_with_button(page)
         wait_until_still(page)
-        back = self.centre(token)
+        back = centre(token.bounding_box())
         self.assertAlmostEqual(back[0], token_at[0], delta=4)
         self.assertAlmostEqual(back[1], token_at[1], delta=4)
 
@@ -1059,8 +763,8 @@ class TestAnnotationCoupling(unittest.TestCase):
         other = next(s for s in auto if s != with_path)
         moving = chips.and_(page.locator(f'[data-species="{with_path}"]'))
         neighbour = chips.and_(page.locator(f'[data-species="{other}"]'))
-        neighbour_at = self.centre(neighbour)
-        x, y = self.centre(moving)
+        neighbour_at = centre(neighbour.bounding_box())
+        x, y = centre(moving.bounding_box())
         # Over the neighbour's far side, so the order would swap.
         reach = (neighbour_at[0] - x) + (1 if neighbour_at[0] > x else -1) * neighbour.bounding_box()["width"] * 0.6
 
@@ -1070,36 +774,36 @@ class TestAnnotationCoupling(unittest.TestCase):
             page.mouse.move(x + reach * step / 10, y)
         wait_until_still(page)
         # The chip's leg ends where the chip now is, and its neighbour has slid the other way.
-        chip_now = self.centre(moving)
+        chip_now = centre(moving.bounding_box())
         self.assertAlmostEqual(chip_now[0], x + reach, delta=4)
         end = self.leg_ends(with_path, lumen)[0]
         self.assertLess(abs(end["x"] - chip_now[0]), moving.bounding_box()["width"] / 2 + 2)
         self.assertLess(abs(end["y"] - chip_now[1]), 60)
-        shifted = self.centre(neighbour)[0] - neighbour_at[0]
+        shifted = centre(neighbour.bounding_box())[0] - neighbour_at[0]
         self.assertGreater(abs(shifted), 10)
         self.assertEqual(shifted > 0, reach < 0)
         # Nothing is kept yet.
         self.assertIsNone(page.evaluate(f"({READ_SPECIES_ORDER})('{lumen}')"))
 
         # Let go, the swapped order is kept, with the chips where the drag showed them.
-        neighbour_shown = self.centre(neighbour)
+        neighbour_shown = centre(neighbour.bounding_box())
         page.mouse.up()
         self.wait_for_order(lumen, auto[::-1])
         wait_until_still(page)
         self.assertEqual(self.chip_order(lumen), auto[::-1])
-        self.assertAlmostEqual(self.centre(neighbour)[0], neighbour_shown[0], delta=4)
+        self.assertAlmostEqual(centre(neighbour.bounding_box())[0], neighbour_shown[0], delta=4)
         self.assertIsNone(neighbour.evaluate("(el) => el.style.transform || null"))
         end = self.leg_ends(with_path, lumen)[0]
-        self.assertLess(abs(end["x"] - self.centre(moving)[0]), moving.bounding_box()["width"] / 2 + 2)
+        self.assertLess(abs(end["x"] - centre(moving.bounding_box())[0]), moving.bounding_box()["width"] / 2 + 2)
 
         # One undo puts the automatic order back.
-        page.locator("button:has(.pi-undo)").first.click()
+        undo_with_button(page)
         self.wait_for_order(lumen, None)
         self.assertEqual(self.chip_order(lumen), auto)
 
         # Escape partway through a drag puts everything back and keeps nothing.
-        start = self.centre(neighbour)
-        x, y = self.centre(moving)
+        start = centre(neighbour.bounding_box())
+        x, y = centre(moving.bounding_box())
         page.mouse.move(x, y)
         page.mouse.down()
         for step in range(1, 11):
@@ -1108,8 +812,8 @@ class TestAnnotationCoupling(unittest.TestCase):
         page.keyboard.press("Escape")
         page.mouse.up()
         wait_until_still(page)
-        self.assertAlmostEqual(self.centre(neighbour)[0], start[0], delta=1)
-        self.assertAlmostEqual(self.centre(moving)[0], x, delta=1)
+        self.assertAlmostEqual(centre(neighbour.bounding_box())[0], start[0], delta=1)
+        self.assertAlmostEqual(centre(moving.bounding_box())[0], x, delta=1)
         self.assertIsNone(page.evaluate(f"({READ_SPECIES_ORDER})('{lumen}')"))
         expect(page.locator(".bio-species-token--focused")).to_have_count(0)
 
@@ -1122,21 +826,11 @@ class TestAnnotationCoupling(unittest.TestCase):
 
     def test_placed_modules_couple_by_their_annotations_and_a_held_reservoir_sums_nothing(self):
         page = self.page
-        self.open_physiology_with_cell()
+        open_toys_on_template(page, "Epithelial cell")
 
         # The pools in the apical and basolateral fluids, the porters on the apical and basolateral facets.
-        cell = piece(page, "cell").bounding_box()
-        lumen = piece(page, "apical-fluid").bounding_box()
-        interstitium = piece(page, "basolateral-fluid").bounding_box()
-        drops = [
-            ("pool", (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3)),
-            ("pool", (interstitium["x"] + 20, interstitium["y"] + interstitium["height"] * 2 / 3)),
-            ("porter", (cell["x"] + cell["width"] / 2, cell["y"])),
-            ("porter", (cell["x"] + cell["width"] / 2, cell["y"] + cell["height"])),
-        ]
-        for module, point in drops:
-            self.drop_placed(module, point)
-        flow = self.flow()
+        place_toys(page)
+        flow = read_flow(page)
         # The cell's inside and its membrane keep the new, empty modules they came with.
         names = toy_names(flow)
         self.assertEqual(sorted(name for name in names.values() if name), ["outside", "porter_in", "porter_out", "vessel"])
@@ -1146,7 +840,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.assertEqual(coupling_pairs(flow), [])
 
         # With the side-cars, the placed instances couple by property, species and place.
-        self.import_sidecar("outside", "pool.ttl")
+        import_sidecar(page, "outside", "pool.ttl")
         # A side-car saved from the editor shows in the view at once: species mode is offered.
         page.mouse.click(*empty_spot(page), button="right")
         expect(page.locator(".p-contextmenu").get_by_text("Species Mode", exact=True)).to_be_visible()
@@ -1154,8 +848,8 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(page.locator(".p-contextmenu").get_by_text("Show Species", exact=True)).to_be_visible()
         page.locator(".p-contextmenu").get_by_text("Show Species", exact=True).click()
         expect(page.locator(".p-contextmenu")).to_be_hidden()
-        self.import_sidecar("porter_in", "porter.ttl")
-        flow = self.flow()
+        import_sidecar(page, "porter_in", "porter.ttl")
+        flow = read_flow(page)
         self.assertEqual(
             coupling_pairs(flow),
             [
@@ -1168,10 +862,10 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.assertTrue(all(c["annotated"] for e in flow["edges"] for c in e["couplings"]))
 
         # Held at 0, the outside's summed flow no longer takes the porter's flux.
-        editor = self.open_editor("outside")
+        editor = open_toy_editor(page, "outside", "Annotations")
         editor.locator("[data-test=hold-constant-checkbox]").click()
-        self.save_editor(editor, removes_couplings=True)
-        flow = self.flow()
+        save_editor(page, editor, removes_couplings=True)
+        flow = read_flow(page)
         self.assertIn(("outside", True), [(toy_names(flow)[n["name"]], n["held"]) for n in flow["nodes"]])
         self.assertNotIn("outside.v_A - porter_in.v_A_o", coupling_pairs(flow))
         self.assertIn("outside.c_A - porter_in.c_A_o", coupling_pairs(flow))
@@ -1193,28 +887,15 @@ class TestAddedCellMembrane(unittest.TestCase):
 
     setUp = TestAnnotationCoupling.setUp
     tearDown = TestAnnotationCoupling.tearDown
-    flow = TestAnnotationCoupling.flow
-    drop_module = TestAnnotationCoupling.drop_module
-    drop_placed = TestAnnotationCoupling.drop_placed
-    place_cell_pool = TestAnnotationCoupling.place_cell_pool
 
     def add_cell(self, sidecars, membrane):
         """Import the toys (and their side-cars), place the plain Cell template with a pool inside it, and the wall
         on its membrane if asked."""
         page = self.page
-        open_app(page)
-        import_files(page, "CellML File", [toy(name) for name in [*TOY_MATHS, "wall.cellml"]])
-        if sidecars:
-            import_files(page, "Module Annotations", [toy(name) for name in ["pool.ttl", "porter.ttl", "wall.ttl"]])
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-        add_template(page, "Cell")
-        menu = page.locator(".p-contextmenu")
-        expect(piece(page, "cell")).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(menu).to_be_hidden()
-        page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
-        self.place_cell_pool()
+        open_toys_on_template(
+            page, "Cell", [*TOY_MATHS, "wall.cellml"], ["pool.ttl", "porter.ttl", "wall.ttl"] if sidecars else ()
+        )
+        place_cell_pool(page)
         if membrane:
             self.drop_wall()
 
@@ -1222,7 +903,7 @@ class TestAddedCellMembrane(unittest.TestCase):
         """Drop the wall just inside the cell's outline, clear of its slots: the cell's membrane."""
         page = self.page
         box = piece(page, "cell").bounding_box()
-        wall = self.drop_placed("wall", (box["x"] + box["width"] * 0.15, box["y"] + 4))
+        wall = drop_placed(page, "wall", (box["x"] + box["width"] * 0.15, box["y"] + 4))
         expect(page.locator(f'{BIO} .vue-flow__node-bioMembrane')).to_have_attribute("data-id", wall)
 
     def drop_porters(self):
@@ -1231,12 +912,12 @@ class TestAddedCellMembrane(unittest.TestCase):
         cell = piece(page, "cell").bounding_box()
         middle = cell["x"] + cell["width"] / 2
         for count, y in enumerate([cell["y"], cell["y"] + cell["height"]], start=1):
-            self.drop_module("porter", (middle, y))
+            drop_named(page, "porter", (middle, y))
             expect(page.locator(f'{BIO} .vue-flow__node-bioProtein:not([data-id^="pc:"])')).to_have_count(count)
 
     def wait_for_edges(self, count):
         self.page.wait_for_function(f"() => ({READ_FLOW})().edges.length === {count}", timeout=10000)
-        return edge_pairs(self.flow())
+        return edge_pairs(read_flow(self.page))
 
     def test_membrane_first_then_proteins_join_it(self):
         self.add_cell(sidecars=False, membrane=True)
@@ -1268,11 +949,9 @@ class TestAddedCellMembrane(unittest.TestCase):
 
         # Putting the wall in place of the membrane's new, empty module, and joining it, is one step: undone, the
         # new module is back in its place.
-        button = page.locator("button:has(.pi-undo)").first
-        expect(button).to_be_enabled()
-        button.click()
+        undo_with_button(page)
         page.wait_for_function(f"() => !({READ_FLOW})().nodes.some((n) => n.name === 'wall')", timeout=10000)
-        pairs = edge_pairs(self.flow())
+        pairs = edge_pairs(read_flow(self.page))
         self.assertNotIn("wall", {name for pair in pairs for name in pair})
         self.assertIn(("pool", "porter"), pairs)
 

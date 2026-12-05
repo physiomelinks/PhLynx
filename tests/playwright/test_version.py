@@ -5,11 +5,11 @@ import unittest
 from playwright.sync_api import sync_playwright, expect
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import use_default_timeouts
+    from .config import HEADLESS_MODE
+    from .fixtures import open_app, use_default_timeouts
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE
-    from fixtures import use_default_timeouts
+    from config import HEADLESS_MODE
+    from fixtures import open_app, use_default_timeouts
 
 
 class TestVersionInformation(unittest.TestCase):
@@ -21,7 +21,7 @@ class TestVersionInformation(unittest.TestCase):
             context = browser.new_context()
             use_default_timeouts(context)
             page = context.new_page()
-            page.goto(BASE_URL)
+            open_app(page)
 
             # ---------------------
             phlynx_version_regex = re.compile(r"^PhLynx v[\d]+\.[\d]+\.[\d]+[\*]?$")

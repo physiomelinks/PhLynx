@@ -9,22 +9,20 @@ from playwright.sync_api import expect, sync_playwright
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import node, use_default_timeouts, workspace_url
+    from .fixtures import (
+        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, CA_FEATURES, FEATURES_CASE, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
+        RESULTS_STORE, SHORT_SIMULATION, SIMULATOR_READY, node, pick_path, plot_variable, simulate_selection,
+        simulate_whole_model, store_js, use_default_timeouts, workspace_url,
+    )
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import node, use_default_timeouts, workspace_url
+    from fixtures import (
+        ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, CA_FEATURES, FEATURES_CASE, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
+        RESULTS_STORE, SHORT_SIMULATION, SIMULATOR_READY, node, pick_path, plot_variable, simulate_selection,
+        simulate_whole_model, store_js, use_default_timeouts, workspace_url,
+    )
 
 
-# Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
-OPT_IN_TO_ISOLATION = "localStorage.setItem('phlynx.isolateUnderAutomation', 'true')"
-# A short simulation, so the test doesn't wait on the default 10 s of model time.
-SHORTEN_SIMULATION = (
-    "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s"
-    ".get('simulationSettings').setSimulationSettings({ endingPoint: 1, pointInterval: 0.01 })"
-)
-APP_MOUNT_TIMEOUT = 60000
-SIMULATOR_READY = "document.querySelector('#app').__vue_app__._context.provides.$libopencor.status === 'ready'"
-RESULTS_STORE = "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('simulationResults')"
 # source's x at the end of the shown run. source is the chain's first node.
 FINAL_SOURCE_X = (
     f"(() => {{ const store = {RESULTS_STORE}; const name = store.mapping.get('dndnode_0::x');"
@@ -41,9 +39,9 @@ ADD_PROTOCOL = """(() => {
     experiment_labels: ['slow', 'fast'],
   }
   const payload = new TextEncoder().encode(JSON.stringify({ protocol_info: protocol, data_items: [] })).buffer
-  document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('omex')
+  __OMEX_STORE__
     .setArchive({ extras: [{ location: 'chain_obs_data.json', format: 'application/json', payload }] })
-})()"""
+})()""".replace("__OMEX_STORE__", store_js("omex"))
 # The values of source's k the shown experiment ran with, and how many experiments ran.
 SHOWN_K = (
     f"(() => {{ const store = {RESULTS_STORE}; const name = store.mapping.get('dndnode_0::k');"
@@ -87,7 +85,7 @@ SAVED_PROTOCOL_INFO = {
 }
 # The workspace's obs_data, as saved.
 SAVED_OBS_DATA = (
-    "(() => { const extras = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('omex').preservedExtras;"
+    f"(() => {{ const extras = {store_js('omex')}.preservedExtras;"
     " return JSON.parse(new TextDecoder().decode(extras.find(({ location }) => location === 'chain_obs_data.json').payload)) })()"
 )
 # ADD_PROTOCOL's obs_data with data items as CUFLynx writes them: relay's peak level in the second sub-experiment
@@ -102,69 +100,6 @@ ADD_DATA_ITEMS_PROTOCOL = ADD_PROTOCOL.replace(
     ]),
 )
 
-# The one test on a real model: PhLynx's protocol features against circulatory autogen's for the SN model, which
-# needs that model. The SN features case of the protocol parity checks (tests/resources/protocols/parity/features.json), whose model the
-# workspace's SN model is, with CA's values for it, and a data item measuring what its V_peak_e1 computes: V's max in
-# the first experiment's second sub-experiment.
-PARITY = os.path.join(RESOURCE_PATH, "protocols", "parity")
-with open(os.path.join(PARITY, "features.json")) as _features:
-    _spec = json.load(_features)
-FEATURES_CASE = _spec["cases"][0]
-FEATURES_SETTINGS = (
-    "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('simulationSettings')"
-    f".setSimulationSettings({{ pointInterval: {FEATURES_CASE['pointInterval']}, timeStep: {FEATURES_CASE['maximumStep']},"
-    f" relativeTolerance: {_spec['solver']['tolerance']}, maxSteps: 50000 }})"
-)
-with open(os.path.join(PARITY, "ca-features.json")) as _references:
-    CA_FEATURES = json.load(_references)["cases"][FEATURES_CASE["name"]]
-FEATURES_OBS_DATA = {
-    **FEATURES_CASE["obs_data"],
-    "data_items": [
-        {"data_item_name": "V_peak_obs", "operands": ["soma_SN/V"], "unit": "milliV", "operation": "max", "data_type": "constant",
-         "plot_type": "horizontal", "value": -60, "std": 1, "weight": 1, "experiment_idx": 0, "subexperiment_idx": 1},
-    ],
-}
-ADD_FEATURES_PROTOCOL = (
-    "(() => { const payload = new TextEncoder().encode(" + json.dumps(json.dumps(FEATURES_OBS_DATA)) + ").buffer;"
-    " document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('omex')"
-    ".setArchive({ extras: [{ location: 'SN_simple_obs_data.json', format: 'application/json', payload }] }) })()"
-)
-
-
-def simulate_selection(page):
-    """Switches the Simulation tab to the selection, then presses play."""
-    page.get_by_role("switch", name="Simulate the whole model, not the selection").uncheck()
-    page.get_by_role("button", name=re.compile(r"^Simulate the selection")).click()
-
-
-def simulate_whole_model(page):
-    """Switches the Simulation tab to the whole model, then presses play."""
-    page.get_by_role("switch", name="Simulate the whole model, not the selection").check()
-    page.get_by_role("button", name="Simulate the whole model").click()
-
-
-def pick_path(page, box_name, path, within=None):
-    """Searches for an instance/variable path in a Simulation tab search box and picks it."""
-    scope = within or page
-    query = path.replace("/", " ")
-    scope.get_by_role("combobox", name=box_name).fill(query)
-    # The box lists every path as soon as it has focus and only filters 120 ms after typing, so wait for the
-    # filtered list: a row picked from the unfiltered one can be replaced under the click.
-    page.wait_for_function(
-        """(words) => {
-            const options = [...document.querySelectorAll('.p-autocomplete-option')]
-            return options.length > 0
-                && options.every((o) => words.every((w) => (o.getAttribute('aria-label') ?? '').toLowerCase().includes(w)))
-        }""",
-        arg=query.lower().split(),
-    )
-    option =page.locator(".path-option").filter(has=page.locator(".path-text", has_text=re.compile(rf"^{re.escape(path)}$")))
-    option.first.click()
-
-
-def plot_variable(page, path, within=None):
-    """Plots a variable by its instance/variable path."""
-    pick_path(page, "Add a variable to plot", path, within)
 
 
 def click_math_variable(page, dialog, name):
@@ -226,9 +161,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click(button="right")
             expect(page.get_by_text("Simulate Instance")).to_be_visible()
             page.keyboard.press("Escape")
@@ -268,9 +203,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -300,8 +235,7 @@ class TestSimulationTab(unittest.TestCase):
             page.get_by_label("Maximum").fill("3")
             page.get_by_label("Maximum").press("Tab")
             page.wait_for_function(
-                "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('simulationSettings')"
-                ".parameterScanConfig.selections[0].max === 3"
+                f"{store_js('simulationSettings')}.parameterScanConfig.selections[0].max === 3"
             )
             page.keyboard.press("Escape")
             # ----------- END ------------
@@ -322,9 +256,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -377,9 +311,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -426,9 +360,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -502,9 +436,9 @@ class TestSimulationTab(unittest.TestCase):
             # ---------- START -----------
             source = node(page, "source")
             relay = node(page, "relay")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             relay.click(modifiers=["ControlOrMeta"])
             page.locator(".context-panel .library-toggle").click()
@@ -550,9 +484,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.click()
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -621,10 +555,10 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
             protocol_button = page.locator(".simulation-panel").get_by_test_id("sim-protocol-mode")
@@ -719,10 +653,10 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -752,10 +686,10 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -801,10 +735,10 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -871,10 +805,10 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -964,7 +898,7 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
             page.evaluate(ADD_DATA_ITEMS_PROTOCOL)
@@ -1023,9 +957,9 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(BASE_URL + f"?open=workspace_json#{workspace_json}", wait_until="commit")
 
             # ---------- START -----------
-            page.get_by_text("SN_somacell_modules.cellmlsoma_SN").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(SIMULATOR_READY, timeout=APP_MOUNT_TIMEOUT)
+            page.get_by_text("SN_somacell_modules.cellmlsoma_SN").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
             page.evaluate(FEATURES_SETTINGS)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
@@ -1100,9 +1034,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -1118,7 +1052,7 @@ class TestSimulationTab(unittest.TestCase):
             switch.check()
             # Play is off until the simulator has loaded, and F9 with it: a key press, unlike a click, doesn't wait.
             play = page.get_by_role("button", name="Simulate the whole model")
-            expect(play).to_be_enabled(timeout=APP_MOUNT_TIMEOUT)
+            expect(play).to_be_enabled(timeout=APP_READY_TIMEOUT)
             play.focus()
             page.keyboard.press("F9")
             expect(page.get_by_text("Simulated the whole model")).to_be_visible(timeout=120000)
@@ -1146,9 +1080,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             source = node(page, "source")
-            source.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            source.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             source.dblclick()
             page.get_by_role("tab", name=re.compile(r"Plot \(")).click()
             dialog = page.get_by_role("dialog")
@@ -1189,9 +1123,9 @@ class TestSimulationTab(unittest.TestCase):
 
             # ---------- START -----------
             relay = node(page, "relay")
-            relay.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            relay.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             relay.dblclick()
             dialog = page.get_by_role("dialog")
             dialog.get_by_role("tab", name="Math Editor").click()
@@ -1233,9 +1167,9 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
             simulate_whole_model(page)
@@ -1290,10 +1224,10 @@ class TestSimulationTab(unittest.TestCase):
             # sink and relay, which the open sidebar leaves in view.
             sink = node(page, "sink")
             relay = node(page, "relay")
-            sink.wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(f"{SIMULATOR_READY}", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            sink.wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.locator(".context-panel .library-toggle").click()
             page.locator(".context-tabs [role=tab]").filter(has=page.locator(".pi-chart-line")).click()
 
@@ -1340,12 +1274,11 @@ class TestSimulationTab(unittest.TestCase):
             page.goto(workspace_url(), wait_until="commit")
 
             # ---------- START -----------
-            node(page, "source").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-            page.evaluate(SHORTEN_SIMULATION)
+            node(page, "source").wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
+            page.evaluate(SHORT_SIMULATION)
             page.evaluate(
-                "document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('inspectionModules')"
-                ".addModule({ name: 'Relay level', units: 'mM',"
+                f"{store_js('inspectionModules')}.addModule({{ name: 'Relay level', units: 'mM',"
                 " variables: [{ key: 'dndnode_1::y', nodeId: 'dndnode_1', nodeName: 'relay', variableName: 'y', units: 'mM' }] })"
             )
             page.locator(".context-panel .library-toggle").click()

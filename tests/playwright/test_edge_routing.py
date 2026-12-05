@@ -4,10 +4,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import HEADLESS_MODE
-    from .fixtures import open_chain, use_default_timeouts
+    from .fixtures import open_chain, undo_with_key, use_default_timeouts, wait_until_still
 except ImportError:
     from config import HEADLESS_MODE
-    from fixtures import open_chain, use_default_timeouts
+    from fixtures import open_chain, undo_with_key, use_default_timeouts, wait_until_still
 
 
 # The screen point a fraction of the way along an edge's path: the first edge's, or [fraction, index] for another.
@@ -36,24 +36,10 @@ CROSSINGS = """() => {
     return hits
 }"""
 
-# Whether every edge path has held the same shape for several polls: the layout and fit view are done.
-PATHS_SETTLED = """() => {
-    const key = [...document.querySelectorAll('.vue-flow__edge-path')].map((path) => path.getAttribute('d')).join('|')
-    const last = window.__pathWatch
-    window.__pathWatch = { key, polls: last && last.key === key ? last.polls + 1 : 0 }
-    return window.__pathWatch.polls >= 4
-}"""
-
-
 def open_settled_chain(page):
-    """Opens the chain workspace and waits for its edges to stop moving."""
+    """Opens the chain workspace and waits for its nodes and edges to stop moving."""
     open_chain(page)
-    page.wait_for_function(PATHS_SETTLED, polling=100)
-
-
-def wait_for_undo(page):
-    """Waits for the history to record the last change, which enables the undo button."""
-    expect(page.locator("button:has(.pi-undo)")).to_be_enabled()
+    wait_until_still(page, ".vue-flow__node, .vue-flow__edge-path")
 
 
 class TestEdgeRouting(unittest.TestCase):
@@ -86,8 +72,7 @@ class TestEdgeRouting(unittest.TestCase):
             expect(edge_path).not_to_have_attribute("d", original)
             routed = edge_path.get_attribute("d")
 
-            wait_for_undo(page)
-            page.keyboard.press("ControlOrMeta+z")
+            undo_with_key(page)
             expect(edge_path).to_have_attribute("d", original)
             page.keyboard.press("ControlOrMeta+Shift+z")
             expect(edge_path).to_have_attribute("d", routed)

@@ -12,11 +12,11 @@ from playwright.sync_api import sync_playwright
 try:
     from .config import BASE_URL, HEADLESS_MODE
     from .fixtures import CHAIN_NODES, workspace_url
-    from .test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES, evaluate_within_a_minute
+    from .fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES, evaluate_within_a_minute
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE
     from fixtures import CHAIN_NODES, workspace_url
-    from test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES, evaluate_within_a_minute
+    from fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, TRACK_APP_MODULES, evaluate_within_a_minute
 
 
 # dx/dt = -k x, with x starting from an initialiser variable, as a PhLynx state does: in the same component
@@ -306,7 +306,7 @@ class TestProtocolSegments(unittest.TestCase):
         context.add_init_script(TRACK_APP_MODULES)
         page = context.new_page()
         page.goto(url, wait_until="commit")
-        page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
+        page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
         if not page.evaluate(IS_DEV_SERVER):
             context.close()
             self.skipTest("The app's source modules aren't served here; run against the dev server.")
@@ -444,8 +444,8 @@ class TestProtocolSegments(unittest.TestCase):
 
             # ---------- START -----------
             # The chain's states all start from other variables: x from x_init, y from y_init and z from z_init.
-            page.locator(".vue-flow__node").nth(len(CHAIN_NODES) - 1).wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
+            page.locator(".vue-flow__node").nth(len(CHAIN_NODES) - 1).wait_for(timeout=APP_READY_TIMEOUT)
+            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_READY_TIMEOUT)
             r = evaluate_within_a_minute(page, CARRY_WORKSPACE_STATES)
             print(f"\n[workspace carry] {json.dumps(r)}")
             self.assertGreater(r["states"], 0)
