@@ -13,13 +13,11 @@ import unittest
 from playwright.sync_api import sync_playwright
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
-    from .fixtures import use_default_timeouts
+    from .config import HEADLESS_MODE, RESOURCE_PATH
+    from .fixtures import evaluate_within_a_minute, isolated_page, open_app, skip_unless_dev_server
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import APP_READY_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, TRACK_APP_MODULES, evaluate_within_a_minute
-    from fixtures import use_default_timeouts
+    from config import HEADLESS_MODE, RESOURCE_PATH
+    from fixtures import evaluate_within_a_minute, isolated_page, open_app, skip_unless_dev_server
 
 PARITY = os.path.join(RESOURCE_PATH, "protocols", "parity")
 
@@ -93,104 +91,78 @@ RUN_FEATURES = """async () => {
 
 
 class TestProtocolParity(unittest.TestCase):
+    """Protocol runs and features against circulatory autogen's, by in-page scripts on one page of the app."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.addClassCleanup(cls.playwright.stop)
+        cls.browser = cls.playwright.chromium.launch(headless=HEADLESS_MODE)
+        cls.addClassCleanup(cls.browser.close)
+        cls.page = isolated_page(cls.browser)
+        open_app(cls.page, isolated=True)
+        skip_unless_dev_server(cls.page)
 
     def test_protocols_run_as_circulatory_autogen_runs_them(self):
+        page = self.page
         with open(os.path.join(PARITY, "cases.json")) as f:
             spec = json.load(f)
         with open(os.path.join(PARITY, "ca-references.json")) as f:
             references = json.load(f)["cases"]
-
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context = browser.new_context()
-            use_default_timeouts(context)
-            context.add_init_script(OPT_IN_TO_ISOLATION)
-            context.add_init_script(TRACK_APP_MODULES)
-            page = context.new_page()
-            page.goto(BASE_URL, wait_until="commit")
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
-            if not page.evaluate(IS_DEV_SERVER):
-                context.close()
-                self.skipTest("The app's source modules aren't served here; run against the dev server.")
-
-            # ---------- START -----------
-            for case in spec["cases"]:
-                with self.subTest(case=case["name"]):
-                    with open(os.path.join(PARITY, case["model"])) as f:
-                        cellml = f.read()
-                    script = (
-                        RUN_CASE.replace("__CASE__", json.dumps(case))
-                        .replace("__CELLML__", json.dumps(cellml))
-                        .replace("__TOLERANCE__", json.dumps(spec["solver"]["tolerance"]))
-                    )
-                    run = evaluate_within_a_minute(page, script)
-                    self.assertEqual(run["errors"], [])
-                    expected = references[case["name"]]
-                    self.assertEqual(len(run["experiments"]), len(expected))
-                    for e, (ours, theirs) in enumerate(zip(run["experiments"], expected)):
-                        # The same time points, CA's own.
-                        self.assertEqual(len(ours["t"]), len(theirs["t"]), f"experiment {e + 1}")
-                        self.assertLess(max(abs(a - b) for a, b in zip(ours["t"], theirs["t"])), 1e-9, f"experiment {e + 1}")
-                        for name in case["variables"]:
-                            scale = max(1.0, max(abs(value) for value in theirs["values"][name]))
-                            gap = max(abs(a - b) for a, b in zip(ours["values"][name], theirs["values"][name])) / scale
-                            print(f"\n[{case['name']}] experiment {e + 1}, {name}: largest difference {gap:.2e} (allowed {case['tolerance']})")
-                            self.assertLess(gap, case["tolerance"], f"{name}, experiment {e + 1}")
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        for case in spec["cases"]:
+            with self.subTest(case=case["name"]):
+                with open(os.path.join(PARITY, case["model"])) as f:
+                    cellml = f.read()
+                script = (
+                    RUN_CASE.replace("__CASE__", json.dumps(case))
+                    .replace("__CELLML__", json.dumps(cellml))
+                    .replace("__TOLERANCE__", json.dumps(spec["solver"]["tolerance"]))
+                )
+                run = evaluate_within_a_minute(page, script)
+                self.assertEqual(run["errors"], [])
+                expected = references[case["name"]]
+                self.assertEqual(len(run["experiments"]), len(expected))
+                for e, (ours, theirs) in enumerate(zip(run["experiments"], expected)):
+                    # The same time points, CA's own.
+                    self.assertEqual(len(ours["t"]), len(theirs["t"]), f"experiment {e + 1}")
+                    self.assertLess(max(abs(a - b) for a, b in zip(ours["t"], theirs["t"])), 1e-9, f"experiment {e + 1}")
+                    for name in case["variables"]:
+                        scale = max(1.0, max(abs(value) for value in theirs["values"][name]))
+                        gap = max(abs(a - b) for a, b in zip(ours["values"][name], theirs["values"][name])) / scale
+                        print(f"\n[{case['name']}] experiment {e + 1}, {name}: largest difference {gap:.2e} (allowed {case['tolerance']})")
+                        self.assertLess(gap, case["tolerance"], f"{name}, experiment {e + 1}")
 
     def test_features_are_circulatory_autogens(self):
+        page = self.page
         with open(os.path.join(PARITY, "features.json")) as f:
             spec = json.load(f)
         with open(os.path.join(PARITY, "ca-features.json")) as f:
             references = json.load(f)["cases"]
-
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context = browser.new_context()
-            use_default_timeouts(context)
-            context.add_init_script(OPT_IN_TO_ISOLATION)
-            context.add_init_script(TRACK_APP_MODULES)
-            page = context.new_page()
-            page.goto(BASE_URL, wait_until="commit")
-            page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
-            if not page.evaluate(IS_DEV_SERVER):
-                context.close()
-                self.skipTest("The app's source modules aren't served here; run against the dev server.")
-
-            # ---------- START -----------
-            for case in spec["cases"]:
-                with self.subTest(case=case["name"]):
-                    with open(os.path.join(PARITY, case["model"])) as f:
-                        cellml = f.read()
-                    script = (
-                        RUN_FEATURES.replace("__CASE__", json.dumps(case))
-                        .replace("__CELLML__", json.dumps(cellml))
-                        .replace("__TOLERANCE__", json.dumps(spec["solver"]["tolerance"]))
-                    )
-                    run = evaluate_within_a_minute(page, script)
-                    self.assertEqual(run["errors"], [])
-                    expected = references[case["name"]]
-                    self.assertEqual(sorted(run["own"]), sorted(expected))
-                    joined_gaps = []
-                    for name, theirs in expected.items():
-                        ours = run["own"][name]
-                        # A feature PhLynx couldn't compute is its error.
-                        self.assertNotIsInstance(ours, str, f"{name}: {ours}")
-                        gap = abs(ours - theirs) / max(abs(theirs), 1e-12)
-                        joined_gaps.append(abs(run["joined"][name] - theirs) / max(abs(theirs), 1e-12))
-                        print(f"\n[{case['name']}] {name}: CA {theirs!r}, PhLynx {ours!r}, relative difference {gap:.2e} "
-                              f"(allowed {case['tolerance']}); from the joined traces {joined_gaps[-1]:.2e}")
-                        self.assertLess(gap, case["tolerance"], name)
-                    # Some feature reads the start of a sub-experiment, where the joined traces have the point before.
-                    self.assertGreater(max(joined_gaps), 1e-3)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
-
+        for case in spec["cases"]:
+            with self.subTest(case=case["name"]):
+                with open(os.path.join(PARITY, case["model"])) as f:
+                    cellml = f.read()
+                script = (
+                    RUN_FEATURES.replace("__CASE__", json.dumps(case))
+                    .replace("__CELLML__", json.dumps(cellml))
+                    .replace("__TOLERANCE__", json.dumps(spec["solver"]["tolerance"]))
+                )
+                run = evaluate_within_a_minute(page, script)
+                self.assertEqual(run["errors"], [])
+                expected = references[case["name"]]
+                self.assertEqual(sorted(run["own"]), sorted(expected))
+                joined_gaps = []
+                for name, theirs in expected.items():
+                    ours = run["own"][name]
+                    # A feature PhLynx couldn't compute is its error.
+                    self.assertNotIsInstance(ours, str, f"{name}: {ours}")
+                    gap = abs(ours - theirs) / max(abs(theirs), 1e-12)
+                    joined_gaps.append(abs(run["joined"][name] - theirs) / max(abs(theirs), 1e-12))
+                    print(f"\n[{case['name']}] {name}: CA {theirs!r}, PhLynx {ours!r}, relative difference {gap:.2e} "
+                          f"(allowed {case['tolerance']}); from the joined traces {joined_gaps[-1]:.2e}")
+                    self.assertLess(gap, case["tolerance"], name)
+                # Some feature reads the start of a sub-experiment, where the joined traces have the point before.
+                self.assertGreater(max(joined_gaps), 1e-3)
 
 if __name__ == '__main__':
     unittest.main()

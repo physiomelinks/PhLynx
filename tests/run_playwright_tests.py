@@ -10,12 +10,28 @@ here = os.path.abspath(os.path.dirname(__file__))
 playwright_tests = os.path.join(here, "playwright")
 
 
+# Classes whose tests share one page, opened in setUpClass, and so run as a whole, in one process: each of their tests
+# runs an in-page script on the simulator, which the class's page loads once rather than once per test.
+WHOLE_CLASSES = {
+    "test_protocol_parity.TestProtocolParity",
+    "test_protocol_segments.TestProtocolSegments",
+    "test_simulator.TestSimulator",
+}
+
+
 def test_ids(suite):
+    """The ids to run one process each for: a test's, or for a test of one of WHOLE_CLASSES, its class's, once."""
+    seen = set()
     for item in suite:
         if isinstance(item, unittest.TestSuite):
             yield from test_ids(item)
-        else:
+            continue
+        whole = item.id().rsplit(".", 1)[0]
+        if whole not in WHOLE_CLASSES:
             yield item.id()
+        elif whole not in seen:
+            seen.add(whole)
+            yield whole
 
 
 def run(test_id):

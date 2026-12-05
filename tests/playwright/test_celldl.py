@@ -9,20 +9,18 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect, 
 try:
     from .config import HEADLESS_MODE, RESOURCE_PATH
     from .fixtures import (
-        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, OPT_IN_TO_ISOLATION,
-        PRODUCT, PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
-        SIMULATION_TIMEOUT, SIMULATOR_READY, TRACK_APP_MODULES, element_row, import_diagram, open_app, open_editor,
-        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, use_default_timeouts,
-        wait_for_diagram,
+        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, PRODUCT,
+        PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
+        SIMULATION_TIMEOUT, SIMULATOR_READY, element_row, import_diagram, isolated_page, open_app, open_editor,
+        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, wait_for_diagram,
     )
 except ImportError:
     from config import HEADLESS_MODE, RESOURCE_PATH
     from fixtures import (
-        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, OPT_IN_TO_ISOLATION,
-        PRODUCT, PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
-        SIMULATION_TIMEOUT, SIMULATOR_READY, TRACK_APP_MODULES, element_row, import_diagram, open_app, open_editor,
-        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, use_default_timeouts,
-        wait_for_diagram,
+        APP_READY_TIMEOUT, CELLDL_GROUP, DIAGRAM_SVG, DIAGRAM_TIMEOUT, ENZYME, ENZYME_MODULE, PRODUCT,
+        PRODUCT_JUNCTION, REACTION_R1, REACTION_R2, REACTIONS_MODULE, REACTIONS_PANEL, SHORT_SIMULATION,
+        SIMULATION_TIMEOUT, SIMULATOR_READY, element_row, import_diagram, isolated_page, open_app, open_editor,
+        place_from_group, set_element_field, skip_unless_dev_server, store, undo_with_key, wait_for_diagram,
     )
 
 
@@ -466,11 +464,7 @@ class TestCelldl(unittest.TestCase):
 
     def open_app_in(self, browser):
         """Opens an empty workspace in a browser, isolated so it can simulate."""
-        context = browser.new_context(viewport={"width": 1600, "height": 1000})
-        context.add_init_script(OPT_IN_TO_ISOLATION)
-        context.add_init_script(TRACK_APP_MODULES)
-        use_default_timeouts(context)
-        page = context.new_page()
+        page = isolated_page(browser, viewport={"width": 1600, "height": 1000})
         open_app(page, isolated=True)
         return page
 
@@ -716,7 +710,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_offers_a_store_the_types_its_properties_panel_does_from_its_parameters_tab(self):
         page = self.page
-        skip_unless_dev_server(self, page)
+        skip_unless_dev_server(page)
 
         dialog = open_new_module_diagram(page)
         add_component(page, "chemical/species")
@@ -759,7 +753,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_saves_every_generated_constant_from_the_template_so_the_whole_model_runs(self):
         page = self.page
-        skip_unless_dev_server(self, page)
+        skip_unless_dev_server(page)
         page.evaluate(SHORT_SIMULATION)
 
         dialog = open_new_module_diagram(page)
@@ -779,7 +773,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_shows_a_variable_the_math_computes_as_computed_not_as_a_value_to_enter(self):
         page = self.page
-        skip_unless_dev_server(self, page)
+        skip_unless_dev_server(page)
         page.evaluate(SHORT_SIMULATION)
 
         dialog = open_new_module_diagram(page)
@@ -1254,7 +1248,7 @@ class TestCelldl(unittest.TestCase):
                     browser = getattr(self.playwright, engine).launch(headless=HEADLESS_MODE)
                     self.addCleanup(browser.close)
                     page = self.open_app_in(browser)
-                skip_unless_dev_server(self, page)
+                skip_unless_dev_server(page)
 
                 dialog = import_and_open(page, REACTIONS_PANEL, REACTIONS_MODULE)
                 glyph = page.locator(f'{DIAGRAM_SVG} [id="{STORE_A}"]')
@@ -1312,7 +1306,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_draws_bonds_with_the_chosen_arrowheads_and_shows_the_reactions_panel(self):
         page = self.page
-        skip_unless_dev_server(self, page)
+        skip_unless_dev_server(page)
 
         dialog = import_and_open(page, REACTIONS_PANEL, REACTIONS_MODULE)
 
@@ -1354,7 +1348,7 @@ class TestCelldl(unittest.TestCase):
 
     def test_keeps_a_species_annotation_from_the_annotations_panel_in_the_saved_diagram(self):
         page = self.page
-        skip_unless_dev_server(self, page)
+        skip_unless_dev_server(page)
 
         dialog = import_and_open(page, REACTIONS_PANEL, REACTIONS_MODULE)
         name, file = component_of(dialog)

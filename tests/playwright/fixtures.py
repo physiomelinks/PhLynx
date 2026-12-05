@@ -4,6 +4,7 @@ import gzip
 import json
 import os
 import re
+import unittest
 from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect
@@ -103,10 +104,31 @@ def evaluate_within_a_minute(page, script):
     return page.evaluate(f"({WITHIN_A_MINUTE})({script})")
 
 
-def skip_unless_dev_server(test, page):
-    """Skips a test that imports the app's source modules, which only the dev server serves."""
+def skip_unless_dev_server(page):
+    """Skips a test, or a class's tests from setUpClass, that imports the app's source modules, which only the dev
+    server serves."""
     if not page.evaluate(IS_DEV_SERVER):
-        test.skipTest("The app's source modules aren't served here; run against the dev server.")
+        raise unittest.SkipTest("The app's source modules aren't served here; run against the dev server.")
+
+
+# The opening statements of an async in-page script that runs the loaded workspace: they flatten the whole of it as the
+# simulator would, on this thread, leaving `scope`, `inputs`, `libcellml` and the flattened model's `blob`, with
+# `useLibraryStore` and `whenLibOpenCORReady` imported. They import the app's source modules (dev server only).
+FLATTEN_WORKSPACE_JS = """
+  const vueFlowUrl = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@vue-flow_core.js'))
+  const { useVueFlow } = await import(vueFlowUrl)
+  const { nodes, edges } = useVueFlow('main-flow-editor')
+  const { resolveScope, scopedModelInputs } = await importAppModule('/src/services/simulation/scopedModel.js')
+  const { generateFlattenedModel } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
+  const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
+  const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
+  const scope = resolveScope(null, nodes.value, edges.value, [])
+  // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
+  const libcellml = await loadLibCellML()
+  const inputs = scopedModelInputs(scope, useLibraryStore())
+  const blob = generateFlattenedModel(inputs.nodes, inputs.edges, useLibraryStore(), inputs.inspectionModules, inputs.options)
+"""
 
 
 # ---------- opening the app and waiting for it -----------
@@ -132,6 +154,16 @@ def open_app(page, isolated=False):
     page.goto(BASE_URL, wait_until="commit" if isolated else "load")
     wait_for_library(page, isolated)
     expect(page.locator(".vue-flow__pane").first).to_be_visible()
+
+
+def isolated_page(browser, **context_options):
+    """A page in a new context of a browser, opted in to isolation so it can simulate, with importAppModule for
+    in-page scripts (see TRACK_APP_MODULES)."""
+    context = browser.new_context(**context_options)
+    context.add_init_script(OPT_IN_TO_ISOLATION)
+    context.add_init_script(TRACK_APP_MODULES)
+    use_default_timeouts(context)
+    return context.new_page()
 
 
 def open_chain(page, isolated=False):
