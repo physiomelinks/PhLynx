@@ -88,7 +88,7 @@ describe('stampTemplate into a compartment', () => {
     }
   })
 
-  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor'])(
+  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor', 'neuron'])(
     'puts the %s template in a compartment',
     (id) => {
       const template = getBuiltInPieceTemplate(id)
@@ -100,7 +100,7 @@ describe('stampTemplate into a compartment', () => {
     },
   )
 
-  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor'])(
+  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor', 'neuron'])(
     'grows a small compartment to hold all of the %s template, the fluids round its cells too',
     (id) => {
       const small = [

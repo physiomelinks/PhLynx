@@ -71,6 +71,7 @@ A template is a shortcut: placing one adds a copy of its pieces, which are then 
 | **Chemical synapse** | A presynaptic terminal above a postsynaptic cell, with the synaptic cleft between them |
 | **Cardiomyocyte** | A muscle cell with a T-tubule, the sarcoplasmic reticulum and the dyadic cleft between them |
 | **Rod photoreceptor** | An outer and an inner segment, each with its own artwork, joined by the connecting cilium, an open channel: the cell is drawn as two rounded bodies and a narrow channel between them, one membrane round all three |
+| **Neuron** | A sympathetic neuron: its soma and a varicosity, each in its own membrane with a process zone for ER Ca²⁺ release, joined by the axon, an open channel of cytoplasm walled by membrane |
 
 ### Placing Modules {#placing}
 
