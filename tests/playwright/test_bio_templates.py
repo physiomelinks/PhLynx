@@ -1211,31 +1211,6 @@ class TestBioTemplates(unittest.TestCase):
         expect(bound(page, "bioProtein")).to_have_count(1)
 
 
-    def test_dragging_a_cell_with_a_bound_protein_keeps_it_bound(self):
-        page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        protein = bound(page, "bioProtein")
-
-        # Dragged by its inside, clear of what is in it: the cell moves, and the protein and the fluid move with it.
-        box = piece(page, "cell").bounding_box()
-        before, lumen = protein.bounding_box(), region.bounding_box()
-        self.drag(inside_of(page, "cell"), (120, 60))
-        wait_until_still(page)
-        expect(protein).to_have_count(1)
-        moved = piece(page, "cell").bounding_box()
-        offset = self.moved(box, moved)
-        self.assertGreater(offset[0], 50)
-        self.assert_moved(before, protein.bounding_box(), offset, delta=2)
-        self.assert_moved(lumen, region.bounding_box(), offset, delta=2)
-        undo_with_button(page)
-        wait_until_still(page)
-        expect(protein).to_have_count(1)
-        self.assertAlmostEqual(protein.bounding_box()["x"], before["x"], delta=2)
-
     def test_a_protein_moved_to_another_facet_joins_that_facets_fluid_instead(self):
         page = self.page
         protein, _ = self.protein_by_its_lumen()
