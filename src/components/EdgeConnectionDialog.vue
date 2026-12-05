@@ -345,7 +345,6 @@ async function onDialogShow() {
   isFlowReady.value = false
   // Parses the side-cars annotated couplings need; the context updates when they land.
   ensureContext([props.sourceNode, props.targetNode]).catch(() => {})
-  initLocalState()
   await waitUntilStable(canvasEl.value, 400)
   isFlowReady.value = true
   await nextTick()
@@ -713,6 +712,8 @@ watch(
   }
 )
 
+// The local copies are made here, as the dialog opens and before it first renders, so it never shows the last open's
+// state; onDialogShow comes later and leaves them alone.
 watch(
   () => props.modelValue,
   (v) => {
