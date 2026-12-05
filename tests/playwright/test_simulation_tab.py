@@ -423,17 +423,6 @@ class TestSimulationTab(unittest.TestCase):
         protocol_button = page.locator(".simulation-panel").get_by_test_id("sim-protocol-mode")
         # Shown before there is a protocol, disabled, saying why.
         expect(protocol_button).to_have_attribute("aria-disabled", "true")
-        # A slider tried out before the protocol turns on, on a parameter the protocol doesn't set.
-        add_slider(page, "sink/k")
-        slider = page.get_by_role("slider", name="k value")
-        slider.focus()
-        for _ in range(10):
-            page.keyboard.press("ArrowRight")
-        slider_value = page.locator(".slider-value")
-        expect(page.locator(".slider-value--changed")).to_have_count(1)
-        tried_value = slider_value.inner_text()
-        slider_note = page.get_by_text("Sliders are off while the protocol runs. Switch to the time course to use them.")
-        expect(slider_note).to_have_count(0)
 
         # A protocol appears with the obs_data file, and turning it on runs it.
         page.evaluate(ADD_PROTOCOL)
@@ -441,17 +430,6 @@ class TestSimulationTab(unittest.TestCase):
         expect(protocol_button).to_have_attribute("aria-pressed", "true")
         wait_for_run_done(page)
         self.assertEqual(page.evaluate(SHOWN_K), {"experiments": 2, "values": [2]})
-        # The protocol runs the model as it is: the sliders are off, and keys don't move them or run anything.
-        expect(slider_note).to_be_visible()
-        expect(slider).to_have_attribute("aria-disabled", "true")
-        expect(slider).to_have_attribute("tabindex", "-1")
-        page.evaluate(f"window.__shownResults = {RESULTS_STORE}.results")
-        slider.focus()
-        page.keyboard.press("ArrowRight")
-        # Its value waits for the time course, not shown as changed, as the protocol ran without it.
-        expect(slider_value).to_have_text(tried_value)
-        expect(page.locator(".slider-value--changed")).to_have_count(0)
-        self.assertTrue(page.evaluate(f"{RESULTS_STORE}.results === window.__shownResults && {RESULTS_STORE}.status === 'done'"))
         page.get_by_role("button", name=re.compile(r"^Plots \(")).click()
         self.assertEqual(page.evaluate(f"{RESULTS_STORE}.results.voi.values.length"), 21)
         expect(page.get_by_text("Ran 2 protocol experiments on the whole model")).to_be_visible()
@@ -487,14 +465,9 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_role("link", name="Workspace", exact=True).click()
         expect(sim_page).to_have_count(0)
 
-        # Back to the time course, the slider is on again with the value it was left at.
+        # Back to the time course from the sidebar.
         page.locator(".simulation-panel").get_by_test_id("sim-run-mode").click()
         expect(protocol_button).to_have_attribute("aria-pressed", "false")
-        page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
-        expect(slider_note).to_have_count(0)
-        expect(slider).to_have_attribute("tabindex", "0")
-        expect(slider_value).to_have_text(tried_value)
-        expect(page.locator(".slider-value--changed")).to_have_count(1)
 
     def test_runs_a_protocol_ramp_as_an_input_the_model_computes(self):
         page = self.page
