@@ -1,10 +1,6 @@
 // @vitest-environment node
 // The converter's wasm doesn't start under happy-dom, and happy-dom's DOMParser drops the CDATA a
 // CellDL document keeps its Turtle in; so, as in convert.test.js, these run in Node with xmldom.
-import fs from 'node:fs'
-import path from 'node:path'
-
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -18,11 +14,10 @@ import { generateFlattenedModel } from '../../../src/utils/cellml.js'
 import { notify } from '../../../src/utils/notify'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { withHappyDom } from '../helpers/happyDom.js'
+import { celldlFixture, installXmldom } from '../helpers/celldl.js'
 
-globalThis.DOMParser ??= DOMParser
-globalThis.XMLSerializer ??= XMLSerializer
+installXmldom()
 
-const fixture = (name) => fs.readFileSync(path.resolve(__dirname, '../fixtures/celldl', name), 'utf8')
 
 /** The library's state, to check an import added nothing. */
 const librarySnapshot = (store) => ({
@@ -50,7 +45,7 @@ describe('useCelldlImport', () => {
 
   it('adds a diagram as a module, with its source and units', async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
-    const document = fixture('rc.celldl')
+    const document = celldlFixture('rc.celldl')
 
     const [result] = await loadCelldlFiles([{ name: 'my rc.celldl', content: document }])
 
@@ -72,7 +67,7 @@ describe('useCelldlImport', () => {
 
   it('gives typed rows: constants with values, every other variable computed', async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
-    const [{ mathRef }] = await loadCelldlFiles([{ name: 'rc.celldl', content: fixture('rc.celldl') }])
+    const [{ mathRef }] = await loadCelldlFiles([{ name: 'rc.celldl', content: celldlFixture('rc.celldl') }])
 
     const rows = reconcileRows(analyzeMathXml(store.availableMath.get(mathRef)), [], {
       defaults: store.getMathDefaults(mathRef),
@@ -90,7 +85,7 @@ describe('useCelldlImport', () => {
 
   it('gives a module two instances of which flatten and validate', async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
-    const [{ mathRef }] = await loadCelldlFiles([{ name: 'rc.celldl', content: fixture('rc.celldl') }])
+    const [{ mathRef }] = await loadCelldlFiles([{ name: 'rc.celldl', content: celldlFixture('rc.celldl') }])
     const rows = reconcileRows(analyzeMathXml(store.availableMath.get(mathRef)), [], {
       defaults: store.getMathDefaults(mathRef),
     })
@@ -108,8 +103,8 @@ describe('useCelldlImport', () => {
   it('names a second import of a diagram apart from the first', async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
     const results = await loadCelldlFiles([
-      { name: 'rc.celldl', content: fixture('rc.celldl') },
-      { name: 'rc.celldl', content: fixture('rc.celldl') },
+      { name: 'rc.celldl', content: celldlFixture('rc.celldl') },
+      { name: 'rc.celldl', content: celldlFixture('rc.celldl') },
     ])
 
     expect(results.map((result) => result.mathRef)).toEqual(['User_Modules.celldl:rc', 'User_Modules.celldl:rc_1'])
@@ -121,8 +116,8 @@ describe('useCelldlImport', () => {
   it("keeps every diagram's units in User_Modules.celldl's one units entry, and flattens them together", async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
     const [rc, enzyme] = await loadCelldlFiles([
-      { name: 'rc.celldl', content: fixture('rc.celldl') },
-      { name: 'enzyme.celldl', content: fixture('enzyme_canonical.celldl') },
+      { name: 'rc.celldl', content: celldlFixture('rc.celldl') },
+      { name: 'enzyme.celldl', content: celldlFixture('enzyme_canonical.celldl') },
     ])
     expect(rc.ok && enzyme.ok).toBe(true)
 
@@ -146,7 +141,7 @@ describe('useCelldlImport', () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
     const before = librarySnapshot(store)
 
-    const [result] = await loadCelldlFiles([{ name: 'rc.celldl', content: fixture('rc_unbonded.celldl') }])
+    const [result] = await loadCelldlFiles([{ name: 'rc.celldl', content: celldlFixture('rc_unbonded.celldl') }])
 
     expect(result).toEqual({ ok: false, name: 'rc.celldl', mathRef: undefined })
     expect(librarySnapshot(store)).toEqual(before)
@@ -159,7 +154,7 @@ describe('useCelldlImport', () => {
   it("adds nothing for a diagram that converts but doesn't draw its elements, which the editor can't open", async () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
     const before = librarySnapshot(store)
-    const undrawn = fixture('rc.celldl').replace(/<g id="([^"]+)"><rect[^>]*\/><\/g>/g, '<g id="$1"/>').replace('<g id="q_1"/>', '')
+    const undrawn = celldlFixture('rc.celldl').replace(/<g id="([^"]+)"><rect[^>]*\/><\/g>/g, '<g id="$1"/>').replace('<g id="q_1"/>', '')
 
     const [result] = await loadCelldlFiles([{ name: 'rc.celldl', content: undrawn }])
 
@@ -176,13 +171,13 @@ describe('useCelldlImport', () => {
     const { loadCelldlFiles } = useCelldlImport({ confirm })
     const before = librarySnapshot(store)
 
-    const [declined] = await loadCelldlFiles([{ name: 'rc.celldl', content: fixture('rc_sine.celldl') }])
+    const [declined] = await loadCelldlFiles([{ name: 'rc.celldl', content: celldlFixture('rc_sine.celldl') }])
     expect(declined.ok).toBe(false)
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ header: 'CellDL Diagram Warnings', severity: 'warning' }))
     expect(librarySnapshot(store)).toEqual(before)
     expect(notify.error).not.toHaveBeenCalled()
 
-    const [accepted] = await loadCelldlFiles([{ name: 'rc.celldl', content: fixture('rc_sine.celldl') }])
+    const [accepted] = await loadCelldlFiles([{ name: 'rc.celldl', content: celldlFixture('rc_sine.celldl') }])
     expect(accepted).toMatchObject({ ok: true, mathRef: 'User_Modules.celldl:rc' })
   }, 120000)
 })

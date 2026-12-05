@@ -5,7 +5,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import createLibOpenCOR from '@opencor/libopencor'
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -21,18 +20,14 @@ import { generateFlattenedModel, processCellMLData } from '../../../src/utils/ce
 import { BASELINE_SIMULATION_SETTINGS } from '../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { withHappyDom } from '../helpers/happyDom.js'
+import { installXmldom } from '../helpers/celldl.js'
 
 // libOpenCOR gives Node a global Worker, which the library store would start the math worker with; analyse inline.
 // libOpenCOR's node build defines a Worker that can't load the libCellML worker, so its operations run here.
 vi.mock('../../../src/services/libcellml/libcellmlClient', () => import('../helpers/inlineLibcellmlClient.js'))
-vi.mock('../../../src/services/math/mathWorkerClient.js', async () => {
-  const { analyzeMathBatch } = await import('../../../src/services/math/analyzeMath.js')
-  const analyzeBatchInBackground = async (items) => analyzeMathBatch(items)
-  return { analyzeBatchInBackground, analyzeInBackground: async (xml) => (await analyzeBatchInBackground([{ key: '', xml }]))[0]?.analysis ?? null }
-})
+vi.mock('../../../src/services/math/mathWorkerClient.js', () => import('../helpers/inlineMathWorkerClient.js'))
 
-globalThis.DOMParser ??= DOMParser
-globalThis.XMLSerializer ??= XMLSerializer
+installXmldom()
 
 const ENZYME = fs.readFileSync(path.resolve(__dirname, '../../resources/celldl/enzyme.celldl'), 'utf8')
 const SETTINGS = { ...BASELINE_SIMULATION_SETTINGS, endingPoint: 4, pointInterval: 1 }

@@ -5,7 +5,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { CellMLTextGenerator } from 'cellml-text-editor'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -21,12 +20,11 @@ import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 import { withHappyDom } from '../../helpers/happyDom.js'
+import { celldlFixture, installXmldom } from '../../helpers/celldl.js'
 
-globalThis.DOMParser ??= DOMParser
-globalThis.XMLSerializer ??= XMLSerializer
+installXmldom()
 
-const fixture = (name) => fs.readFileSync(path.resolve(__dirname, '../../fixtures/celldl', name), 'utf8')
-const RC = fixture('rc.celldl')
+const RC = celldlFixture('rc.celldl')
 const ONE_REACTION = fs.readFileSync(path.resolve(__dirname, '../../../resources/celldl/one_reaction.celldl'), 'utf8')
 const DOCUMENT_URI = mintDocumentUri('rc.cellml:rc')
 
@@ -82,7 +80,7 @@ describe('convertCelldl', () => {
   }, 120000)
 
   it('passes warnings with its CellML', async () => {
-    const result = await convertCelldl(fixture('rc_sine.celldl'), { documentUri: DOCUMENT_URI, componentName: 'rc' })
+    const result = await convertCelldl(celldlFixture('rc_sine.celldl'), { documentUri: DOCUMENT_URI, componentName: 'rc' })
 
     expect(result.ok).toBe(true)
     expect(result.components).toHaveLength(1)
@@ -90,7 +88,7 @@ describe('convertCelldl', () => {
   }, 120000)
 
   it("blocks a diagram that doesn't convert, naming the element at fault", async () => {
-    const result = await convertCelldl(fixture('rc_unbonded.celldl'), { documentUri: DOCUMENT_URI, componentName: 'rc' })
+    const result = await convertCelldl(celldlFixture('rc_unbonded.celldl'), { documentUri: DOCUMENT_URI, componentName: 'rc' })
 
     expect(result).toMatchObject({ ok: false, components: null, unitsModel: null })
     expect(result.errors).toEqual([expect.objectContaining({ severity: 'error', stage: 'model', elementId: 'V_C.L' })])
