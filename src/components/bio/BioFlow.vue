@@ -1155,7 +1155,7 @@ onBeforeUnmount(clearSpeciesFocus)
 function speciesMenu() {
   const scopeItem = (label, scope) => ({
     label,
-    icon: viewMode.speciesScope === scope ? 'pi pi-check' : 'pi pi-fw',
+    icon: checkIcon(viewMode.speciesScope === scope),
     command: () => setSpeciesScope(scope),
   })
   return [
@@ -1166,6 +1166,8 @@ function speciesMenu() {
 }
 
 // ── Menus ──────────────────────────────────────────────────────────────
+/** A menu item's icon for a choice: ticked where it is the one made, else a blank as wide, so the labels line up. */
+const checkIcon = (on) => (on ? 'pi pi-check' : 'pi pi-fw')
 const contextMenu = ref(null)
 const menuItems = ref([])
 /** Whether the view's menu is open, so Delete and Backspace leave the selection alone. */
@@ -1394,14 +1396,13 @@ function skinMenu(id) {
   const isArea = context.family === 'area' || context.family === 'image'
   // How it fills, kept while the skin it is drawn with is the one chosen.
   const current = isArea && drawn ? pieceSkinFor(piece, drawn.id) : null
-  const mark = (isOn) => (isOn ? 'pi pi-check' : 'pi')
   return [
     ...(allowsNoSkin(context.target)
-      ? [{ label: 'None', icon: mark(!drawn), command: () => setSkin(id, { ref: NO_SKIN }) }]
+      ? [{ label: 'None', icon: checkIcon(!drawn), command: () => setSkin(id, { ref: NO_SKIN }) }]
       : []),
     ...skinsFor(context, piece.skin).map((skin) => ({
       label: skin.name,
-      icon: mark(drawn?.id === skin.id),
+      icon: checkIcon(drawn?.id === skin.id),
       command: () => setSkin(id, pieceSkinFor(piece, skin.id)),
     })),
     ...(isArea ? [{ separator: true }] : []),
@@ -1412,7 +1413,7 @@ function skinMenu(id) {
             icon: 'pi pi-arrows-alt',
             items: SKIN_MODES.map((mode) => ({
               label: { contain: 'Fit Inside', cover: 'Cover', stretch: 'Stretch' }[mode],
-              icon: mark((current.mode ?? SKIN_MODES[0]) === mode),
+              icon: checkIcon((current.mode ?? SKIN_MODES[0]) === mode),
               command: () => setSkin(id, { ...current, mode }),
             })),
           },
@@ -1421,7 +1422,7 @@ function skinMenu(id) {
             icon: 'pi pi-circle',
             items: OPACITIES.map((opacity) => ({
               label: `${opacity * 100}%`,
-              icon: mark((current.opacity ?? 1) === opacity),
+              icon: checkIcon((current.opacity ?? 1) === opacity),
               command: () => setSkin(id, { ...current, opacity }),
             })),
           },
@@ -1484,7 +1485,7 @@ function toneMenu(piece) {
   return TONES.map((tone) => ({
     label: toneLabel(tone),
     tone,
-    icon: piece.tone === tone ? 'pi pi-check' : 'pi',
+    icon: checkIcon(piece.tone === tone),
     command: () => tonePieces([piece], tone),
   }))
 }
@@ -2095,7 +2096,7 @@ function imageMenu(piece) {
       icon: 'pi pi-sun',
       items: OPACITIES.map((each) => ({
         label: `${Math.round(each * 100)}%`,
-        icon: each === opacity ? 'pi pi-check' : undefined,
+        icon: checkIcon(each === opacity),
         command: () => keepEdit(setImageOpacity(piecesStore.pieces, piece.id, each), 'bio-pieces-image-edit'),
       })),
     },
@@ -2548,7 +2549,7 @@ function moduleSkinMenu(nodeId, role) {
   const context = role.skinContext
   const item = (skin) => ({
     label: skin.name,
-    icon: role.skin === skin.id ? 'pi pi-check' : undefined,
+    icon: checkIcon(role.skin === skin.id),
     command: () => chooseSkin([nodeId], skin.id),
   })
   return [
@@ -2556,7 +2557,7 @@ function moduleSkinMenu(nodeId, role) {
       ? [
           {
             label: 'None',
-            icon: role.skin ? undefined : 'pi pi-check',
+            icon: checkIcon(!role.skin),
             command: () => chooseSkin([nodeId], NO_SKIN),
           },
           { separator: true },
