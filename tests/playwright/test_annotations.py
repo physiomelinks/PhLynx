@@ -430,15 +430,79 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(page.locator("[data-testid=bio-species-token]")).to_have_count(2)
         expect(page.locator(f'[data-testid=bio-species-path][data-protein]')).to_have_count(2)
 
-    def test_the_species_menu_hides_a_species_with_its_paths_and_still_lists_it(self):
+    def test_species_mode_plays_a_run_tints_by_concentration_and_hides_a_species_from_its_menu(self):
         page = self.page
         open_toys_on_template(page, "Epithelial cell")
         place_toys(page)
         place_cell_pool(page)
         import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
-        spare = (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2)
-        self.show_species("Coupled Species", spare)
+        self.show_species("Coupled Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
+
+        # Playback, once there is a run.
+        bar = page.locator("[data-testid=bio-species-playback]")
+        expect(bar).to_have_count(0)
+
+        # A run in which each porter's flow into the cell falls from 1 through nothing to -1.
+        page.evaluate(RUN_WITH_FALLING_FLOWS, [n["id"] for n in read_flow(page)["nodes"]])
+        expect(bar).to_be_visible()
+        readout = page.locator("[data-testid=bio-species-voi]")
+        expect(readout).to_have_text("t = 10 s")
+        apical = page.locator("[data-testid=bio-species-path]").first
+        expect(apical).to_have_attribute("data-direction", "out")
+
+        scrubber = page.locator("[data-testid=bio-species-scrubber]")
+        scrubber.fill("0")
+        expect(readout).to_have_text("t = 0 s")
+        expect(apical).to_have_attribute("data-direction", "in")
+        scrubber.fill("5")
+        expect(readout).to_have_text("t = 5 s")
+        expect(apical).to_have_attribute("data-direction", "")
+
+        # Played, the cursor moves on by itself; the way back shows the end of the run again.
+        scrubber.fill("0")
+        page.locator("[data-testid=bio-species-play]").click()
+        expect(readout).not_to_have_text("t = 0 s")
+        page.locator("[data-testid=bio-species-play]").click()
+        page.locator("[data-testid=bio-species-playback-reset]").click()
+        expect(readout).to_have_text("t = 10 s")
+
+        # The tint of a focused species, by another run's concentrations.
+        page.evaluate(RUN_WITH_RISING_CONCENTRATIONS, [n["id"] for n in read_flow(page)["nodes"]])
+        regions = page.locator("[data-testid=bio-region][data-tint]")
+        cell_tint = page.locator("[data-testid=bio-concentration-tint]")
+        expect(regions).to_have_count(0)
+        # Each compartment's own colour, under any tint.
+        bases = lambda: set(
+            page.locator("[data-testid=bio-region]").evaluate_all(
+                "(els) => els.map((el) => getComputedStyle(el).backgroundColor)"
+            )
+        )
+        self.assertGreater(len(bases()), 1)
+
+        # Every compartment holding the species is tinted, the one holding most fully, over one neutral colour.
+        page.locator("[data-testid=bio-species-token]").first.click()
+        expect(regions).to_have_count(2)
+        expect(cell_tint).to_have_count(1)
+        self.assertEqual(len(bases()), 1)
+        tints = lambda: sorted(float(t) for t in regions.evaluate_all("(els) => els.map((el) => el.dataset.tint)"))
+        before = tints()
+        self.assertTrue(all(0 < t <= 1 for t in before), before)
+
+        # Scrubbed back to the start, each holds a tenth as much, and is tinted a tenth as strongly.
+        page.locator("[data-testid=bio-species-scrubber]").fill("0")
+        expect(page.locator("[data-testid=bio-species-voi]")).to_have_text("t = 0 s")
+        for now, then in zip(tints(), before):
+            self.assertAlmostEqual(now, then / 10, places=3)
+
+        # Clicking off the species clears the tint, once nothing covers the spot.
+        page.locator(f"{BIO} .vue-flow__pane").click(position={"x": pane["width"] - 80, "y": 80})
+        expect(page.locator(".bio-species-token--focused")).to_have_count(0)
+        expect(regions).to_have_count(0)
+        expect(cell_tint).to_have_count(0)
+        self.assertGreater(len(bases()), 1)
+
+        # The species menu.
         tokens = page.locator("[data-testid=bio-species-token]")
         paths = page.locator("[data-testid=bio-species-path]")
         expect(tokens).to_have_count(3)
@@ -488,83 +552,6 @@ class TestAnnotationCoupling(unittest.TestCase):
         exchange = paths.and_(page.locator(f'[data-protein="{card.get_attribute("data-id")}"]'))
         expect(exchange).to_have_count(1)
         expect(exchange.locator(".bio-species-leg")).to_have_count(1)
-
-    def test_species_mode_scrubs_and_plays_a_run_s_flows(self):
-        page = self.page
-        open_toys_on_template(page, "Epithelial cell")
-        place_toys(page)
-        place_cell_pool(page)
-        import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
-        pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
-        self.show_species("Coupled Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
-        bar = page.locator("[data-testid=bio-species-playback]")
-        expect(bar).to_have_count(0)
-
-        # A run in which each porter's flow into the cell falls from 1 through nothing to -1.
-        page.evaluate(RUN_WITH_FALLING_FLOWS, [n["id"] for n in read_flow(page)["nodes"]])
-        expect(bar).to_be_visible()
-        readout = page.locator("[data-testid=bio-species-voi]")
-        expect(readout).to_have_text("t = 10 s")
-        apical = page.locator("[data-testid=bio-species-path]").first
-        expect(apical).to_have_attribute("data-direction", "out")
-
-        scrubber = page.locator("[data-testid=bio-species-scrubber]")
-        scrubber.fill("0")
-        expect(readout).to_have_text("t = 0 s")
-        expect(apical).to_have_attribute("data-direction", "in")
-        scrubber.fill("5")
-        expect(readout).to_have_text("t = 5 s")
-        expect(apical).to_have_attribute("data-direction", "")
-
-        # Played, the cursor moves on by itself; the way back shows the end of the run again.
-        scrubber.fill("0")
-        page.locator("[data-testid=bio-species-play]").click()
-        expect(readout).not_to_have_text("t = 0 s")
-        page.locator("[data-testid=bio-species-play]").click()
-        page.locator("[data-testid=bio-species-playback-reset]").click()
-        expect(readout).to_have_text("t = 10 s")
-
-    def test_focusing_a_species_tints_its_compartments_by_its_concentration(self):
-        page = self.page
-        open_toys_on_template(page, "Epithelial cell")
-        place_toys(page)
-        place_cell_pool(page)
-        import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
-        pane = page.locator(f"{BIO} .vue-flow__pane").bounding_box()
-        self.show_species("Coupled Species", (pane["x"] + pane["width"] - 40, pane["y"] + pane["height"] / 2))
-        page.evaluate(RUN_WITH_RISING_CONCENTRATIONS, [n["id"] for n in read_flow(page)["nodes"]])
-        regions = page.locator("[data-testid=bio-region][data-tint]")
-        cell_tint = page.locator("[data-testid=bio-concentration-tint]")
-        expect(regions).to_have_count(0)
-        # Each compartment's own colour, under any tint.
-        bases = lambda: set(
-            page.locator("[data-testid=bio-region]").evaluate_all(
-                "(els) => els.map((el) => getComputedStyle(el).backgroundColor)"
-            )
-        )
-        self.assertGreater(len(bases()), 1)
-
-        # Every compartment holding the species is tinted, the one holding most fully, over one neutral colour.
-        page.locator("[data-testid=bio-species-token]").first.click()
-        expect(regions).to_have_count(2)
-        expect(cell_tint).to_have_count(1)
-        self.assertEqual(len(bases()), 1)
-        tints = lambda: sorted(float(t) for t in regions.evaluate_all("(els) => els.map((el) => el.dataset.tint)"))
-        before = tints()
-        self.assertTrue(all(0 < t <= 1 for t in before), before)
-
-        # Scrubbed back to the start, each holds a tenth as much, and is tinted a tenth as strongly.
-        page.locator("[data-testid=bio-species-scrubber]").fill("0")
-        expect(page.locator("[data-testid=bio-species-voi]")).to_have_text("t = 0 s")
-        for now, then in zip(tints(), before):
-            self.assertAlmostEqual(now, then / 10, places=3)
-
-        # Clicking off the species clears the tint, once nothing covers the spot.
-        page.locator(f"{BIO} .vue-flow__pane").click(position={"x": pane["width"] - 80, "y": 80})
-        expect(page.locator(".bio-species-token--focused")).to_have_count(0)
-        expect(regions).to_have_count(0)
-        expect(cell_tint).to_have_count(0)
-        self.assertGreater(len(bases()), 1)
 
     def test_species_with_fluxes_hides_tokens_with_no_path_but_keeps_the_focused_one(self):
         page = self.page
