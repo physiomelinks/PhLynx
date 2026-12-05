@@ -44,10 +44,20 @@ import { nodeOn, valid } from '../../../helpers/pieces.js'
  * Updated on purpose on 2026-12-01, additions only: a cleft between a fold's wall and an organelle's side gets grips at
  * the ends of its stretch of that side (grip:from, grip:to), to set how much of the wall faces it (cardiomyocyte only:
  * grip:from:cleft and grip:to:cleft, at the SR's right side's ends, across the cleft's middle). Nothing else moves.
+ *
+ * Trimmed on purpose on 2026-12-06: it pins `rects` and where each place is (its `kind` and `rect`, or a grip's or
+ * protein's `x` and `y`) and no more. What else a place says (labels, skins, hints, folds, necks, drag modes) is
+ * asserted in layout.test.js and the tests beside it.
  */
+/** Where a place is drawn, and as what. */
+const whereOf = ({ kind, rect, x, y }) => ({ kind, ...(rect ? { rect } : x !== undefined && { x, y }) })
+
 const drawn = (pieces, options) => {
   const { rects, places } = layoutPieces(pieces, options)
-  return { rects: Object.fromEntries([...rects].sort()), places: Object.fromEntries([...places].sort()) }
+  return {
+    rects: Object.fromEntries([...rects].sort()),
+    places: Object.fromEntries([...places].sort().map(([key, place]) => [key, whereOf(place)])),
+  }
 }
 
 const cell = (extra = [], membrane = {}) => [
