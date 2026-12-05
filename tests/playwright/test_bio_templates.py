@@ -1120,32 +1120,6 @@ class TestBioTemplates(unittest.TestCase):
         """A screen point on the epithelial cell's inside, clear of its slots, its process zone and its name."""
         return inside_of(self.page, "cell")
 
-    def test_drop_on_a_cells_inside_then_on_its_membrane_replaces_their_modules(self):
-        page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        active = page.locator(".bio-site-prompt--active")
-        cell = piece(page, "cell")
-        inside = cell.get_attribute("data-id")
-
-        # On the cell's inside, not a process card: its new, empty module replaced, unasked.
-        self.drag_over(0, self.cell_inside())
-        expect(active).to_have_class(has_class("bio-site-prompt--cell"))
-        self.drop_module(0, self.cell_inside())
-        expect(page.locator(f'{BIO_NODE}[data-id="{inside}"]')).to_have_count(0)
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioCard")).to_have_count(0)
-
-        # Just inside the outline, between the apical slot and the corner: the cell's membrane.
-        wall = bound(page, "bioMembrane").get_attribute("data-id")
-        box = bound(page, "bioCell").bounding_box()
-        band = (box["x"] + box["width"] * 0.2, box["y"] + 4)
-        self.drag_over(1, band)
-        expect(active).to_have_class(has_class("bio-site-prompt--membrane"))
-        self.drop_module(1, band)
-        expect(page.locator(f'{BIO_NODE}[data-id="{wall}"]')).to_have_count(0)
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        expect(bound(page, "bioCell")).to_have_count(1)
-
     def apical_prompts(self, y):
         """The slot prompts on the row at screen height y, left to right: (centre, is spare, has a plus)."""
         prompts = self.page.evaluate("""() => [...document.querySelectorAll('.bio-slot-prompt')].map((g) => {
@@ -1836,6 +1810,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(label).to_contain_text("(membrane)")
         self.drop_module(1, band)
         expect(bound(page, "bioMembrane")).not_to_have_attribute("data-id", wall)
+        # Replaced, unasked: the new, empty module is gone, and the cell keeps its one membrane.
+        expect(page.locator(f'{BIO_NODE}[data-id="{wall}"]')).to_have_count(0)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
         # Another dropped there would replace it.
         self.drag_over(0, band)
         expect(active).to_have_class(has_class("bio-site-prompt--membrane"))
@@ -1849,6 +1826,8 @@ class TestBioTemplates(unittest.TestCase):
         expect(label).to_contain_text("(intracellular space)")
         self.drop_module(0, inside)
         expect(cell).not_to_have_attribute("data-id", inside_module)
+        expect(page.locator(f'{BIO_NODE}[data-id="{inside_module}"]')).to_have_count(0)
+        expect(bound(page, "bioCell")).to_have_count(1)
         expect(bound(page, "bioCard")).to_have_count(0)
         # Each drop is one step, which puts back the new, empty module it replaced.
         undo_with_button(page)
