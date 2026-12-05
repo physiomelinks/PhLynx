@@ -286,8 +286,7 @@ def protocol_results(page):
 
 def connections_dialog(page):
     open_workspace(page)
-    # From the edge's own menu, on the line itself (the middle of a bent edge's box can be off it). A double-click there
-    # would land its second click on the route handle the first click brings up.
+    # Double-clicked as the quick start says, on the line itself: the middle of a bent edge's box can be off it.
     middle = page.locator(".vue-flow__edge-path").first.evaluate(
         """(path) => {
             const point = path.getPointAtLength(path.getTotalLength() / 2)
@@ -295,8 +294,7 @@ def connections_dialog(page):
             return [screen.x, screen.y]
         }"""
     )
-    page.mouse.click(*middle, button="right")
-    page.locator(".context-menu__item", has_text="Edit Couplings").click()
+    page.mouse.dblclick(*middle)
     dialog = page.get_by_test_id("edge-connection-dialog")
     expect(dialog).to_be_visible()
     # Its ports are laid out once the dialog has read the instances.
