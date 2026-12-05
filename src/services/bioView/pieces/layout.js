@@ -1416,43 +1416,11 @@ function wantRoom({ byId, rects, wants }, compartment, rect, reach, need) {
 }
 
 /**
- * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
- * `grown` says.
- *
- * @param {ReadonlyArray<Object>} pieces
- * @param {Object} [options] - As layoutPieces takes.
- * @param {{depths: Map<string, number>, floors: Map<string, {width: number, height: number}>, outsets: Map<string,
- *   {top: number, right: number, bottom: number, left: number}>, gaps: Map<string, number>, folds: Map<string,
- *   number>}} grown - depths: by docked
- *   compartment, how far it reaches at least; floors: by membrane, how big it is at least; outsets: by membrane
- *   standing in a compartment, how far what is docked out from it reaches past each of its sides; gaps: by compartment
- *   drawn as the gap between two that face each other, how far apart they are at least, as it is drawn across; folds:
- *   by fold, how deep it is at least.
- * @returns {{rects: Map, wants: {depths: Map, floors: Map}|null, scene: Object}} wants: what `grown` would need to
- *   say for every docked compartment to fit what stands in it; null where they all do. scene: what placesOf emits
- *   the places and sites from.
+ * Notes how far what is docked out from membranes standing in a compartment reaches past them, where the
+ * compartment must be big enough to hold it: each such membrane is laid out again that much further in, and counted
+ * that much bigger.
  */
-function layoutOnce(pieces, options, grown) {
-  const ctx = createLayoutContext(pieces, options, grown)
-  const { nodes, widthOf, topology, occupants, byId, shown, membranes, bulks, standing, shapeOf } = ctx
-  const { rects, cutouts, lumens, clips, bodies, wants, windows } = ctx
-
-  // ── 1. Sizes, from the inside out ─────────────────────────────────────
-  arrange(ctx, null, 0)
-
-  // ── 2. Places, from the outside in ────────────────────────────────────
-  placeIn(ctx, null, { x: 0, y: 0 })
-  // Images on the canvas, each where its frame says: under what overlaps it, neither pushing nor pushed.
-  for (const image of ofKind(pieces, 'image')) rects.set(image.id, { ...image.frame })
-
-  // Docked compartments, drawn from their docks: inside ones in from the stretches they are docked to, outside ones
-  // out from them.
-  // One docked to a membrane that stands in another docked compartment waits for that one to be placed.
-  let pending = ofKind(pieces, 'compartment').filter(isDocked)
-  for (let pass = 0; pending.length && pass < 4; pass++)
-    pending = pending.filter((compartment) => !placeDocked(ctx, compartment))
-  // What is docked out from membranes standing in a compartment reaches past them, where the compartment must be big
-  // enough to hold it: each such membrane is laid out again that much further in, and counted that much bigger.
+function wantOutsets({ pieces, byId, rects, grown, wants }) {
   for (const compartment of ofKind(pieces, 'compartment').filter(isDocked)) {
     const rect = rects.get(compartment.id)
     const hosts = compartment.docks.map((dock) => byId.get(dock.on))
@@ -1472,79 +1440,120 @@ function layoutOnce(pieces, options, grown) {
       if (Object.keys(outset).some((side) => outset[side] > settled[side])) wants.outsets.set(host.id, outset)
     }
   }
+}
 
-  /**
-   * Notes where the proteins on each membrane span, and fold, that face a compartment drawn as the gap between two
-   * (see foldGap, sideGap) stand: within the stretch of their side, or of the fold's wall, that the gap covers, clear
-   * of its ends by GAP_SLOT_INSET, as those along a whole side are of its corners. The proteins on a fold go down the
-   * wall it lies along alone. Where that stretch is too short for them and the gap stops at the fold's end, the fold
-   * dips in deeper, as far as a fold may; else they are centred on it and run past its ends evenly. A compartment drawn whole, where the two
-   * don't face each other, has none: its proteins stand along their side as any do.
-   *
-   * @param {Object} compartment
-   */
-  function gapWindows(compartment) {
-    if (dockShapeOf(compartment, byId) !== 'gap') return
-    const gap = foldGap(ctx, compartment) ?? sideGap(ctx, compartment)
-    if (!gap) return
-    const sided = compartment.docks.find((dock) => dock.side)
-    const across = isAcross(sided.side)
-    const [low, high] = across ? [gap.x, rightOf(gap)] : [gap.y, bottomOf(gap)]
-    let short = 0
-    const note = (membraneId, facet, window) => {
-      windows.set(membraneId, new Map(windows.get(membraneId)).set(facet.id, window))
-      // How long the row of its proteins is, centre to centre, past the stretch it has.
-      const members = occupants.get(facetPath(membraneId, facet)) ?? []
-      const widths = across && !facet.fold ? members.map(widthOf) : null
-      const row = members
-        .slice(1)
-        .reduce((total, id, i) => total + (widths ? pitchBetween(widths[i], widths[i + 1]) : SLOT_PITCH), 0)
-      if (members.length) short = Math.max(short, row - (window.window[1] - window.window[0]))
-    }
-    for (const dock of compartment.docks) {
-      const target = byId.get(dock.on)
-      if (target?.kind === 'fold') {
-        const found = pocketOf(ctx, target)
-        if (!found) continue
-        const { rect, pocket } = found
-        // How far in from the fold's mouth a point along its wall is.
-        const inward = (value) => inwardFrom(rect, pocket.edge, { x: value, y: value })
-        const [a, b] = [inward(low), inward(high)].sort((p, q) => p - q)
-        // The wall the gap lies along: the one nearer the side's start where the side it is docked out from faces on.
-        const facing = sided.side === 'right' || sided.side === 'bottom' ? 'low' : 'high'
-        const facet = shapeOf.get(target.membrane).facets.find((each) => each.id === target.id)
-        note(target.membrane, facet, { window: [a + GAP_SLOT_INSET, b - GAP_SLOT_INSET], facing })
-        continue
-      }
-      const rect = target?.kind === 'membrane' && rects.get(dock.on)
-      if (!rect) continue
-      const start = across ? rect.x : rect.y
-      for (const facet of shapeOf.get(dock.on).facets.filter((each) => each.edge === dock.side)) {
-        const path = spanPath(dock.on, facet.id)
-        const faces =
-          dock.face === 'outside'
-            ? topology.outsideOf(path).includes(compartment.id)
-            : topology.insideOf(path) === compartment.id
-        if (faces) note(dock.on, facet, { window: [low - start + GAP_SLOT_INSET, high - start - GAP_SLOT_INSET] })
-      }
-    }
-    // No deeper than a fold may be.
-    const onFold = compartment.docks.find((dock) => byId.get(dock.on)?.kind === 'fold')
-    const depth = onFold && pocketOf(ctx, byId.get(onFold.on))?.pocket.depth
-    if (depth) short = Math.min(short, LIMITS.fold.max - depth)
-    if (short >= 0.5) deepenFold(ctx, compartment, gap, short)
+/**
+ * Notes where the proteins on each membrane span, and fold, that face a compartment drawn as the gap between two
+ * (see foldGap, sideGap) stand: within the stretch of their side, or of the fold's wall, that the gap covers, clear
+ * of its ends by GAP_SLOT_INSET, as those along a whole side are of its corners. The proteins on a fold go down the
+ * wall it lies along alone. Where that stretch is too short for them and the gap stops at the fold's end, the fold
+ * dips in deeper, as far as a fold may; else they are centred on it and run past its ends evenly. A compartment drawn whole, where the two
+ * don't face each other, has none: its proteins stand along their side as any do.
+ *
+ * @param {Object} compartment
+ */
+function gapWindows(ctx, compartment) {
+  const { byId, rects, windows, occupants, widthOf, shapeOf, topology } = ctx
+  if (dockShapeOf(compartment, byId) !== 'gap') return
+  const gap = foldGap(ctx, compartment) ?? sideGap(ctx, compartment)
+  if (!gap) return
+  const sided = compartment.docks.find((dock) => dock.side)
+  const across = isAcross(sided.side)
+  const [low, high] = across ? [gap.x, rightOf(gap)] : [gap.y, bottomOf(gap)]
+  let short = 0
+  const note = (membraneId, facet, window) => {
+    windows.set(membraneId, new Map(windows.get(membraneId)).set(facet.id, window))
+    // How long the row of its proteins is, centre to centre, past the stretch it has.
+    const members = occupants.get(facetPath(membraneId, facet)) ?? []
+    const widths = across && !facet.fold ? members.map(widthOf) : null
+    const row = members
+      .slice(1)
+      .reduce((total, id, i) => total + (widths ? pitchBetween(widths[i], widths[i + 1]) : SLOT_PITCH), 0)
+    if (members.length) short = Math.max(short, row - (window.window[1] - window.window[0]))
   }
-  for (const compartment of ofKind(pieces, 'compartment').filter(isDocked)) gapWindows(compartment)
-  /** A membrane's shape as it is drawn: its spans and folds facing a gap with where their proteins stand. */
-  const windowedShape = (membraneId) => {
-    const shape = shapeOf.get(membraneId)
-    const own = windows.get(membraneId)
-    if (!own) return shape
-    const facets = shape.facets.map((facet) =>
-      own.has(facet.id) ? Object.freeze({ ...facet, ...own.get(facet.id) }) : facet,
-    )
-    return Object.freeze({ ...shape, facets: Object.freeze(facets) })
+  for (const dock of compartment.docks) {
+    const target = byId.get(dock.on)
+    if (target?.kind === 'fold') {
+      const found = pocketOf(ctx, target)
+      if (!found) continue
+      const { rect, pocket } = found
+      // How far in from the fold's mouth a point along its wall is.
+      const inward = (value) => inwardFrom(rect, pocket.edge, { x: value, y: value })
+      const [a, b] = [inward(low), inward(high)].sort((p, q) => p - q)
+      // The wall the gap lies along: the one nearer the side's start where the side it is docked out from faces on.
+      const facing = sided.side === 'right' || sided.side === 'bottom' ? 'low' : 'high'
+      const facet = shapeOf.get(target.membrane).facets.find((each) => each.id === target.id)
+      note(target.membrane, facet, { window: [a + GAP_SLOT_INSET, b - GAP_SLOT_INSET], facing })
+      continue
+    }
+    const rect = target?.kind === 'membrane' && rects.get(dock.on)
+    if (!rect) continue
+    const start = across ? rect.x : rect.y
+    for (const facet of shapeOf.get(dock.on).facets.filter((each) => each.edge === dock.side)) {
+      const path = spanPath(dock.on, facet.id)
+      const faces =
+        dock.face === 'outside'
+          ? topology.outsideOf(path).includes(compartment.id)
+          : topology.insideOf(path) === compartment.id
+      if (faces) note(dock.on, facet, { window: [low - start + GAP_SLOT_INSET, high - start - GAP_SLOT_INSET] })
+    }
   }
+  // No deeper than a fold may be.
+  const onFold = compartment.docks.find((dock) => byId.get(dock.on)?.kind === 'fold')
+  const depth = onFold && pocketOf(ctx, byId.get(onFold.on))?.pocket.depth
+  if (depth) short = Math.min(short, LIMITS.fold.max - depth)
+  if (short >= 0.5) deepenFold(ctx, compartment, gap, short)
+}
+
+/** A membrane's shape as it is drawn: its spans and folds facing a gap with where their proteins stand. */
+const windowedShape = ({ shapeOf, windows }, membraneId) => {
+  const shape = shapeOf.get(membraneId)
+  const own = windows.get(membraneId)
+  if (!own) return shape
+  const facets = shape.facets.map((facet) =>
+    own.has(facet.id) ? Object.freeze({ ...facet, ...own.get(facet.id) }) : facet,
+  )
+  return Object.freeze({ ...shape, facets: Object.freeze(facets) })
+}
+
+/**
+ * Lays the pieces out once (see layoutPieces), with docked compartments as deep and membranes at least as big as
+ * `grown` says.
+ *
+ * @param {ReadonlyArray<Object>} pieces
+ * @param {Object} [options] - As layoutPieces takes.
+ * @param {{depths: Map<string, number>, floors: Map<string, {width: number, height: number}>, outsets: Map<string,
+ *   {top: number, right: number, bottom: number, left: number}>, gaps: Map<string, number>, folds: Map<string,
+ *   number>}} grown - depths: by docked
+ *   compartment, how far it reaches at least; floors: by membrane, how big it is at least; outsets: by membrane
+ *   standing in a compartment, how far what is docked out from it reaches past each of its sides; gaps: by compartment
+ *   drawn as the gap between two that face each other, how far apart they are at least, as it is drawn across; folds:
+ *   by fold, how deep it is at least.
+ * @returns {{rects: Map, wants: {depths: Map, floors: Map}|null, scene: Object}} wants: what `grown` would need to
+ *   say for every docked compartment to fit what stands in it; null where they all do. scene: what placesOf emits
+ *   the places and sites from.
+ */
+function layoutOnce(pieces, options, grown) {
+  const ctx = createLayoutContext(pieces, options, grown)
+  const { nodes, widthOf, topology, occupants, byId, shown, membranes, bulks, standing, shapeOf } = ctx
+  const { rects, cutouts, lumens, clips, bodies, wants } = ctx
+
+  // ── 1. Sizes, from the inside out ─────────────────────────────────────
+  arrange(ctx, null, 0)
+
+  // ── 2. Places, from the outside in ────────────────────────────────────
+  placeIn(ctx, null, { x: 0, y: 0 })
+  // Images on the canvas, each where its frame says: under what overlaps it, neither pushing nor pushed.
+  for (const image of ofKind(pieces, 'image')) rects.set(image.id, { ...image.frame })
+
+  // Docked compartments, drawn from their docks: inside ones in from the stretches they are docked to, outside ones
+  // out from them.
+  // One docked to a membrane that stands in another docked compartment waits for that one to be placed.
+  let pending = ofKind(pieces, 'compartment').filter(isDocked)
+  for (let pass = 0; pending.length && pass < 4; pass++)
+    pending = pending.filter((compartment) => !placeDocked(ctx, compartment))
+  wantOutsets(ctx)
+  for (const compartment of ofKind(pieces, 'compartment').filter(isDocked)) gapWindows(ctx, compartment)
 
   const isWanting = wants.depths.size || wants.floors.size || wants.outsets.size || wants.gaps.size || wants.folds.size
   return {
@@ -1575,7 +1584,7 @@ function layoutOnce(pieces, options, grown) {
       bodies,
       foldGap: (compartment) => foldGap(ctx, compartment),
       sideGap: (compartment) => sideGap(ctx, compartment),
-      windowedShape,
+      windowedShape: (membraneId) => windowedShape(ctx, membraneId),
     },
   }
 }
