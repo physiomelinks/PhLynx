@@ -196,7 +196,8 @@ CARRY_WORKSPACE_STATES = """async () => {
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
   const scope = resolveScope(null, nodes.value, edges.value, [])
   // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
-  const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { generateFlattenedModel } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   await loadLibCellML()
   const inputs = scopedModelInputs(scope, useLibraryStore())
   const cellml = await generateFlattenedModel(inputs.nodes, inputs.edges, useLibraryStore(), inputs.inspectionModules, inputs.options).text()
@@ -267,7 +268,7 @@ RUN_SHORT_PULSE = """async () => {
 # A ramp of k from 0 to 1 over 2 s, written into the model as a driver: x = exp(-t^2 / 4).
 RUN_RAMP = """async () => {
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
-  const { loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   const { readProtocolInfo, validateProtocolInfo } = await import('/node_modules/@physiomelinks/protocol-kit/dist/index.js')
   const { compileProtocolPlan } = await importAppModule('/src/services/protocol/libopencorEngine/protocolPlan.js')
   const { planDrivers, findShortestFeature } = await importAppModule('/src/services/protocol/libopencorEngine/protocolDrivers.js')

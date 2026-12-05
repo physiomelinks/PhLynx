@@ -27,7 +27,7 @@ PARITY = os.path.join(RESOURCE_PATH, "protocols", "parity")
 RUN_CASE = """async () => {
   const spec = __CASE__
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
-  const { loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   const { readProtocolInfo, validateProtocolInfo } = await import('/node_modules/@physiomelinks/protocol-kit/dist/index.js')
   const { planDrivers } = await importAppModule('/src/services/protocol/libopencorEngine/protocolDrivers.js')
   const { addProtocolDrivers } = await importAppModule('/src/services/simulation/protocolDriverModel.js')

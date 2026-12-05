@@ -83,7 +83,8 @@ MAP_WORKSPACE_RESULTS = """async () => {
   const { buildVariableMapping } = await importAppModule('/src/services/simulation/variableMapping.js')
   const { variableKey } = await importAppModule('/src/utils/variableKeys.js')
   const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
-  const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { generateFlattenedModel } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   const { useLibraryStore } = await importAppModule('/src/stores/libraryStore.js')
   const scope = resolveScope(null, nodes.value, edges.value, [])
   // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
@@ -119,7 +120,8 @@ COMPARE_WITH_EXPORT = """async () => {
   const settings = __SETTINGS__
   const scope = resolveScope(null, nodes.value, edges.value, [])
   // Flattened on this thread, as the app's worker does it; libCellML loads here only on demand.
-  const { generateFlattenedModel, loadLibCellML } = await importAppModule('/src/utils/cellml.js')
+  const { generateFlattenedModel } = await importAppModule('/src/utils/cellml.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   await loadLibCellML()
   const inputs = scopedModelInputs(scope, useLibraryStore())
   const blob = generateFlattenedModel(inputs.nodes, inputs.edges, useLibraryStore(), inputs.inspectionModules, inputs.options)
