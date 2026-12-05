@@ -3,7 +3,8 @@ import JSZip from 'jszip'
 import { generateSedmlData } from './export/sedml'
 import { buildManifestXml, unitsFileLocation } from './export/omex'
 import { buildSimulationJson } from './export/simulation'
-import { resolveParamsForIdExport } from './simulation/paramsForId'
+import { buildStudyManifest, findStudyManifest, STUDY_MANIFEST_FORMAT } from './export/studyManifest'
+import { findParamsForIdExtra, resolveParamsForIdExport } from './simulation/paramsForId'
 
 import { PHLYNX_PROJECT_VERSION } from '../utils/constants'
 
@@ -113,6 +114,16 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   const paramsForIdExport = resolveParamsForIdExport(simData.parameterScanConfig?.selections, omexStore.preservedExtras)
   if (paramsForIdExport) reservedLocations.add(paramsForIdExport.location)
 
+  // The study manifest names the files this export writes, so CUFLynx and circulatory_autogen find the model without
+  // guessing; an imported study's own is replaced by it.
+  const studyManifest = buildStudyManifest({
+    existing: findStudyManifest(omexStore.preservedExtras),
+    model: cellmlFileName,
+    paramsForId: paramsForIdExport?.location ?? findParamsForIdExtra(omexStore.preservedExtras)?.entry.location ?? null,
+    simulationSettings: simData.simulationSettings,
+  })
+  reservedLocations.add(studyManifest.location)
+
   // Each under its own name, the first of a name winning. Reserved, so a copy kept from an imported archive isn't
   // also written from preservedExtras.
   const unitsFiles = new Map()
@@ -136,6 +147,7 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   if (paramsForIdExport) {
     manifestEntries.push({ location: paramsForIdExport.location, format: 'text/csv' })
   }
+  manifestEntries.push({ location: studyManifest.location, format: STUDY_MANIFEST_FORMAT })
 
   const moduleFiles = (addInfo.moduleFiles ?? []).filter(({ location }) => !reservedLocations.has(location))
   for (const file of moduleFiles) {
@@ -175,6 +187,8 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   if (paramsForIdExport) {
     zip.file(paramsForIdExport.location, paramsForIdExport.csv)
   }
+
+  zip.file(studyManifest.location, studyManifest.text)
 
   // Each module and annotation file is written as given.
   for (const file of [...moduleFiles, ...annotationFiles]) {
