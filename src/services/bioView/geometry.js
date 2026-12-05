@@ -801,3 +801,6 @@ export function leafletCorners(width, height, offset = 0) {
     arc(r, height - r + a, r - a, height - r),
   ].join(' ')
 }
+
+/** A mask's rect over the whole view. */
+export const EVERYWHERE = Object.freeze({ x: -1e5, y: -1e5, width: 2e5, height: 2e5 })
