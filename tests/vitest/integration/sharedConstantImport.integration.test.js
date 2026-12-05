@@ -25,7 +25,8 @@ const { parseCellMLConnections } = await import('../../../src/services/import/pa
 const { checkScope, resolveScope } = await import('../../../src/services/simulation/scopedModel.js')
 const { createSimulationSession } = await import('../../../src/services/simulation/engine.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { generateFlattenedModel, loadParametersFromCellML, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { generateFlattenedModel, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 const { BASELINE_SIMULATION_SETTINGS } = await import('../../../src/utils/constants.js')
 
 const FILE = 'shared_constant.cellml'

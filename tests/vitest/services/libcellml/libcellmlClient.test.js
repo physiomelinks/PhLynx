@@ -53,7 +53,7 @@ describe('runLibCellML', () => {
   /** A fresh client and utils/cellml, with the fake libCellML bound for the main-thread fallback. */
   async function loadClient() {
     vi.resetModules()
-    const { initLibCellML } = await import('../../../../src/utils/cellml.js')
+    const { initLibCellML } = await import('../../../../src/utils/cellml/libcellml.js')
     initLibCellML(LIBCELLML)
     ;({ runLibCellML } = await import('../../../../src/services/libcellml/libcellmlClient.js'))
   }

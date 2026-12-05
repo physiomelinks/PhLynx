@@ -20,7 +20,8 @@ const { useLoadFromCellML } = await import('../../../src/composables/useLoadFrom
 const { parseCellMLConnections } = await import('../../../src/services/import/parseCellmlConnections.js')
 const { prepareCellmlImport } = await import('../../../src/services/import/prepareCellml.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { loadParametersFromCellML, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { processCellMLData } = await import('../../../src/utils/cellml.js')
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 
 const FILE = 'one-module.cellml'
 const MATHML = 'xmlns="http://www.w3.org/1998/Math/MathML"'

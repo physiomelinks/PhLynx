@@ -9,7 +9,7 @@ import { editSidecar } from '../../../../src/services/annotations/sidecarEdit.js
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
 import { listElementIds, prepareSavedMath, stripIds, variableIdsOf } from '../../../../src/services/math/variableIds.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
-import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml.js'
+import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/components.js'
 import { prefixIdAttributes } from '../../../../src/utils/cellmlDom.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 import { unitsFor } from '../export/toyWorkspace.js'

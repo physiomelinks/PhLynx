@@ -4,7 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy } from '../../../../src/services/math/checkMath.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
-import { getLibCellML } from '../../../../src/utils/cellml.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 

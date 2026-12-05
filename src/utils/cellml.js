@@ -38,10 +38,6 @@ import {
 } from './cellml/generatedComponents.js'
 import { extractComponentsFromCellmlString } from './cellml/components.js'
 
-export { getLibCellML, initLibCellML, loadLibCellML } from './cellml/libcellml.js'
-export { generatedComponentName, sanitiseCellMLIdentifier } from './cellml/generatedComponents.js'
-export { extractComponentsFromCellmlString, extractVariablesFromMath } from './cellml/components.js'
-export { loadParametersFromCellML } from './cellml/parameters.js'
 
 export { loggerMessages }
 

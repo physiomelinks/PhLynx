@@ -4,7 +4,7 @@
  * module that computes it, a constant under instance_parameters, and the variable of integration under phlynx_environment.
  */
 
-import { generatedComponentName, sanitiseCellMLIdentifier } from '../../utils/cellml'
+import { generatedComponentName, sanitiseCellMLIdentifier } from '../../utils/cellml/generatedComponents'
 import { PHLYNX_GENERATED_COMPONENTS } from '../../utils/constants'
 import { getUniqueName } from '../../utils/identifiers'
 import { variableKey } from '../../utils/variableKeys'

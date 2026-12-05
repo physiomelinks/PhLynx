@@ -2,7 +2,7 @@
  * Gets a module's math from a live conversion's CellML, as saving the diagram would store it: its component, with its
  * values moved out (separateParameters).
  */
-import { extractComponentsFromCellmlString } from '../../utils/cellml.js'
+import { extractComponentsFromCellmlString } from '../../utils/cellml/components.js'
 import { separateParameters } from '../math/separateParameters.js'
 import { namedOrOnly } from '../../utils/misc.js'
 

@@ -5,7 +5,7 @@ import { useCellmlDrop } from '../../../src/composables/useCellmlDrop.js'
 import { importOmexFile } from '../../../src/services/import/omex'
 import { parseCellMLConnections } from '../../../src/services/import/parseCellmlConnections'
 import { prepareCellmlImport, prepareCellmlImports, resolveCellmlImports } from '../../../src/services/import/prepareCellml'
-import { loadParametersFromCellML } from '../../../src/utils/cellml'
+import { loadParametersFromCellML } from '../../../src/utils/cellml/parameters'
 import { readFileAsText } from '../../../src/utils/misc'
 import { notify } from '../../../src/utils/notify'
 
@@ -40,7 +40,7 @@ vi.mock('../../../src/services/import/prepareCellml', () => ({
   resolveCellmlImports: vi.fn(async (files) => files.map((file) => file.content)),
 }))
 vi.mock('../../../src/services/libcellml/libcellmlClient', () => import('../helpers/inlineLibcellmlClient.js'))
-vi.mock('../../../src/utils/cellml', () => ({ loadParametersFromCellML: vi.fn(() => ({ params: true })) }))
+vi.mock('../../../src/utils/cellml/parameters', () => ({ loadParametersFromCellML: vi.fn(() => ({ params: true })) }))
 vi.mock('../../../src/utils/misc', () => ({ readFileAsText: vi.fn() }))
 
 const createNode = (id, x = 0) => ({ id, position: { x, y: 5 }, data: { name: id } })

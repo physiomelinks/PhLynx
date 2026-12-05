@@ -5,7 +5,7 @@
  */
 import { deserialiseError } from './protocol'
 import { runOperation } from './operations'
-import { loadLibCellML } from '../../utils/cellml'
+import { loadLibCellML } from '../../utils/cellml/libcellml'
 import { createWorkerClient } from '../workerClient'
 
 const requestOperation = createWorkerClient({

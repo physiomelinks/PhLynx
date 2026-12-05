@@ -1,6 +1,6 @@
 import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
-import { extractVariablesFromMath } from './cellml'
+import { extractVariablesFromMath } from './cellml/components'
 import { parseMultiport } from './multiport'
 import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 

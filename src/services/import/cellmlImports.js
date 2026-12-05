@@ -6,7 +6,8 @@
  * so nothing that reaches the library points at a file the library cannot open. Component
  * imports are left in place and reported.
  */
-import { getLibCellML, loggerMessages } from '../../utils/cellml'
+import { loggerMessages } from '../../utils/cellml'
+import { getLibCellML } from '../../utils/cellml/libcellml'
 import { childElements, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { flattenImportedUnitsInBackground } from '../libcellml/cellmlImport'
 import { XLINK_NS } from '../../utils/constants'

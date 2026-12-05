@@ -32,15 +32,15 @@ import { prepareSavedMath } from '../../../../src/services/math/variableIds.js'
 import {
   areModelsEquivalent,
   combineComponentModels,
-  extractComponentsFromCellmlString,
   extractVoiAndParametersFromModel,
-  getLibCellML,
   getModelComponentNames,
   hoistEncapsulatedComponents,
   isCellML,
-  loadParametersFromCellML,
   processCellMLData,
 } from '../../../../src/utils/cellml.js'
+import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/components.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
+import { loadParametersFromCellML } from '../../../../src/utils/cellml/parameters.js'
 import { CELLML_NS, MATHML_NS } from '../../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 

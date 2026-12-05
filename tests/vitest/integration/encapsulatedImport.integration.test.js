@@ -23,9 +23,10 @@ const { prepareCellmlImport } = await import('../../../src/services/import/prepa
 const { checkScope, resolveScope } = await import('../../../src/services/simulation/scopedModel.js')
 const { createSimulationSession } = await import('../../../src/services/simulation/engine.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { generateFlattenedModel, hoistEncapsulatedComponents, loadParametersFromCellML, processCellMLData } = await import(
+const { generateFlattenedModel, hoistEncapsulatedComponents, processCellMLData } = await import(
   '../../../src/utils/cellml.js'
 )
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 const { BASELINE_SIMULATION_SETTINGS } = await import('../../../src/utils/constants.js')
 const { notify } = await import('../../../src/utils/notify')
 

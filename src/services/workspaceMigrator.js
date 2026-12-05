@@ -1,4 +1,4 @@
-import { extractComponentsFromCellmlString } from '../utils/cellml'
+import { extractComponentsFromCellmlString } from '../utils/cellml/components'
 import { extractComponentsFromCellmlStringInBackground } from './libcellml/cellmlImport'
 import {
   MAIN_NODE_TYPE,

@@ -20,11 +20,8 @@ import {
   variableIdsOf,
 } from '../../../src/services/math/variableIds.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
-import {
-  extractComponentsFromCellmlString,
-  generateFlattenedModel,
-  processCellMLData,
-} from '../../../src/utils/cellml.js'
+import { generateFlattenedModel, processCellMLData } from '../../../src/utils/cellml.js'
+import { extractComponentsFromCellmlString } from '../../../src/utils/cellml/components.js'
 import { prefixIdAttributes, splitWideMath, stripCelsiusToArbitraryUnit } from '../../../src/utils/cellmlDom.js'
 import { CELLML_NS, MATHML_NS } from '../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'

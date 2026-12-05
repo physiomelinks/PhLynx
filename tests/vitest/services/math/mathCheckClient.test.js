@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { handleRequest } from '../../../../src/services/libcellml/protocol.js'
-import { getLibCellML } from '../../../../src/utils/cellml.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
@@ -60,7 +60,7 @@ describe('checkMathInBackground', () => {
     vi.stubGlobal('Worker', FakeWorker)
     vi.resetModules() // the client keeps its worker
     // A fresh client imports a fresh utils/cellml, which needs the libCellML the tests loaded for its fallback.
-    const { initLibCellML } = await import('../../../../src/utils/cellml.js')
+    const { initLibCellML } = await import('../../../../src/utils/cellml/libcellml.js')
     initLibCellML(getLibCellML())
     ;({ checkMathInBackground } = await import('../../../../src/services/math/mathCheckClient.js'))
   })

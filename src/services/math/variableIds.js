@@ -4,7 +4,7 @@
  * (see carryVariableIds).
  */
 import { CELLML_NS } from '../../utils/constants'
-import { getLibCellML } from '../../utils/cellml'
+import { getLibCellML } from '../../utils/cellml/libcellml'
 import { elementsWithId, parseXml, serializeXml } from '../../utils/xmlDom'
 
 const MAX_ATTEMPTS = 1000
