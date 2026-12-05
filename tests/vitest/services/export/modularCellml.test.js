@@ -217,6 +217,11 @@ describe('buildModularModel', () => {
     expect(parsed.variables.map(({ variable }) => variable)).toEqual(['q'])
   })
 
+  it('writes no sidecars for modules without annotations', async () => {
+    const plain = [buildNode('s', 'source.cellml:source', { values: { k_v: '1' } })]
+    expect(await buildModularModel(plain, [], store, [], { check: false })).toMatchObject({ sidecars: [], warnings: [] })
+  })
+
   it('writes the files of one namespace by their names alone, sidecars included', async () => {
     store.addMathFile('repo/tank.cellml', [{ name: 'tank', math: TANK }])
     store.setModuleAnnotations('repo/tank.cellml:tank', TANK_TTL)
