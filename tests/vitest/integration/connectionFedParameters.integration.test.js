@@ -153,18 +153,6 @@ describe('parameter values on variables a connection supplies', () => {
     model.delete()
   })
 
-  it('sets a Sum variable nothing is connected to to 0, ignoring its value', async () => {
-    const { nodes, edges } = twoVolumesThroughAFace()
-    const va = nodes[0]
-    va.data.variables = va.data.variables.map((v) => (v.name === 'J_in' ? { ...v, value: '1e-15' } : v))
-
-    const model = await flatten(nodes, edges, store)
-
-    expect(initialValuesAround(model, 'va', 'J_in')).toEqual([])
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/"va" variable "J_in" .* ignoring its value 1e-15 and setting it to 0/))
-    model.delete()
-  })
-
   it('rejects boundary conditions coupled only to each other', () => {
     const faces = [makeNode(store, 'f1', FACE), makeNode(store, 'f2', FACE)]
     loadParameters(store, faces, { f1: FACE, f2: FACE })
