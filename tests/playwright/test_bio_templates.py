@@ -2,6 +2,7 @@ import os
 import re
 import sys
 import unittest
+from contextlib import contextmanager
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright, expect
 
@@ -164,6 +165,16 @@ class TestBioTemplates(unittest.TestCase):
         expect(cell).to_be_visible()
         return cell
 
+    def drop_fold(self, cell, across):
+        """Drops a fold by a cell's top side, a fraction of the way across, and fits the view round it. Gives the fold."""
+        outer = cell.bounding_box()
+        self.drop_piece("fold", (outer["x"] + outer["width"] * across, outer["y"] + 10))
+        fold = self.page.locator("[data-testid=bio-fold]")
+        expect(fold).to_have_count(1)
+        self.page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(self.page)
+        return fold
+
     def grow_taller(self, cell, by):
         """Drag a cell's resize handle down, so it is taller by about `by` screen pixels."""
         page = self.page
@@ -232,13 +243,17 @@ class TestBioTemplates(unittest.TestCase):
         field.press("Enter")
         expect(piece(page, "compartment-2")).to_contain_text("Lumen")
 
+    @contextmanager
+    def diagram_shown(self):
+        """Shows the diagram view for what is checked in the with block, then comes back to the physiological view."""
+        self.page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        yield
+        show_physiology(self.page)
+
     def expect_in_diagram(self, count):
         """Looks in the diagram view for how many instances there are, and comes back."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(".vue-flow:not(.bio-flow) .vue-flow__node")).to_have_count(count)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        with self.diagram_shown():
+            expect(self.page.locator(".vue-flow:not(.bio-flow) .vue-flow__node")).to_have_count(count)
 
     def delete_at(self, point):
         """Select what is drawn at a screen point and press Delete."""
@@ -723,11 +738,7 @@ class TestBioTemplates(unittest.TestCase):
         assert under["y"] > outer["y"] + outer["height"] / 2, (outer, under)
 
         # A fold dropped by the cell's top side dips in from it.
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.8, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.8)
         outer, dip = cell.bounding_box(), fold.bounding_box()
         assert abs(dip["y"] - outer["y"]) < 6 and dip["height"] > 0.2 * outer["height"], (outer, dip)
         inner = organelle.bounding_box()
@@ -744,12 +755,7 @@ class TestBioTemplates(unittest.TestCase):
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         cell = self.drop_cell(self.pane_point(0.5, 0.4), "compartment")
-        outer = cell.bounding_box()
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.6, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.6)
 
         # A fold is no node of its own: clicking its grip selects it, and Delete removes it, as its menu's Remove does.
         grip = page.locator('[data-testid=bio-grip][data-grip="fold"]')
@@ -767,14 +773,9 @@ class TestBioTemplates(unittest.TestCase):
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         cell = self.drop_cell(self.pane_point(0.5, 0.4), "compartment")
-        outer = cell.bounding_box()
 
         # A fold down from the cell's top, a little past its middle.
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.6, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.6)
         outer = cell.bounding_box()
 
         # A process zone dropped in the cell stays in its row at the top, but stops short of the fold, on the wider
@@ -1081,12 +1082,8 @@ class TestBioTemplates(unittest.TestCase):
         # Narrow enough that the template fills the view.
         page.set_viewport_size({"width": 1000, "height": 900})
         self.open_physiology()
-        page.mouse.click(450, 200, button="right")
-        menu = page.locator(".p-contextmenu")
-        menu.get_by_text("Add Template", exact=True).hover()
-        menu.get_by_text("Epithelial cell", exact=True).click()
+        add_template(page, "Epithelial cell")
         expect(piece(page, "cell")).to_be_visible()
-        expect(menu).to_be_hidden()
         # The context panel is a library panel too, docked right; the library is the one that isn't.
         library = page.locator(".resizable-library-panel:not(.context-panel) .module-aside").bounding_box()
         edge = library["x"] + library["width"]
@@ -1241,37 +1238,25 @@ class TestBioTemplates(unittest.TestCase):
 
     def test_a_protein_moved_to_another_facet_joins_that_facets_fluid_instead(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        lumen = piece(page, "apical-fluid").bounding_box()
-        apical_region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
+        protein, _ = self.protein_by_its_lumen()
         blood = piece(page, "basolateral-fluid").bounding_box()
         basolateral_region = self.swap_onto("basolateral-fluid", 2, (blood["x"] + 20, blood["y"] + blood["height"] * 2 / 3))
-        apical, basolateral = apical_region.get_attribute("data-id"), basolateral_region.get_attribute("data-id")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        protein = bound(page, "bioProtein")
-        expect(protein).to_have_count(1)
+        apical, basolateral = piece(page, "apical-fluid").get_attribute("data-id"), basolateral_region.get_attribute("data-id")
         p = protein.get_attribute("data-id")
 
-        def edge(source, target):
-            return page.locator(f'.vue-flow__edge[data-id="{source}--{target}"]')
-
-        def in_diagram(present, absent):
-            page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-            expect(edge(*present)).to_have_count(1)
-            expect(edge(*absent)).to_have_count(0)
-            page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-            expect(protein).to_have_count(1)
+        def in_diagram(joined, apart):
+            self.in_diagram(f"{joined}--{p}", 1, protein)
+            self.in_diagram(f"{apart}--{p}", 0, protein)
 
         # On the apical membrane: joined to the lumen, from outside to in.
-        in_diagram((apical, p), (basolateral, p))
+        in_diagram(apical, basolateral)
 
         # Dragged to the basolateral membrane: the lumen's edge goes and the interstitium's comes, in one step.
         cell = piece(page, "cell").bounding_box()
         start = centre(protein.bounding_box())
         self.drag(start, (cell["x"] + cell["width"] / 2 - start[0], cell["y"] + cell["height"] - start[1]))
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"] + cell["height"], delta=4)
-        in_diagram((basolateral, p), (apical, p))
+        in_diagram(basolateral, apical)
 
         # Selected, it shows only its new neighbour's connection.
         protein.click()
@@ -1280,30 +1265,19 @@ class TestBioTemplates(unittest.TestCase):
 
         undo_with_button(page)
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"], delta=4)
-        in_diagram((apical, p), (basolateral, p))
+        in_diagram(apical, basolateral)
 
     def test_a_protein_dragged_off_its_membrane_leaves_its_fluid_in_one_undo_step(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        expect(bound(page, "bioProtein")).to_have_count(1)
+        protein, edge_id = self.protein_by_its_lumen()
         # Followed by its id: off the cell, a module with no annotations is drawn as a card.
-        protein = page.locator(f'{BIO_NODE}[data-id="{bound(page, "bioProtein").get_attribute("data-id")}"]')
-        joined = page.locator(
-            f'.vue-flow__edge[data-id="{region.get_attribute("data-id")}--{protein.get_attribute("data-id")}"]'
-        )
+        protein = page.locator(f'{BIO_NODE}[data-id="{protein.get_attribute("data-id")}"]')
         # Measured again: the cell and its fluid refit round the protein and its name.
         wait_until_still(page)
         cell, lumen = piece(page, "cell").bounding_box(), piece(page, "apical-fluid").bounding_box()
 
         def in_diagram(count):
-            page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-            expect(joined).to_have_count(count)
-            page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-            expect(protein).to_have_count(1)
+            self.in_diagram(edge_id, count, protein)
 
         in_diagram(1)
 
@@ -1440,9 +1414,9 @@ class TestBioTemplates(unittest.TestCase):
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(1)
         p = protein.get_attribute("data-id")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
         joined = f'.vue-flow__edge[data-id="{cytoplasm}--{p}"], .vue-flow__edge[data-id="{p}--{cytoplasm}"]'
-        expect(page.locator(joined)).to_have_count(1)
+        with self.diagram_shown():
+            expect(page.locator(joined)).to_have_count(1)
 
     def test_a_microdomains_end_dragged_along_its_side_follows_the_pointer_and_leaves_the_cell_its_size(self):
         page = self.page
@@ -1588,11 +1562,8 @@ class TestBioTemplates(unittest.TestCase):
 
     def joined_in_diagram(self, a, b):
         """Whether the diagram has an edge between two instances, either way round; back on Physiology after."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        count = page.locator(f'.vue-flow__edge[data-id="{a}--{b}"], .vue-flow__edge[data-id="{b}--{a}"]').count()
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        with self.diagram_shown():
+            count = self.page.locator(f'.vue-flow__edge[data-id="{a}--{b}"], .vue-flow__edge[data-id="{b}--{a}"]').count()
         return count > 0
 
     def test_the_dyadic_cleft_covers_the_stretch_of_the_sr_its_grips_set(self):
@@ -2111,9 +2082,9 @@ class TestBioTemplates(unittest.TestCase):
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(count + 1)
         p = protein.last.get_attribute("data-id")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
         joined = page.locator(f'.vue-flow__edge[data-id="{module}--{p}"], .vue-flow__edge[data-id="{p}--{module}"]')
-        expect(joined).to_have_count(1)
+        with self.diagram_shown():
+            expect(joined).to_have_count(1)
 
     def test_draw_a_cell_with_a_skin_and_take_it_away(self):
         page = self.page
@@ -2211,12 +2182,8 @@ class TestBioTemplates(unittest.TestCase):
 
     def test_rename_an_instance_from_the_physiology_view(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        protein = bound(page, "bioProtein")
+        protein, _ = self.protein_by_its_lumen()
+        region = piece(page, "apical-fluid")
         taken = protein.locator(".bio-protein__label").inner_text().strip()
         dialog = page.locator("[data-testid=bio-node-rename]")
         field = page.locator("#bio-node-rename-input")
@@ -2235,9 +2202,8 @@ class TestBioTemplates(unittest.TestCase):
         confirm.click()
         expect(dialog).to_have_count(0)
         expect(region).to_contain_text("apical_lumen")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(".vue-flow__node").filter(has_text="apical_lumen")).to_have_count(1)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
+        with self.diagram_shown():
+            expect(page.locator(".vue-flow__node").filter(has_text="apical_lumen")).to_have_count(1)
         undo_with_button(page)
         expect(region).not_to_contain_text("apical_lumen")
 
@@ -2291,10 +2257,8 @@ class TestBioTemplates(unittest.TestCase):
 
     def in_diagram(self, edge_id, count, kept):
         """Check in the diagram how many of an edge there are, then come back to a kept node."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(f'.vue-flow__edge[data-id="{edge_id}"]')).to_have_count(count)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
+        with self.diagram_shown():
+            expect(self.page.locator(f'.vue-flow__edge[data-id="{edge_id}"]')).to_have_count(count)
         expect(kept).to_have_count(1)
 
     def test_delete_a_protein_by_key_and_by_menu_and_undo_each(self):
