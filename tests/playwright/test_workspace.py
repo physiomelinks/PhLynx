@@ -1,3 +1,4 @@
+import json
 import re
 import unittest
 
@@ -390,6 +391,31 @@ class TestWorkspaceCanvas(unittest.TestCase):
         # The save button is disabled on an empty canvas, and so is its shortcut.
         expect(page.locator("button:has(.pi-save)")).to_be_disabled()
         self.assertEqual(page.evaluate("window.__savePickerCalls"), 0)
+
+    # ---------- importing module configs -----------
+
+    def test_refuses_a_module_config_physiome_schemas_refuses_in_any_entry(self):
+        page = self.page
+        self.open_empty_workspace()
+        entry = {
+            "module_type": "mixer", "module_subtype": "simple", "module_format": "cellml",
+            "component_file": "mixer.cellml", "component_type": "mixer",
+            "entrance_ports": [{"port_type": "vessel_port", "variables": ["q_in"]}], "exit_ports": [],
+            "variables_and_units": [["q_in", "m3_per_s", "access", "variable"]],
+        }
+        config = [entry, {**entry, "module_subtype": "leaky", "variables_and_units": [["q_in", "m3_per_s", "public", "variable"]]}]
+
+        page.locator(".file-io-buttons .p-splitbutton").first.locator(".p-splitbutton-dropdown").click()
+        page.get_by_role("menuitem", name="Module Config", exact=True).click()
+        dialog = page.locator(".p-dialog").filter(has=page.locator("input[type=file]"))
+        dialog.locator("input[type=file]").set_input_files(
+            {"name": "mixer_config.json", "mimeType": "application/json", "buffer": json.dumps(config).encode()})
+
+        # The second entry's problem is named, and nothing is staged to import.
+        expect(page.locator(".p-toast-message").filter(has_text="Nothing Added")).to_contain_text(
+            "This module config doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: "
+            'entry 2 (mixer leaky) variables_and_units[0][2] is "public", not one of "access", "no_access".')
+        expect(dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$"))).to_be_disabled()
 
 
 if __name__ == '__main__':

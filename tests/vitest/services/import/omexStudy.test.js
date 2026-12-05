@@ -22,7 +22,7 @@ function config(type, subtype) {
       entrance_ports: [],
       exit_ports: [],
       general_ports: [],
-      variables_and_units: [['k', 'per_s', 'constant', 'constant']],
+      variables_and_units: [['k', 'per_s', 'access', 'constant']],
     },
   ]
 }
@@ -98,6 +98,23 @@ describe('CUFLynx study archives', () => {
     expect(study.modules[0].cellmls.map((file) => file.key)).toEqual(['target/pump_v01_modules.cellml', 'target/pump_v01_units.cellml'])
     expect(study.modules[1].parameterSets[0].file.values.get('k').value).toBe('2')
     expect(study.warnings).toEqual([])
+  })
+
+  it("refuses a module config or module array physiome_schemas refuses, naming the file and the problem", async () => {
+    const configZip = await studyArchive()
+    const location = 'workflow/modules/cell/store/versions/v01/store_v01_modules_config.json'
+    configZip.file(location, JSON.stringify([{ ...config('store', 'v01')[0], default_instance: 'default' }]))
+    const configResult = await importOmexFile(await configZip.generateAsync({ type: 'arraybuffer' }))
+    await expect(readArchiveStudy(configZip, configResult.files.study, configResult.files.moduleConfigs)).rejects.toThrow(
+      `${location} doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: entry 1 (store v01) uses "default_instance" (now "default_parameterisation").`
+    )
+
+    const arrayZip = await studyArchive()
+    arrayZip.file('workflow/inputs/_target/cell_module_array.json', JSON.stringify([{ name: 'a__b', module_type: 'pump', module_subtype: 'v01' }]))
+    const arrayResult = await importOmexFile(await arrayZip.generateAsync({ type: 'arraybuffer' }))
+    await expect(readArchiveStudy(arrayZip, arrayResult.files.study, arrayResult.files.moduleConfigs)).rejects.toThrow(
+      'This module array doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: record 1 (a__b) name is "a__b", not an instance name'
+    )
   })
 
   it('adds the modules in the study namespace, each with its own parameterisation', async () => {

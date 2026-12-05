@@ -559,12 +559,12 @@ describe('generateExportZip', () => {
     library.assignGlobalConstant('unused', '1', 'dimensionless')
     const nodes = [
       nodeWith('aortic_root', [
-        { name: 'C', type: 'constant', units: 'm3_per_J', value: '1e-8', data_reference: 'doe2020' },
-        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', value: '' },
-        { name: 'rho', type: 'global_constant', units: 'kg_per_m3' },
-        { name: 'q_C', type: 'variable', units: 'm3' },
+        { name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '1e-8', data_reference: 'doe2020' },
+        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', access: 'access', value: '' },
+        { name: 'rho', type: 'global_constant', units: 'kg_per_m3', access: 'access' },
+        { name: 'q_C', type: 'variable', units: 'm3', access: 'access' },
       ]),
-      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', value: '2e-8' }]),
+      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '2e-8' }]),
     ]
     const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: { couplings: [] } }]
     const files = await readZip(await generateExportZip('small', nodes, edges, library))
