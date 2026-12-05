@@ -34,9 +34,24 @@ def test_ids(suite):
             yield whole
 
 
+# How long, in seconds, one process may run before it is stopped and reported as failed, so a hung test can't hold
+# up its worker for good. Generous: a whole class runs in one process.
+TEST_TIMEOUT = int(os.environ.get("PLAYWRIGHT_TEST_TIMEOUT", 600))
+
+
+def text_of(output):
+    """A process's output as text: what a timeout caught can be bytes, or nothing."""
+    return output.decode(errors="replace") if isinstance(output, bytes) else output or ""
+
+
 def run(test_id):
-    proc = subprocess.run([sys.executable, "-m", "unittest", test_id],
-                          cwd=playwright_tests, capture_output=True, text=True)
+    try:
+        # Unbuffered, so a process stopped by the timeout leaves what it had printed.
+        proc = subprocess.run([sys.executable, "-u", "-m", "unittest", test_id],
+                              cwd=playwright_tests, capture_output=True, text=True, timeout=TEST_TIMEOUT)
+    except subprocess.TimeoutExpired as timeout:
+        output = text_of(timeout.stdout) + text_of(timeout.stderr)
+        return test_id, 1, f"{output}\nStopped after {TEST_TIMEOUT} s, with the output so far above."
     return test_id, proc.returncode, proc.stdout + proc.stderr
 
 
