@@ -397,7 +397,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
     def test_refuses_a_module_config_whose_multi_port_circulatory_autogen_refuses(self):
         page = self.page
         self.open_empty_workspace()
-        port = {"port_type": "vessel_port", "variables": ["q_in", "p"], "multi_port": ["sum", "true"]}
+        port = {"port_type": "vessel_port", "variables": ["q_in", "p"], "multi_port": ["sum"]}
         config = [{
             "module_type": "mixer", "module_subtype": "simple", "module_format": "cellml",
             "component_file": "mixer.cellml", "component_type": "mixer",
@@ -413,8 +413,8 @@ class TestWorkspaceCanvas(unittest.TestCase):
 
         # The toast gives circulatory_autogen's own message, and the module stays out of the library.
         expect(page.locator(".p-toast-message").filter(has_text="Loading Configuration Error")).to_contain_text(
-            'module config entry (mixer, simple): port "vessel_port" has multi_port entry "true" for variable "p". '
-            'List-form entries must be "sum", "True" or "multiply".')
+            'module config entry (mixer, simple): port "vessel_port" has a list-form multi_port ["sum"] of length 1, '
+            'but 2 variables ["q_in","p"]. The list must have one entry per port variable.')
         page.get_by_placeholder("Search Library…").fill("mixer")
         expect(page.get_by_text("No modules match 'mixer'")).to_be_visible()
 
