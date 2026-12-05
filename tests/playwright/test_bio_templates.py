@@ -261,11 +261,12 @@ class TestBioTemplates(unittest.TestCase):
         self.page.mouse.click(*point)
         self.page.keyboard.press("Delete")
 
-    def test_delete_takes_a_piece_with_its_module_in_one_press(self):
+    def test_delete_takes_a_piece_with_its_module_a_membrane_alone_and_a_selection_whole(self):
         page = self.page
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         regions = page.locator(f"{BIO} .vue-flow__node-bioRegion")
+        nodes = page.locator(f"{BIO} .vue-flow__node")
 
         # A compartment is its module: one Delete takes both, unasked.
         self.drop_piece("compartment", self.pane_point(0.3, 0.3))
@@ -285,7 +286,7 @@ class TestBioTemplates(unittest.TestCase):
         dialog = page.locator(".p-dialog")
         expect(dialog).to_contain_text("goes with it")
         dialog.get_by_role("button", name="Delete", exact=True).click()
-        expect(page.locator(f"{BIO} .vue-flow__node")).to_have_count(0)
+        expect(nodes).to_have_count(0)
         self.expect_in_diagram(0)
         # One step, undone as one: the cell back with both its modules.
         undo_with_button(page)
@@ -293,27 +294,29 @@ class TestBioTemplates(unittest.TestCase):
         expect(bound(page, "bioMembrane")).to_have_count(1)
         self.expect_in_diagram(2)
 
-    def test_delete_on_a_cells_membrane_takes_the_membrane_alone(self):
-        page = self.page
-        self.open_physiology()
-        page.locator("[data-testid=library-tab-build]").click()
-        cells = page.locator(f"{BIO} .vue-flow__node-bioCell")
-
-        cell = self.drop_cell(self.pane_point(0.5, 0.45), "compartment")
+        # Its membrane: the membrane and its module go, unasked, leaving the compartment and its module as they were.
         box = cell.bounding_box()
-        band = (box["x"] + 2, box["y"] + box["height"] / 2)
-        inside = (box["x"] + box["width"] * 0.25, box["y"] + box["height"] * 0.3)
-
-        # The membrane and its module go, unasked, leaving the compartment and its module as they were.
-        self.delete_at(band)
-        expect(cells).to_have_count(0)
+        self.delete_at((box["x"] + 2, box["y"] + box["height"] / 2))
+        expect(bound(page, "bioCell")).to_have_count(0)
         expect(bound(page, "bioRegion")).to_have_count(1)
         expect(page.locator(".p-dialog")).to_have_count(0)
         self.expect_in_diagram(1)
-        # Then the compartment, in one press.
-        self.delete_at(inside)
-        expect(page.locator(f"{BIO} .vue-flow__node-bioRegion")).to_have_count(0)
+        undo_with_button(page)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
+        self.expect_in_diagram(2)
+
+        # The cell, selected whole: one Delete takes its two modules and its two pieces, unasked, as one step.
+        wait_until_still(page)
+        self.box_select(cell.bounding_box())
+        expect(page.locator(f"{BIO} .vue-flow__node.selected")).to_have_count(2)
+        page.keyboard.press("Delete")
+        expect(nodes).to_have_count(0)
+        expect(page.locator(".p-dialog")).to_have_count(0)
         self.expect_in_diagram(0)
+        undo_with_button(page)
+        expect(bound(page, "bioCell")).to_have_count(1)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
+        self.expect_in_diagram(2)
 
     def box_select(self, box, margin=40):
         """Drag a selection box, with Shift, round a bounding box."""
@@ -326,27 +329,6 @@ class TestBioTemplates(unittest.TestCase):
         page.mouse.move(*end, steps=8)
         page.mouse.up()
         page.keyboard.up("Shift")
-
-    def test_delete_takes_a_box_selection_whole(self):
-        page = self.page
-        self.open_physiology()
-        page.locator("[data-testid=library-tab-build]").click()
-        nodes = page.locator(f"{BIO} .vue-flow__node")
-
-        # A cell, selected whole: one Delete takes its two modules and its two pieces, unasked, as one step.
-        cell = self.drop_cell(self.pane_point(0.5, 0.45), "compartment")
-        wait_until_still(page)
-        box = cell.bounding_box()
-        self.box_select(box)
-        expect(page.locator(f"{BIO} .vue-flow__node.selected")).to_have_count(2)
-        page.keyboard.press("Delete")
-        expect(nodes).to_have_count(0)
-        expect(page.locator(".p-dialog")).to_have_count(0)
-        self.expect_in_diagram(0)
-        undo_with_button(page)
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        self.expect_in_diagram(2)
 
     def on_top_at_its_centre(self, node):
         """Whether a node is the one drawn on top at its own centre, so not hidden by what it is in."""
