@@ -608,6 +608,7 @@ import { useFlowHistory } from '../composables/useFlowHistory'
 import { useConnect } from '../composables/useConnect'
 import { useCellmlDrop } from '../composables/useCellmlDrop'
 import { useNodeEdgeIndex } from '../composables/useNodeEdgeIndex'
+import { useOpenDialogs } from '../composables/useOpenDialogs'
 import { useCelldlImport } from '../composables/useCelldlImport'
 import { useAnnotationDrivenEdges } from '../composables/useAnnotationDrivenEdges'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -846,22 +847,10 @@ const { importSidecars } = useSidecarImport(FLOW_IDS.MAIN)
 /** The physiological view, while shown: its own dialogs hold the workspace's shortcuts too. */
 const bioFlowRef = ref(null)
 
-const dialogVisible = computed(() => {
-  return (
-    !!bioFlowRef.value?.isDialogOpen ||
-    saveDialogVisible.value ||
-    importDialogVisible.value ||
-    exportDialogVisible.value ||
-    replacementDialogVisible.value ||
-    macroBuilderDialogVisible.value ||
-    simSettingsDialog.visible ||
-    protocolDialog.visible ||
-    settingsDialogVisible.value ||
-    edgeConnectionDialogVisible.value ||
-    instanceEditorDialogVisible.value ||
-    inspectionModuleDialogVisible.value
-  )
-})
+// Whether any of the workspace's dialogs is open, which holds its shortcuts: each dialog's visible flag is made by
+// dialogFlag, or tracked where it is kept elsewhere.
+const { dialogFlag, trackDialog, isAnyOpen: dialogVisible } = useOpenDialogs()
+trackDialog(() => !!bioFlowRef.value?.isDialogOpen)
 
 const notifyMultiFileResults = (
   results,
@@ -1010,17 +999,19 @@ const alignment = ref('edge')
 let markBuiltInLibraryReady
 const builtInLibraryReady = new Promise((resolve) => (markBuiltInLibraryReady = resolve))
 const instanceEditorDefaultTab = ref('parameters')
-const instanceEditorDialogVisible = ref(false)
-const saveDialogVisible = ref(false)
-const importDialogVisible = ref(false)
-const exportDialogVisible = ref(false)
-const replacementDialogVisible = ref(false)
-const macroBuilderDialogVisible = ref(false)
+const instanceEditorDialogVisible = dialogFlag()
+const saveDialogVisible = dialogFlag()
+const importDialogVisible = dialogFlag()
+const exportDialogVisible = dialogFlag()
+const replacementDialogVisible = dialogFlag()
+const macroBuilderDialogVisible = dialogFlag()
 const { state: simSettingsDialog, open: openSimSettingsDialog } = useSimSettingsDialog()
 const { state: protocolDialog } = useProtocolDialog()
-const settingsDialogVisible = ref(false)
-const edgeConnectionDialogVisible = ref(false)
-const inspectionModuleDialogVisible = ref(false)
+trackDialog(() => simSettingsDialog.visible)
+trackDialog(() => protocolDialog.visible)
+const settingsDialogVisible = dialogFlag()
+const edgeConnectionDialogVisible = dialogFlag()
+const inspectionModuleDialogVisible = dialogFlag()
 const editingInspectionModule = ref(null)
 const edgeDialogSourceNode = ref({})
 const edgeDialogTargetNode = ref({})
