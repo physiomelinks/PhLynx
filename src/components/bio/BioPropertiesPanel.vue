@@ -56,10 +56,10 @@
           type="button"
           class="tone-swatch"
           :class="{ 'tone-swatch--active': commonTone === tone }"
-          :style="{ background: `var(--p-${tone}-300)` }"
+          :style="{ background: toneColour(tone, 300) }"
           :aria-pressed="commonTone === tone"
           :aria-label="tone"
-          :title="tone[0].toUpperCase() + tone.slice(1)"
+          :title="toneLabel(tone)"
           :data-tone="tone"
           @click="properties.chooseTone(ids, tone)"
         ></button>
@@ -77,7 +77,7 @@ import BioMembraneLine from './BioMembraneLine.vue'
 import BioSymbol from './BioSymbol.vue'
 import { allowsNoSkin, skinsFor } from '../../services/bioView/skinRegistry'
 import { NO_SKIN } from '../../services/bioView/skinContext'
-import { TONES } from '../../services/bioView/pieces/constants'
+import { TONES, toneColour, toneLabel } from '../../services/bioView/pieces/constants'
 import { skinHref } from '../../services/bioView/skins'
 import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
 

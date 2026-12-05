@@ -13,7 +13,7 @@ const facetLabels = [
   { facetId: 'pre', label: 'Presynaptic', edge: 'right' },
   { facetId: 'post', label: 'Postsynaptic', edge: 'right' },
 ]
-const cell = (data) => mount(BioCell, { props: { data: { name: 'Cell', ...data }, width: 240, height: 200 } })
+const cell = (data) => mount(BioCell, { props: { data: { name: 'Cell', width: 240, height: 200, ...data } } })
 
 describe('template artwork', () => {
   beforeEach(() => setActivePinia(createPinia()))
@@ -59,7 +59,7 @@ describe('template artwork', () => {
     const box = { x: 0, y: 0, width: 600, height: 200 }
     const necks = ['top', 'bottom'].map((edge) => ({ ...neckPocket(box, { edge, at: 0.5 }), tone: 'sky' }))
     const drawn = mount(BioCell, {
-      props: { data: { name: 'Cell', instance: 'bt-1', necks }, width: 600, height: 200 },
+      props: { data: { name: 'Cell', instance: 'bt-1', necks, width: 600, height: 200 } },
     })
     const gaps = drawn.findAll('[data-testid=bio-neck]')
     expect(gaps).toHaveLength(2)

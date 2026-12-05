@@ -38,7 +38,7 @@
           :tone="data.tone"
           :vertical="!!(channel ? channel.vertical : data.vertical)"
         />
-        <span class="bio-link__joint-name">{{ data.name }}</span>
+        <span class="bio-name-tag bio-link__joint-name">{{ data.name }}</span>
       </div>
     </template>
     <!-- A conduit is a vessel along its whole way, which its module draws (BioJoint) -->
@@ -143,15 +143,11 @@ function offsetPoints(by) {
   position: relative;
   width: 100%;
   height: 100%;
-  /* A bridge's walls, as a cell's membrane is drawn (see BioCell) */
-  --bilayer-head: var(--p-amber-700);
-  --bilayer-tail: var(--p-amber-600);
-  --bilayer-core: color-mix(in srgb, var(--p-amber-200) 70%, var(--p-content-background));
 }
 
 /* A bridge's lumen: the cells' cytoplasm, opaque, so it opens the membrane of each where it meets it */
 .bio-link__lumen {
-  fill: color-mix(in srgb, var(--p-amber-200) 45%, var(--p-content-background));
+  fill: var(--bio-cytosol);
 }
 
 .bio-link__core {
@@ -214,16 +210,6 @@ function offsetPoints(by) {
 }
 
 .bio-link__joint-name {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 0.8rem;
-  font-weight: 600;
   color: var(--p-text-muted-color);
 }
 </style>

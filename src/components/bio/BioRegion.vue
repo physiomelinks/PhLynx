@@ -13,7 +13,7 @@
         'bio-region--tinting': !!tintOf,
       },
     ]"
-    :style="[clipStyle, lumenStyle, tintStyle]"
+    :style="[{ '--bio-tone': toneColour(tone) }, clipStyle, lumenStyle, tintStyle]"
     :data-tint="tintStyle ? data.tint : undefined"
     data-testid="bio-region"
     :data-site="data.site ?? undefined"
@@ -47,6 +47,7 @@ import BioPieceName from './BioPieceName.vue'
 import BioPieceResize from './BioPieceResize.vue'
 import { roundedRectPath } from '../../services/bioView/geometry'
 import { tintColour } from '../../services/bioView/speciesScales'
+import { DEFAULT_TONE, toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
   /** Its node id, for renaming it. */
@@ -57,9 +58,6 @@ const props = defineProps({
 
 /** Its corners' radius, as its style rounds them, where it has no clip to follow. */
 const REGION_RADIUS = 12
-
-/** The colour of a compartment with none of its own. */
-const DEFAULT_TONE = 'sky'
 
 /** The edge of the membrane the compartment lies against, as the pieces' layout gives it. */
 const edge = computed(() => props.data.edge ?? null)
@@ -147,32 +145,13 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
   width: 100%;
   height: 100%;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--p-sky-200) 40%, transparent);
+  background: color-mix(in srgb, var(--bio-tone) 40%, transparent);
   border: 2px solid transparent;
 }
 
-.bio-region--tone-rose {
-  background: color-mix(in srgb, var(--p-rose-200) 40%, transparent);
-}
-
+/* Teal is mixed a little stronger, to hold its own beside the others. */
 .bio-region--tone-teal {
-  background: color-mix(in srgb, var(--p-teal-200) 45%, transparent);
-}
-
-.bio-region--tone-amber {
-  background: color-mix(in srgb, var(--p-amber-200) 40%, transparent);
-}
-
-.bio-region--tone-violet {
-  background: color-mix(in srgb, var(--p-violet-200) 40%, transparent);
-}
-
-.bio-region--tone-lime {
-  background: color-mix(in srgb, var(--p-lime-200) 40%, transparent);
-}
-
-.bio-region--tone-slate {
-  background: color-mix(in srgb, var(--p-slate-200) 40%, transparent);
+  background: color-mix(in srgb, var(--bio-tone) 45%, transparent);
 }
 
 .bio-region--selected {

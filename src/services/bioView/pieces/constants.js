@@ -79,6 +79,19 @@ export const INNER_INSET = 10
 export const ROOM_INSIDE = 30
 
 export const DEFAULT_TONE = 'sky'
+
+/**
+ * A tone's colour as the theme draws it: shade 200 is what compartments, lumens and conduits mix from, 300 a
+ * swatch's and a vessel's opening.
+ *
+ * @param {string} tone - One of TONES.
+ * @param {number} [shade=200]
+ * @returns {string} A CSS colour.
+ */
+export const toneColour = (tone, shade = 200) => `var(--p-${tone}-${shade})`
+
+/** A tone's name, as the Colour menu and the swatches' tooltips show it. */
+export const toneLabel = (tone) => tone[0].toUpperCase() + tone.slice(1)
 export const DEFAULT_FLUX = 'flow'
 
 export const LIMITS = Object.freeze({

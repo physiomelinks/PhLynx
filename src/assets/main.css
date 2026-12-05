@@ -274,6 +274,36 @@ button.multiport-chip:hover {
   color: var(--p-text-muted-color);
 }
 
+/* ── The physiology view ──────────────────────────────────────────────── */
+
+/* A joint's name, below it, clear of the tubes or cells either side (see BioJoint, BioLink). */
+.bio-name-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* A badge on a piece's corner (see BioBrokenBadge, BioUncoupledBadge); each sets its own size and colour. */
+.bio-badge {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--p-content-background);
+  cursor: help;
+}
+
 /* Helpers for debugging vue-flow nodes and edges. Uncomment to use. */
 /*
 .vue-flow__edgeupdater {

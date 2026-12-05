@@ -161,8 +161,6 @@
           :id="props.id"
           :data="props.data"
           :selected="props.selected"
-          :width="props.data.width"
-          :height="props.data.height"
         />
       </template>
       <template #node-bioMembrane="props">
@@ -220,7 +218,7 @@
         <BioConnectionPanel v-if="item.connection" :connection="item.connection" />
         <a v-else v-bind="menu.action">
           <span v-if="item.icon" v-bind="menu.icon" />
-          <span v-if="item.tone" class="bio-menu-swatch" :style="{ background: `var(--p-${item.tone}-300)` }" />
+          <span v-if="item.tone" class="bio-menu-swatch" :style="{ background: toneColour(item.tone, 300) }" />
           <span v-bind="menu.label">{{ label }}</span>
           <i v-if="hasSubmenu" v-bind="menu.submenuicon" class="pi pi-angle-right" />
         </a>
@@ -404,7 +402,7 @@ import {
   widenGap,
 } from '../../services/bioView/pieces/moves'
 import { detachPiece, moveOut, outOf, whyHoldsNothing } from '../../services/bioView/pieces/relocate'
-import { TONES } from '../../services/bioView/pieces/constants'
+import { TONES, toneColour, toneLabel } from '../../services/bioView/pieces/constants'
 import { validatePieces } from '../../services/bioView/pieces/model'
 import { useBioPiecesStore } from '../../stores/bioPiecesStore'
 import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
@@ -1484,7 +1482,7 @@ function tonePieces(toned, tone) {
 /** The Colour submenu of a compartment: one item per tone, the one it is drawn in checked. */
 function toneMenu(piece) {
   return TONES.map((tone) => ({
-    label: tone[0].toUpperCase() + tone.slice(1),
+    label: toneLabel(tone),
     tone,
     icon: piece.tone === tone ? 'pi pi-check' : 'pi',
     command: () => tonePieces([piece], tone),
@@ -3214,6 +3212,11 @@ defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
    is placed in it. */
 .bio-flow-root {
   --bio-drop-active: var(--p-green-600);
+  /* A membrane's bilayer, as cells and bridges draw it, and the cytoplasm inside */
+  --bilayer-head: var(--p-amber-700);
+  --bilayer-tail: var(--p-amber-600);
+  --bilayer-core: color-mix(in srgb, var(--p-amber-200) 70%, var(--p-content-background));
+  --bio-cytosol: color-mix(in srgb, var(--p-amber-200) 45%, var(--p-content-background));
 }
 
 .bio-drop-label {
