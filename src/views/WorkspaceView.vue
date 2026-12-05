@@ -635,6 +635,7 @@ import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArra
 import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
 import { createUrlLoaders } from '../services/urlLoaders'
+import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
 import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { configNamespace, incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
@@ -2562,62 +2563,10 @@ const handleKeyDown = (event) => {
   runShortcuts(event, shortcuts)
 }
 
-const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {
-  query: 'raw',
-  eager: true,
-})
-
-const cellmlUnits = import.meta.glob('../assets/units/*.cellml', {
-  query: 'raw',
-  eager: true,
-})
-
-const moduleConfigs = import.meta.glob('../assets/module_configs/*.json', {
-  eager: true,
-})
-
-/**
- * Adds the bundled modules, units and configs to the library. Never waits on the network, and
- * never displaces a units file already loaded under the same name, such as a workspace's own units.cellml.
- */
-const registerBuiltInLibrary = async () => {
-  const promises = []
-  for (const [path, content] of Object.entries(cellmlModules)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false }))
-  }
-
-  for (const [path, content] of Object.entries(cellmlUnits)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false }))
-  }
-
-  const results = await Promise.all(promises)
-  const successCount = results.filter((result) => result?.ok).length
-  const failCount = results.length - successCount
-
-  if (successCount > 0) {
-    notify.success({
-      title: 'Resource Loading',
-      message: `Successfully loaded ${successCount} file${successCount > 1 ? 's' : ''}.`,
-    })
-  }
-
-  if (failCount > 0) {
-    if (successCount > 0) await nextTick()
-    notify.warning({
-      title: 'Resource Loading',
-      message: `${failCount} file${failCount > 1 ? 's' : ''} failed to load.`,
-    })
-  }
-
-  for (const [path, content] of Object.entries(moduleConfigs)) {
-    libraryStore.addConfigFile(path.split('/').pop(), content.default)
-  }
-}
-
 onMounted(async () => {
   setWorkspaceMounted(true)
 
-  void registerBuiltInLibrary()
+  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
     .catch((error) => {
       console.error('Failed to initialize libCellML resources in background:', error)
     })
