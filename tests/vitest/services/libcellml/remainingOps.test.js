@@ -21,7 +21,6 @@ import {
   addProtocolDriversInBackground,
   buildVariableMappingInBackground,
 } from '../../../../src/services/libcellml/simulationModel.js'
-import { handleRequest } from '../../../../src/services/libcellml/protocol.js'
 import { inlineUnitsImports, createMapSource } from '../../../../src/services/import/cellmlImports.js'
 import { migrateWorkspaceInBackground } from '../../../../src/services/workspaceMigrator.js'
 import { addProtocolClock, addProtocolDrivers } from '../../../../src/services/simulation/protocolDriverModel.js'
@@ -41,20 +40,12 @@ import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/
 import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { loadParametersFromCellML } from '../../../../src/utils/cellml/parameters.js'
 import { CELLML_NS, MATHML_NS } from '../../../../src/utils/constants.js'
+import { createFakeWorker } from '../../helpers/fakeWorker.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
-/** Answers like workers/libcellmlWorker.js with the real operations, cloning messages as postMessage does. */
-class CloningWorker {
-  static messages = []
-  postMessage(message) {
-    CloningWorker.messages.push(message)
-    const request = structuredClone(message)
-    queueMicrotask(async () => this.onmessage({ data: structuredClone(await handleRequest(request, async () => getLibCellML())) }))
-  }
-  terminate() {}
-}
+const FakeWorker = createFakeWorker(() => getLibCellML())
 
-const lastOp = () => CloningWorker.messages.at(-1).op
+const lastOp = () => FakeWorker.messages.at(-1).op
 
 // dx/dt = -k * x, with k from instance_parameters, as a flattened model has it.
 const FLAT = `<model xmlns="${CELLML_NS}" name="flat">
@@ -83,8 +74,8 @@ const ENCAPSULATED = `<model xmlns="${CELLML_NS}" name="enc">
 beforeAll(() => ensureLibCellmlReady(), 120000)
 
 beforeEach(() => {
-  CloningWorker.messages = []
-  vi.stubGlobal('Worker', CloningWorker)
+  FakeWorker.messages = []
+  vi.stubGlobal('Worker', FakeWorker)
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -110,7 +101,7 @@ describe('imports in the background', () => {
     const units = `<model xmlns="${CELLML_NS}" name="u"><units name="per_second"><unit units="second" exponent="-1"/></units></model>`
     const importing = `<model xmlns="${CELLML_NS}" xmlns:xlink="http://www.w3.org/1999/xlink" name="i"><import xlink:href="u.cellml"><units name="per_second" units_ref="per_second"/></import></model>`
     const result = await inlineUnitsImports(importing, 'i.cellml', createMapSource([['u.cellml', units]]))
-    expect(CloningWorker.messages.map(({ op }) => op)).toContain('flattenImportedUnits')
+    expect(FakeWorker.messages.map(({ op }) => op)).toContain('flattenImportedUnits')
     expect(result.inlined).toEqual(['per_second'])
     expect(result.issues).toEqual([])
     expect(await flattenImportedUnitsInBackground('<not-cellml', new Map())).toHaveProperty('error')
@@ -163,6 +154,6 @@ describe('simulation models in the background', () => {
       ['d::k', 'instance_parameters/k'],
     ])
     // Only names cross: the values stay on the main thread.
-    expect(CloningWorker.messages.at(-1).args[2]).toEqual(['environment/time', 'decay/x', 'instance_parameters/k'])
+    expect(FakeWorker.messages.at(-1).args[2]).toEqual(['environment/time', 'decay/x', 'instance_parameters/k'])
   })
 })
