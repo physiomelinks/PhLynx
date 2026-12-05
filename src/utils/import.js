@@ -5,6 +5,7 @@ import { isCellMLInBackground } from '../services/libcellml/cellmlImport'
 import { csvToParameterFile, parseParametersJson } from './parameters/parse'
 import { readSidecarComponent } from '../services/annotations/sidecarFiles'
 import { findModule } from './namespaces'
+import { assertSchema } from './schemas'
 
 /** Columns an instance array CSV must have. */
 const INSTANCE_ARRAY_COLUMNS = ['name', 'module_type', 'module_subtype', 'inp_instances', 'out_instances']
@@ -272,12 +273,12 @@ function hierarchicalError(found, name) {
 
 /**
  * Normalises module array JSON records to the rows the CSV parser gives: trimmed strings, with the instance lists
- * space-joined. `phlynx_*` keys are dropped.
+ * space-joined. `phlynx_*` keys are dropped. Throws for records physiome_schemas refuses.
  * @param {Object[]} records
  * @returns {Object[]}
  */
 export function moduleArrayRows(records) {
-  return records.map((record) => {
+  const rows = records.map((record) => {
     if (!record || typeof record !== 'object' || Array.isArray(record)) throw new Error('Instance array records must be objects.')
     const name = String(record?.name ?? '').trim()
     const legacy = LEGACY_ARRAY_KEYS.find((key) => key in record)
@@ -303,6 +304,8 @@ export function moduleArrayRows(records) {
     if (schemaError) throw schemaError
     return row
   })
+  assertSchema('array', records, 'This module array')
+  return rows
 }
 
 /**
@@ -372,6 +375,7 @@ const parseConfigJson = (file) => {
         if (components.length === 0) throw new Error('Config file has no component entries; supermodule entries are not read here.')
         const schemaError = missingFieldsError('module configuration file', MODULE_CONFIG_KEYS, Object.keys(components[0] ?? {}), 'keys')
         if (schemaError) throw schemaError
+        assertSchema('config', parsed, 'This module config')
         resolve(components)
       } catch (err) {
         reject(err)

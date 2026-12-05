@@ -6,6 +6,7 @@
  */
 import { normalisePath } from './cellmlImports'
 import { moduleArrayRows } from '../../utils/import'
+import { assertSchema } from '../../utils/schemas'
 import { parseParametersJson } from '../../utils/parameters/parse'
 import { fileKeyOf, moduleRefOf, sanitiseNamespace } from '../../utils/namespaces'
 import { toParamSet } from '../../stores/defaultParametersStore'
@@ -77,9 +78,11 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
         warnings.push(`${location}: ${error.message}`)
       }
     }
+    const entries = JSON.parse(await readText(archive, configLocation))
+    assertSchema('config', entries, configLocation)
     modules.push({
       configKey: fileKeyOf(namespace, configLocation),
-      entries: JSON.parse(await readText(archive, configLocation)),
+      entries,
       cellmls,
       parameterSets,
     })

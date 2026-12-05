@@ -5314,6 +5314,7 @@ __metadata:
     "@vue/devtools-api": "npm:^8.2.1"
     "@vue/test-utils": "npm:^2.6.0"
     "@xmldom/xmldom": "npm:0.9.12"
+    ajv: "npm:^8.18.0"
     cellml-text-editor: "npm:^0.7.1"
     codemirror: "npm:^6.0.2"
     cytoscape: "npm:^3.35.0"

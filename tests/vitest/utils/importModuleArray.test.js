@@ -41,6 +41,11 @@ describe('parseInstanceArrayJson', () => {
     ['path instance names', [record('a', { out_instances: ['sub/b'] })], hierarchical('sub/b', 'a')],
     ['zero rows', [], 'Instance array file has no rows.'],
     ['missing keys', [{ name: 'a', module_type: 'x' }], 'Invalid instance array file format. Missing keys: module_subtype.'],
+    [
+      'records physiome_schemas refuses',
+      [record('a'), record('b_', { parameterisation: 'x/y' })],
+      `This module array doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: record 2 (b_) name is "b_", not an instance name`,
+    ],
   ])('refuses %s', async (_, value, message) => {
     const error = await parseInstanceArrayJson(jsonFile(value)).catch((e) => e)
     expect(error.message).toMatch(message)
@@ -76,8 +81,29 @@ describe('parseInstanceArrayJson', () => {
 })
 
 describe('parseConfigJson', () => {
+  const parser = getImportConfig(IMPORT_KEYS.MODULE_CONFIG).fields[0].parser
+  const entry = (subtype, extra = {}) => ({
+    module_type: 'vp',
+    module_subtype: subtype,
+    component_file: 'vp.cellml',
+    component_type: 'vp_type',
+    variables_and_units: [['C', 'm3_per_J', 'access', 'constant']],
+    ...extra,
+  })
+
   it('marks a module array unrelated', async () => {
-    const parser = getImportConfig(IMPORT_KEYS.MODULE_CONFIG).fields[0].parser
     await expect(parser(jsonFile([record('a', { inp_instances: [] })]))).rejects.toMatchObject({ unrelated: true })
+  })
+
+  it('reads the component entries of a config physiome_schemas accepts', async () => {
+    const supermodule = { module_type: 'heart', module_subtype: 'supermodule', module_format: 'supermodule', submodule_versions: [{ module_type: 'vp', module_subtype: 'a' }] }
+    expect(await parser(jsonFile([entry('a'), supermodule], 'vp_modules_config.json'))).toEqual([entry('a')])
+  })
+
+  it('checks every entry against physiome_schemas, not only the first', async () => {
+    const entries = [entry('a'), entry('b', { exit_ports: [{ port_type: 'vessel_port' }] })]
+    await expect(parser(jsonFile(entries, 'vp_modules_config.json'))).rejects.toThrow(
+      `This module config doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: entry 2 (vp b) exit_ports[0] has no "variables".`
+    )
   })
 })
