@@ -17,6 +17,7 @@
 import { portDisplayName, portIdentity, samePort } from './portIdentity'
 
 const TYPES = { none: 'None', true: 'True', sum: 'Sum', multiply: 'Multiply' }
+const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 const isPlain = (type) => type === 'None' || type === 'True'
 const unmixed = (types) => (types.every((type) => type === 'None') ? types : types.map((type) => (type === 'None' ? 'True' : type)))
@@ -28,14 +29,78 @@ function typeOf(value) {
   return typeof value === 'string' ? TYPES[value.toLowerCase()] : undefined
 }
 
+/** A list entry as circulatory_autogen takes it ('True', 'sum' or 'multiply'); undefined when it refuses it. */
+function listEntry(entry) {
+  if (entry === true || entry === 'True') return 'True'
+  const type = typeof entry === 'string' ? TYPES[entry.toLowerCase()] : undefined
+  return type === 'Sum' || type === 'Multiply' ? LIST_ENTRY[type] : undefined
+}
+
 /**
- * A multi_port value as stored on a port: anything unknown is 'None', and a list is copied as written
- * unless its entries all agree, when it is that one value.
+ * A multi_port value as stored on a port, leniently, for old workspaces: anything unknown is 'None',
+ * and a list is copied as written.
  */
 export function parseMultiport(value) {
-  if (!Array.isArray(value)) return typeOf(value) ?? 'None'
-  const types = value.map(typeOf)
-  return types[0] && types.every((type) => type === types[0]) ? types[0] : [...value]
+  return Array.isArray(value) ? [...value] : (typeOf(value) ?? 'None')
+}
+
+/**
+ * A config port's multi_port as stored on the port, checked as circulatory_autogen checks it
+ * (normalise_port_multi_port and validate_list_multi_port in generators/multi_port.py), with its
+ * messages. A list is kept as a list, its entries written 'True', 'sum' or 'multiply': CA maps a list
+ * per variable, which a whole-port 'True' is not.
+ *
+ * @param {Object} port - The config's port, with port_type, variables and multi_port.
+ * @param {string} description - The config entry, to start each message.
+ * @returns {'None'|'True'|'Sum'|'Multiply'|string[]}
+ * @throws {Error} for a value CA refuses.
+ */
+export function readMultiport(port, description) {
+  const value = port.multi_port
+  const variables = Array.isArray(port.variables) ? port.variables : []
+  const where = `${description}: port "${port.port_type}"`
+  if (value == null || value === false) return 'None'
+  if (Array.isArray(value)) {
+    if (value.length !== variables.length) {
+      throw new Error(
+        `${where} has a list-form multi_port ${JSON.stringify(value)} of length ${value.length}, but ${variables.length} variables ${JSON.stringify(variables)}. The list must have one entry per port variable.`
+      )
+    }
+    return value.map((entry, i) => {
+      const read = listEntry(entry)
+      if (!read) throw new Error(`${where} has multi_port entry ${JSON.stringify(entry)} for variable "${variables[i]}". List-form entries must be "sum", "True" or "multiply".`)
+      return read
+    })
+  }
+  const type = typeof value === 'string' || value === true ? typeOf(value) : undefined
+  if (type === 'Sum' && !variables.length) {
+    throw new Error(`${where} has multi_port "${value}" but no variables. A "Sum" port must map at least one variable.`)
+  }
+  if (type === 'Multiply' && variables.length !== 1) {
+    throw new Error(`${where} has multi_port "${value}" but variables ${JSON.stringify(variables)}. A "Multiply" port must map exactly one variable.`)
+  }
+  if (type === 'True' || type === 'Sum' || type === 'Multiply') return type
+  throw new Error(
+    `${where} has multi_port ${JSON.stringify(value)}. It must be "True", "Sum" or "Multiply" (any case), true/false, or a list with one entry per port variable.`
+  )
+}
+
+/**
+ * A port's multi_port for a CA config; undefined for a port that takes one connection. A list is written
+ * as a list, a None entry as 'True'. A whole-port Sum or Multiply over several variables is written as a
+ * list, as CA takes a whole-port Multiply on one variable only.
+ */
+export function configMultiport(port) {
+  const value = port.multiportType
+  if (Array.isArray(value)) {
+    const types = value.map(typeOf)
+    if (types.every((type) => type === 'None')) return undefined
+    return value.map((entry, i) => LIST_ENTRY[types[i] === 'None' ? 'True' : types[i]] ?? entry)
+  }
+  const type = typeOf(value)
+  if (!type || type === 'None') return undefined
+  if (type !== 'True' && (port.variables ?? []).length > 1) return port.variables.map(() => LIST_ENTRY[type])
+  return type
 }
 
 /**
@@ -196,7 +261,6 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
 // ── Editing ─────────────────────────────────────────────────────────────────
 
 const CYCLE = ['True', 'Sum', 'Multiply']
-const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 // Lenient, for the editors: a missing or unknown entry reads as None.
 const spread = (port) =>
@@ -209,11 +273,14 @@ const factorAt = (port, i) => (Array.isArray(port.multiplyFactor) ? port.multipl
 const factorsOf = (port) => (port.variables ?? []).map((_, i) => factorAt(port, i) ?? null)
 
 /**
- * Stores per-variable types and factors, as one whole-port value wherever every variable agrees. A port
- * with no Multiply variable keeps a whole-port factor.
+ * Stores per-variable types and factors. A list stays a list, as CA maps a list per variable; a whole-port
+ * value stays one while every variable agrees. A port with no Multiply variable keeps a whole-port factor.
+ *
+ * @param {boolean} [asList] - Store a list; by default, when the port holds one now.
  */
-function setTypes(port, types, factors) {
-  port.multiportType = types.every((type) => type === types[0]) ? types[0] : types.map((type) => LIST_ENTRY[type])
+function setTypes(port, types, factors, asList = Array.isArray(port.multiportType)) {
+  const agreed = types.every((type) => type === types[0])
+  port.multiportType = agreed && (!asList || types[0] === 'None') ? types[0] : types.map((type) => LIST_ENTRY[type])
   const used = factors.filter((_, i) => types[i] === 'Multiply')
   if (new Set(used).size > 1) {
     port.multiplyFactor = factors.map((factor, i) => (types[i] === 'Multiply' ? factor : null))
@@ -290,5 +357,5 @@ export function restorePortVariables(port, earlier, currentName = (name) => name
   const multiport = isMultiport(port)
   port.variables = earlier.variables
   if (!port.variables.length) return
-  setTypes(port, multiport ? unmixed(types) : types.map(() => 'None'), factors)
+  setTypes(port, multiport ? unmixed(types) : types.map(() => 'None'), factors, multiport && Array.isArray(earlier.multiportType))
 }

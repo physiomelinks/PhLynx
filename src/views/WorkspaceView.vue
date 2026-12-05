@@ -1506,7 +1506,7 @@ const loadConfigData = async (content, filename, { notify: shouldNotify = true, 
     if (shouldNotify) {
       notify.error({
         title: 'Loading Configuration Error',
-        message: `Failed to load configurations from ${filename}.`,
+        message: `Failed to load configurations from ${filename}: ${err.message}`,
       })
     }
     return { ok: false, count: 0 }
