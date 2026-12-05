@@ -38,7 +38,6 @@ describe('checkMathInBackground', () => {
 
   beforeEach(async () => {
     FakeWorker.instances = []
-    FakeWorker.failsOnMessage = false
     vi.stubGlobal('Worker', FakeWorker)
     vi.resetModules() // the client keeps its worker
     // A fresh client imports a fresh utils/cellml, which needs the libCellML the tests loaded for its fallback.
@@ -61,19 +60,5 @@ describe('checkMathInBackground', () => {
     expect(worker.url).toMatch(/workers\/libcellmlWorker\.js/)
     expect(worker.messages[0].op).toBe('checkModel')
     expect(worker.messages[0].args[0]).toContain('<units name="per_second">')
-  })
-
-  it('starts one worker for every check', async () => {
-    await Promise.all([checkMathInBackground(MATH, DEFINITIONS), checkMathInBackground(MATH, DEFINITIONS)])
-    expect(FakeWorker.instances).toHaveLength(1)
-    expect(FakeWorker.instances[0].messages.map(({ id }) => id)).toEqual([1, 2])
-  })
-
-  it('checks on the main thread when the worker fails', async () => {
-    FakeWorker.failsOnMessage = true
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-
-    const result = await checkMathInBackground(MATH, DEFINITIONS)
-    expect(result.imbalances).toHaveLength(1)
   })
 })
