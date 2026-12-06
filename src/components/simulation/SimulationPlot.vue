@@ -111,6 +111,7 @@ import 'uplot/dist/uPlot.min.css'
 import PlotHead from './PlotHead.vue'
 import PlotReadout from './PlotReadout.vue'
 import RunSwatch from './RunSwatch.vue'
+import { useChartSeek } from '../../composables/useChartSeek'
 import { useChartZoom } from '../../composables/useChartZoom'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
@@ -559,36 +560,6 @@ function drawMarker(chart) {
 }
 
 /**
- * Moves the cursor to where the pointer is over the chart.
- *
- * @param {MouseEvent} event
- */
-function seekTo(event) {
-  if (!chart.plot) return
-  emit('seek', chart.plot.posToVal(event.clientX - chart.plot.over.getBoundingClientRect().left, 'x'))
-}
-
-/** Stops following the pointer, as the button is let go. */
-function endSeek() {
-  window.removeEventListener('mousemove', seekTo)
-  window.removeEventListener('mouseup', endSeek)
-}
-
-/**
- * Starts moving the cursor with the pointer, on a press with alt held, in place of the zoom a drag makes.
- *
- * @param {MouseEvent} event
- */
-function startSeek(event) {
-  if (!event.altKey || !props.marker || props.x.isPhase) return
-  event.stopPropagation()
-  event.preventDefault()
-  seekTo(event)
-  window.addEventListener('mousemove', seekTo)
-  window.addEventListener('mouseup', endSeek)
-}
-
-/**
  * Gets a phase plot series' x values: a tracked run's own, or the live run's.
  *
  * @param {{xValues?: ArrayLike<number>}} item
@@ -654,6 +625,7 @@ const STEPPED_PATHS = uPlot.paths.stepped({ align: -1 })
 
 const chart = useUplotChart(chartEl, { draw, height: plotHeight })
 const { noteZoomAlone, passesOn, recordZoom, keepingZoom } = useChartZoom(chart, props)
+const { startSeek } = useChartSeek(chart, props, (value) => emit('seek', value))
 
 const ariaLabel = computed(() => {
   const end = props.x.values.length ? ` from ${props.x.values[0]} to ${props.x.values.at(-1)} ${props.x.unit}` : ''
@@ -821,7 +793,6 @@ const labelCanvas = () => labelChart(chart.plot, ariaLabel.value)
 
 onBeforeUnmount(() => {
   if (alignmentKey.value) forgetChartGutters(alignmentKey.value, alignmentId)
-  endSeek()
 })
 // The cursor's mark moves without the values changing.
 watch(
