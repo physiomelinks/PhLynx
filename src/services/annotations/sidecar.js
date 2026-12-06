@@ -350,6 +350,10 @@ export function isKindCurie(curie) {
   return curie === SBO.physicalCompartment || curie === GO.plasmaMembrane || hasPrefix(curie, 'uniprot') || isProcessTerm(curie)
 }
 
+/** The kinds named by a term of their own, and which terms those are: a transporter's UniProt entry, a transport's
+ * process term. */
+export const OWN_TERM = { transporter: (curie) => hasPrefix(curie, 'uniprot'), transport: isProcessTerm }
+
 /** The bqbiol:is terms that say what a module is, as a warning names them. */
 export const KIND_TERMS_TEXT = 'uniprot, GO:0005886, SBO:0000290, SBO:0000185 or GO process'
 

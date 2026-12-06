@@ -9,7 +9,6 @@ import {
   GO,
   GO_LOCATIONS,
   isGoPlace,
-  isProcessTerm,
   NS,
   SBO,
   SEMSIM,
@@ -23,6 +22,7 @@ import { parseRdf } from './rdf.js'
 import {
   SIDECAR_BASE_IRI,
   isKindCurie,
+  OWN_TERM,
   isProcessNode,
   isSideFragment,
   readSidecar,
@@ -37,8 +37,6 @@ import { writeTurtle } from './turtle.js'
 import { variableIdsOf } from '../math/variableIds.js'
 
 const KIND_TERMS = { compartment: SBO.physicalCompartment, membrane: GO.plasmaMembrane }
-// The kinds named by a term of their own, and which terms those are.
-const OWN_TERM = { transporter: (curie) => hasPrefix(curie, 'uniprot'), transport: isProcessTerm }
 // The predicates that link a variable to its entity or process, a process to its participants, a participant to its
 // entity and an entity to its place.
 const LINK_PREDICATES = new Set([

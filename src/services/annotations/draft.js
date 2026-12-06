@@ -4,7 +4,8 @@
  * from. A draft never changes; each edit returns a new one, without edits that match the sidecar.
  */
 
-import { canonicalCurie, isFlowProperty, isProcessTerm } from './iris.js'
+import { canonicalCurie, isFlowProperty } from './iris.js'
+import { OWN_TERM } from './sidecar.js'
 import { buildVariableSubject } from './sidecarEdit.js'
 
 /**
@@ -129,9 +130,6 @@ export function setDraftEntry(draft, sidecar, variable, entry) {
   else variables.set(variable, normaliseEntry(edit))
   return { ...draft, variables }
 }
-
-// The kinds named by a term of their own: a transporter by its UniProt entry, a transport by its process term.
-const OWN_TERM = { transporter: (curie) => curie.startsWith('uniprot:'), transport: isProcessTerm }
 
 /**
  * Gets the module's kind and the term it is named by, as the draft leaves them.
