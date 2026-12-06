@@ -13,6 +13,7 @@
 import { OPB, isMolarFlow } from '../annotations/iris.js'
 import { displayLabel } from '../annotations/labels.js'
 import { selectionLabel } from './autoPlot.js'
+import { isPlaceholder } from './placeholders.js'
 import { sideOf } from './sides.js'
 
 /** The properties that say how much of a species a compartment holds, preferred first. */
@@ -99,19 +100,21 @@ export function proteinFlow(sidecar, species, side) {
  *   focused one is, if its compartment annotates the species as its own.
  * @param {string[]} [options.hidden] - Species left out of every compartment, with their paths, by CURIE.
  * @returns {{
- *   compartments: Map<string, Array<{species: string, label: string, variable: string, annotation: Object,
- *     flow: Object|null}>>,
+ *   compartments: Map<string, Array<{species: string, label: string, variable: string|null,
+ *     annotation: Object|null, flow: Object|null, bath?: true}>>,
  *   links: Array<{protein: string, compartment: string, species: string, kind: 'flow'|'amount',
- *     side: 'inside'|'outside'|null, proteinAnnotation: Object, compartmentAnnotation: Object}>,
+ *     side: 'inside'|'outside'|null, proteinAnnotation: Object, compartmentAnnotation: Object|null, bath?: true}>,
  *   paths: Array<{protein: string, species: string, label: string, outside: string, inside: string}>,
  *   exchanges: Array<{process: string, compartment: string, species: string, label: string, variable: string,
  *     produces: 1|-1}>,
  *   dependences: Array<{protein: string, compartment: string, species: string, label: string,
  *     side: 'inside'|'outside'|null}>,
  *   species: Array<{species: string, label: string}>
- * }} Compartment id -> its species tokens; each coupling of a species between a protein and a compartment; each
+ * }} Compartment id -> its species tokens (a bath's, with no variable, only for the species a path ends in it);
+ *   each coupling of a species between a protein and a compartment, and each protein's flow outside into a bath; each
  *   way a membrane protein carries a species from outside its cell to inside, through flows coupled on both sides
- *   (on a side whose compartment is held at its concentration, the protein's own flow there, its amount coupled);
+ *   (on a side whose compartment is held at its concentration, the protein's own flow there, its amount coupled;
+ *   outside, into a bath: a placeholder placed outside it, which the maths knows nothing of);
  *   each flow of a species between a process inside a cell and a compartment (`variable`: the process's flow,
  *   which times `produces` is positive while the process gives the species to the compartment);
  *   each compartment species a protein reads only the amount of, as a pump does its ATP, with no flow coupled;
@@ -181,6 +184,31 @@ export function speciesNetwork({
     }
   }
 
+  // A bath: a placeholder placed outside a membrane protein (the outside end of its placement link) holds nothing
+  // the maths knows of, so the protein's own flow of a species outside ends there, one per species.
+  for (const edge of edges) {
+    const { source: bath, target: protein } = edge
+    if (edge.data?.placement !== 'across' || roleOf(protein) !== 'membraneProtein') continue
+    if (!isCompartment(bath) || !isPlaceholder(byId.get(bath), edges)) continue
+    for (const annotation of sidecarFor(protein)?.variables ?? []) {
+      const species = speciesOf(annotation)
+      if (!species || proteinFlow(sidecarFor(protein), species, 'outside') !== annotation) continue
+      const key = [protein, bath, species, 'flow', annotation.variable].join('|')
+      if (seen.has(key)) continue
+      seen.add(key)
+      links.push({
+        protein,
+        compartment: bath,
+        species,
+        kind: 'flow',
+        side: 'outside',
+        proteinAnnotation: annotation,
+        compartmentAnnotation: null,
+        bath: true,
+      })
+    }
+  }
+
   const isKept = (id, species) => keep?.nodeId === id && keep.species === species
   const compartments = new Map()
   for (const node of nodes) {
@@ -217,10 +245,16 @@ export function speciesNetwork({
     for (const inner of links) {
       if (inner.protein !== link.protein || inner.species !== link.species) continue
       if (!isEnd(inner, 'inside')) continue
-      if (!holds(link.compartment, link.species) || !holds(inner.compartment, link.species)) continue
+      if (!(link.bath || holds(link.compartment, link.species)) || !holds(inner.compartment, link.species)) continue
       const key = [link.protein, link.species, link.compartment, inner.compartment].join('|')
       if (pathKeys.has(key)) continue
       pathKeys.add(key)
+      // A bath shows the species only where a path ends in it.
+      if (link.bath && !holds(link.compartment, link.species)) {
+        const token = { species: link.species, label: displayLabel(link.species), bath: true }
+        const held = compartments.get(link.compartment) ?? []
+        compartments.set(link.compartment, [...held, { ...token, variable: null, annotation: null, flow: null }])
+      }
       paths.push({
         protein: link.protein,
         species: link.species,
@@ -322,7 +356,7 @@ export function crossingFlow(sidecar, species) {
  * What a click on a species token plots, and which instances a Selection run needs for it: the compartment's
  * amount of the species, and every flow of it into the compartment. Those are the proteins' flows coupled to it,
  * with the compartment's own net inflow when it adds them up; where no flow is coupled (a boundary held at a
- * fixed concentration), each coupled protein's flow on that side.
+ * fixed concentration), each coupled protein's flow on that side. A bath plots only the proteins' flows into it.
  *
  * @param {Object} network - From speciesNetwork.
  * @param {{nodeId: string, species: string}} focus
@@ -341,7 +375,8 @@ export function speciesFocus(network, { nodeId, species }, { nameOf, sidecarOf }
   })
   const links = network.links.filter((link) => link.compartment === nodeId && link.species === species)
   const flows = links.filter((link) => link.kind === 'flow')
-  const entries = [entry(nodeId, token.annotation)]
+  // A bath has nothing of its own to plot, nor to run.
+  const entries = token.bath ? [] : [entry(nodeId, token.annotation)]
   if (flows.length) {
     if (token.flow) entries.push(entry(nodeId, token.flow))
     entries.push(...flows.map((link) => entry(link.protein, link.proteinAnnotation)))
@@ -352,5 +387,6 @@ export function speciesFocus(network, { nodeId, species }, { nameOf, sidecarOf }
     }
   }
   const unique = [...new Map(entries.map((item) => [`${item.nodeId}::${item.variable}`, item])).values()]
-  return { entries: unique, scope: [...new Set([nodeId, ...links.map((link) => link.protein)])] }
+  const scope = [...(token.bath ? [] : [nodeId]), ...links.map((link) => link.protein)]
+  return { entries: unique, scope: [...new Set(scope)] }
 }
