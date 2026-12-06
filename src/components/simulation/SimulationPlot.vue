@@ -81,16 +81,19 @@
     <div v-else class="plot-area">
       <div ref="chartEl" class="plot-chart"></div>
       <!-- The values under the cursor, beside it, as plotly's hover does, in place of a legend line. -->
-      <div v-if="readout" class="plot-readout" :style="{ left: `${readout.left}px`, top: `${readout.top}px` }" aria-hidden="true">
-        <div class="plot-readout-time">{{ readout.time }}</div>
-        <div v-for="row in readout.rows.filter((row) => !row.hiddenBy.some((key) => hiddenKeys.has(key)))" :key="row.key" class="plot-readout-row">
+      <PlotReadout
+        v-if="readout"
+        :left="readout.left"
+        :top="readout.top"
+        :heading="readout.time"
+        heading-class="plot-readout-time"
+        :rows="readout.rows.filter((row) => !row.hiddenBy.some((key) => hiddenKeys.has(key)))"
+      >
+        <template #swatch="{ row }">
           <RunSwatch v-if="row.dash" :colour="row.colour" :dash="row.dash" />
           <span v-else class="plot-key-swatch" :style="{ background: row.colour }"></span>
-          <span v-if="row.label" class="plot-readout-label">{{ row.label }}</span>
-          <span v-if="row.run" class="plot-readout-run">{{ row.run }}</span>
-          <span class="plot-readout-value">{{ row.value }}</span>
-        </div>
-      </div>
+        </template>
+      </PlotReadout>
     </div>
   </figure>
 </template>
@@ -106,6 +109,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import PlotHead from './PlotHead.vue'
+import PlotReadout from './PlotReadout.vue'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
@@ -1124,48 +1128,5 @@ watch(
 .is-fill .plot-chart {
   position: absolute;
   inset: 0;
-}
-
-.plot-readout {
-  position: absolute;
-  z-index: 1;
-  min-width: 6rem;
-  max-width: 150px;
-  padding: 4px 8px;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--p-content-background) 92%, transparent);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--p-text-color) 12%, transparent);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.plot-readout-time {
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--p-text-color);
-}
-
-.plot-readout-label {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-run {
-  flex-shrink: 0;
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-value {
-  margin-left: auto;
-  font-weight: 600;
 }
 </style>

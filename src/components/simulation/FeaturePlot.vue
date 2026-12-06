@@ -8,14 +8,9 @@
     </ul>
     <div class="plot-area">
       <div ref="chartEl" class="plot-chart"></div>
-      <div v-if="readout" class="plot-readout" :style="{ left: `${readout.left}px`, top: `${readout.top}px` }" aria-hidden="true">
-        <div class="plot-readout-x">{{ readout.x }}</div>
-        <div v-for="row in readout.rows" :key="row.key" class="plot-readout-row">
-          <span class="plot-key-swatch" :class="swatchClass(row)" :style="swatchStyle(row)"></span>
-          <span v-if="row.label" class="plot-readout-label">{{ row.label }}</span>
-          <span class="plot-readout-value">{{ row.value }}</span>
-        </div>
-      </div>
+      <PlotReadout v-if="readout" :left="readout.left" :top="readout.top" :heading="readout.x" :rows="readout.rows">
+        <template #swatch="{ row }"><span class="plot-key-swatch" :class="swatchClass(row)" :style="swatchStyle(row)"></span></template>
+      </PlotReadout>
     </div>
   </figure>
 </template>
@@ -31,6 +26,7 @@ import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import PlotHead from './PlotHead.vue'
+import PlotReadout from './PlotReadout.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
 import {
@@ -340,43 +336,5 @@ defineExpose({
 .plot-chart {
   width: 100%;
   min-width: 0;
-}
-
-.plot-readout {
-  position: absolute;
-  z-index: 1;
-  min-width: 6rem;
-  max-width: 150px;
-  padding: 4px 8px;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--p-content-background) 92%, transparent);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--p-text-color) 12%, transparent);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.plot-readout-x {
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--p-text-color);
-}
-
-.plot-readout-label {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-value {
-  margin-left: auto;
-  font-weight: 600;
 }
 </style>
