@@ -775,20 +775,6 @@ export function generateFlattenedModel(
   }
 }
 
-function removeComments(node) {
-  const children = Array.from(node.childNodes)
-
-  for (const child of children) {
-    if (child.nodeType === 8) {
-      // 8 = Node.COMMENT_NODE
-      node.removeChild(child)
-    } else if (child.nodeType === 1) {
-      // 1 = Element
-      removeComments(child)
-    }
-  }
-}
-
 /**
  * Puts the components of several one-component models (as the library stores math) into one model. Their ids must
  * not repeat across the models (see uniqueComponentIds).
