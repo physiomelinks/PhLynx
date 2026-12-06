@@ -85,4 +85,14 @@ describe('reorganiseHandles', () => {
     expect(a.data.handles.map((h) => h.uid)).toEqual(['g0', 'q', 'p', 'g1', 'g2'])
     expect(a.data.handles.map((h) => h.slotIndex)).toEqual([0, 1, 2, 3, 4])
   })
+
+  it('keeps and moves a handle with no variant, as an active one', () => {
+    const a = box('a', 0, 0, [handle('p', 'left', undefined, 1), ...['g0', 'g1', 'g2'].map((uid, i) => handle(uid, 'right', 'ghost', i)), handle('g3', 'left', 'ghost', 0)])
+    const b = box('b', 400, 0, [])
+    const p = a.data.handles[0]
+    reorganiseHandles([a, b], [{ source: 'a', target: 'b', sourceHandle: getHandleId(p), targetHandle: 'x' }])
+
+    const sides = Object.fromEntries(a.data.handles.map((h) => [h.uid, [h.side, h.slotIndex]]))
+    expect(sides).toEqual({ g1: ['left', 0], g3: ['left', 1], g0: ['right', 0], p: ['right', 1], g2: ['right', 2] })
+  })
 })

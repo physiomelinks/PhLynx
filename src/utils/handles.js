@@ -251,7 +251,7 @@ export function reorganiseHandles(nodes, edges) {
     const { x, y } = centerOf(node)
 
     node.data.handles.forEach((handle) => {
-      if (handle.variant !== HANDLE_VARIANT.DEFAULT) return
+      if (handle.variant === HANDLE_VARIANT.GHOST) return
       const nCenter = neighbourCenter(node, handle)
       if (!nCenter) return
 
@@ -284,8 +284,9 @@ export function reorganiseHandles(nodes, edges) {
     Object.entries(sides).forEach(([side, handlesOnSide]) => {
       const isVertical = side === 'left' || side === 'right'
 
+      // A handle with no variant counts as active, as everywhere else.
       const active = handlesOnSide
-        .filter((h) => h.variant === HANDLE_VARIANT.DEFAULT)
+        .filter((h) => h.variant !== HANDLE_VARIANT.GHOST)
         .sort((a, b) => {
           const ca = neighbourCenter(node, a)
           const cb = neighbourCenter(node, b)
