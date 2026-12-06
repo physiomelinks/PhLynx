@@ -243,6 +243,7 @@ import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
 import { createDynamicFields, checkResourcesAreLoaded, getImportConfig } from '../utils/import'
 import {
   buildBatchSummary,
+  buildNotAddedWarning,
   escapeHtml,
   fileKeyOfEntry,
   parseForRole,
@@ -296,6 +297,8 @@ const stagedFiles = ref({
 const pendingBatchCount = ref(0)
 const isBusy = computed(() => isLoading.value || pendingBatchCount.value > 0)
 let lastSummary = null
+// Files a batch could not add, by name, with why: named again when the import runs.
+const notAdded = new Map()
 // Bumped on every form reset, so slow background work can tell the form it read has gone.
 let formGeneration = 0
 
@@ -496,6 +499,7 @@ const unstageFiles = () => {
 
 const resetForm = (keepInstanceArray = false) => {
   resetFormState(keepInstanceArray)
+  notAdded.clear()
   unstageFiles()
 
   Object.entries(fileInputRefs.value).forEach(([, input]) => {
@@ -1003,6 +1007,8 @@ async function runImportBatch(entries, { preferredKey, isSelection = false }) {
   const { ordered, duplicates } = planBatchEntries(entries)
   const { parsed, failed, skipped } = await parseEntries(ordered, getCandidateFields(preferredKey), entries)
   skipped.unshift(...duplicates)
+  failed.forEach(({ name, reason }) => notAdded.set(name, reason))
+  parsed.forEach(({ file }) => notAdded.delete(file.name))
 
   const placed = commitParsedFiles(parsed, skipped)
   await settleInstanceArrayNamespace()
@@ -1201,6 +1207,9 @@ const handleConfirm = async () => {
   isLoading.value = true
   loadingText.value = 'Importing modules...'
   lastSummary?.close()
+  // Not kept as lastSummary, so closing the dialog leaves it up.
+  const warning = buildNotAddedWarning(notAdded)
+  if (warning) notify(warning)
 
   await new Promise((resolve) => setTimeout(resolve, 50))
 

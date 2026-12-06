@@ -68,6 +68,22 @@
             {{ mediatorName }}
           </span>
         </span>
+        <span v-if="kindValue === 'transport'" class="annotation-tab__group">
+          <span class="annotation-tab__label">Process</span>
+          <InputText
+            :model-value="processText"
+            :invalid="!!processText.trim() && !processTerm"
+            placeholder="GO:0022840, or SBO:0000185 if empty"
+            aria-label="Process term"
+            size="small"
+            class="annotation-tab__accession"
+            data-test="process-term"
+            @update:model-value="setProcessText"
+          />
+          <span class="annotation-tab__protein" :title="mediatorName" data-test="process-label">
+            {{ mediatorName }}
+          </span>
+        </span>
         <span class="annotation-tab__spacer" />
         <span class="annotation-tab__group">
           <Button
@@ -457,6 +473,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AutoComplete from 'primevue/autocomplete'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
+import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
@@ -475,7 +492,16 @@ import {
   setDraftKind,
   setDraftSpaceKind,
 } from '../../services/annotations/draft'
-import { GO, GO_LOCATIONS, OPB, canonicalCurie, hasPrefix, isFlowProperty, takesSpecies } from '../../services/annotations/iris'
+import {
+  GO,
+  GO_LOCATIONS,
+  OPB,
+  canonicalCurie,
+  hasPrefix,
+  isFlowProperty,
+  isProcessTerm,
+  takesSpecies,
+} from '../../services/annotations/iris'
 import { displayLabel } from '../../services/annotations/labels'
 import { aggregatorVariables } from '../../services/annotations/heldConstant'
 import { isCompleteAnnotation } from '../../services/annotations/match'
@@ -553,6 +579,7 @@ const KIND_OPTIONS = [
   { value: 'compartment', label: 'Compartment' },
   { value: 'membrane', label: 'Membrane' },
   { value: 'transporter', label: 'Transporter' },
+  { value: 'transport', label: 'Transport, no protein' },
   { value: 'none', label: 'None' },
 ]
 
@@ -630,12 +657,15 @@ const LOCATION_OPTIONS = {
     { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
   ],
 }
+// A transport with no protein crosses the membrane as a transporter does.
+LOCATION_OPTIONS.transport = LOCATION_OPTIONS.transporter
 
 // What the module's own place is called, by its kind.
 const SELF_NAMES = {
   compartment: 'this compartment',
   membrane: 'this membrane',
   transporter: 'this transporter',
+  transport: 'this transport',
   none: 'this module',
 }
 
@@ -691,15 +721,42 @@ function parseAccession(text) {
 
 const accession = computed(() => parseAccession(accessionText.value))
 
+// A transport's process term, as typed: a GO activity or SBO:0000185; saving a transport with none writes SBO:0000185.
+const processText = ref('')
+
+watch(
+  () => (kindValue.value === 'transport' ? kind.value.transporter : null),
+  (term) => {
+    if (term) processText.value = term
+  },
+  { immediate: true }
+)
+
+const processTerm = computed(() => {
+  const curie = canonicalCurie(processText.value.trim())
+  return isProcessTerm(curie) ? curie : null
+})
+
+/**
+ * Sets the process box from typed text, and the transport's term once it is a valid one or the box is emptied.
+ *
+ * @param {string|null} value
+ */
+function setProcessText(value) {
+  processText.value = value ?? ''
+  if (processText.value.trim() && !processTerm.value) return
+  emit('update:draft', setDraftKind(props.draft, base.value, 'transport', processTerm.value))
+}
+
 /**
  * Sets the module's kind.
  *
- * @param {'compartment'|'membrane'|'transporter'|'none'} value
+ * @param {'compartment'|'membrane'|'transporter'|'transport'|'none'} value
  */
 function setKind(value) {
   const componentKind = value === 'none' ? null : value
-  const transporter = componentKind === 'transporter' ? accession.value : null
-  emit('update:draft', setDraftKind(props.draft, base.value, componentKind, transporter))
+  const terms = { transporter: accession.value, transport: processTerm.value }
+  emit('update:draft', setDraftKind(props.draft, base.value, componentKind, terms[componentKind] ?? null))
 }
 
 const spaceKindValue = computed(() => getDraftSpaceKind(props.draft, base.value) ?? 'none')
@@ -713,16 +770,18 @@ function setSpaceKind(value) {
   emit('update:draft', setDraftSpaceKind(props.draft, base.value, value === 'none' ? null : value))
 }
 
-const accessionLabel = computed(() => {
-  const label = accession.value ? displayLabel(accession.value) : null
-  return label && label !== accession.value ? label : null
+// The label of the term a transporter or transport is named by, when one is known.
+const termLabel = computed(() => {
+  const term = kindValue.value === 'transport' ? processTerm.value : accession.value
+  const label = term ? displayLabel(term) : null
+  return label && label !== term ? label : null
 })
 
 // The module's name, from its sidecar or else its math.
 const moduleName = computed(() => base.value?.componentName || props.mathRef.split(':').at(-1) || 'module')
 
-// The transporter as the table names it: its protein's name, else the module's own name.
-const mediatorName = computed(() => accessionLabel.value ?? moduleName.value)
+// The transporter or transport as the table names it: its protein's or process's name, else the module's own name.
+const mediatorName = computed(() => termLabel.value ?? moduleName.value)
 
 /**
  * Sets the accession box from typed text or a chosen UniProt entry.
@@ -843,7 +902,7 @@ function processOf(entry) {
       : 'flow'
   const into = entry.location ? placeName(entry.location) : 'somewhere not yet chosen'
   const route = entry.from ? `${placeName(entry.from)} → ${into}` : `→ ${into}`
-  const mediator = kindValue.value === 'transporter' ? `, via ${mediatorName.value}` : ''
+  const mediator = kindValue.value === 'transporter' || kindValue.value === 'transport' ? `, via ${mediatorName.value}` : ''
   return `Process: ${what} ${route}${mediator}`
 }
 

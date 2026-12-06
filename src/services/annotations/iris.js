@@ -244,4 +244,16 @@ export const isGoPlace = (curie) => typeof curie === 'string' && (GO_LOCATIONS.h
 
 export const SBO = {
   physicalCompartment: 'SBO:0000290',
+  transportReaction: 'SBO:0000185',
 }
+
+/**
+ * Whether a CURIE can name the transport process a module is when it is no one protein: SBO's transport reaction, or
+ * a GO term other than the cell's three places, such as GO:0022840 (leak channel activity). Which GO terms are
+ * molecular functions is not kept here.
+ *
+ * @param {string|null|undefined} curie - Canonical.
+ * @returns {boolean}
+ */
+export const isProcessTerm = (curie) =>
+  curie === SBO.transportReaction || (typeof curie === 'string' && /^GO:\d{7}$/.test(curie) && !GO_LOCATIONS.has(curie))

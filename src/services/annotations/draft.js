@@ -5,6 +5,7 @@
  */
 
 import { canonicalCurie, isFlowProperty } from './iris.js'
+import { OWN_TERM } from './sidecar.js'
 import { buildVariableSubject } from './sidecarEdit.js'
 
 /**
@@ -131,34 +132,35 @@ export function setDraftEntry(draft, sidecar, variable, entry) {
 }
 
 /**
- * Gets the module's kind and UniProt accession as the draft leaves them.
+ * Gets the module's kind and the term it is named by, as the draft leaves them.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
- * @returns {{ componentKind: string|null, transporter: string|null }}
+ * @returns {{ componentKind: string|null, transporter: string|null }} transporter: a transporter's uniprot CURIE or
+ *   a transport's process term (see isProcessTerm), else null.
  */
 export function getDraftKind(draft, sidecar) {
   if (draft.componentKind !== undefined) {
     return { componentKind: draft.componentKind, transporter: draft.transporter ?? null }
   }
   const componentKind = sidecar?.component?.kind ?? null
-  const transporter = sidecar?.component?.is?.find((curie) => curie.startsWith('uniprot:')) ?? null
-  return { componentKind, transporter: componentKind === 'transporter' ? transporter : null }
+  const isOwnTerm = OWN_TERM[componentKind]
+  return { componentKind, transporter: (isOwnTerm && sidecar.component.is?.find(isOwnTerm)) ?? null }
 }
 
 /**
- * Sets the module's kind and, for a transporter, its UniProt accession.
+ * Sets the module's kind and, for a transporter or transport, the term it is named by.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
  * @param {string|null} componentKind
- * @param {string|null} [transporter] - A uniprot CURIE.
+ * @param {string|null} [transporter] - A transporter's uniprot CURIE, or a transport's process term.
  * @returns {Object} The new draft.
  */
 export function setDraftKind(draft, sidecar, componentKind, transporter = null) {
   const saved = getDraftKind(createAnnotationDraft(), sidecar)
-  const accession = componentKind === 'transporter' ? transporter : null
-  if (saved.componentKind === componentKind && (componentKind !== 'transporter' || !accession || saved.transporter === accession)) {
+  const accession = OWN_TERM[componentKind] ? transporter : null
+  if (saved.componentKind === componentKind && (!OWN_TERM[componentKind] || !accession || saved.transporter === accession)) {
     return { ...draft, componentKind: undefined, transporter: undefined }
   }
   return { ...draft, componentKind, transporter: accession ?? undefined }
