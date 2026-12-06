@@ -5,7 +5,7 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { annotatedCouplingsBetween, placesOf } from '../services/annotations/couple'
-import { linkCouplings } from '../services/bioView/links'
+import { placementLink } from '../services/bioView/links'
 import { useCouplingContext } from './useCouplingContext'
 import { FLOW_IDS } from '../utils/constants'
 import { facingSides, nodeRect } from '../utils/edgeGeometry'
@@ -122,14 +122,14 @@ export function useConnect({
     return { couplings, addedPorts }
   }
 
-  /** A node as linkCouplings reads it. */
+  /** A node as placementLink reads it. */
   const nodeEnd = (node) => ({ id: node.id, ports: node.data?.ports ?? [] })
 
   /**
    * Joins two nodes that aren't joined yet, on free handles on the sides facing each other, the way round that
-   * couples more ports (the given way on a tie); an edge nothing couples is left empty. With a link kind, the
-   * edge runs the given way and couples as the link does (see linkCouplings), unless both nodes are annotated,
-   * which the matcher couples instead, and is marked placement-made (data.placement). Asks about each CellDL store the
+   * couples more ports (the given way on a tie); an edge nothing couples is left empty. With a link kind, it
+   * couples as a link does (see placementLink), unless both nodes are annotated, which the matcher couples instead,
+   * and is marked placement-made (data.placement). Asks about each CellDL store the
    * couplings would set from elsewhere, as a handle drag does, and adds nothing when one is declined. Run it
    * inside a history batch to make it part of one undo step.
    *
@@ -150,15 +150,14 @@ export function useConnect({
 
     const none = { couplings: [], addedPorts: new Map() }
     const byLink = !!link && mode === 'labels' && !(isAnnotatedNode(first) && isAnnotatedNode(second))
-    const given = byLink
-      ? { couplings: linkCouplings(nodeEnd(first), nodeEnd(second), link, edges.value), addedPorts: new Map() }
-      : mode === 'labels'
-        ? await couplingsFor(first, second)
-        : none
-    let chosen = { from: first, to: second, ...given }
-    if (mode === 'labels' && !byLink) {
+    let chosen = { from: first, to: second, ...none }
+    if (byLink) {
+      const made = placementLink(nodeEnd(first), nodeEnd(second), link, edges.value)
+      chosen = { ...none, from: findNode(made.from.id), to: findNode(made.to.id), couplings: made.couplings }
+    } else if (mode === 'labels') {
+      const given = await couplingsFor(first, second)
       const reversed = await couplingsFor(second, first)
-      if (reversed.couplings.length > given.couplings.length) chosen = { from: second, to: first, ...reversed }
+      chosen = reversed.couplings.length > given.couplings.length ? { from: second, to: first, ...reversed } : { ...chosen, ...given }
     }
 
     const { from, to } = chosen

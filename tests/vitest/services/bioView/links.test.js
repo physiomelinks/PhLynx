@@ -7,6 +7,7 @@ import {
   fillPlacementCouplings,
   isPlacementEdge,
   linkCouplings,
+  placementLink,
   siteLabel,
   siteLinks,
   staleLinks,
@@ -40,9 +41,10 @@ function dropAll(templateId, drops) {
       .neighbours(path)
       .flatMap(({ path: other, relation }) => (placed.has(other) ? [{ id: placed.get(other).id, relation }] : []))
     const byId = new Map([...placed.values(), node].map((n) => [n.id, n]))
-    for (const { from, to, kind } of siteLinks(node.id, roles.get(path), neighbours)) {
-      const couplings = linkCouplings(byId.get(from), byId.get(to), kind, edges)
-      edges.push({ id: `${from}--${to}`, source: from, target: to, kind, data: { couplings, placement: kind } })
+    for (const link of siteLinks(node.id, roles.get(path), neighbours)) {
+      const { from, to, couplings } = placementLink(byId.get(link.from), byId.get(link.to), link.kind, edges)
+      const kind = link.kind
+      edges.push({ id: `${from.id}--${to.id}`, source: from.id, target: to.id, kind, data: { couplings, placement: kind } })
     }
     placed.set(path, node)
   }
@@ -101,10 +103,14 @@ describe('linkCouplings', () => {
     ])
   })
 
-  it('couples only general ports on an exchange', () => {
+  it('couples on an exchange only into a general port, leaving entrances to directed links', () => {
     expect(linkCouplings(io('a'), io('b'), 'exchange')).toEqual([])
     const general = (id) => ({ id, ports: [port('general_ports', 'potential', ['V'])] })
     expect(linkCouplings(general('a'), general('b'), 'exchange')).toHaveLength(1)
+    const exit = { id: 'm', ports: [port('exit_ports', 'potential', ['V'])] }
+    expect(linkCouplings(exit, general('c'), 'exchange')).toHaveLength(1)
+    const entrance = { id: 'n', ports: [port('entrance_ports', 'potential', ['V_in'])] }
+    expect(linkCouplings(general('c'), entrance, 'exchange')).toEqual([])
   })
 
   it('never couples a single-connection outlet a second time', () => {
@@ -115,6 +121,65 @@ describe('linkCouplings', () => {
   it('couples nothing with a module that has no ports', () => {
     expect(linkCouplings(bare('a'), io('b'), 'across')).toEqual([])
     expect(linkCouplings(io('a'), bare('b'), 'across')).toEqual([])
+  })
+})
+
+describe('placementLink', () => {
+  // A CA membrane gives its potential through an exit port; a channel in it takes it, and gives its current back,
+  // through general ports.
+  const membrane = {
+    id: 'membrane',
+    ports: [
+      port('general_ports', 'membrane_current', ['i_ion']),
+      port('general_ports', 'membrane_area', ['A_mem']),
+      port('exit_ports', 'membrane_voltage', ['V']),
+    ],
+  }
+  const channel = {
+    id: 'i_Na',
+    ports: [
+      port('general_ports', 'membrane_voltage', ['V']),
+      port('general_ports', 'membrane_current', ['i_Na']),
+      port('general_ports', 'membrane_area', ['A_mem']),
+    ],
+  }
+  const variables = ({ couplings }) => couplings.map((c) => `${c.sourcePort.variables[0]}>${c.targetPort.variables[0]}`)
+
+  it('runs an exchange the other way round when that couples more: the membrane gives its potential to the channel', () => {
+    const made = placementLink(channel, membrane, 'exchange')
+    expect([made.from.id, made.to.id]).toEqual(['membrane', 'i_Na'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V', 'i_ion>i_Na'])
+  })
+
+  it('leaves a membrane’s entrance for the axon: a channel takes the potential from its exit', () => {
+    // The varicosity's membrane takes its potential in from the axon and gives it on, under one label.
+    const varicosity = {
+      id: 'varicosity',
+      ports: [
+        port('general_ports', 'membrane_area', ['A_mem']),
+        port('entrance_ports', 'membrane_voltage', ['V_in']),
+        port('exit_ports', 'membrane_voltage', ['V']),
+      ],
+    }
+    const calcium = {
+      id: 'i_CaN',
+      ports: [port('general_ports', 'membrane_voltage', ['V']), port('general_ports', 'membrane_area', ['A_mem'])],
+    }
+    const made = placementLink(calcium, varicosity, 'exchange')
+    expect([made.from.id, made.to.id]).toEqual(['varicosity', 'i_CaN'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V'])
+  })
+
+  it('keeps an exchange the given way on a tie', () => {
+    const general = (id) => ({ id, ports: [port('general_ports', 'potential', ['V'])] })
+    const made = placementLink(general('a'), general('b'), 'exchange')
+    expect([made.from.id, made.to.id]).toEqual(['a', 'b'])
+  })
+
+  it('keeps a directed link its own way, though the other couples more', () => {
+    const made = placementLink(channel, membrane, 'across')
+    expect([made.from.id, made.to.id]).toEqual(['i_Na', 'membrane'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'i_Na>i_ion'])
   })
 })
 
