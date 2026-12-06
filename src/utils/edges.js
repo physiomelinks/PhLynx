@@ -39,7 +39,7 @@
  */
 
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from './constants'
-import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity } from './portIdentity'
+import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity, withoutLabelDuplicates } from './portIdentity'
 import { canKeepCoupling } from './ports'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
@@ -325,7 +325,10 @@ export function previewCouplings(nodeId, ports, nodes, edges, { context, portCha
       if (context && isChanged && !canKeepCoupling(source, sourceNode, target, targetNode, context)) return []
       return [{ ...rest, sourcePort: source, targetPort: target }]
     })
-    couplings.set(edge.id, carryDrivesState(stored, [...resolved, ...kept]))
+    const isLabel = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
+    const label = [...resolved, ...kept.filter(isLabel)]
+    const annotated = withoutLabelDuplicates(kept.filter((coupling) => !isLabel(coupling)), label)
+    couplings.set(edge.id, carryDrivesState(stored, [...label, ...annotated]))
   }
   return couplings
 }

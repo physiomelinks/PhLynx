@@ -1,14 +1,13 @@
 /**
- * Edges between placed nodes with annotated ports couple through them: the matcher's couplings replace the edge's
- * manual ones, which are kept aside in data.manualCouplings (not drawn, exported or used) so they come back when an
- * end loses its annotated ports or its place. Edges at unplaced nodes keep their stored couplings. Pure: the caller
- * writes the results.
+ * Edges between placed nodes with annotated ports also couple through them: the matcher's couplings are added to
+ * the couplings the edge already has (by label, chosen by hand or read from a module array), except where one of
+ * those already joins the same variables. Manual couplings an
+ * older workspace kept aside in data.manualCouplings come back. Pure: the caller writes the results.
  */
 
-import { findPort, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
+import { findPort, isAnnotatedPort, samePort, withoutLabelDuplicates } from '../../utils/portIdentity.js'
 import { annotatedMatches, couplingsFromMatches, isLocatedNode } from './couple.js'
 
-const isManualCoupling = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
 const hasAnnotatedPorts = (node) => (node?.data?.ports ?? []).some(isAnnotatedPort)
 const sameCoupling = (a, b) => samePort(a.sourcePort, b.sourcePort) && samePort(a.targetPort, b.targetPort)
 const clone = (value) => JSON.parse(JSON.stringify(value))
@@ -46,10 +45,9 @@ export function withCouplings(data, { couplings, manualCouplings }) {
 }
 
 /**
- * Makes edges whose two ends are placed and have annotated ports couple through the matcher's couplings. Their
- * manual-port couplings move to data.manualCouplings; their annotated couplings stay, with the matcher's added. An
- * edge the matcher gives nothing keeps its manual couplings. An edge with stored manual couplings gets them back
- * once an end has no annotated ports or no place, or no annotated coupling is left. Idempotent.
+ * Adds the matcher's couplings to edges whose two ends are placed and have annotated ports, beside their label
+ * couplings (see withoutLabelDuplicates). An edge with manual couplings kept aside in data.manualCouplings gets them
+ * back. Idempotent.
  *
  * @param {Object} options
  * @param {Array<Object>} options.nodes - Workspace nodes.
@@ -57,10 +55,9 @@ export function withCouplings(data, { couplings, manualCouplings }) {
  * @param {Object} options.context - From buildCouplingContext.
  * @param {Set<string>|Array<string>} [options.edgeIds] - Only these edges; all by default.
  * @returns {{ edges: Array<Object>, ports: Map<string, Array<Object>>, changed: Array<{ edgeId: string,
- *   before: Object, after: { couplings: Array<Object>, manualCouplings?: Array<Object> },
- *   kind: 'switched'|'added'|'restored' }> }} The edges with the changed ones replaced, each node's ports where
- *   new annotated ports were added, and the changes: manual couplings moved aside, annotated ones added, or
- *   manual ones restored.
+ *   before: Object, after: { couplings: Array<Object> }, kind: 'added'|'restored' }> }} The edges with the changed
+ *   ones replaced, each node's ports where new annotated ports were added, and the changes: annotated couplings
+ *   added, or manual ones restored.
  */
 export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
   const only = edgeIds ? new Set(edgeIds) : null
@@ -68,14 +65,7 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
   const ports = new Map()
   const changed = []
   let matches = null
-
-  // Only couplings whose ports are still on both nodes: a save may have removed a stored coupling's port.
-  const restore = (current, stored, source, target) => ({
-    couplings: uniqueCouplings([...stored, ...current]).filter(
-      ({ sourcePort, targetPort }) =>
-        findPort(source.data?.ports ?? [], sourcePort) && findPort(target.data?.ports ?? [], targetPort)
-    ),
-  })
+  const isDriven = (node) => hasAnnotatedPorts(node) && isLocatedNode(node, context)
 
   const next = edges.map((edge) => {
     if (only && !only.has(edge.id)) return edge
@@ -84,45 +74,38 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
     if (!source || !target) return edge
     const current = edge.data?.couplings ?? []
     const stored = edge.data?.manualCouplings
+    // Only couplings whose ports are still on both nodes: a save may have removed a stored coupling's port.
+    const restored = stored
+      ? uniqueCouplings([...stored, ...current]).filter(
+          ({ sourcePort, targetPort }) =>
+            findPort(source.data?.ports ?? [], sourcePort) && findPort(target.data?.ports ?? [], targetPort)
+        )
+      : current
 
-    let after = null
-    let kind = null
-    const isDriven = (node) => hasAnnotatedPorts(node) && isLocatedNode(node, context)
-    if (!isDriven(source) || !isDriven(target)) {
-      if (stored) [after, kind] = [restore(current, stored, source, target), 'restored']
-    } else {
+    let fresh = []
+    if (isDriven(source) && isDriven(target)) {
       matches ??= annotatedMatches(nodes, context)
-      const manual = current.filter(isManualCoupling)
-      const annotated = current.filter((coupling) => !isManualCoupling(coupling))
       const matched = annotatedCouplingsForEdge(source, target, { matches })
-      const freshIndices = matched.couplings.flatMap((coupling, index) =>
-        annotated.some((other) => sameCoupling(other, coupling)) ? [] : [index]
-      )
-      const fresh = freshIndices.map((index) => clone(matched.couplings[index]))
-      if (!annotated.length && !fresh.length) {
-        if (stored) [after, kind] = [restore(current, stored, source, target), 'restored']
-      } else if (manual.length || fresh.length) {
-        const kept = uniqueCouplings([...(stored ?? []), ...manual])
-        after = { couplings: [...annotated, ...fresh], ...(kept.length ? { manualCouplings: kept } : {}) }
-        kind = manual.length ? 'switched' : 'added'
-        // Only the ports the fresh couplings use; the others are already on their nodes.
-        for (const [node, side] of [[source, 'sourcePort'], [target, 'targetPort']]) {
-          const added = (matched.addedPorts.get(node.id) ?? []).filter((port) =>
-            fresh.some((coupling) => findPort([coupling[side]], port))
-          )
-          if (!added.length) continue
-          const nodePorts = [...(node.data.ports ?? []), ...added.map(clone)]
-          ports.set(node.id, nodePorts)
-          working.set(node.id, { ...node, data: { ...node.data, ports: nodePorts } })
-        }
+      const unseen = matched.couplings.filter((coupling) => !restored.some((other) => sameCoupling(other, coupling)))
+      fresh = withoutLabelDuplicates(unseen, restored).map(clone)
+      // Only the ports the fresh couplings use; the others are already on their nodes.
+      for (const [node, side] of [[source, 'sourcePort'], [target, 'targetPort']]) {
+        const added = (matched.addedPorts.get(node.id) ?? []).filter((port) =>
+          fresh.some((coupling) => findPort([coupling[side]], port))
+        )
+        if (!added.length) continue
+        const nodePorts = [...(node.data.ports ?? []), ...added.map(clone)]
+        ports.set(node.id, nodePorts)
+        working.set(node.id, { ...node, data: { ...node.data, ports: nodePorts } })
       }
     }
-    if (!after) return edge
+    if (!stored && !fresh.length) return edge
+    const after = { couplings: [...restored, ...fresh] }
     changed.push({
       edgeId: edge.id,
       before: { couplings: current, ...(stored ? { manualCouplings: stored } : {}) },
       after,
-      kind,
+      kind: fresh.length ? 'added' : 'restored',
     })
     return { ...edge, data: withCouplings(edge.data, after) }
   })
@@ -130,13 +113,13 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
 }
 
 /**
- * A summary of driven edges for a notification, or null when none switched to annotated ports.
+ * A summary of driven edges for a notification, or null when none gained annotated couplings.
  *
  * @param {ReturnType<typeof driveEdgesByAnnotations>['changed']} changed
  * @returns {string|null}
  */
 export function drivenSummary(changed) {
-  const switched = changed.filter((change) => change.kind === 'switched').length
-  if (!switched) return null
-  return `${switched} connection${switched === 1 ? '' : 's'} now use${switched === 1 ? 's' : ''} annotation ports.`
+  const added = changed.filter((change) => change.kind === 'added').length
+  if (!added) return null
+  return `${added} connection${added === 1 ? '' : 's'} also couple${added === 1 ? 's' : ''} through annotation ports.`
 }

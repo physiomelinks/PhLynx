@@ -190,18 +190,20 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect([...state.takenElsewhereUids.value]).toEqual([uidOf(state.localSrcPorts, 'c_A_i')])
   })
 
-  describe('beside manual ports, which annotated ports hide', () => {
-    it('lists only the annotated ports, and connects no manual port, keeping both in the node data', () => {
+  describe('beside manual ports, which annotated ports hide on the canvas', () => {
+    it('lists the manual ports too, couples them only when chosen, and keeps the choice', () => {
       const state = openToy({
         sourcePorts: [port('flow', ['q']), toy.port('porter_in', 'c_A_i')],
         targetPorts: [port('flow', ['q_in']), toy.port('cell', 'c_A')],
       })
-      expect(state.localCouplings.value).toEqual([])
-      expect(state.visibleSrcPorts.value.map((p) => p.variables[0])).toEqual(['c_A_i'])
-      expect(state.visibleTgtPorts.value.map((p) => p.variables[0])).toEqual(['c_A'])
-      expect(state.localSrcPorts.value).toHaveLength(2)
+      expect(coupled(state)).toEqual([])
+      expect(state.visibleSrcPorts.value.map((p) => p.variables[0])).toEqual(['q', 'c_A_i'])
+      expect(state.visibleTgtPorts.value.map((p) => p.variables[0])).toEqual(['q_in', 'c_A'])
+
       const [flowSrc, flowTgt] = [uidOf(state.localSrcPorts, 'q'), uidOf(state.localTgtPorts, 'q_in')]
-      expect(state.connectPorts(flowSrc, flowTgt, [])).toEqual([])
+      state.localCouplings.value = state.connectPorts(flowSrc, flowTgt, [])
+      state.deriveCouplings()
+      expect(coupled(state)).toEqual([['q', 'q_in']])
     })
 
     it('keeps and lists a stored coupling through a hidden manual port', () => {
@@ -217,10 +219,10 @@ describe('useEdgeCouplings with annotated ports', () => {
       expect(state.isHidden(shown)).toBe(true)
     })
 
-    it('adds no manual port to a node whose annotated ports take over', () => {
+    it('adds a manual port to a node with annotated ports', () => {
       const state = openToy({ sourcePorts: [port('flow', ['q'])], targetPorts: [toy.port('cell', 'c_A')] })
-      expect(state.activateGhost('target', state.localSrcPorts.value[0])).toBeNull()
-      expect(state.localTgtPorts.value).toHaveLength(1)
+      expect(state.activateGhost('target', state.localSrcPorts.value[0])).not.toBeNull()
+      expect(state.localTgtPorts.value).toHaveLength(2)
     })
   })
 
