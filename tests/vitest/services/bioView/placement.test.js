@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GO } from '../../../../src/services/annotations/iris.js'
-import { locatePlace, placementsOf, preparePlacement, rankPlace } from '../../../../src/services/bioView/placement.js'
+import { locatePlace, preparePlacement, rankPlace } from '../../../../src/services/bioView/placement.js'
+import { placementsOf } from '../../helpers/placement.js'
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 
 const TEMPLATES = { pieces: getBuiltInPieceTemplate('epithelial-cell').pieces }
@@ -76,7 +77,7 @@ describe('placementsOf off the pieces', () => {
         ['card', []],
       ]),
     )
-    expect(locatePlace(onSite('t', 'cell'), preparePlacement([], TEMPLATES))[0].key).toBe('site:pieces/cell')
+    expect(locatePlace(onSite('t', 'cell'), preparePlacement(TEMPLATES))[0].key).toBe('site:pieces/cell')
   })
 })
 

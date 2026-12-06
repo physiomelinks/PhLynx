@@ -7,36 +7,30 @@ import { dropSites, planSiteBind } from '../../../src/services/bioView/drop.js'
 import { getBuiltInPieceTemplate } from '../../../src/services/bioView/pieces/builtInTemplates.js'
 import { relabelPiece, removePieces } from '../../../src/services/bioView/pieces/edits.js'
 import { layoutPieces } from '../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../src/services/bioView/pieces/model.js'
 import { resolveBioRole } from '../../../src/services/bioView/roles.js'
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
+import { valid } from '../helpers/pieces.js'
 
 const nodes = ref([])
 const removals = []
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges: ref([]),
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: () => undefined,
-    removeNodes: (ids) => {
-      const going = [...ids]
-      const removed = nodes.value.filter((node) => going.includes(node.id))
-      nodes.value = nodes.value.filter((node) => !going.includes(node.id))
-      // As the diagram's history records a removal.
-      removals.push(removed)
-    },
-    updateNodeData: (id, update, { replace = false } = {}) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges: ref([]) }),
+      removeNodes: (ids) => {
+        const going = [...ids]
+        const removed = nodes.value.filter((node) => going.includes(node.id))
+        nodes.value = nodes.value.filter((node) => !going.includes(node.id))
+        // As the diagram's history records a removal.
+        removals.push(removed)
+      },
+    }),
+  }
+})
 
 const node = (id, bioView) => reactive({ id, data: { name: id, ...(bioView && { bioView }) } })
 const bioView = (id) => nodes.value.find((n) => n.id === id).data.bioView
@@ -53,7 +47,6 @@ describe('physiological view edits', () => {
   })
 
   const epithelial = () => getBuiltInPieceTemplate('epithelial-cell')
-  const valid = (raw) => validatePieces(raw).pieces
 
   /** Places the epithelial cell's pieces and binds a protein and a process card to them, as one undo step. */
   async function placeAndBind() {

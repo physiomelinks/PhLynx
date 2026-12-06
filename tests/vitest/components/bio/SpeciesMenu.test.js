@@ -1,9 +1,7 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import SpeciesMenu from '../../../../src/components/bio/SpeciesMenu.vue'
+import { mountWithPrime } from '../../helpers/mounting.js'
 
 const SPECIES = [
   { species: 'CHEBI:29101', label: 'Na⁺', colour: 'red' },
@@ -14,9 +12,9 @@ const Popover = { template: '<div><slot /></div>', methods: { toggle() {} } }
 
 let wrapper
 const mountMenu = (props = {}) => {
-  wrapper = mount(SpeciesMenu, {
+  wrapper = mountWithPrime(SpeciesMenu, {
     props: { species: SPECIES, ...props },
-    global: { plugins: [PrimeVue], stubs: { Popover } },
+    global: { stubs: { Popover } },
   })
 }
 const rows = () => wrapper.findAll('[data-testid="bio-species-menu-item"]')

@@ -9,31 +9,32 @@
  */
 
 import { isValidColour, normaliseColour } from '../../utils/nodeThemes.js'
-import { LOCAL_TEMPLATE_PREFIX, bareTemplateId } from './localIds.js'
+import { bareTemplateId, isLocalTemplateId } from './localIds.js'
 import { CURIE, TEMPLATE_ID } from './pieces/constants.js'
 import { SKIN_TARGETS } from './skinContext.js'
 import { sanitiseSkin } from './skins.js'
+import { deepFreeze, idRule, isObject, readText, warnUnknown } from './validation.js'
 
 /** The skin library format this build understands. */
 export const SKIN_SCHEMA_VERSION = 1
 
 /** The one canvas a symbol is drawn on, in this version. */
-export const SYMBOL_VIEW_BOX = '0 0 64 48'
+const SYMBOL_VIEW_BOX = '0 0 64 48'
 
 /** The colour slots a symbol's shapes and arrows are painted with. */
-export const SYMBOL_SLOTS = ['body', 'outline', 'pore', 'accent', 'accentText', 'arrow']
+const SYMBOL_SLOTS = ['body', 'outline', 'pore', 'accent', 'accentText', 'arrow']
 
 /** The shapes a symbol can be made of. */
-export const SYMBOL_ELEMENT_TYPES = ['path', 'rect', 'circle', 'text']
+const SYMBOL_ELEMENT_TYPES = ['path', 'rect', 'circle', 'text']
 
 /** The faces a symbol can anchor couplings to. */
-export const SYMBOL_FACES = ['outside', 'inside', 'membrane']
+const SYMBOL_FACES = ['outside', 'inside', 'membrane']
 
 /** A skin's or library's own id; the user's own carry the 'local:' prefix, as templates do. */
 export const SKIN_LIBRARY_ID = TEMPLATE_ID
 
 /** What a symbol can be drawn for: a module, or the joint of a tube where its two ends touch. */
-export const SYMBOL_TARGETS = Object.freeze([...SKIN_TARGETS.module, ...SKIN_TARGETS.tube])
+const SYMBOL_TARGETS = Object.freeze([...SKIN_TARGETS.module, ...SKIN_TARGETS.tube])
 
 /** What an area skin can be for: a compartment's inside, or an image on the canvas. */
 export const AREA_SKIN_TARGETS = Object.freeze([...SKIN_TARGETS.area, ...SKIN_TARGETS.image])
@@ -87,39 +88,13 @@ export const SKIN_LIBRARY_KEYS = {
 /** Where a symbol without its own arrowRoom spreads its arrows. */
 export const DEFAULT_ARROW_ROOM = Object.freeze({ left: 18, right: 46, top: 7, bottom: 41, colour: 'arrow' })
 
-const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
 
 /**
  * @param {*} id
  * @returns {boolean} Whether `id` is a skin or library id from the user's own library.
  */
-export const isLocalSkinId = (id) =>
-  typeof id === 'string' && id.startsWith(LOCAL_TEMPLATE_PREFIX) && SKIN_LIBRARY_ID.test(bareTemplateId(id))
-
-/** Warns about, and so drops, every key of `raw` that `known` does not list. */
-function warnUnknown(raw, known, where, warnings) {
-  for (const key of Object.keys(raw)) {
-    if (!known.includes(key)) warnings.push(`${where}: unknown key "${key}" was ignored.`)
-  }
-}
-
-/** Reads a text field: required ones must be there, all must be text within `max`. */
-function readText(raw, field, max, where, errors, required = false) {
-  const value = raw[field]
-  if (value === undefined || value === null || value === '') {
-    if (required) errors.push(`${where}: "${field}" is required.`)
-    return undefined
-  }
-  if (typeof value !== 'string') {
-    errors.push(`${where}: "${field}" must be text.`)
-    return undefined
-  }
-  const text = value.trim()
-  if (required && !text) errors.push(`${where}: "${field}" is required.`)
-  if (text.length > max) errors.push(`${where}: "${field}" must be at most ${max} characters.`)
-  return text || undefined
-}
+export const isLocalSkinId = isLocalTemplateId
 
 /** Reads a number within bounds; undefined, with an error unless optional, when missing. */
 function readNumber(raw, field, { min, max }, where, errors, optional = false) {
@@ -191,8 +166,8 @@ function readElement(raw, where, errors, warnings) {
     element.y = coordinate('y')
     element.width = readNumber(raw, 'width', { min: 0, max: 128 }, where, errors)
     element.height = readNumber(raw, 'height', { min: 0, max: 128 }, where, errors)
-    const rx = readNumber(raw, 'rx', { min: 0, max: 64 }, where, errors, true)
-    const ry = readNumber(raw, 'ry', { min: 0, max: 64 }, where, errors, true)
+    const rx = readNumber(raw, 'rx', { min: 0, max: 64 }, where, errors, { required: true })
+    const ry = readNumber(raw, 'ry', { min: 0, max: 64 }, where, errors, { required: true })
     if (rx !== undefined) element.rx = rx
     if (ry !== undefined) element.ry = ry
   } else if (type === 'circle') {
@@ -202,9 +177,9 @@ function readElement(raw, where, errors, warnings) {
   } else {
     element.x = coordinate('x')
     element.y = coordinate('y')
-    const text = readText(raw, 'text', SKIN_LIBRARY_LIMITS.text, where, errors, true)
+    const text = readText(raw, 'text', SKIN_LIBRARY_LIMITS.text, where, errors, { required: true })
     if (text) element.text = text
-    element.size = readNumber(raw, 'size', SKIN_LIBRARY_LIMITS.fontSize, where, errors, true) ?? 6
+    element.size = readNumber(raw, 'size', SKIN_LIBRARY_LIMITS.fontSize, where, errors, { required: true }) ?? 6
     if (raw.weight !== undefined && raw.weight !== 'normal' && raw.weight !== 'bold') {
       errors.push(`${where}: "weight" must be "normal" or "bold".`)
     }
@@ -214,7 +189,7 @@ function readElement(raw, where, errors, warnings) {
   element.fill = readSlot(raw, 'fill', where, errors, { fallback: type === 'text' ? 'accentText' : 'body' })
   if (type !== 'text') {
     element.stroke = readSlot(raw, 'stroke', where, errors, { fallback: 'none' })
-    const width = readNumber(raw, 'strokeWidth', SKIN_LIBRARY_LIMITS.strokeWidth, where, errors, true)
+    const width = readNumber(raw, 'strokeWidth', SKIN_LIBRARY_LIMITS.strokeWidth, where, errors, { required: true })
     if (element.stroke !== 'none') element.strokeWidth = width ?? 2
   }
 
@@ -291,11 +266,25 @@ function readPalette(raw, where, errors, warnings) {
   return Object.keys(palette).length ? palette : undefined
 }
 
+/** Reads who made a skin or library and its licence, as given. */
+function readCredits(raw, out, where, errors) {
+  const author = readText(raw, 'author', SKIN_LIBRARY_LIMITS.author, where, errors)
+  const license = readText(raw, 'license', SKIN_LIBRARY_LIMITS.license, where, errors)
+  if (author) out.author = author
+  if (license) out.license = license
+}
+
+/** Reads what a skin can be drawn for, one or more of `targets`, kept in their order. */
+function readAppliesTo(raw, targets, out, where, errors) {
+  if (!Array.isArray(raw.appliesTo) || !raw.appliesTo.length || !raw.appliesTo.every((target) => targets.includes(target))) {
+    errors.push(`${where}: "appliesTo" must list one or more of ${targets.join(', ')}.`)
+  } else out.appliesTo = targets.filter((target) => raw.appliesTo.includes(target))
+}
+
 function readId(raw, where, errors, allowLocalId) {
   const id = typeof raw.id === 'string' && allowLocalId ? bareTemplateId(raw.id) : raw.id
   if (typeof id !== 'string' || !SKIN_LIBRARY_ID.test(id)) {
-    const rule = 'must start with a letter and use only lower-case letters, digits and hyphens (2-48 characters)'
-    errors.push(`${where}: "id" ${rule}.`)
+    errors.push(`${where}: "id" ${idRule('2-48')}.`)
   }
   return raw.id
 }
@@ -318,16 +307,13 @@ export function validateSymbolSkin(raw, { allowLocalId = false, where: named } =
   warnUnknown(raw, SKIN_LIBRARY_KEYS.symbol, where, warnings)
 
   const skin = { id: readId(raw, where, errors, allowLocalId) }
-  skin.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, true)
+  skin.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, { required: true })
   if (raw.sbo !== undefined) {
     if (typeof raw.sbo === 'string' && SBO.test(raw.sbo)) skin.sbo = raw.sbo
     else errors.push(`${where}: "sbo" must be a CURIE like SBO:0000284.`)
   }
   // What it can be drawn for: a protein in its membrane, a process, a tube's joint.
-  const targets = SYMBOL_TARGETS
-  if (!Array.isArray(raw.appliesTo) || !raw.appliesTo.length || !raw.appliesTo.every((target) => targets.includes(target))) {
-    errors.push(`${where}: "appliesTo" must list one or more of ${targets.join(', ')}.`)
-  } else skin.appliesTo = targets.filter((target) => raw.appliesTo.includes(target))
+  readAppliesTo(raw, SYMBOL_TARGETS, skin, where, errors)
   readTerms(raw, skin, where, errors)
   if (raw.viewBox !== undefined && String(raw.viewBox).trim().replace(/\s+/g, ' ') !== SYMBOL_VIEW_BOX) {
     errors.push(`${where}: "viewBox" must be "${SYMBOL_VIEW_BOX}".`)
@@ -352,11 +338,10 @@ export function validateSymbolSkin(raw, { allowLocalId = false, where: named } =
     const palette = readPalette(raw.palette, where, errors, warnings)
     if (palette) skin.palette = palette
   }
-  const author = readText(raw, 'author', SKIN_LIBRARY_LIMITS.author, where, errors)
-  const license = readText(raw, 'license', SKIN_LIBRARY_LIMITS.license, where, errors)
-  if (author) skin.author = author
-  if (license) skin.license = license
-  return errors.length ? { skin: null, errors, warnings } : { skin: deepFreeze(skin), errors, warnings }
+  readCredits(raw, skin, where, errors)
+  return errors.length
+    ? { skin: null, errors, warnings }
+    : { skin: deepFreeze(skin, { skipFrozen: true }), errors, warnings }
 }
 
 /** Reads the ontology terms a skin stands for, which put it first for a thing annotated with one. */
@@ -385,24 +370,17 @@ export function validateAreaSkin(raw, { allowLocalId = false, where: named, dom 
   const where = named ?? `Skin "${typeof raw.id === 'string' ? raw.id : '?'}"`
   warnUnknown(raw, SKIN_LIBRARY_KEYS.area, where, warnings)
   const skin = { id: readId(raw, where, errors, allowLocalId) }
-  skin.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, true)
+  skin.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, { required: true })
   // What it can fill: a cell's cytosol, an organelle's inside, a subcompartment, a space outside cells, or an image.
-  if (
-    !Array.isArray(raw.appliesTo) ||
-    !raw.appliesTo.length ||
-    !raw.appliesTo.every((target) => AREA_SKIN_TARGETS.includes(target))
-  ) {
-    errors.push(`${where}: "appliesTo" must list one or more of ${AREA_SKIN_TARGETS.join(', ')}.`)
-  } else skin.appliesTo = AREA_SKIN_TARGETS.filter((target) => raw.appliesTo.includes(target))
+  readAppliesTo(raw, AREA_SKIN_TARGETS, skin, where, errors)
   readTerms(raw, skin, where, errors)
   const { svg, errors: drawing } = sanitiseSkin(raw.svg, dom)
   if (svg) skin.svg = svg
   else errors.push(...drawing.map((problem) => `${where}: ${problem}`))
-  const author = readText(raw, 'author', SKIN_LIBRARY_LIMITS.author, where, errors)
-  const license = readText(raw, 'license', SKIN_LIBRARY_LIMITS.license, where, errors)
-  if (author) skin.author = author
-  if (license) skin.license = license
-  return errors.length ? { skin: null, errors, warnings } : { skin: deepFreeze(skin), errors, warnings }
+  readCredits(raw, skin, where, errors)
+  return errors.length
+    ? { skin: null, errors, warnings }
+    : { skin: deepFreeze(skin, { skipFrozen: true }), errors, warnings }
 }
 
 /** How a skin is drawn: an area skin is SVG text, a symbol its shapes. */
@@ -449,11 +427,8 @@ export function validateSkinLibrary(raw, { allowLocalId = false, dom } = {}) {
     errors.push(`${where}: "schemaVersion" must be ${SKIN_SCHEMA_VERSION}.`)
   }
   const library = { schemaVersion: SKIN_SCHEMA_VERSION, id: readId(raw, where, errors, allowLocalId) }
-  library.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, true)
-  const author = readText(raw, 'author', SKIN_LIBRARY_LIMITS.author, where, errors)
-  const license = readText(raw, 'license', SKIN_LIBRARY_LIMITS.license, where, errors)
-  if (author) library.author = author
-  if (license) library.license = license
+  library.name = readText(raw, 'name', SKIN_LIBRARY_LIMITS.name, where, errors, { required: true })
+  readCredits(raw, library, where, errors)
 
   library.skins = []
   if (!Array.isArray(raw.skins) || !raw.skins.length) errors.push(`${where}: "skins" must be a non-empty list.`)
@@ -472,19 +447,13 @@ export function validateSkinLibrary(raw, { allowLocalId = false, dom } = {}) {
       library.skins.push(result.skin)
     })
   }
-  return errors.length ? { library: null, errors, warnings } : { library: deepFreeze(library), errors, warnings }
-}
-
-function deepFreeze(value) {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.values(value).forEach(deepFreeze)
-    Object.freeze(value)
-  }
-  return value
+  return errors.length
+    ? { library: null, errors, warnings }
+    : { library: deepFreeze(library, { skipFrozen: true }), errors, warnings }
 }
 
 /** The suffix skin library files are saved with. */
-export const SKIN_FILE_SUFFIX = '.skins.json'
+const SKIN_FILE_SUFFIX = '.skins.json'
 
 /**
  * Writes a skin library as a file anyone can load: its own ids, without the `local:` prefix.

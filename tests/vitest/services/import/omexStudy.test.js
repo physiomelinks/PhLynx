@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
 import { importOmexFile, readPreservedEntries } from '../../../../src/services/import/omex.js'
-import { generateOmexArchive } from '../../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
 import { useOmexStore } from '../../../../src/stores/omexStore.js'
 import { readArchiveStudy, registerStudyLibrary } from '../../../../src/services/import/omexStudy.js'
 import { useDefaultParametersStore } from '../../../../src/stores/defaultParametersStore.js'

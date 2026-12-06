@@ -3,7 +3,8 @@ import { ref } from 'vue'
 
 import { DEFAULT_PROJECT_NAME } from '../utils/constants'
 
-// 'SessionMetadata' is the store's ID
+// A Pinia store, as is all state saved with or cleared with the workspace: devtools show it, and each test's pinia
+// starts it afresh. 'SessionMetadata' is the store's ID.
 export const useSessionMetadataStore = defineStore('SessionMetadata', () => {
   // --- STATE ---
   const lastSaveName = ref(DEFAULT_PROJECT_NAME)
@@ -21,10 +22,8 @@ export const useSessionMetadataStore = defineStore('SessionMetadata', () => {
   }
 
   function loadState(state) {
-
     resetState()
-
-    lastSaveName.value = state.lastSaveName || DEFAULT_PROJECT_NAME
+    lastSaveName.value = state?.lastSaveName || DEFAULT_PROJECT_NAME
   }
 
   // ---- GETTERS ----

@@ -5,10 +5,11 @@
  * writes the results.
  */
 
-import { findPort, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
+import { findPort, isAnnotatedCoupling, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
 import { annotatedMatches, couplingsFromMatches, isLocatedNode } from './couple.js'
+import { plural } from '../../utils/text'
 
-const isManualCoupling = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
+const isManualCoupling = (coupling) => !isAnnotatedCoupling(coupling)
 const hasAnnotatedPorts = (node) => (node?.data?.ports ?? []).some(isAnnotatedPort)
 const sameCoupling = (a, b) => samePort(a.sourcePort, b.sourcePort) && samePort(a.targetPort, b.targetPort)
 const clone = (value) => JSON.parse(JSON.stringify(value))
@@ -130,6 +131,46 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
 }
 
 /**
+ * Whether driving could change anything: some node has annotated ports or some edge has manual couplings set aside.
+ * A quick test before building a coupling context.
+ *
+ * @param {Array<Object>} nodes
+ * @param {Array<Object>} edges
+ * @returns {boolean}
+ */
+export function mayDrive(nodes, edges) {
+  return nodes.some(hasAnnotatedPorts) || edges.some((edge) => edge.data?.manualCouplings)
+}
+
+/**
+ * Gives each of the nodes the ports the map holds for it, leaving the others alone.
+ *
+ * @param {Array<Object>} nodes - Changed in place.
+ * @param {Map<string, Array<Object>>} ports - By node id.
+ */
+export function writeNodePorts(nodes, ports) {
+  for (const node of nodes) {
+    if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
+  }
+}
+
+/**
+ * Writes what driveEdgesByAnnotations found onto the given nodes and edges. Only these are written, so a caller can
+ * drive against every node but change only those it owns.
+ *
+ * @param {{ ports: Map<string, Array<Object>>, changed: Array<Object> }} result - From driveEdgesByAnnotations.
+ * @param {Array<Object>} nodes - Changed in place.
+ * @param {Array<Object>} edges - Changed in place.
+ */
+export function applyDriven({ ports, changed }, nodes, edges) {
+  writeNodePorts(nodes, ports)
+  const changes = new Map(changed.map((change) => [change.edgeId, change.after]))
+  for (const edge of edges) {
+    if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
+  }
+}
+
+/**
  * A summary of driven edges for a notification, or null when none switched to annotated ports.
  *
  * @param {ReturnType<typeof driveEdgesByAnnotations>['changed']} changed
@@ -138,5 +179,5 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
 export function drivenSummary(changed) {
   const switched = changed.filter((change) => change.kind === 'switched').length
   if (!switched) return null
-  return `${switched} connection${switched === 1 ? '' : 's'} now use${switched === 1 ? 's' : ''} annotation ports.`
+  return `${plural(switched, 'connection')} now use${switched === 1 ? 's' : ''} annotation ports.`
 }

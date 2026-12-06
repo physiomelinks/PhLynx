@@ -3,10 +3,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePlacementLinks } from '../../../src/composables/usePlacementLinks.js'
-import { getBuiltInPieceTemplate } from '../../../src/services/bioView/pieces/builtInTemplates.js'
 import { relabelPiece, removePieces } from '../../../src/services/bioView/pieces/edits.js'
-import { validatePieces } from '../../../src/services/bioView/pieces/model.js'
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore.js'
+import { template, valid } from '../helpers/pieces.js'
 
 const nodes = ref([])
 const edges = ref([])
@@ -28,7 +27,6 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 
 const node = (id, site) => reactive({ id, data: { name: id, bioView: { site } } })
-const valid = (raw) => validatePieces(raw).pieces
 
 describe('placement links, worked out from the pieces and nodes alone', () => {
   let pieces, links, connect, disconnect
@@ -36,7 +34,7 @@ describe('placement links, worked out from the pieces and nodes alone', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     pieces = useBioPiecesStore()
-    pieces.setPieces(valid(getBuiltInPieceTemplate('cardiomyocyte').pieces))
+    pieces.setPieces(valid(template('cardiomyocyte')))
     // A protein on the junctional SR, which faces the dyadic cleft, joined to the cleft's module by placement.
     nodes.value = [
       node('cytosol', 'pieces/myocyte'),

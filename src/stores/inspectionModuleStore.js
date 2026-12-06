@@ -60,7 +60,7 @@ export const useInspectionModuleStore = defineStore('inspectionModules', () => {
   }
 
   function getState() {
-    return modules.value
+    return [...modules.value]
   }
 
   function loadState(availableModules) {

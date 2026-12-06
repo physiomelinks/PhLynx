@@ -3,42 +3,14 @@
  * start), every call runs inline instead, so callers need no separate code path.
  */
 import { analyzeMathBatch } from './analyzeMath'
+import { createWorkerClient } from '../workerClient'
 
-let activeWorker = null
-let isWorkerUnavailable = false
-let nextRequestId = 1
-const pendingRequests = new Map() // request id -> { resolve, reject, runInline }
-
-/**
- * Starts the worker on first use.
- *
- * @returns {Worker|null} The worker, or null when it can't be used.
- */
-function getWorker() {
-  if (activeWorker || isWorkerUnavailable || typeof Worker === 'undefined') return activeWorker
-  try {
-    activeWorker = new Worker(new URL('../../workers/mathWorker.js', import.meta.url), { type: 'module' })
-    activeWorker.onmessage = ({ data }) => {
-      const request = pendingRequests.get(data.id)
-      if (!request) return
-      pendingRequests.delete(data.id)
-      data.error ? request.reject(new Error(data.error)) : request.resolve(data.result)
-    }
-    activeWorker.onerror = (event) => {
-      console.error('Math worker failed; falling back to main-thread analysis', event)
-      for (const request of pendingRequests.values()) request.runInline()
-      pendingRequests.clear()
-      activeWorker?.terminate()
-      activeWorker = null
-      isWorkerUnavailable = true
-    }
-  } catch (error) {
-    console.warn('Could not start math worker; analysing on the main thread', error)
-    activeWorker = null
-    isWorkerUnavailable = true
-  }
-  return activeWorker
-}
+const requestAnalysis = createWorkerClient({
+  createWorker: () => new Worker(new URL('../../workers/mathWorker.js', import.meta.url), { type: 'module' }),
+  readError: (error) => new Error(error),
+  failedMessage: 'Math worker failed; falling back to main-thread analysis',
+  startFailedMessage: 'Could not start math worker; analysing on the main thread',
+})
 
 /**
  * Analyzes several pieces of math off the main thread, or inline when the worker is unavailable.
@@ -47,19 +19,7 @@ function getWorker() {
  * @returns {Promise<Array<{key: string, analysis: import('./analyzeMath').MathAnalysis|null}>>} Results in item order.
  */
 export function analyzeBatchInBackground(items) {
-  const runInline = () => analyzeMathBatch(items)
-  const worker = getWorker()
-  if (!worker) return Promise.resolve().then(runInline)
-
-  return new Promise((resolve, reject) => {
-    const id = nextRequestId++
-    pendingRequests.set(id, {
-      resolve,
-      reject,
-      runInline: () => Promise.resolve().then(runInline).then(resolve, reject),
-    })
-    worker.postMessage({ id, items })
-  })
+  return requestAnalysis({ items }, () => Promise.resolve().then(() => analyzeMathBatch(items)))
 }
 
 /**

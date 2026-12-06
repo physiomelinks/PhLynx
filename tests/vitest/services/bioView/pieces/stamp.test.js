@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
-import { freeId, stampTemplate } from '../../../../../src/services/bioView/pieces/stamp.js'
+import { freeId } from '../../../../../src/services/bioView/pieces/constants.js'
+import { stampTemplate } from '../../../../../src/services/bioView/pieces/stamp.js'
 
 const NONE = Object.freeze([])
 

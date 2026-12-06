@@ -163,28 +163,28 @@ import Select from 'primevue/select'
 
 import ScientificNumberInput from '../ScientificNumberInput.vue'
 
-import { MAX_SOLVER_STEPS, SOLVERS, findSolverSettingsProblem } from '../../services/simulation/sedParameters'
+import {
+  MAX_SOLVER_STEPS,
+  SOLVERS,
+  SOLVER_OPTIONS as solverOptions,
+  changeSolver as changeSolverOf,
+  findSolverSettingsProblem,
+  findTimeCourseProblem,
+  isFixedStep,
+} from '../../services/simulation/sedParameters'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { readStored, writeStored } from '../../utils/storage'
 
 const STORAGE_KEY = 'phlynx.simulationSettingsSection.open'
 
 const settingsStore = useSimulationSettingsStore()
-const solverOptions = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
 
 /**
  * Reads whether the section was left open, closed when it can't be told.
  *
  * @returns {boolean}
  */
-function readIsOpen() {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const isOpen = ref(readIsOpen())
+const isOpen = ref(readStored(STORAGE_KEY) === 'true')
 const draft = ref(cloneSimulationSettings(settingsStore.simulationSettings))
 
 // The store changes elsewhere too: the dialog saves, a project loads.
@@ -195,8 +195,8 @@ watch(
   }
 )
 
-const isFixedStepSolver = computed(() => !!SOLVERS[draft.value.solver]?.isFixedStep)
-const problem = computed(() => findSolverSettingsProblem(draft.value))
+const isFixedStepSolver = computed(() => isFixedStep(draft.value.solver))
+const problem = computed(() => findTimeCourseProblem(draft.value) ?? findSolverSettingsProblem(draft.value))
 const summary = computed(() => {
   const { initialPoint, endingPoint, solver } = draft.value
   return `${initialPoint ?? 0}–${endingPoint ?? '?'} s · ${SOLVERS[solver]?.label ?? solver}`
@@ -205,11 +205,8 @@ const summary = computed(() => {
 /** Opens or folds the section, remembering which for next time. */
 function toggle() {
   isOpen.value = !isOpen.value
-  try {
-    localStorage.setItem(STORAGE_KEY, String(isOpen.value))
-  } catch {
-    // Not remembered; the section still works.
-  }
+  // Not remembered without storage; the section still works.
+  writeStored(STORAGE_KEY, isOpen.value)
 }
 
 /** Saves the fields to the settings, unless the simulator would refuse them. */
@@ -220,17 +217,12 @@ function commit() {
 }
 
 /**
- * Changes the solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
- * between the two starts it afresh: a tenth of the point interval, or no limit.
+ * Changes the solver (see sedParameters' changeSolver) and saves it.
  *
  * @param {string} solver
  */
 function changeSolver(solver) {
-  const settings = draft.value
-  if (!!SOLVERS[solver]?.isFixedStep !== isFixedStepSolver.value) {
-    settings.timeStep = SOLVERS[solver]?.isFixedStep && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
-  }
-  settings.solver = solver
+  changeSolverOf(draft.value, solver)
   commit()
 }
 </script>

@@ -3,6 +3,7 @@
  * CellML Text tab. The layout is PhLynx's sidecar (libraryStore mathLayouts), so the CellML itself holds no comments.
  */
 import { CellMLTextGenerator, CellMLTextParser } from 'cellml-text-editor'
+import { namedOrOnly } from '../../utils/misc.js'
 
 /**
  * Gets the text layout that heads each section of a module's math with its title.
@@ -20,9 +21,7 @@ export function sectionLayout(math, componentName, sections) {
   if (generated.errors.length) return null
   const { layout, errors } = new CellMLTextParser({ simplified: false, sourceLineAttribute: null }).parse(generated.text)
   const components = (!errors.length && layout?.components) || []
-  const component = componentName
-    ? components.find((candidate) => candidate.name === componentName)
-    : components.length === 1 && components[0]
+  const component = namedOrOnly(components, componentName)
   if (!component) return null
 
   const equations = component.statements.filter((statement) => statement.kind === 'eq')

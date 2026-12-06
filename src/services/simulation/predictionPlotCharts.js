@@ -2,9 +2,11 @@
  * The prediction plots of a protocol run, as the results views draw them (see FeaturePlot.vue): each of the obs_data's
  * prediction_plots, its features paired by protocol-kit's computePlotSeries.
  */
-import { SERIES_COLOURS } from './seriesSlots'
+import { nameExperiment } from '@physiomelinks/protocol-kit'
 
-const SLOT_COUNT = SERIES_COLOURS.light.length
+import { mergeValues } from './axisAlignment'
+import { formatValue, unitSuffix } from './chartStyle'
+import { SLOT_COUNT } from './seriesSlots'
 
 /**
  * Names an experiment, as the results views do.
@@ -13,22 +15,7 @@ const SLOT_COUNT = SERIES_COLOURS.light.length
  * @param {number} experiment
  * @returns {string}
  */
-const nameOf = (names, experiment) => names[experiment] ?? `Experiment ${experiment + 1}`
-
-/**
- * Lists each value once, in order, those equal to 12 significant figures being one, as mergeTimes does.
- *
- * @param {number[]} values
- * @returns {{values: number[], indexOf: Function}} `indexOf` gives a value's place.
- */
-function mergeValues(values) {
-  const keyOf = (value) => Number(value).toPrecision(12)
-  const byKey = new Map()
-  for (const value of values) if (!byKey.has(keyOf(value))) byKey.set(keyOf(value), value)
-  const merged = [...byKey.values()].sort((a, b) => a - b)
-  const places = new Map(merged.map((value, index) => [keyOf(value), index]))
-  return { values: merged, indexOf: (value) => places.get(keyOf(value)) }
-}
+const nameOf = (names, experiment) => names[experiment] ?? nameExperiment(experiment)
 
 /**
  * Builds the series of points coloured by experiment, joined by a line of no colour of its own: a series per
@@ -104,7 +91,7 @@ function buildMeasuredSeries(key, label, slot, points, indexOf, length) {
  * @param {string} [unit]
  * @returns {string}
  */
-const describeInputValue = (value, unit) => `${Number.isFinite(value) ? Number(value.toPrecision(6)) : value}${unit && unit !== 'dimensionless' ? ` ${unit}` : ''}`
+const describeInputValue = (value, unit) => `${Number.isFinite(value) ? formatValue(value) : value}${unitSuffix(unit)}`
 
 /**
  * Builds a chart of each prediction plot with points: a line per series value, in its own colour, or else a line

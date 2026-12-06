@@ -1,12 +1,12 @@
 import { useDefaultParametersStore, toParamSet } from '../stores/defaultParametersStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { applyInstancesToNodes, planGlobals, planSetApply, planSetsForNodes, setApplyConfirmation } from '../utils/parameters/apply'
-import { applyParametersToNodes, skippedParametersMessage } from '../utils/parameters'
+import { applyParametersToNodes, skippedParametersMessage } from '../utils/parameters/applyValues'
 import { csvToModuleFile } from '../utils/parameters/parse'
 import { chooseTargetNamespace } from '../services/import/namespaceImport'
 import { namespaceOfFileKey } from '../utils/namespaces'
+import { isSame } from '../utils/misc'
 
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** Whether two sets hold the same globals and values. */
 const sameValues = (set, other) =>
@@ -82,10 +82,13 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
    * Gives a `<variable>_<instance>` CSV as a module file when it matches no instance and its name is a configured
    * default parameterisation (a module library CSV with no `sourced` column).
    *
-   * @param {import('../utils/parameters/parse').ParameterFile} file
+   * @param {import('../utils/parameters/parse').ParameterFile|Array<Object>|null} file - A parsed file, or bare
+   *   CSV rows, which are kept as rows.
    * @returns {import('../utils/parameters/parse').ParameterFile}
    */
   function retryCsvAsModule(file) {
+    if (Array.isArray(file)) return { rows: file }
+    file ??= { rows: [] }
     if (!file.rows) return file
     const result = applyParametersToNodes(nodes.value, file.rows)
     if (result.updated || result.skipped.length) return file

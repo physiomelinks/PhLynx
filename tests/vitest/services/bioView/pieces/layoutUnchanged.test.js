@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { BUILT_IN_PIECE_TEMPLATES } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { nodeOn, valid } from '../../../helpers/pieces.js'
 
 /**
  * Pins where everything is drawn, for layouts in which no docked compartment holds anything: a docked compartment
@@ -44,15 +44,20 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
  * Updated on purpose on 2026-12-01, additions only: a cleft between a fold's wall and an organelle's side gets grips at
  * the ends of its stretch of that side (grip:from, grip:to), to set how much of the wall faces it (cardiomyocyte only:
  * grip:from:cleft and grip:to:cleft, at the SR's right side's ends, across the cleft's middle). Nothing else moves.
+ *
+ * Trimmed on purpose on 2026-12-06: it pins `rects` and where each place is (its `kind` and `rect`, or a grip's or
+ * protein's `x` and `y`) and no more. What else a place says (labels, skins, hints, folds, necks, drag modes) is
+ * asserted in layout.test.js and the tests beside it.
  */
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
+/** Where a place is drawn, and as what. */
+const whereOf = ({ kind, rect, x, y }) => ({ kind, ...(rect ? { rect } : x !== undefined && { x, y }) })
+
 const drawn = (pieces, options) => {
   const { rects, places } = layoutPieces(pieces, options)
-  return { rects: Object.fromEntries([...rects].sort()), places: Object.fromEntries([...places].sort()) }
+  return {
+    rects: Object.fromEntries([...rects].sort()),
+    places: Object.fromEntries([...places].sort().map(([key, place]) => [key, whereOf(place)])),
+  }
 }
 
 const cell = (extra = [], membrane = {}) => [
@@ -143,8 +148,7 @@ describe('layouts with nothing in a docked compartment', () => {
         },
       ),
     )
-    const node = (id, site) => ({ id, data: { name: id, bioView: { site } } })
-    const nodes = [node('p1', 'pieces/pm.b2'), node('p2', 'pieces/pm.b2'), node('p3', 'pieces/pm.b1'), node('c', 'pieces/cell')]
+    const nodes = [nodeOn('p1', 'pieces/pm.b2'), nodeOn('p2', 'pieces/pm.b2'), nodeOn('p3', 'pieces/pm.b1'), nodeOn('c', 'pieces/cell')]
     expect(drawn(pieces, { nodes, widthOf: () => 90 })).toMatchSnapshot()
   })
 })

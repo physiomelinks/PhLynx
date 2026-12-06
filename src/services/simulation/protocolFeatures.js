@@ -9,7 +9,7 @@ import { findProtocolTarget } from './protocolTargets'
 import { buildLinearSpace } from '../protocol/libopencorEngine/protocolPlan'
 
 // CA's name for the time (see buildOperandTime).
-export const TIME_OPERAND = 'time'
+const TIME_OPERAND = 'time'
 // The kinds libOpenCOR reports of a variable that doesn't change in a run; Myokit can't log one, so CA records it once.
 const CONSTANT_KINDS = new Set(['constant', 'computedConstant'])
 

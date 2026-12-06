@@ -10,6 +10,7 @@ import { validatePieces } from './pieces/model.js'
 import { modulesOf, piecesOrphanedBy } from './pieces/pairing.js'
 import { topologyOf } from './pieces/topology.js'
 import { parseSiteRef } from './siteRefs.js'
+import { nextTask } from '../../utils/layout.js'
 
 /**
  * Whether a key press asks to delete: Delete or Backspace, without a modifier that would make it another shortcut.
@@ -47,7 +48,7 @@ export function deletionLabel(id, nodes) {
 }
 
 /** Waits out the handles that turn ghost a tick after their edges go, so they land in the same step. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = nextTask
 
 /**
  * Deletes instances from the workspace with their edges, by the diagram's own path (vue-flow's removeNodes, which

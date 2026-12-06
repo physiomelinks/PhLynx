@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+
+const worker = vi.hoisted(() => ({ process: vi.fn() }))
+vi.mock('../../../src/services/libcellml/cellmlImport', () => ({ processCellMLDataInBackground: worker.process }))
+vi.mock('../../../src/utils/notify', () => {
+  const notify = vi.fn()
+  Object.assign(notify, { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() })
+  return { notify }
+})
+
+import { useLibraryLoaders } from '../../../src/composables/useLibraryLoaders.js'
+import { notify } from '../../../src/utils/notify'
+
+const variable = (name, value = '1') => ({ name, units: 'm', value, type: 'constant' })
+
+function setUp({ nodes = [] } = {}) {
+  const libraryStore = {
+    availableMath: new Map(),
+    addMathFile: vi.fn(),
+    addUnitsFile: vi.fn(),
+    addConfigFile: vi.fn(() => 2),
+    assignGlobalConstant: vi.fn(),
+    setMathSource: vi.fn(),
+    addMath: vi.fn(),
+  }
+  const historyStore = { startBatch: vi.fn(), endBatch: vi.fn(), addCommand: vi.fn() }
+  const sessionMetadataStore = { lastSaveName: 'before', setLastSaveName: vi.fn() }
+  const defaultParametersStore = { takeRecentLinks: vi.fn(() => []) }
+  const diagram = { nodes: ref(nodes), addNodes: vi.fn(), addEdges: vi.fn(), clearWorkspace: vi.fn() }
+  const parameters = {
+    retryCsvAsModule: vi.fn((content) => content),
+    importParameterFile: vi.fn(async (file, fileName) => ({ fileName, ok: true, count: 1 })),
+    applyLinkedSets: vi.fn(),
+  }
+  const trackEvent = vi.fn()
+  const loaders = useLibraryLoaders({
+    stores: { libraryStore, historyStore, sessionMetadataStore, defaultParametersStore },
+    diagram,
+    parameters,
+    trackEvent,
+  })
+  return { ...loaders, libraryStore, historyStore, sessionMetadataStore, diagram, parameters, trackEvent }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+describe('useLibraryLoaders', () => {
+  it('registers a CellML file’s math and units, and says so', async () => {
+    worker.process.mockResolvedValue({ type: 'success', components: [{}, {}], units: { count: 1, model: 'units' } })
+    const { loadCellMLData, libraryStore, trackEvent } = setUp()
+    const result = await loadCellMLData('<model/>', 'a.cellml', { replaceUnits: false })
+    expect(result).toEqual({ ok: true, componentCount: 2, unitsCount: 1 })
+    expect(libraryStore.addMathFile).toHaveBeenCalledWith('a.cellml', [{}, {}])
+    expect(libraryStore.addUnitsFile).toHaveBeenCalledWith(
+      { componentFile: 'a.cellml', model: 'units' },
+      { replace: false },
+    )
+    expect(trackEvent).toHaveBeenCalledOnce()
+    expect(notify.success).toHaveBeenCalledOnce()
+  })
+
+  it('reports a CellML file with issues, quietly when asked', async () => {
+    worker.process.mockResolvedValue({ type: 'error', issues: ['x'] })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { loadCellMLData, libraryStore, trackEvent } = setUp()
+    const result = await loadCellMLData('<model/>', 'a.cellml', { notify: false, trackEvents: false })
+    expect(result).toEqual({ ok: false, componentCount: 0, unitsCount: 0 })
+    expect(libraryStore.addMathFile).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(notify.error).not.toHaveBeenCalled()
+  })
+
+  it('puts parameter rows on the instances they name and the globals they set', async () => {
+    const node = { id: 'n1', data: { name: 'heart', variables: [variable('V'), variable('R')] } }
+    const { loadParameterRows, libraryStore } = setUp({ nodes: [node] })
+    const rows = [
+      { variable_name: 'V_heart', units: 'm', value: '5', data_reference: '' },
+      { variable_name: 'R ', units: 'm', value: '7', data_reference: 'ref' },
+    ]
+    const result = await loadParameterRows(rows, 'p.csv')
+    expect(node.data.variables[0].value).toBe('5')
+    expect(libraryStore.assignGlobalConstant).toHaveBeenCalledWith('R', '7', 'm', 'ref')
+    expect(result).toEqual({ ok: true, count: 2 })
+  })
+
+  it('loads a CSV’s rows as rows, and anything else as a parameter file', async () => {
+    const { loadParametersData, parameters } = setUp()
+    expect(await loadParametersData({ rows: [] }, 'p.csv', { notify: false })).toEqual({
+      fileName: 'p.csv',
+      ok: false,
+      count: 0,
+    })
+    expect(parameters.importParameterFile).not.toHaveBeenCalled()
+    const file = { kind: 'module' }
+    const result = await loadParametersData(file, 'set.json', { notify: false, namespace: 'ns' })
+    expect(parameters.importParameterFile).toHaveBeenCalledWith(file, 'set.json', { record: true, namespace: 'ns' })
+    expect(result).toEqual({ fileName: 'set.json', ok: true, count: 1 })
+  })
+
+  it('adds configurations to the namespace given', async () => {
+    const { loadConfigData, libraryStore } = setUp()
+    expect(await loadConfigData([{}], 'c.json', { replace: true, namespace: 'ns' })).toEqual({ ok: true, count: 2 })
+    expect(libraryStore.addConfigFile).toHaveBeenCalledWith('c.json', [{}], { replace: true, namespace: 'ns' })
+    await loadConfigData([{}], 'd.json')
+    expect(libraryStore.addConfigFile).toHaveBeenLastCalledWith('d.json', [{}], { replace: false })
+  })
+
+  it('refuses a flow snapshot with no nodes or edges', async () => {
+    const { loadFlowSnapshot, diagram } = setUp()
+    expect(await loadFlowSnapshot('a.json', { nodeData: [] })).toBeUndefined()
+    expect(notify.error).toHaveBeenCalledOnce()
+    expect(diagram.clearWorkspace).not.toHaveBeenCalled()
+  })
+
+  it('replaces the diagram with a flow snapshot in one step, named after its file', async () => {
+    const { loadFlowSnapshot, diagram, historyStore, sessionMetadataStore, libraryStore } = setUp()
+    const snapshot = {
+      nodeData: [
+        {
+          id: 'n1',
+          type: 'instance',
+          position: { x: 1, y: 2 },
+          data: { name: 'heart', mathRef: 'm', moduleRef: 'mod', variables: [variable('V')], ports: [], handles: [] },
+        },
+      ],
+      edges: [{ id: 'e1' }],
+    }
+    const { nodeNameToIdMap } = await loadFlowSnapshot('model.json', snapshot, { heart: [{ name: 'V', value: '9' }] })
+    expect(diagram.clearWorkspace).toHaveBeenCalledWith({ recordHistory: false })
+    expect(historyStore.startBatch).toHaveBeenCalledOnce()
+    expect(historyStore.endBatch).toHaveBeenCalledOnce()
+    const [[added]] = diagram.addNodes.mock.calls
+    expect(added[0].id).toBe('n1')
+    expect(added[0].data.variables[0].value).toBe('9')
+    expect(diagram.addEdges).toHaveBeenCalledWith([{ id: 'e1' }])
+    expect(sessionMetadataStore.setLastSaveName).toHaveBeenCalledWith('model')
+    expect(nodeNameToIdMap.get('heart')).toBe('n1')
+    expect(libraryStore.addMath).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalledOnce()
+  })
+
+  it('loads a flow snapshot without saying so when asked to be quiet, as an OMEX import does', async () => {
+    const { loadFlowSnapshot, diagram } = setUp()
+    const snapshot = {
+      nodeData: [
+        {
+          id: 'n1',
+          type: 'instance',
+          position: { x: 0, y: 0 },
+          data: { name: 'heart', mathRef: 'm', variables: [], ports: [], handles: [] },
+        },
+      ],
+      edges: [],
+    }
+    await loadFlowSnapshot('model.json', snapshot, {}, { notify: false })
+    expect(diagram.addNodes).toHaveBeenCalledOnce()
+    expect(notify.success).not.toHaveBeenCalled()
+  })
+})

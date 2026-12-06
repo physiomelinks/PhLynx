@@ -7,11 +7,10 @@ import { separateParameters } from '../math/separateParameters.js'
 import { documentUriFor } from './documentUri.js'
 import { getConverter } from './runtime.js'
 import { sectionLayout } from './sectionLayout.js'
+import { errorIssue } from './issues.js'
 
 export { knownUnitsFor, knownUnitsForModule } from './knownUnits.js'
 
-/** An error of the converter's shape, for a failure it gives no issue for. */
-const errorIssue = (message, stage) => ({ message, severity: 'error', stage })
 
 /**
  * Errors that keep the CellML from being used. A conversion is never ok without one, so there is

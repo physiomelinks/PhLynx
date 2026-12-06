@@ -6,13 +6,14 @@
  */
 import { pickDefaultValue } from './parameterSliders'
 import { DEFAULT_READOUT, READOUTS } from './sweepReadouts'
-import { mappingKey } from './variableMapping'
+import { splitReportedName, variableKey } from '../../utils/variableKeys'
+import { findGlobalConstantNode } from '../../utils/nodes'
 
 // The row types a sweep can vary: what the parameter pane gives a value. A boundary condition's own value
 // counts too, but only while nothing connected supplies one (see isSweepableRow).
 const SWEEPABLE_TYPES = new Set(['constant', 'global_constant'])
 
-export const DEFAULT_SWEEP_POINTS = 51
+const DEFAULT_SWEEP_POINTS = 51
 export const MAX_SWEEP_POINTS = 1000
 // A family draws a curve per value, each in a colour of its own.
 export const MAX_FAMILY_VALUES = 8
@@ -34,7 +35,7 @@ export const MAX_SWEEP_RUNS = 2000
 export function isSweepableRow(row, nodeId, unsupplied, ignored = new Map()) {
   if (!row?.name) return false
   if (ignored.get(nodeId)?.has(row.name)) return false
-  if (row.type === 'boundary_condition') return unsupplied.has(mappingKey(nodeId, row.name))
+  if (row.type === 'boundary_condition') return unsupplied.has(variableKey(nodeId, row.name))
   return SWEEPABLE_TYPES.has(row.type)
 }
 
@@ -82,7 +83,7 @@ export function createSweep(node, row, getGlobalConstant) {
   const value = pickDefaultValue(row, getGlobalConstant)
   const spread = Math.abs(value ?? 0) * 0.5
   return {
-    key: mappingKey(node.id, row.name),
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -115,7 +116,7 @@ export const sweepReadout = (sweep) => (READOUTS.some(({ id }) => id === sweep?.
 export function createFamily(node, row, getGlobalConstant) {
   const value = pickDefaultValue(row, getGlobalConstant)
   return {
-    key: mappingKey(node.id, row.name),
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -134,6 +135,14 @@ export function createFamily(node, row, getGlobalConstant) {
 export const familyValues = (family) => [...new Set(family.values)].sort((a, b) => a - b)
 
 /**
+ * The sweep drawing one curve again: without its family of curves.
+ *
+ * @param {Object} sweep
+ * @returns {Object}
+ */
+export const withoutFamily = ({ family: _family, ...sweep }) => sweep
+
+/**
  * Names a sweep's parameter as the variable search does.
  *
  * @param {Object} sweep
@@ -142,13 +151,23 @@ export const familyValues = (family) => [...new Set(family.values)].sort((a, b) 
 export const sweepLabel = (sweep) => `${sweep.nodeName}/${sweep.parameterName}`
 
 /**
- * Tells whether a sweep and its family vary one parameter.
+ * Whether results are of a sweep of a model with ODEs, which runs a time course per point: too slow to rerun as a
+ * slider or the selection changes, so play reruns it.
+ *
+ * @param {Object|null|undefined} results
+ * @returns {boolean}
+ */
+export const isTimeCourseSweep = (results) => !!results?.isSweep && !results.isSteadyState
+
+/**
+ * Tells whether two of a sweep, its family and a slider vary one parameter: a global constant is one parameter,
+ * whichever instance named it.
  *
  * @param {Object} sweep
  * @param {Object} family
  * @returns {boolean}
  */
-const isSameParameter = (sweep, family) =>
+export const isSameParameter = (sweep, family) =>
   sweep.type === 'global_constant' || family.type === 'global_constant'
     ? sweep.type === family.type && sweep.parameterName === family.parameterName
     : sweep.key === family.key
@@ -162,7 +181,7 @@ const isSameParameter = (sweep, family) =>
 export function findSweepProblem(sweep) {
   if (!sweep?.parameterName) return 'Choose a parameter to sweep.'
   const { from, to, points } = sweep
-  if (![from, to].every((value) => typeof value === 'number' && Number.isFinite(value))) return 'The sweep needs a value to start and end at.'
+  if (![from, to].every(Number.isFinite)) return 'The sweep needs a value to start and end at.'
   if (from === to) return 'The sweep needs to end at a different value from the one it starts at.'
   if (!Number.isInteger(points) || points < 2 || points > MAX_SWEEP_POINTS) {
     return `The sweep needs from 2 to ${MAX_SWEEP_POINTS} points.`
@@ -171,7 +190,7 @@ export function findSweepProblem(sweep) {
   if (!family) return null
   if (!family.parameterName) return 'Choose a parameter for the curves.'
   if (isSameParameter(sweep, family)) return `The curves need a parameter other than the swept ${sweepLabel(sweep)}.`
-  if (!Array.isArray(family.values) || !family.values.length || !family.values.every((value) => typeof value === 'number' && Number.isFinite(value))) {
+  if (!Array.isArray(family.values) || !family.values.length || !family.values.every(Number.isFinite)) {
     return `The curves need a value of ${sweepLabel(family)} each.`
   }
   const curves = familyValues(family).length
@@ -231,17 +250,16 @@ export function resolveSweepTarget({ sweep, role = 'swept', nodes, mapping, vari
   // A global constant is one variable however many instances use it, so any of them names it.
   const node =
     sweep.type === 'global_constant'
-      ? nodes.find((candidate) => candidate.data?.variables?.some((row) => row.name === sweep.parameterName && row.type === 'global_constant'))
+      ? findGlobalConstantNode(nodes, sweep.parameterName)
       : nodes.find((candidate) => candidate.id === sweep.nodeId)
   if (!node) return { problem: `${label} isn’t in the simulated instances, so it can’t be ${role}.` }
 
-  const reported = mapping.get(mappingKey(node.id, sweep.parameterName))
+  const reported = mapping.get(variableKey(node.id, sweep.parameterName))
   if (!reported) return { problem: `${label} isn’t in the model, so it can’t be ${role}.` }
   if (variables.get(reported)?.kind !== 'constant') {
     return { problem: `${label} is computed by the model, or supplied through a connection, so it can’t be ${role}. ${role === 'swept' ? 'Sweep' : 'Choose'} a parameter instead.` }
   }
-  const separator = reported.indexOf('/')
-  return { component: reported.slice(0, separator), variable: reported.slice(separator + 1) }
+  return splitReportedName(reported)
 }
 
 /**
@@ -297,4 +315,4 @@ export function scopeHasOde(nodes, getMathAnalysis) {
  * @returns {Set<string>} Their `nodeId::name`.
  */
 export const listSweptBoundaries = (sweep) =>
-  new Set([sweep, sweep?.family].filter((target) => target?.type === 'boundary_condition').map((target) => mappingKey(target.nodeId, target.parameterName)))
+  new Set([sweep, sweep?.family].filter((target) => target?.type === 'boundary_condition').map((target) => variableKey(target.nodeId, target.parameterName)))

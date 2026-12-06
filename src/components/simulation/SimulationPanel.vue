@@ -152,7 +152,9 @@ import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
 import { useSelectionPlot } from '../../composables/useSelectionPlot'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { SELECTION_PLOT_ID } from '../../services/bioView/autoPlot'
+import { emptyPlotConfig } from '../../services/simulation/plotSelections'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
+import { readJson, writeJson } from '../../utils/storage'
 
 const props = defineProps({
   // In the instance editor: play runs the whole model, or this instance on its own.
@@ -211,14 +213,11 @@ const chartHeight = computed(() => {
  * @returns {number[]}
  */
 function readSizes() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SIZES_KEY) ?? 'null')
-    // Earlier versions saved a size per layout; only the plots-above-controls one remains.
-    const pair = Array.isArray(saved) ? saved : saved?.rows
-    if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
-  } catch {
-    // Without storage, the split starts as it does the first time.
-  }
+  // Without storage, the split starts as it does the first time.
+  const saved = readJson(SIZES_KEY)
+  // Earlier versions saved a size per layout; only the plots-above-controls one remains.
+  const pair = Array.isArray(saved) ? saved : saved?.rows
+  if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
   return [55, 45]
 }
 
@@ -229,11 +228,8 @@ function readSizes() {
  */
 function saveSizes({ sizes: next }) {
   sizes.value = next
-  try {
-    localStorage.setItem(SIZES_KEY, JSON.stringify(next))
-  } catch {
-    // Without storage, the sizes last for the session.
-  }
+  // Without storage, the sizes last for the session.
+  writeJson(SIZES_KEY, next)
 }
 
 onMounted(() => {
@@ -272,7 +268,7 @@ const selectionPlot = props.instanceId ? null : useSelectionPlot(nodes, edges)
 /** The physiological view is plotting its selection, so the workspace's plots are hidden. */
 const isSelectionMode = computed(() => !!(selectionPlot?.isShown.value && selectionPlot.isOn.value))
 const { charts: selectionPlotCharts } = useSimulationCharts(scopeNodes, {
-  plotConfig: selectionPlot?.plotConfig ?? { groups: [], selections: [] },
+  plotConfig: selectionPlot?.plotConfig ?? emptyPlotConfig(),
 })
 // Only its own plot: the charts of inspection modules and protocols are the workspace's.
 const selectionCharts = computed(() =>

@@ -3,8 +3,7 @@
  * a typed accession always works without it.
  */
 
-import { fetchJson } from './ols.js'
-import { getCachedSearch, rememberTerms, setCachedSearch } from './termCache.js'
+import { cachedSearch } from './ols.js'
 
 export const UNIPROT_SEARCH_URL = 'https://rest.uniprot.org/uniprotkb/search'
 
@@ -52,15 +51,13 @@ export function readUniprotEntry(result) {
  * @param {{ signal?: AbortSignal, fetch?: typeof fetch }} [options]
  * @returns {Promise<Array<{ curie: string, accession: string, label: string, gene: string, organism: string }>>}
  */
-export async function searchUniprot(query, { signal, fetch } = {}) {
-  const text = String(query ?? '').trim()
-  if (!text) return []
-  const url = buildUniprotSearchUrl(text)
-  const cached = getCachedSearch(url)
-  if (cached) return cached
-  const body = await fetchJson(url, { signal, fetch })
-  const entries = (body?.results ?? []).map(readUniprotEntry).filter(Boolean)
-  setCachedSearch(url, entries)
-  rememberTerms(entries)
-  return entries
+export function searchUniprot(query, options = {}) {
+  return cachedSearch(
+    query,
+    {
+      buildUrl: buildUniprotSearchUrl,
+      readResults: (body) => (body?.results ?? []).map(readUniprotEntry).filter(Boolean),
+    },
+    options
+  )
 }

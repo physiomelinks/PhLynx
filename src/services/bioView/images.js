@@ -8,18 +8,19 @@
  */
 
 import { IMAGE_LABEL, IMAGE_REF, IMAGE_TYPES, LIMITS } from './pieces/constants.js'
+import { clamp } from '../../utils/misc.js'
 
 /** The longest side a picture is kept at; a bigger one is shrunk to it. */
-export const IMAGE_MAX_SIDE = 1600
+const IMAGE_MAX_SIDE = 1600
 /** How long a picture's data URL may be once read, shrunk where it needs to be: about 1.5 MB of picture. */
 export const IMAGE_MAX_DATA = 2_000_000
 /** How big a file may be to read at all: it is shrunk once read. */
-export const IMAGE_MAX_FILE = 25 * 1024 * 1024
+const IMAGE_MAX_FILE = 25 * 1024 * 1024
 /** How long the longest side of a new image piece is drawn, at most. */
 export const IMAGE_NEW_SIDE = 240
 
 /** What the file picker offers. */
-export const IMAGE_ACCEPT = IMAGE_TYPES.join(',')
+const IMAGE_ACCEPT = IMAGE_TYPES.join(',')
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 const isSide = (value) => Number.isInteger(value) && value > 0 && value <= 20000
@@ -78,7 +79,7 @@ export function imageIdOf(data) {
  */
 export function imageFrameSize({ width, height }, longest = IMAGE_NEW_SIDE) {
   const scale = Math.min(1, longest / Math.max(width, height))
-  const side = (value) => Math.round(Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, value * scale)))
+  const side = (value) => Math.round(clamp(value * scale, LIMITS.size.min, LIMITS.size.max))
   return { width: side(width), height: side(height) }
 }
 

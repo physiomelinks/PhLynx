@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { bioFlowNodes, shareEqual } from '../../../src/composables/useBioNodes.js'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH } from '../../../src/services/bioView/geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH } from '../../../src/services/bioView/metrics.js'
 import { layoutPhysiology } from '../../../src/services/bioView/layout.js'
 import { getBuiltInPieceTemplate } from '../../../src/services/bioView/pieces/builtInTemplates.js'
 import { boundToPieces, layoutPieces, pieceKey } from '../../../src/services/bioView/pieces/layout.js'

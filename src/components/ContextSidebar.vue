@@ -3,6 +3,7 @@
     v-model:collapsed="isCollapsed"
     side="right"
     class="context-panel"
+    data-testid="context-panel"
     :title="activeTab.label"
     subject="context panel"
     :initial-width="initialWidth"
@@ -31,6 +32,7 @@
           :value="tab.id"
           :tabindex="tab.id === activeTabId ? 0 : -1"
           :aria-label="tab.label"
+          :data-testid="`context-tab-${tab.id}`"
           v-hint.left="tab.label"
           @click="activeTabId = tab.id"
         >
@@ -43,16 +45,16 @@
         <TabPanel value="global">
           <section class="context-section context-section--global">
 
-            <IconField class="table-search-input" v-if="globalConstantRows.length > 0">
-              <InputIcon class="pi pi-search" />
-              <InputText
+            <div v-if="globalConstantRows.length > 0" class="table-search-input">
+              <SearchField
                 v-model="globalConstantSearch"
+                :hint="false"
+                label="Search constants"
                 placeholder="Search constants..."
                 size="small"
-                class="w-full"
+                @clear="globalConstantSearch = ''"
               />
-              <InputIcon v-if="globalConstantSearch" class="search-clear-input pi pi-times-circle" @click="clearSearch"/>
-            </IconField>
+            </div>
 
               <div v-if="globalConstantRows.length === 0" class="empty-hint">
                 No global constants defined yet.
@@ -104,16 +106,16 @@
           <section class="context-section context-section--params">
             <template v-if="selectedNode && !isMultipleSelected">
 
-              <IconField class="table-search-input" v-if="parameterRows.length > 0">
-                <InputIcon class="pi pi-search" />
-                <InputText
+              <div v-if="parameterRows.length > 0" class="table-search-input">
+                <SearchField
                   v-model="parameterSearch"
+                  :hint="false"
+                  label="Search parameters"
                   placeholder="Search parameters..."
                   size="small"
-                  class="w-full"
+                  @clear="parameterSearch = ''"
                 />
-                <InputIcon v-if="parameterSearch" class="search-clear-input pi pi-times-circle" @click="clearSearch"/>
-              </IconField>
+              </div>
 
               <div v-if="!parameterRowsNode" />
 
@@ -263,14 +265,13 @@ import TabList from 'primevue/tablist'
 import Tab from 'primevue/tab'
 import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
-import InputIcon from 'primevue/inputicon'
-import IconField from 'primevue/iconfield'
+import SearchField from './SearchField.vue'
 
 import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
 import SimulationPanel from './simulation/SimulationPanel.vue'
 
 import { FLOW_IDS } from '../utils/constants'
-import { isTypeFixed, typeOptionsFor } from '../utils/parameterRows'
+import { isTypeFixed, savedRowShown, typeOptionsFor } from '../utils/parameterRows'
 import { detachReactivity } from '../utils/reactivity'
 import { hasValueCell, valuePlaceholder } from '../utils/variables'
 
@@ -281,6 +282,7 @@ import { useLibraryStore } from '../stores/libraryStore'
 import EdgeAppearancePanel from './EdgeAppearancePanel.vue'
 import NodeColourPanel from './NodeColourPanel.vue'
 import BioPropertiesPanel from './bio/BioPropertiesPanel.vue'
+import { nextPaint } from '../utils/layout'
 
 const props = defineProps({
   initialWidth: {
@@ -308,9 +310,16 @@ const emit = defineEmits(['resize', 'open-inspection-module-dialog'])
 // `resize` so the workspace can keep its search box and minimap clear of it.
 const isCollapsed = ref(true)
 
-function clearSearch() {
-  globalConstantSearch.value = ''
-  parameterSearch.value = ''
+/**
+ * The rows whose name or units contain a lower-case search term; every row for no term.
+ *
+ * @param {Array<{name: string, units?: string}>} rows
+ * @param {string} term
+ * @returns {Array<Object>}
+ */
+function filterByNameOrUnits(rows, term) {
+  if (!term) return rows
+  return rows.filter((row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term))
 }
 
 // ── Vertical tab navigation ──────────────────────────────────────────────
@@ -354,14 +363,6 @@ function collapse() {
 
 defineExpose({ showTab, collapse })
 
-// Leaving this for future settings configuration to enable auto-popout / switch to instance parameters
-// watch(selectedNode, (node) => {
-//   if (node && !isCollapsed) {
-//     activeTabId.value = 'params'
-//     // if (isCollapsed.value) toggleCollapsed()
-//   }
-// })
-
 // ── Global constants (top subsection) ───────────────────────────────────────
 const globalConstantRows = ref([])
 const globalConstantSearch = ref('')
@@ -369,10 +370,7 @@ const newlyAddedNames = ref(new Set())
 
 const filteredGlobalConstantRows = computed(() => {
   const term = globalConstantSearch.value.trim().toLowerCase()
-  if (!term) return globalConstantRows.value
-  return globalConstantRows.value.filter(
-    (row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term)
-  )
+  return filterByNameOrUnits(globalConstantRows.value, term)
 })
 
 let hasInitialisedGlobalConstants = false
@@ -380,7 +378,15 @@ let highlightTimeoutId = null
 
 watch(
   () => libraryStore.globalVariables,
-  (map) => {
+  (map, previous) => {
+    // Undo or redo of a global constant changes only the store, so the parameter rows shown take its values in
+    // place. Not on the first run: the rows are built from the store.
+    if (previous) {
+      parameterRows.value.forEach((row) => {
+        if (row.type === 'global_constant' && map.has(row.name)) row.value = map.get(row.name).value
+      })
+    }
+
     const previousNames = new Set(globalConstantRows.value.map((row) => row.name))
 
     globalConstantRows.value = Array.from(map.entries())
@@ -451,10 +457,7 @@ let lastWrittenVariables = null
 
 const filteredParameterRows = computed(() => {
   const term = parameterSearch.value.trim().toLowerCase()
-  if (!term) return parameterRows.value
-  return parameterRows.value.filter(
-    (row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term)
-  )
+  return filterByNameOrUnits(parameterRows.value, term)
 })
 
 watch(selectedNode, () => {
@@ -470,14 +473,7 @@ const { virtualScrollerOptions: parameterVirtualScrollerOptions, tableKey: param
  * @returns {Array<Object>} Parameter rows.
  */
 function buildParameterRows(node) {
-  return detachReactivity(node.data?.variables || []).map((row) => ({
-    name: row.name,
-    value: row.type === 'global_constant' ? libraryStore.getGlobalConstant(row.name)?.value : row.value,
-    units: row.units,
-    type: row.type,
-    access: row.access,
-    data_reference: row.data_reference,
-  }))
+  return detachReactivity(node.data?.variables || []).map((row) => savedRowShown(row, libraryStore.getGlobalConstant))
 }
 
 // Rows are only built while visible, never mid box-select, and after the next paint so a click-then-drag stays smooth.
@@ -493,8 +489,7 @@ watch(
       return
     }
 
-    // rAF runs before the next paint; the timeout lands after it.
-    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+    await nextPaint()
     if (requestId !== pendingRowsRequestId) return
 
     parameterRows.value = buildParameterRows(node)
@@ -509,17 +504,6 @@ watch(
     if (!variables || variables === lastWrittenVariables) return
     parameterRows.value = buildParameterRows(parameterRowsNode.value)
   }
-)
-
-// Undo or redo of a global constant changes only the store, so refresh the shown values in place.
-watch(
-  () => libraryStore.globalVariables,
-  (map) => {
-    parameterRows.value.forEach((row) => {
-      if (row.type === 'global_constant' && map.has(row.name)) row.value = map.get(row.name).value
-    })
-  },
-  { deep: true }
 )
 
 /**
@@ -659,29 +643,6 @@ function handleParameterTypeChange(row) {
   flex-shrink: 0;
 }
 
-.new-system-module-btn {
-  width: 100%;
-  padding: 3%;
-  margin-bottom: 0.85rem;
-}
-
-.new-system-module-btn :deep(.p-button-label) {
-  transform: translateY(1px); 
-}
-
-.context-subheading {
-  display: block;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--p-text-muted-color);
-  margin-bottom: 0.4rem;
-}
-
-.global-constants {
-  min-height: 0;
-  overflow-y: auto;
-}
-
 :deep(.global-constant-row--new > td) {
   animation: global-constant-row-highlight 2.2s ease;
 }
@@ -751,10 +712,6 @@ function handleParameterTypeChange(row) {
   padding-bottom: 0.25rem;
 }
 
-.w-full {
-  width: 100%;
-}
-
 .table-search-input {
   margin-bottom: 0.5rem;
 }
@@ -795,24 +752,6 @@ function handleParameterTypeChange(row) {
   min-width: 0;
 }
 
-.module-card-icon {
-  color: var(--p-primary-color);
-  flex-shrink: 0;
-  font-size: 0.85rem;
-}
-
-.module-card-icon-button {
-  cursor: pointer;
-  border-radius: 50%;
-  padding: 3px;
-  margin: -3px;
-  transition: background-color 0.15s ease;
-}
-
-.module-card-icon-button:hover {
-  background-color: color-mix(in srgb, var(--p-primary-color) 18%, transparent);
-}
-
 .module-card-name {
   font-size: 0.85rem;
   font-weight: 600;
@@ -835,16 +774,6 @@ function handleParameterTypeChange(row) {
   border-radius: 12px;
   background: color-mix(in srgb, var(--p-primary-color) 18%, var(--p-content-background));
   color: var(--p-primary-color);
-}
-
-.module-card-advanced-badge {
-  font-size: 0.65rem;
-  font-weight: 700;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  padding: 2px 6px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--p-text-color) 12%, var(--p-content-background));
-  color: var(--p-text-muted-color);
 }
 
 .module-card-variable-list {
@@ -887,5 +816,4 @@ function handleParameterTypeChange(row) {
 .module-card-variable-sep {
   margin: 0 0.25rem;
 }
-
 </style>
