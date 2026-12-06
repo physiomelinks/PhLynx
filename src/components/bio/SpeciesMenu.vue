@@ -3,7 +3,7 @@
     <div class="species-menu" role="dialog" aria-label="Species shown" data-testid="bio-species-menu">
       <fieldset class="species-menu__group">
         <legend>Show</legend>
-        <label v-for="option in SCOPES" :key="option.scope" class="species-menu__row">
+        <label v-for="option in SPECIES_SCOPES" :key="option.scope" class="species-menu__row">
           <input
             type="radio"
             name="bio-species-scope"
@@ -48,6 +48,7 @@
 import Button from 'primevue/button'
 import Popover from 'primevue/popover'
 import { ref } from 'vue'
+import { SPECIES_SCOPES } from '../../stores/viewModeStore'
 
 const props = defineProps({
   /** Every species in scope, hidden ones too: { species (CURIE), label, colour }. */
@@ -58,12 +59,6 @@ const props = defineProps({
   scope: { type: String, default: 'coupled' },
 })
 const emit = defineEmits(['update:hidden', 'update:scope', 'update:open'])
-
-const SCOPES = [
-  { scope: 'coupled', label: 'Coupled species' },
-  { scope: 'fluxes', label: 'Species with fluxes' },
-  { scope: 'all', label: 'All annotated species' },
-]
 
 const popover = ref(null)
 

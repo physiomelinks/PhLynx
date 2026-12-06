@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,11 +7,10 @@ import { useDefaultParametersStore } from '../../../src/stores/defaultParameters
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { buildParametersReport } from '../../../src/utils/parameters/apply.js'
 import { csvToParameterFile, parseParametersJson } from '../../../src/utils/parameters/parse.js'
+import { readParameterResource } from '../helpers/resources.js'
 
-const resourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../resources/parameters')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
-const addConfig = (name) => useLibraryStore().addConfigFile(name, JSON.parse(readResource(name)))
-const readFile = (name) => parseParametersJson(readResource(name), name)
+const addConfig = (name) => useLibraryStore().addConfigFile(name, JSON.parse(readParameterResource(name)))
+const readFile = (name) => parseParametersJson(readParameterResource(name), name)
 /** The NKA file with one value no test node has changed, so it differs from the one loaded. */
 async function changedNka() {
   const file = await readFile('NKA_parameters.json')
@@ -299,6 +295,8 @@ describe('useParametersImport', () => {
     expect(retryCsvAsModule(csvToParameterFile(rows, 'model_parameters.csv')).rows).toBe(rows)
     const instanceRows = [{ ...rows[0], variable_name: 'K_6_NKA_a' }]
     expect(retryCsvAsModule(csvToParameterFile(instanceRows, 'NKA_parameters.csv')).rows).toBe(instanceRows)
+    expect(retryCsvAsModule(rows)).toEqual({ rows })
+    expect(retryCsvAsModule(null)).toEqual({ rows: [] })
   })
 
   it('records nothing when told not to', async () => {
@@ -390,7 +388,7 @@ describe('useParametersImport namespaces', () => {
       prompt: vi.fn(async () => 'cardiac_ap'),
     }
     defaults = useDefaultParametersStore()
-    const configs = JSON.parse(readResource('NKA_NKA_modules_config.json'))
+    const configs = JSON.parse(readParameterResource('NKA_NKA_modules_config.json'))
     for (const namespace of ['enterocyte', 'cardiac_ap']) useLibraryStore().addConfigFile(`${namespace}/config.json`, configs)
   })
 

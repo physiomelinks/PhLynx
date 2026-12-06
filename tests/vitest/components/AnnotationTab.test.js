@@ -1,6 +1,4 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,7 +9,8 @@ import { LookupUnavailableError } from '../../../src/services/ontology/ols.js'
 import { rememberTerms, resetTermCache } from '../../../src/services/ontology/termCache.js'
 import { notify } from '../../../src/utils/notify.js'
 import { createMemoryStorage } from '../helpers/memoryStorage.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { readToy } from '../helpers/toy/toyModel.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/utils/notify.js', () => {
   const notify = vi.fn()
@@ -84,7 +83,7 @@ afterEach(() => {
  */
 async function mountTab(props = {}, text = SIDECAR) {
   const sidecar = await parseSidecar(text, { mathRef: MATH_REF, cellml: CELLML })
-  wrapper = mount(AnnotationTab, {
+  wrapper = mountWithPrime(AnnotationTab, {
     props: {
       rows: ROWS,
       variableKinds: KINDS,
@@ -96,7 +95,7 @@ async function mountTab(props = {}, text = SIDECAR) {
       'onUpdate:draft': (draft) => wrapper.setProps({ draft }),
       ...props,
     },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
   })
   await flushPromises()
   return wrapper
@@ -730,9 +729,9 @@ describe('AnnotationTab placement and held flows', () => {
     const cellml = readToy('pool.cellml')
     const text = readToy('pool.ttl')
     const sidecar = await parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml })
-    wrapper = mount(AnnotationTab, {
+    wrapper = mountWithPrime(AnnotationTab, {
       props: { rows: POOL_ROWS, sidecar, sidecarText: text, cellml, draft: createAnnotationDraft(), mathRef: 'pool.cellml:pool', ...props },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+      global: { directives: { tooltip: {}, hint: {} } },
     })
     await flushPromises()
     return wrapper
@@ -794,6 +793,32 @@ describe('AnnotationTab placement and held flows', () => {
       expect(rowOf('J').find('[data-test="place-search"]').exists()).toBe(false)
       const own = cell('J', 'whose').props('options').find(({ value }) => value === 'GO:0001750')
       expect(own.isUnusual).toBe(false)
+    })
+
+    it('says the lookup is unavailable when the search fails', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => {
+        throw new LookupUnavailableError('offline')
+      })
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      const search = cell('J', 'place-search')
+      search.vm.$emit('complete', { query: 'outer seg' })
+      await vi.advanceTimersByTimeAsync(400)
+      await flushPromises()
+      const notice = search.vm.$slots.empty().map((node) => node.children).join('')
+      expect(notice).toBe('Online lookup unavailable')
+    })
+
+    it('is not searched for once the tab has closed', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => [OUTER])
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      cell('J', 'place-search').vm.$emit('complete', { query: 'outer seg' })
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(searchPlaces).not.toHaveBeenCalled()
     })
 
     it('can be where a flow comes from, too', async () => {

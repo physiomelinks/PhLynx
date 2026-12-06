@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { extractComponentsFromCellmlString, extractVariablesFromMath } from '../../../src/utils/cellml.js'
+import { extractComponentsFromCellmlString, extractVariablesFromMath } from '../../../src/utils/cellml/components.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 const NS = 'http://www.cellml.org/cellml/2.0#'

@@ -1,10 +1,9 @@
-// @vitest-environment happy-dom
 import { computed, defineComponent, h, KeepAlive, ref } from 'vue'
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const charts = ref([])
 const predictionPlotCharts = ref([])
@@ -17,14 +16,14 @@ vi.mock('../../../src/composables/useSimulationCharts', () => ({
 }))
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
 vi.mock('../../../src/composables/useSedmlExport', async () => {
   const { ref } = await import('vue')
   return { useSedmlExport: () => ({ isProtocol: ref(false), reason: ref(null), canExport: ref(false), isExporting: ref(false), exportZip: vi.fn() }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 const legacyDownload = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/utils/save', () => ({ legacyDownload }))
 
@@ -58,10 +57,10 @@ async function mountPage({ isKeptAlive = false } = {}) {
   })
   await router.push('/simulation')
   const page = isKeptAlive ? defineComponent({ setup: () => () => h(KeepAlive, null, () => h(SimulationView)) }) : SimulationView
-  const wrapper = mount(page, {
+  const wrapper = mountWithPrime(page, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       directives: { tooltip, hint: tooltip },
       stubs: { SimulationPlot: PlotStub, FeaturePlot: true, SimulationControls: { template: '<div class="controls-stub" />' } },
     },

@@ -1,6 +1,7 @@
 import { checkModel } from './checkModel'
 import { AFFINE_UNIT_CONVERSIONS, STANDARD_UNITS } from '../../utils/constants'
 import { unitsModelXml } from '../../utils/unitExpression'
+import { closeUnits } from '../../utils/units'
 
 export { NO_FINDINGS } from './checkModel'
 
@@ -23,19 +24,14 @@ const OWN_UNITS = /<units\b[^>]*\bname="([^"]+)"/g
  * @returns {Map<string, Array<Object>>}
  */
 export function unitsNeededBy(mathXml, unitDefinitions) {
-  const needed = new Map()
   const own = new Set(Array.from(mathXml.matchAll(OWN_UNITS), ([, name]) => name))
-  const queue = [...new Set(Array.from(mathXml.matchAll(UNITS_ATTRIBUTE), ([, name]) => name))]
-  while (queue.length) {
-    const name = queue.pop()
-    if (needed.has(name) || own.has(name) || BUILT_IN_UNITS.has(name)) continue
-    const parts = Object.hasOwn(AFFINE_UNIT_CONVERSIONS, name)
-      ? [{ units: AFFINE_UNIT_CONVERSIONS[name].baseUnit }]
-      : unitDefinitions.get(name)
-    if (!parts) continue
-    needed.set(name, parts)
-    queue.push(...parts.map((part) => part.units))
-  }
+  const used = new Set(Array.from(mathXml.matchAll(UNITS_ATTRIBUTE), ([, name]) => name))
+  const { units: needed } = closeUnits(
+    used,
+    (name) =>
+      Object.hasOwn(AFFINE_UNIT_CONVERSIONS, name) ? [{ units: AFFINE_UNIT_CONVERSIONS[name].baseUnit }] : unitDefinitions.get(name),
+    { skip: (name) => own.has(name) || BUILT_IN_UNITS.has(name), depthFirst: true }
+  )
   return needed
 }
 

@@ -6,6 +6,7 @@ import { parseRdf } from './rdf.js'
 import { createGraph } from './graph.js'
 import { SIDECAR_BASE_IRI, componentKind, isNotComponent } from './sidecar.js'
 import { BQBIOL, canonicalCurie, splitSubject } from './iris.js'
+import { mathRefOf } from '../../utils/namespaces'
 
 /**
  * Finds the component a sidecar annotates: the one subject without a '.' in its fragment whose bqbiol:is says
@@ -28,7 +29,7 @@ export async function readSidecarComponent(text, { format = 'turtle' } = {}) {
   })
   if (found.length !== 1) return null
   const [component] = found
-  return { ...component, mathRef: `${component.file}:${component.componentName}` }
+  return { ...component, mathRef: mathRefOf(component.file, component.componentName) }
 }
 
 /**

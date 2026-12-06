@@ -2,19 +2,6 @@ import { TARGET_COMPATIBLE } from './constants'
 import { annotatedCompatible, annotationsAgree, placesOf } from '../services/annotations/couple'
 import { isAnnotatedPort } from './portIdentity'
 
-export {
-  activePorts,
-  findPort,
-  isAnnotatedPort,
-  isHiddenPort,
-  isMirroredPort,
-  isNamedPort,
-  portDisplayName,
-  portIdentity,
-  portRef,
-  samePort,
-} from './portIdentity'
-
 export function isCompatible(srcType, tgtType) {
   return TARGET_COMPATIBLE[srcType]?.has(tgtType) ?? false
 }

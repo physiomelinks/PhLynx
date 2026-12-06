@@ -9,17 +9,10 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 
 const nodes = ref([])
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    updateNodeData: (id, update, { replace = false } = {}) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (node) node.data = replace ? update : { ...node.data, ...update }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return { ...(await importOriginal()), useVueFlow: () => createFakeFlow({ nodes, edges: ref([]) }) }
+})
 
 /** Waits out the history's batching timer. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 60))

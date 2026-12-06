@@ -51,7 +51,38 @@ export function portFor(quantity) {
 export const isSidecarPort = (port) => !!port?.annotation?.subject && port.annotation.source?.kind === 'sidecar'
 
 const isCompleteEntry = (entry) => !!entry.subject && isCompleteAnnotation(entry)
-const portVariable = (port) => port.variables?.[0] ?? port.annotation.variable
+
+/**
+ * The variable an annotated port carries: its first, else its annotation's.
+ *
+ * @param {Object} port
+ * @returns {string|undefined}
+ */
+export const portVariable = (port) => port.variables?.[0] ?? port.annotation.variable
+
+/**
+ * Pairs items with candidates in passes: each pass pairs every item still unpaired with the first candidate still
+ * unpaired that it matches, so an earlier rule wins over a later one.
+ *
+ * @param {Array} items
+ * @param {Iterable} candidates
+ * @param {Array<(item: *, candidate: *) => boolean>} matchers - The rules, one a pass.
+ * @returns {Map} Each paired item's candidate.
+ */
+export function pairInPasses(items, candidates, matchers) {
+  const pairs = new Map()
+  const unpaired = new Set(candidates)
+  for (const isMatch of matchers) {
+    for (const item of items) {
+      if (pairs.has(item)) continue
+      const match = [...unpaired].find((candidate) => isMatch(item, candidate))
+      if (!match) continue
+      pairs.set(item, match)
+      unpaired.delete(match)
+    }
+  }
+  return pairs
+}
 
 /**
  * Refreshes a sidecar port from its entry, keeping its type, label and other fields. The multiport type follows
@@ -94,24 +125,11 @@ export function reconcileAnnotatedPorts(ports, sidecar, { mathRef, variables } =
     (entry) => isCompleteEntry(entry) && (!known || known.has(entry.variable))
   )
 
-  const claimed = new Map()
-  const unclaimed = new Set(entries)
-  const sidecarPorts = current.filter(isSidecarPort)
-  for (const port of sidecarPorts) {
-    const entry = [...unclaimed].find((candidate) => candidate.subject === port.annotation.subject)
-    if (entry) {
-      claimed.set(port, entry)
-      unclaimed.delete(entry)
-    }
-  }
-  for (const port of sidecarPorts) {
-    if (claimed.has(port)) continue
-    const entry = [...unclaimed].find((candidate) => candidate.variable === portVariable(port))
-    if (entry) {
-      claimed.set(port, entry)
-      unclaimed.delete(entry)
-    }
-  }
+  const claimed = pairInPasses(current.filter(isSidecarPort), entries, [
+    (port, entry) => entry.subject === port.annotation.subject,
+    (port, entry) => entry.variable === portVariable(port),
+  ])
+  const claimedEntries = new Set(claimed.values())
 
   const removed = []
   const changed = []
@@ -128,7 +146,7 @@ export function reconcileAnnotatedPorts(ports, sidecar, { mathRef, variables } =
     return [after]
   })
   const added = entries
-    .filter((entry) => unclaimed.has(entry))
+    .filter((entry) => !claimedEntries.has(entry))
     .map((entry) => portFor({ ...entry, role: roleOf(entry), mathRef }))
   return { ports: [...kept, ...added], added, removed, changed }
 }

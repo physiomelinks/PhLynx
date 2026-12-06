@@ -3,7 +3,7 @@
  * label), and readable places for resolved quantities.
  */
 
-import { canonicalCurie, expandCurie } from './iris.js'
+import { canonicalCurie, expandCurie, ownPlaceTerm } from './iris.js'
 import { displayLabel } from './labels.js'
 import { SIDECAR_BASE_IRI } from './sidecar.js'
 
@@ -37,8 +37,9 @@ export function fromAnnotationTitle(port) {
 export function locationText(location, selfName) {
   if (!location) return 'unlocated'
   if (location === 'self') return selfName ?? 'self'
-  if (location.startsWith('self+')) {
-    const label = displayLabel(location.slice(5))
+  const ownTerm = ownPlaceTerm(location)
+  if (ownTerm !== null) {
+    const label = displayLabel(ownTerm)
     return selfName ? `${label} of ${selfName}` : `${label} (self)`
   }
   return displayLabel(location)

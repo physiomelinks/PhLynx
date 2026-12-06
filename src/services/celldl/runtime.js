@@ -5,7 +5,7 @@
  * bg2cellml never imports oxigraph, and only uses the module it is given; PhLynx's own oxigraph is
  * for the live conversion's worker alone (useLiveCelldlConvert).
  */
-import { loadLibCellML } from '../../utils/cellml.js'
+import { loadLibCellML } from '../../utils/cellml/libcellml.js'
 
 let converterPromise = null
 

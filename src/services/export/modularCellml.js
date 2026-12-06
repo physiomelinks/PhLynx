@@ -6,24 +6,19 @@
  */
 import JSZip from 'jszip'
 
-import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS } from '../../utils/constants'
-import {
-  generateFlattenedModel,
-  getLibCellML,
-  loggerMessages,
-  stripCelsiusToArbitraryUnit,
-  uniqueComponentIds,
-} from '../../utils/cellml'
-import { parseMathRef } from '../../utils/config'
+import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS, XLINK_NS } from '../../utils/constants'
+import { generateFlattenedModel, loggerMessages } from '../../utils/cellml'
+import { getLibCellML } from '../../utils/cellml/libcellml'
+import { stripCelsiusToArbitraryUnit, uniqueComponentIds } from '../../utils/cellmlDom'
 import { renameSidecar } from '../annotations/sidecarEdit'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
-import { TURTLE_FORMAT, sidecarLocation } from './annotationsRdf'
-import { unitsFileLocation } from './omex'
-import { flatFileNames } from '../../utils/namespaces'
-import { childElements, elementsWithId, parseXml, removeNode } from '../../utils/xmlDom'
+import { TURTLE_FORMAT, sidecarLocation } from '../annotations/archiveLocations'
+import { unitsFileLocation } from './omexManifest'
+import { flatFileNames, mathRefOf, splitMathRef } from '../../utils/namespaces'
+import { childElements, elementsWithId, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
+import { uniqueName } from '../../utils/identifiers'
 
 export const MODULAR_MAIN_FILE = 'model.cellml'
-const XLINK_NS = 'http://www.w3.org/1999/xlink'
 const XMLNS_NS = 'http://www.w3.org/2000/xmlns/'
 const STANDARD = new Set(STANDARD_UNITS)
 
@@ -57,8 +52,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
   const taken = new Set([mainFileName.slice(folder.length).toLowerCase()])
   const claim = (name) => {
     const stem = name.replace(/\.cellml$/i, '')
-    let location = `${stem}.cellml`
-    for (let n = 2; taken.has(location.toLowerCase()); n++) location = `${stem}_${n}.cellml`
+    const location = `${uniqueName(stem, (name) => taken.has(`${name}.cellml`.toLowerCase()), { start: 2 })}.cellml`
     taken.add(location.toLowerCase())
     return location
   }
@@ -69,7 +63,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
   const own = []
   for (const source of instanceSources.values()) {
     const stored = libraryStore.availableMath.get(source.mathRef)
-    const { componentFile, componentName } = parseMathRef(source.mathRef)
+    const { file: componentFile, component: componentName } = splitMathRef(source.mathRef) ?? {}
     if (source.xml === stored) {
       if (!shared.has(componentFile)) shared.set(componentFile, new Map())
       shared.get(componentFile).set(componentName, stored)
@@ -108,7 +102,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
     const names = [...maths.keys()]
     const { models, idMaps } = uniqueComponentIds([...maths.values()])
     files.push({ location: folder + location, text: moduleFile(location, models, flatUnits, names, units) })
-    for (const [i, name] of names.entries()) await addSidecar(`${componentFile}:${name}`, `${location}:${name}`, idMaps[i])
+    for (const [i, name] of names.entries()) await addSidecar(mathRefOf(componentFile, name), mathRefOf(location, name), idMaps[i])
   }
   for (const { name, componentFile, componentName } of sharedInstances) {
     imports.set(name, { href: locationOf.get(componentFile), componentRef: componentName })
@@ -117,7 +111,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
     const location = claim(`${source.componentName}_${source.name}`)
     files.push({ location: folder + location, text: moduleFile(location, [source.xml], flatUnits, [source.componentName], units) })
     imports.set(source.name, { href: location, componentRef: source.componentName })
-    await addSidecar(source.mathRef, `${location}:${source.componentName}`)
+    await addSidecar(source.mathRef, mathRefOf(location, source.componentName))
   }
 
   const main = mainModel(flatDoc, imports, units)
@@ -210,7 +204,6 @@ function unitsImportsXml(imported) {
  */
 function moduleFile(location, maths, flatUnits, names, sources) {
   const libcellml = getLibCellML()
-  const serializer = new XMLSerializer()
   const components = maths.map((math, index) => {
     const doc = parseXml(math)
     const component = childElements(doc.documentElement, 'component')[0]
@@ -219,7 +212,7 @@ function moduleFile(location, maths, flatUnits, names, sources) {
       const type = variable.getAttribute('interface')
       if (type !== 'public' && type !== 'public_and_private') variable.setAttribute('interface', 'public')
     }
-    return serializer.serializeToString(component)
+    return serializeXml(component)
   })
 
   const units = new Map()
@@ -240,7 +233,7 @@ function moduleFile(location, maths, flatUnits, names, sources) {
       // Units' ids, which no module sidecar points at, could repeat the components' ones.
       const copy = definition.cloneNode(true)
       for (const el of [copy, ...elementsWithId(copy)]) el.removeAttribute('id')
-      units.set(name, serializer.serializeToString(copy))
+      units.set(name, serializeXml(copy))
       pending.push(...childElements(definition, 'unit').map((unit) => unit.getAttribute('units')))
     } else if (AFFINE_UNIT_CONVERSIONS[name]) {
       // As the flattened model masks it, before stripCelsiusToArbitraryUnit.
@@ -301,7 +294,7 @@ function mainModel(flatDoc, imports, sources) {
     removeNode(units)
   }
   model.insertBefore(fragment, model.firstChild)
-  return reprint(getLibCellML(), new XMLSerializer().serializeToString(flatDoc))
+  return reprint(getLibCellML(), serializeXml(flatDoc))
 }
 
 /** Prints CellML through libCellML, one element per line. */

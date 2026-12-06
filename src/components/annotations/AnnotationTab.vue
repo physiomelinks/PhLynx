@@ -334,21 +334,8 @@
             <td class="annotation-row__whose">
               <AutoComplete
                 v-if="isSearchingPlace(row, 'location')"
-                :model-value="placeQuery"
-                :suggestions="placeSuggestions"
-                option-label="label"
-                fluid
-                size="small"
-                autofocus
-                :delay="250"
-                placeholder="Search GO places…"
-                :aria-label="`Search for the place of ${row.name}`"
-                data-test="place-search"
-                @update:model-value="(value) => (placeQuery = typeof value === 'string' ? value : '')"
-                @complete="(event) => findPlaces(event.query)"
-                @option-select="(event) => choosePlace(row, 'location', event.value)"
+                v-bind="placeSearchProps(row, 'location')"
                 @keydown.esc.stop="placeSearch = null"
-                @blur="closePlaceSearch"
               >
                 <template #option="{ option }">
                   <div class="annotation-place-option">
@@ -361,8 +348,8 @@
               <Select
                 v-else
                 :model-value="row.entry?.location ?? null"
-                :options="locationOptionsOf(row)"
-                :title="optionLabel(locationOptionsOf(row), row.entry?.location)"
+                :options="row.locationOptions"
+                :title="optionLabel(row.locationOptions, row.entry?.location)"
                 option-label="label"
                 option-value="value"
                 placeholder="—"
@@ -378,28 +365,15 @@
                     <i class="pi pi-exclamation-triangle annotation-row__unusual" aria-hidden="true" />
                     <span class="annotation-row__sr-only">{{ unusualLocationOf(row, value).label }}</span>
                   </template>
-                  <template v-else>{{ optionLabel(locationOptionsOf(row), value) ?? placeholder }}</template>
+                  <template v-else>{{ optionLabel(row.locationOptions, value) ?? placeholder }}</template>
                 </template>
               </Select>
             </td>
             <td class="annotation-row__from">
               <AutoComplete
                 v-if="isSearchingPlace(row, 'from')"
-                :model-value="placeQuery"
-                :suggestions="placeSuggestions"
-                option-label="label"
-                fluid
-                size="small"
-                autofocus
-                :delay="250"
-                placeholder="Search GO places…"
-                :aria-label="`Search for the place before ${row.name}`"
-                data-test="place-search"
-                @update:model-value="(value) => (placeQuery = typeof value === 'string' ? value : '')"
-                @complete="(event) => findPlaces(event.query)"
-                @option-select="(event) => choosePlace(row, 'from', event.value)"
+                v-bind="placeSearchProps(row, 'from')"
                 @keydown.esc.stop="placeSearch = null"
-                @blur="closePlaceSearch"
               >
                 <template #option="{ option }">
                   <div class="annotation-place-option">
@@ -412,11 +386,11 @@
               <Select
                 v-else-if="row.isFlow"
                 :model-value="row.entry.from ?? null"
-                :options="fromOptionsOf(row)"
-                :title="optionLabel(fromOptionsOf(row), row.entry.from)"
+                :options="row.fromOptions"
+                :title="optionLabel(row.fromOptions, row.entry.from)"
                 option-label="label"
                 option-value="value"
-                :disabled="!fromOptionsOf(row).length"
+                :disabled="!row.fromOptions.length"
                 placeholder="—"
                 show-clear
                 size="small"
@@ -483,6 +457,7 @@ import { locationText, subjectText } from '../../services/annotations/display'
 import {
   classifyAnnotationRow,
   draftBaseSidecar,
+  draftEditOptions,
   getDraftEntry,
   getDraftKind,
   getDraftSpaceKind,
@@ -510,7 +485,13 @@ import { editSidecar, listOtherTriples } from '../../services/annotations/sideca
 import { propertyUnitsProblem } from '../../services/annotations/propertyUnits'
 import { parseSpeciesTerm, searchSpecies } from '../../services/annotations/species'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { createDebouncedSearch, lookupTerm, searchCellularComponents, searchChebi } from '../../services/ontology/ols'
+import {
+  createDebouncedSearch,
+  isAbortError,
+  lookupTerm,
+  searchCellularComponents,
+  searchChebi,
+} from '../../services/ontology/ols'
 import { ensureCachedLabelSource, isObsoleteTerm } from '../../services/ontology/termCache'
 import { searchUniprot } from '../../services/ontology/uniprot'
 import {
@@ -523,10 +504,10 @@ import {
   unknownTermProblem,
   variableTerms,
 } from '../../services/annotations/termIds'
-import { escapeHtml } from '../../utils/importBatch'
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -668,6 +649,10 @@ const SELF_NAMES = {
   transport: 'this transport',
   none: 'this module',
 }
+
+/** The choice, last in a place's list, that opens the search for any other GO cellular component. */
+const OTHER_PLACE = '__other-place__'
+const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
 
 // The sides a flow may come from; the place it flows into is left out.
 const FROM_OPTIONS = [
@@ -963,6 +948,9 @@ const annotationRows = computed(() =>
         unitsProblem: entry?.property ? unitsProblem(entry.property, row.units) : null,
         terms,
         termProblems: termProblemsOf(terms),
+        // Each cell reads these several times per render.
+        locationOptions: locationOptionsOf(entry),
+        fromOptions: isFlow ? fromOptionsOf(entry) : [],
       }
     })
     .filter((row) => row.role !== 'voi')
@@ -1058,9 +1046,6 @@ function setSpecies(row, items) {
 }
 
 // ── Places beyond the usual ones ────────────────────────────────────────────
-/** The choice, last in a place's list, that opens the search for any other GO cellular component. */
-const OTHER_PLACE = '__other-place__'
-const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
 /** The cell searching for a place: { row, field }, field 'location' or 'from'. */
 const placeSearch = ref(null)
 const placeQuery = ref('')
@@ -1111,6 +1096,30 @@ function choosePlace(row, field, item) {
 /** Closes the search as its field is left, once a pick made with the pointer has landed. */
 const closePlaceSearch = () => setTimeout(() => (placeSearch.value = null), 150)
 
+/**
+ * The place-search box that replaces a row's Whose or From cell while it is searched.
+ *
+ * @param {{ name: string }} row
+ * @param {'location'|'from'} field
+ * @returns {Object} Its props and listeners.
+ */
+const placeSearchProps = (row, field) => ({
+  modelValue: placeQuery.value,
+  suggestions: placeSuggestions.value,
+  optionLabel: 'label',
+  fluid: true,
+  size: 'small',
+  autofocus: true,
+  delay: 250,
+  placeholder: 'Search GO places…',
+  'aria-label': `Search for the place ${field === 'location' ? 'of' : 'before'} ${row.name}`,
+  'data-test': 'place-search',
+  'onUpdate:modelValue': (value) => (placeQuery.value = typeof value === 'string' ? value : ''),
+  onComplete: (event) => findPlaces(event.query),
+  onOptionSelect: (event) => choosePlace(row, field, event.value),
+  onBlur: closePlaceSearch,
+})
+
 const setLocation = (row, location) => (location === OTHER_PLACE ? openPlaceSearch(row, 'location') : editRow(row, { location: location ?? null }))
 const setFrom = (row, from) => (from === OTHER_PLACE ? openPlaceSearch(row, 'from') : editRow(row, { from: from ?? null }))
 
@@ -1122,11 +1131,11 @@ const speciesItemsOf = (row) => (row.entry?.species ?? []).map((curie) => ({ cur
 /**
  * The places a row may choose: its kind's, then the one it has if the kind doesn't offer it.
  *
- * @param {{ entry: Object|null }} row
+ * @param {Object|null} entry - The row's draft entry.
  * @returns {Array<{ value: string, label: string }>}
  */
-function locationOptionsOf(row) {
-  const location = row.entry?.location
+function locationOptionsOf(entry) {
+  const location = entry?.location
   if (!location || kindLocations.value.some(({ value }) => value === location)) return [...kindLocations.value, OTHER_PLACE_OPTION]
   // One of the usual places that this kind of module doesn't usually have is flagged; a place searched for is not.
   const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location)
@@ -1143,16 +1152,16 @@ function locationOptionsOf(row) {
  * @returns {{ name: string, label: string }|undefined}
  */
 const unusualLocationOf = (row, value) =>
-  locationOptionsOf(row).find((option) => option.isUnusual && option.value === value)
+  row.locationOptions.find((option) => option.isUnusual && option.value === value)
 
 /**
  * The sides a flow row may come from: the other side to the one it flows into; none into the module itself.
  *
- * @param {{ entry: Object }} row
+ * @param {Object} entry - The flow row's draft entry.
  * @returns {Array<{ value: string, label: string }>}
  */
-function fromOptionsOf(row) {
-  const { location, from } = row.entry
+function fromOptionsOf(entry) {
+  const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
   const usual = FROM_OPTIONS.filter(({ value }) => value !== location)
   // The place it has, if it is one that was searched for.
@@ -1226,7 +1235,6 @@ function applyBulk(field, value) {
   bulkNote.value = `${done}${skip}.`
 }
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 // ── Species ─────────────────────────────────────────────────────────────────
 const speciesSuggestions = ref([])
@@ -1309,6 +1317,7 @@ async function resolvePastedSpecies(curie, query) {
 onBeforeUnmount(() => {
   remoteSpeciesSearch.cancel()
   remoteProteinSearch.cancel()
+  remotePlaceSearch.cancel()
 })
 
 // ── Import and export ───────────────────────────────────────────────────────
@@ -1342,7 +1351,7 @@ async function importFile(file) {
   const sidecar = await parseSidecar(text, { mathRef: props.mathRef, cellml: props.cellml || undefined })
   const problems = sidecar.warnings.map((warning) => warning.message)
   if (sidecar.unreadable) {
-    notify.error({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+    notify.error({ title: 'Import', message: problems.join('\n') })
     return
   }
   const unresolved = sidecar.unresolved?.length ?? 0
@@ -1351,7 +1360,7 @@ async function importFile(file) {
   touched.value = new Set()
   selected.value = new Set()
   emit('update:draft', importDraftSidecar(text, sidecar))
-  if (problems.length) notify.warning({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+  if (problems.length) notify.warning({ title: 'Import', message: problems.join('\n') })
 }
 
 /**
@@ -1364,11 +1373,8 @@ async function buildExportText() {
   const ids = variableIdsOf(props.cellml)
   const edits = [...props.draft.variables].filter(([name, entry]) => ids.has(name) || entry === null)
   const leftOut = props.draft.variables.size - edits.length
-  const { componentKind, transporter } = getDraftKind(props.draft, null)
   const text = await editSidecar(baseText.value ?? '', props.mathRef, {
-    ...(props.draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: props.draft.spaceKind,
-    variables: new Map(edits),
+    ...draftEditOptions(props.draft, new Map(edits)),
     cellml: props.cellml || undefined,
   })
   return { text, leftOut }
@@ -1382,10 +1388,10 @@ async function exportSidecar() {
     if (leftOut) {
       const count = plural(leftOut, 'new annotation')
       const message = `${count} left out: save the instance first to give the variables ids.`
-      notify.warning({ title: 'Export', message: escapeHtml(message) })
+      notify.warning({ title: 'Export', message })
     }
   } catch (error) {
-    notify.error({ title: 'Export', message: escapeHtml(`Could not export the annotations: ${error.message}`) })
+    notify.error({ title: 'Export', message: `Could not export the annotations: ${error.message}` })
   }
 }
 

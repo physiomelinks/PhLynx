@@ -8,9 +8,3 @@ export const FACETS = Object.freeze(['apical', 'lateral', 'basolateral'])
 
 /** The sides of the lateral facet. */
 export const LATERAL_SIDES = Object.freeze(['left', 'right'])
-
-/**
- * @param {*} value
- * @returns {boolean} Whether `value` names a facet.
- */
-export const isFacet = (value) => FACETS.includes(value)

@@ -3,19 +3,11 @@
  * cuts a snippet of each around its matches.
  */
 
+import { escapeRegExp } from './escape'
+
 // Pages that mention much but are rarely what a search is after.
 const PAGE_WEIGHTS = {
   '/docs/reference/change-log': 0.35,
-}
-
-/**
- * Escapes a string for a regular expression.
- *
- * @param {string} value
- * @returns {string}
- */
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
 /**
