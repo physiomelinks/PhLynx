@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { primeMenuItems } from '../../../../src/services/bioView/menus'
+import { checkIcon, primeMenuItems } from '../../../../src/services/bioView/menus'
 import { parameterSetMenu } from '../../../../src/utils/parameters/sets'
 
 describe('primeMenuItems', () => {
@@ -24,5 +24,12 @@ describe('primeMenuItems', () => {
 
   it('gives nothing when the diagram menu has nothing', () => {
     expect(primeMenuItems(parameterSetMenu([], null, null, vi.fn()))).toEqual([])
+  })
+})
+
+describe('checkIcon', () => {
+  it('ticks the choice made, and gives the others a blank as wide', () => {
+    expect(checkIcon(true)).toBe('pi pi-check')
+    expect(checkIcon(false)).toBe('pi pi-fw')
   })
 })
