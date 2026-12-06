@@ -653,7 +653,7 @@ import {
   resolvePlotConfig,
 } from '../../services/simulation/plotSelections'
 
-import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../../utils/variables'
+import { isEmpty, isNumericLiteral, syncInitialiserUnits, variableRowOf } from '../../utils/variables'
 import {
   describeConnection,
   getUnknownUnitsNotice,
@@ -1469,7 +1469,7 @@ function showPlotNotice(text) {
 function plotClickedVariable(name, { isUnsaved = false } = {}) {
   if (activeTab.value !== 'plot' || rightCollapsed.value) return
   const node = instanceNode.value
-  const row = node?.data?.variables?.find((candidate) => candidate.name === name)
+  const row = variableRowOf(node, name)
   if (!row) {
     const isMathVariable = parameterRows.value.some((candidate) => candidate.name === name)
     if (isUnsaved || isMathVariable) showPlotNotice(`Save to plot ${name}`)
