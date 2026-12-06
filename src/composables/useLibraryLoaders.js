@@ -241,7 +241,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         })
       }
       return { ok: added > 0, count: added }
-    } catch (err) {
+    } catch {
       if (shouldNotify) {
         notify.error({
           title: 'Loading Configuration Error',
@@ -349,10 +349,12 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
       historyStore.endBatch()
     }
 
-    notify.success({
-      title: 'Flow Snapshot Loaded',
-      message: 'The flow snapshot has been successfully loaded into the workspace.',
-    })
+    if (shouldNotify) {
+      notify.success({
+        title: 'Flow Snapshot Loaded',
+        message: 'The flow snapshot has been successfully loaded into the workspace.',
+      })
+    }
     if (skippedParameters.length) {
       notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skippedParameters) })
     }

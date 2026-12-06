@@ -139,5 +139,24 @@ describe('useLibraryLoaders', () => {
     expect(sessionMetadataStore.setLastSaveName).toHaveBeenCalledWith('model')
     expect(nodeNameToIdMap.get('heart')).toBe('n1')
     expect(libraryStore.addMath).not.toHaveBeenCalled()
+    expect(notify.success).toHaveBeenCalledOnce()
+  })
+
+  it('loads a flow snapshot without saying so when asked to be quiet, as an OMEX import does', async () => {
+    const { loadFlowSnapshot, diagram } = setUp()
+    const snapshot = {
+      nodeData: [
+        {
+          id: 'n1',
+          type: 'instance',
+          position: { x: 0, y: 0 },
+          data: { name: 'heart', mathRef: 'm', variables: [], ports: [], handles: [] },
+        },
+      ],
+      edges: [],
+    }
+    await loadFlowSnapshot('model.json', snapshot, {}, { notify: false })
+    expect(diagram.addNodes).toHaveBeenCalledOnce()
+    expect(notify.success).not.toHaveBeenCalled()
   })
 })
