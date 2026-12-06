@@ -6,11 +6,15 @@
  * Commands go to the editor through its `editorCommand` prop, which it watches by reference, so each is a
  * new object.
  */
-import { computed, ref, shallowRef, watch } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 
 import { chooseOpenView, lastView, rememberView } from '../utils/celldlView.js'
 import { viewerAnnotations } from '../services/celldl/viewerAnnotations.js'
 import { createCommandTransport } from './celldlCommandTransport.js'
+import { createDiagramMarks, ERROR_CLASS, FLASH_CLASS, LIVE_ISSUE_CLASS } from './celldlDiagramMarks.js'
+import { createEditorClaim, isEditorKey } from './celldlEditorClaim.js'
+
+export { ERROR_CLASS, FLASH_CLASS, LIVE_ISSUE_CLASS, isEditorKey }
 
 /** How long to wait for the editor to mount, and to answer a command. */
 const READY_TIMEOUT_MS = 30000
@@ -53,12 +57,8 @@ export const EDITOR_CHROME = Object.freeze({
 const NO_REORGANISE = Object.freeze({ modes: [], enabled: false, busy: false })
 
 /** The class marking a diagram element a conversion failed on. */
-export const ERROR_CLASS = 'phlynx-celldl-error'
 /** The softer class marking an element the live conversion has an issue with, as diagrams mid-edit often do. */
-export const LIVE_ISSUE_CLASS = 'phlynx-celldl-issue'
 /** The class briefly flashing an element the user is taken to (revealElement), and how long it stays. */
-export const FLASH_CLASS = 'phlynx-celldl-flash'
-const FLASH_MS = 1500
 
 /** The editor's message for a document it can't open: its name, which is the module's minted IRI, then why. */
 const OPEN_ERROR = /^Cannot open \S+ -- invalid CellDL file\?\s*([\s\S]*)$/
@@ -81,21 +81,6 @@ const OBJECT_SELECTOR = ['Annotation', 'Component', 'Connector', 'Connection', '
   .map((name) => `.celldl-${name}`)
   .join(', ')
 
-/** The keys the editor handles on the window: undo and redo, deleting, and cancelling a path. */
-const GATED_KEYS = new Set(['Backspace', 'Delete', 'Escape'])
-
-/**
- * Checks whether a key is one the editor acts on wherever focus is.
- *
- * @param {KeyboardEvent} event
- * @returns {boolean}
- */
-export function isEditorKey(event) {
-  if (GATED_KEYS.has(event.key)) return true
-  const key = event.key?.toLowerCase()
-  return !!(event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')
-}
-
 /**
  * Creates a host's state. The app uses the one useCelldlEditorHost returns; tests make their own.
  *
@@ -109,11 +94,8 @@ export function createCelldlEditorHost({
   commandTimeout = COMMAND_TIMEOUT_MS,
   reorganiseTimeout = REORGANISE_TIMEOUT_MS,
 } = {}) {
-  /** Whether a pane has asked for the editor, which mounts the host. */
-  const isRequested = ref(false)
-  /** The claiming pane's element, or null while parked. */
-  const target = shallowRef(null)
-  const isActive = computed(() => target.value !== null)
+  const { isRequested, target, isActive, isEngaged, claim, release, tellPane, onPointerOrFocus, onKeyDown } =
+    createEditorClaim()
   const command = shallowRef(null)
   const isReady = ref(false)
   /**
@@ -123,11 +105,6 @@ export function createCelldlEditorHost({
   const isDirty = ref(false)
   /** The editor's last error, e.g. a document it couldn't open. */
   const error = ref('')
-  /**
-   * Whether the user is working in the claiming pane: the last pointer press or focus landed in it. The editor
-   * takes no focus of its own, so a press counts until focus moves elsewhere.
-   */
-  const isEngaged = ref(false)
   /** Whether the editor is opening a source, so still shows the one before. */
   const isSyncing = ref(false)
   /** The shown source's elements as the editor's annotations, by SVG id: their variables, primary one and tooltip. */
@@ -164,18 +141,12 @@ export function createCelldlEditorHost({
   let isViewDue = false
   // The element the host last selected, whose `select` event the pane is told about as the host's own.
   let hostSelection = null
-  // Where the user works in the claiming pane: its editor's element, or an area around it, such as its status line.
-  let engagedArea = null
-  // The claiming pane's handler for the editor's viewer events (select, unselect, active, unactive).
-  let eventHandler = null
   let annotationCount = 0
-  // Serialisations under way, which live marks must stay out of.
-  let serialising = 0
   // Who hears the diagram as it changes or opens (onChange).
   const changeListeners = new Set()
-  let flashTimer = null
 
   const svgOf = () => root?.querySelector('#svg-container > svg') ?? null
+  const { highlight, flash, whileSerialising } = createDiagramMarks(() => root, svgOf)
 
   /**
    * Records the source the editor shows, and annotates its elements. A source's elements are those it was saved
@@ -367,20 +338,6 @@ export function createCelldlEditorHost({
   }
 
   /**
-   * Flashes an element for a moment, ending any flash before.
-   *
-   * @param {string} id
-   */
-  function flash(id) {
-    clearTimeout(flashTimer)
-    clearHighlights([FLASH_CLASS])
-    const element = svgOf()?.getElementById(id)
-    if (!element) return
-    element.classList.add(FLASH_CLASS)
-    flashTimer = setTimeout(() => element.classList.remove(FLASH_CLASS), FLASH_MS)
-  }
-
-  /**
    * Reorganises the diagram by location, as one undoable edit the editor reports as any other.
    *
    * @param {string} [mode] - One of `reorganiseState`'s modes; the editor's default without one.
@@ -449,13 +406,7 @@ export function createCelldlEditorHost({
    */
   async function serialise() {
     await whenReady()
-    clearHighlights()
-    serialising += 1
-    try {
-      return await request('data')
-    } finally {
-      serialising -= 1
-    }
+    return whileSerialising(() => request('data'))
   }
 
   /**
@@ -466,34 +417,6 @@ export function createCelldlEditorHost({
   async function readRdf() {
     await whenReady()
     return request('rdf')
-  }
-
-  /**
-   * Marks the diagram's elements a conversion has issues with, until the diagram is next serialised or opened, or
-   * marked again.
-   *
-   * @param {string[]} ids - Their SVG ids.
-   * @param {Object} [options]
-   * @param {boolean} [options.isLive] - The issues are the live conversion's: marked more softly, never while the
-   *   diagram is being serialised, and leaving a save's marks alone.
-   */
-  function highlight(ids, { isLive = false } = {}) {
-    if (isLive && serialising) return
-    clearHighlights(isLive ? [LIVE_ISSUE_CLASS] : [ERROR_CLASS, LIVE_ISSUE_CLASS])
-    const svg = svgOf()
-    const className = isLive ? LIVE_ISSUE_CLASS : ERROR_CLASS
-    ids.forEach((id) => svg?.getElementById(id)?.classList.add(className))
-  }
-
-  /**
-   * Clears highlight's marks, and a flash, which must never be saved with the diagram.
-   *
-   * @param {string[]} [classNames] - The marks to clear; all by default.
-   */
-  function clearHighlights(classNames = [ERROR_CLASS, LIVE_ISSUE_CLASS, FLASH_CLASS]) {
-    for (const className of classNames) {
-      root?.querySelectorAll(`.${className}`).forEach((element) => element.classList.remove(className))
-    }
   }
 
   /**
@@ -727,36 +650,6 @@ export function createCelldlEditorHost({
   }
 
   /**
-   * Shows the editor in a pane, mounting it on first use.
-   *
-   * @param {HTMLElement} element
-   * @param {(event: {type: string, component?: {id: string, info?: Object}}) => void} [onEvent] - Hears
-   *   the editor's viewer events while the pane holds it.
-   * @param {HTMLElement} [area] - Where working engages the editor, such as the pane with its status line, so Undo
-   *   after its Reorganise button works; the editor's element by default.
-   */
-  function claim(element, onEvent = null, area = element) {
-    isRequested.value = true
-    isEngaged.value = false
-    target.value = element
-    engagedArea = area
-    eventHandler = onEvent
-  }
-
-  /**
-   * Parks the editor again, if the pane still holds it. The diagram is kept, never closed.
-   *
-   * @param {HTMLElement} element
-   */
-  function release(element) {
-    if (target.value !== element) return
-    target.value = null
-    engagedArea = null
-    isEngaged.value = false
-    eventHandler = null
-  }
-
-  /**
    * Passes on the editor's viewer `event` to the claiming pane.
    *
    * @param {Object} event
@@ -767,7 +660,7 @@ export function createCelldlEditorHost({
     if (isOwn) hostSelection = null
     if (event?.type === 'select' && id) selection.value = { id, isHostSelection: isOwn }
     else if (event?.type === 'unselect' && id === selection.value.id) selection.value = { id: null, isHostSelection: false }
-    eventHandler?.(isOwn ? { ...event, isHostSelection: true } : event)
+    tellPane(isOwn ? { ...event, isHostSelection: true } : event)
   }
 
   function onFileEdited() {
@@ -783,29 +676,6 @@ export function createCelldlEditorHost({
    */
   function checkBlankEdits() {
     if (isOpenedBlank && isActive.value && !isOpening) isDirty.value = hasObjects()
-  }
-
-  /**
-   * Follows where the user works: a pointer press or focus inside the claiming pane engages it, anywhere else
-   * disengages it. A context menu, which the editor opens on the body, belongs to wherever it was opened.
-   *
-   * @param {Event} event
-   */
-  function onPointerOrFocus(event) {
-    if (event.target?.closest?.('.p-contextmenu')) return
-    isEngaged.value = !!target.value && !!engagedArea?.contains(event.target)
-  }
-
-  /**
-   * Stops the editor's keys reaching its window listeners unless the user works in the claiming pane, so a parked
-   * editor never undoes or deletes. It listens on the document, which the window hears after, and leaves the
-   * event to every other listener there; PhLynx's own shortcuts listen on the document, or on the window for keys
-   * the gate passes.
-   *
-   * @param {KeyboardEvent} event
-   */
-  function onKeyDown(event) {
-    if (isEditorKey(event) && !isEngaged.value) event.stopPropagation()
   }
 
   /** Listens for the editor's edits, and gates its keys. The host listens while it is mounted. */
