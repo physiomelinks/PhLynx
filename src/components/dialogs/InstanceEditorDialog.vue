@@ -561,7 +561,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, shallowRef, watch, nextTick, toRaw } from 'vue'
+import { ref, reactive, computed, shallowRef, watch, nextTick, toRaw, toRefs } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
 import Button from 'primevue/button'
@@ -619,8 +619,8 @@ import { usePromptState } from '../../composables/usePromptState'
 import { useSplitPane } from '../../composables/useSplitPane'
 import { useWindowTooNarrow } from '../../composables/useWindowTooNarrow'
 import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
+import { useParameterIssues } from '../../composables/useParameterIssues'
 
-import { isInitialisable } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { fromAnnotationTitle } from '../../services/annotations/display'
@@ -639,7 +639,6 @@ import {
 } from '../../services/annotations/draft'
 import { hasPrefix } from '../../services/annotations/iris'
 import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
-import { resolveBoundaryValuesOrNull, storeOptions } from '../../services/export/boundaryValues'
 import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
 import { spreadConfig } from '../../services/configSpread'
 import { isSoleOwnConfig } from '../../services/configOwnership'
@@ -654,13 +653,7 @@ import {
 } from '../../services/simulation/plotSelections'
 
 import { isEmpty, isNumericLiteral, syncInitialiserUnits, variableRowOf } from '../../utils/variables'
-import {
-  describeConnection,
-  getUnknownUnitsNotice,
-  isUnconnected,
-  isValueMissing,
-  savedRowShown,
-} from '../../utils/parameterRows'
+import { savedRowShown } from '../../utils/parameterRows'
 import {
   FLOW_IDS,
   NEW_MODULE_MATH_REF,
@@ -704,7 +697,6 @@ import {
   withInitialiserRescales,
 } from '../../services/math/unitRescale'
 import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../../utils/portIdentity'
-import { previewCouplings } from '../../utils/edges'
 import {
   isMultiport,
   multiplyVariables,
@@ -738,6 +730,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue', 'confirm'])
+const { id: instanceId, mathRef: instanceMathRef } = toRefs(props)
 
 const store = useLibraryStore()
 const defaultParameters = useDefaultParametersStore()
@@ -1246,163 +1239,19 @@ const MIN_REQUIRED_WIDTH = 1000
 const { isScreenTooSmall, currentWidth } = useWindowTooNarrow(MIN_REQUIRED_WIDTH)
 
 // ── Issues ───────────────────────────────────────────────────────────────────
-const getUnitsNotice = (row) => getUnknownUnitsNotice(row, store.availableUnitNames)
-
-/**
- * Checks whether a state's initial value is a variable that changes over time.
- *
- * @param {Object} row
- * @returns {boolean}
- */
-function hasTimeVaryingInitialiser(row) {
-  if (row.stateRole !== 'state' || !row.initialiser) return false
-  const initialiserRow = parameterRows.value.find((candidate) => candidate.name === row.initialiser)
-  return !!initialiserRow && !isInitialisable(initialiserRow, variableKinds.value)
-}
-
-/**
- * Where this instance's rows get their values, from resolveBoundaryValues, using the rows and complete ports as
- * edited here against the rest of the canvas. Couplings are previewed as save would recompute them.
- */
-const connection = computed(() => {
-  const rows = parameterRows.value
-  const ports = editablePorts.value.filter((port) => !isBlankPort(port) && !isIncompletePort(port))
-  const canvasNodes = (nodes.value ?? []).map((node) =>
-    node.id === props.id ? { ...node, data: { ...node.data, variables: rows, ports } } : node
-  )
-  const couplings = previewCouplings(props.id, ports, canvasNodes, edges.value ?? [])
-  const canvasEdges = (edges.value ?? []).map((edge) =>
-    couplings.has(edge.id) ? { ...edge, data: { ...edge.data, couplings: couplings.get(edge.id) } } : edge
-  )
-  // The store analyses the saved math, while this instance's rows already follow the math as edited.
-  const savedAnalysis = (mathRef) => (mathRef === props.mathRef ? null : (store.getMathAnalysis?.(mathRef) ?? null))
-  const resolved = resolveBoundaryValuesOrNull(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
-  if (!resolved) return { status: new Map(), ignored: new Set(), emptySums: new Set() }
-  return {
-    status: resolved.status.get(props.id) ?? new Map(),
-    ignored: resolved.ignored.get(props.id) ?? new Set(),
-    emptySums: resolved.emptySums.get(props.id) ?? new Set(),
-  }
-})
-
-/** Each row name to where its value comes from (see resolveBoundaryValues' `status`). */
-const connectionStatus = computed(() => connection.value.status)
-
-/**
- * The rows a connection supplies, the initial values of stores it drives, or Sums nothing is connected to (so 0), which
- * need no value of their own.
- */
-const connectionSuppliedNames = computed(() => {
-  const { status, emptySums } = connection.value
-  const supplied = [...status].filter(([, { state }]) => state === 'connected' || state === 'drivenInitial')
-  return new Set([...supplied.map(([name]) => name), ...emptySums])
-})
-
-/** Each row whose value export ignores, as something else supplies its variable, with why. */
-const ignoredNotices = computed(() => {
-  const { ignored, emptySums, status } = connection.value
-  // A driven store's initial value is unused, blank or not.
-  const drivenInitials = [...status].filter(([, { state }]) => state === 'drivenInitial').map(([name]) => name)
-  return new Map(
-    [...new Set([...ignored, ...drivenInitials])].map((name) => {
-      if (emptySums.has(name)) return [name, 'Sums its connections, and none are connected: it is 0, and this value is ignored on export']
-      return [name, describeConnection(status.get(name)).ignored]
-    })
-  )
-})
-
-const ISSUE_MATCHERS = {
-  units: (row) => isMissingUnits(row),
-  values: (row) => isValueMissing(row),
-  unknown: (row) => !!getUnitsNotice(row),
-  initialiser: hasTimeVaryingInitialiser,
-  ignored: (row) => ignoredNotices.value.has(row.name),
-  unconnected: (row) => isUnconnected(row, connectionStatus.value),
-}
-
-/** The CellDL tab's issues, as chips for the collapsed rail. */
-const celldlIssueChips = computed(() => {
-  const { unsetCount, clashCount } = celldlTable.value
-  return [
-    unsetCount && { key: 'unset', kind: 'units', icon: 'pi-exclamation-circle', count: unsetCount, label: `${plural(unsetCount, 'row')} to set` },
-    clashCount && { key: 'clash', kind: 'units', icon: 'pi-clone', count: clashCount, label: `${plural(clashCount, 'name')} clashing` },
-  ].filter(Boolean)
-})
-
-const issueChips = computed(() => {
-  if (isCelldlModule.value) return celldlIssueChips.value
-  const rows = parameterRows.value
-  const count = (fn) => rows.filter(fn).length
-
-  const missingUnits = count(ISSUE_MATCHERS.units)
-  const missingValues = count(ISSUE_MATCHERS.values)
-  const unknownUnits = count(ISSUE_MATCHERS.unknown)
-  const timeVaryingInitialisers = count(ISSUE_MATCHERS.initialiser)
-  const ignoredValues = count(ISSUE_MATCHERS.ignored)
-  const unconnected = count(ISSUE_MATCHERS.unconnected)
-
-  const chips = []
-  if (missingUnits) {
-    chips.push({
-      key: 'units',
-      kind: 'units',
-      icon: 'pi-exclamation-circle',
-      count: missingUnits,
-      label: `${plural(missingUnits, 'variable')} missing units`,
-    })
-  }
-  if (missingValues) {
-    chips.push({
-      key: 'values',
-      kind: 'units',
-      icon: 'pi-sliders-h',
-      count: missingValues,
-      label: `${plural(missingValues, 'value')} required`,
-    })
-  }
-  if (unconnected) {
-    chips.push({
-      key: 'unconnected',
-      kind: 'units',
-      icon: 'pi-exclamation-triangle',
-      count: unconnected,
-      label: `${plural(unconnected, 'boundary condition')} not connected`,
-    })
-  }
-  if (timeVaryingInitialisers) {
-    chips.push({
-      key: 'initialiser',
-      kind: 'units',
-      icon: 'pi-exclamation-triangle',
-      count: timeVaryingInitialisers,
-      label: `${plural(timeVaryingInitialisers, 'state')} with time-varying initialiser`,
-    })
-  }
-  if (ignoredValues) {
-    chips.push({
-      key: 'ignored',
-      kind: 'unknown',
-      icon: 'pi-link',
-      count: ignoredValues,
-      label: `${plural(ignoredValues, 'value')} ignored on export`,
-    })
-  }
-  if (unknownUnits) {
-    chips.push({
-      key: 'unknown',
-      kind: 'unknown',
-      icon: 'pi-info-circle',
-      count: unknownUnits,
-      label: `${plural(unknownUnits, 'unit')} not in library`,
-    })
-  }
-  return chips
-})
+const { getUnitsNotice, connectionStatus, connectionSuppliedNames, ignoredNotices, issueMatchers, issueChips } =
+  useParameterIssues({
+    store,
+    instance: { id: instanceId, mathRef: instanceMathRef, rows: parameterRows, ports: editablePorts, variableKinds, isMissingUnits },
+    canvas: { nodes, edges },
+    celldl: { isModule: isCelldlModule, table: celldlTable },
+    portChecks: { isBlankPort, isIncompletePort },
+  })
 
 // ── "Show only" filter ───────────────────────────────────────────────────────
 const issueFilter = useIssueFilter({
   rows: parameterRows,
-  matchers: ISSUE_MATCHERS,
+  matchers: issueMatchers,
   availableKeys: computed(() => issueChips.value.map((chip) => chip.key)),
 })
 
