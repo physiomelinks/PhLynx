@@ -13,8 +13,6 @@ const edges = ref([])
 // Flow coordinates are the screen ones shifted, so a test can tell the conversion was applied.
 const screenToFlowCoordinate = vi.fn(({ x, y }) => ({ x: x - 10, y: y - 20 }))
 
-// utils/nodes.js calls useVueFlow when it is imported, before the refs above exist, so the mock
-// hands out an object that is filled in afterwards.
 const flow = vi.hoisted(() => ({}))
 vi.mock('@vue-flow/core', async (importOriginal) => ({
   ...(await importOriginal()),
