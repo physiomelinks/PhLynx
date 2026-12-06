@@ -216,13 +216,17 @@ describe('handleSaveWorkspace', () => {
     })
   })
 
-  it('does not await the write, so a user abort inside it (resolves true) still reads as saved', async () => {
+  it('reads a write the user aborts (resolves true) as cancelled, not saved', async () => {
     save.saveFileHandle.mockResolvedValue({ status: true, handle: { name: 'picked.json' } })
     save.writeFileHandle.mockResolvedValue(true)
-    await view.handleSaveWorkspace()
+    useSessionMetadataStore().setLastSaveName('earlier')
 
-    expect(notify.success).toHaveBeenCalledWith({ title: 'Workflow saved!' })
+    expect(await view.handleSaveWorkspace()).toBe('cancelled')
+
+    expect(notify.success).not.toHaveBeenCalled()
     expect(notify.error).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(useSessionMetadataStore().lastSaveName).toBe('earlier')
   })
 })
 

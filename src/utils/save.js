@@ -172,7 +172,8 @@ export const getFileHandle = async (baseName, fileTypes, suffix) => {
  * @param {string} baseName - Base filename without extension (used for legacy download)
  * @param {string} suffix - File extension (e.g., ".json")
  * @returns {Promise<Object>} Result object with:
- *   - success: boolean - Always true if no errors thrown, even when writeFileHandle reports the write was aborted
+ *   - success: boolean - True once the file is written; false when the write was aborted
+ *   - cancelled: boolean - True when the write was aborted (if !success)
  *   - savedName: string - The clean filename that was saved (without extension)
  *   - method: 'system'|'legacy' - Which save method was used
  * @example
@@ -186,7 +187,8 @@ export const getFileHandle = async (baseName, fileTypes, suffix) => {
  */
 export const saveWithDialog = async (blob, handle, baseName, suffix) => {
   if (handle) {
-    await writeFileHandle(handle, blob)
+    const isAborted = await writeFileHandle(handle, blob)
+    if (isAborted) return { success: false, cancelled: true, method: 'system' }
     return {
       success: true,
       savedName: stripExtension(handle.name),

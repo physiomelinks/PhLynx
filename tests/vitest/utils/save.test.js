@@ -250,6 +250,15 @@ describe('saveWithDialog', () => {
     expect(result).toEqual({ success: true, savedName: 'picked', method: 'system' })
   })
 
+  it('reports no success when the write through the handle is aborted', async () => {
+    const handle = fakeHandle('picked.json')
+    handle.writable.write.mockRejectedValue(abortError())
+
+    const result = await saveWithDialog(new Blob(['{}']), handle, 'workspace', '.json')
+
+    expect(result).toEqual({ success: false, cancelled: true, method: 'system' })
+  })
+
   it('falls back to a download named with the ensured extension when there is no handle', async () => {
     let anchor
     HTMLAnchorElement.prototype.click.mockImplementation(function () {

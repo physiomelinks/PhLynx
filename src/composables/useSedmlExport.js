@@ -192,7 +192,8 @@ export function useSedmlExport() {
       const blob = isProtocolRun
         ? await generateProtocolZip({ sedml, cellml: source.sedml.cellml })
         : await generateSedmlZip({ sedml, cellml: source.cellml, sedmlName: 'simulation.sedml', modelName: RUN_SEDML_MODEL })
-      await saveWithDialog(blob, picked.handle ?? null, picked.cleanName ?? defaultStem, '.zip')
+      const saved = await saveWithDialog(blob, picked.handle ?? null, picked.cleanName ?? defaultStem, '.zip')
+      if (!saved.success) return
       notify.success({ title: 'Export successful!', message: isProtocolRun ? 'The protocol’s run exported as SED-ML.' : 'The run exported as SED-ML.' })
     } catch (error) {
       notify.error({ title: 'Export failed', message: error.message })

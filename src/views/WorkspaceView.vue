@@ -2348,6 +2348,7 @@ async function onExportConfirm(fileName, handle) {
     const result = await saveWithDialog(blob, handle, finalName, exportMode.suffix)
 
     notification.close()
+    if (!result.success) return
 
     const exportMessage = exportMode.successMessage
       ? await exportMode.successMessage(blob, finalName)

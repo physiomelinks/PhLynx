@@ -78,7 +78,7 @@ export function useWorkspaceSaveLoad({
       if (result.handle) {
         const blob = createSaveBlob()
         try {
-          await writeFileHandle(result.handle, blob)
+          if (await writeFileHandle(result.handle, blob)) return 'cancelled'
           sessionMetadataStore.setLastSaveName(stripExtension(result.handle.name))
           trackSave(`File: ${result.handle.name}`)
           historyStore.markSaved()
