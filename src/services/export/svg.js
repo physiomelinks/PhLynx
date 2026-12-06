@@ -11,6 +11,8 @@
  * exported matches what is on screen, including the node colour theme and dark mode.
  */
 
+import { escapeXml } from '../../utils/escape'
+
 /** Interactive UI that has no place in a figure. */
 export const SVG_EXCLUDE_SELECTOR = [
   'button',
@@ -37,19 +39,6 @@ export const SVG_ICONS = {
 }
 
 const ELLIPSIS = '…'
-
-/**
- * @param {*} value
- * @returns {string} Text safe in SVG content and attribute values.
- */
-export function escapeXml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
 
 /**
  * @param {number} value
@@ -445,92 +434,155 @@ export function textTurn(writingMode, transforms = []) {
 }
 
 /**
- * Draws the workflow inside a Vue Flow element as a standalone SVG document.
+ * A <text>'s font and fill as its style draws it, the weight and style only where they aren't the defaults.
  *
- * @param {HTMLElement} root - The `.vue-flow` element.
- * @param {Object} options
- * @param {{ x: number, y: number, zoom: number }} options.viewport - Vue Flow's current viewport.
- * @param {number} [options.padding=24] - Space around the drawing, in flow units.
- * @param {'auto'|string|null} [options.background='auto'] - 'auto' uses the canvas background on
- *   screen, a CSS colour sets one, null leaves it transparent.
- * @param {string} [options.exclude=SVG_EXCLUDE_SELECTOR] - Elements to leave out.
- * @param {boolean} [options.includeWarnings=false] - Draw the warning badges on instances and edges.
- * @param {string} [options.title='PhLynx workflow']
- * @returns {string|null} The SVG markup, or null when there is nothing to draw.
+ * @param {CSSStyleDeclaration} style
+ * @param {string|number} size - The font size, as written.
+ * @param {*} ink - The fill colour (see paintAttrs).
+ * @returns {Object} Attributes.
  */
-export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto', exclude = SVG_EXCLUDE_SELECTOR, includeWarnings = false, title = 'PhLynx workflow' }) {
-  const skip = includeWarnings ? exclude : `${exclude}, ${SVG_WARNING_SELECTOR}`
+const textAttrs = (style, size, ink) => ({
+  'font-family': style.fontFamily,
+  'font-size': size,
+  'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
+  'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
+  ...paintAttrs('fill', ink),
+})
+
+/**
+ * Adds an element's parts to the output, in a group at its opacity where it is see-through.
+ *
+ * @param {string[]} out
+ * @param {string[]} parts
+ * @param {CSSStyleDeclaration} style - The element's.
+ */
+function pushWithOpacity(out, parts, style) {
+  const opacity = parseFloat(style.opacity)
+  if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
+  else out.push(...parts)
+}
+
+/** Whether a computed style keeps its element from being seen. */
+const isHidden = (style) => style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0
+
+/**
+ * What the drawing steps of buildFlowSvg share.
+ *
+ * @typedef {Object} FlowSvgContext
+ * @property {HTMLElement} root - The `.vue-flow` element.
+ * @property {Document} doc
+ * @property {Window} win
+ * @property {{ x: number, y: number, zoom: number }} viewport
+ * @property {DOMRect} rootRect - The root's screen rect.
+ * @property {string} skip - Elements to leave out.
+ * @property {XMLSerializer} serializer
+ * @property {Function} colour - From createColourResolver.
+ * @property {CanvasRenderingContext2D} measureCtx - Measures text.
+ * @property {Bounds} bounds - Grows to hold everything drawn.
+ * @property {Map<string, Object|null>} markers - Markers read so far, by id.
+ * @property {number} inlineSvgCount - Inline SVGs copied so far, for their id prefixes.
+ * @property {(rect: DOMRect) => {x: number, y: number, width: number, height: number}} toFlow - Screen rect -> flow
+ *   coordinates (the units Vue Flow lays nodes out in).
+ */
+
+/**
+ * @param {HTMLElement} root
+ * @param {{ x: number, y: number, zoom: number }} viewport
+ * @param {string} skip
+ * @returns {FlowSvgContext}
+ */
+function flowSvgContext(root, viewport, skip) {
   const doc = root.ownerDocument
   const win = doc.defaultView
+  const serializer = new win.XMLSerializer()
   const colour = createColourResolver(doc)
   const measureCtx = doc.createElement('canvas').getContext('2d')
   const bounds = new Bounds()
   const rootRect = root.getBoundingClientRect()
   const { x: panX, y: panY, zoom } = viewport
+  return {
+    root,
+    doc,
+    win,
+    viewport,
+    rootRect,
+    skip,
+    serializer,
+    colour,
+    measureCtx,
+    bounds,
+    markers: new Map(),
+    inlineSvgCount: 0,
+    toFlow: (rect) => ({
+      x: (rect.left - rootRect.left - panX) / zoom,
+      y: (rect.top - rootRect.top - panY) / zoom,
+      width: rect.width / zoom,
+      height: rect.height / zoom,
+    }),
+  }
+}
 
-  /** Screen rect -> flow coordinates (the units Vue Flow lays nodes out in). */
-  const toFlow = (rect) => ({
-    x: (rect.left - rootRect.left - panX) / zoom,
-    y: (rect.top - rootRect.top - panY) / zoom,
-    width: rect.width / zoom,
-    height: rect.height / zoom,
-  })
+// ── Edges ─────────────────────────────────────────────────────────────
+// Arrowheads are drawn as plain shapes at each end, not as <marker>s, which Illustrator and some
+// other editors import wrongly.
 
-  const isHidden = (style) => style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0
-
-  // ── Edges ─────────────────────────────────────────────────────────────
-  // Arrowheads are drawn as plain shapes at each end, not as <marker>s, which Illustrator and some
-  // other editors import wrongly.
-  const markers = new Map()
-
-  function readMarker(attr) {
-    const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(attr ?? '')?.[1]
-    if (!id) return null
-    if (markers.has(id)) return markers.get(id)
-    const element = doc.getElementById(id)
-    let marker = null
-    if (element && element.tagName.toLowerCase() === 'marker') {
-      const number = (name, fallback) => {
-        const value = parseFloat(element.getAttribute(name))
-        return Number.isFinite(value) ? value : fallback
+function readMarker(ctx, attr) {
+  const { doc, win, serializer, colour, markers } = ctx
+  const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(attr ?? '')?.[1]
+  if (!id) return null
+  if (markers.has(id)) return markers.get(id)
+  const element = doc.getElementById(id)
+  let marker = null
+  if (element && element.tagName.toLowerCase() === 'marker') {
+    const number = (name, fallback) => {
+      const value = parseFloat(element.getAttribute(name))
+      return Number.isFinite(value) ? value : fallback
+    }
+    const markerWidth = number('markerWidth', 3)
+    const markerHeight = number('markerHeight', 3)
+    const viewBox = (element.getAttribute('viewBox') ?? `0 0 ${markerWidth} ${markerHeight}`).trim().split(/[\s,]+/).map(Number)
+    const shapes = [...element.querySelectorAll('path, polyline, polygon, line, circle, ellipse, rect')].map((shape) => {
+      const style = win.getComputedStyle(shape)
+      const copy = shape.cloneNode(false)
+      for (const name of ['class', 'style', 'id']) copy.removeAttribute(name)
+      const paint = {
+        ...paintAttrs('fill', colour(style.fill)),
+        ...paintAttrs('stroke', colour(style.stroke)),
+        'stroke-width': parseFloat(style.strokeWidth) || 1,
+        'stroke-linejoin': style.strokeLinejoin !== 'miter' ? style.strokeLinejoin : null,
+        'stroke-linecap': style.strokeLinecap !== 'butt' ? style.strokeLinecap : null,
       }
-      const markerWidth = number('markerWidth', 3)
-      const markerHeight = number('markerHeight', 3)
-      const viewBox = (element.getAttribute('viewBox') ?? `0 0 ${markerWidth} ${markerHeight}`).trim().split(/[\s,]+/).map(Number)
-      const shapes = [...element.querySelectorAll('path, polyline, polygon, line, circle, ellipse, rect')].map((shape) => {
-        const style = win.getComputedStyle(shape)
-        const copy = shape.cloneNode(false)
-        for (const name of ['class', 'style', 'id']) copy.removeAttribute(name)
-        const paint = {
-          ...paintAttrs('fill', colour(style.fill)),
-          ...paintAttrs('stroke', colour(style.stroke)),
-          'stroke-width': parseFloat(style.strokeWidth) || 1,
-          'stroke-linejoin': style.strokeLinejoin !== 'miter' ? style.strokeLinejoin : null,
-          'stroke-linecap': style.strokeLinecap !== 'butt' ? style.strokeLinecap : null,
-        }
-        for (const [name, value] of Object.entries(paint)) {
-          if (value === null) copy.removeAttribute(name)
-          else copy.setAttribute(name, value)
-        }
-        return new win.XMLSerializer().serializeToString(copy).replace(/ xmlns="[^"]*"/, '')
-      })
-      if (shapes.length && viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
-        marker = {
-          viewBox,
-          refX: number('refX', 0),
-          refY: number('refY', 0),
-          markerWidth,
-          markerHeight,
-          markerUnits: element.getAttribute('markerUnits') ?? 'strokeWidth',
-          orient: element.getAttribute('orient') ?? '0',
-          shapes: shapes.join(''),
-        }
+      for (const [name, value] of Object.entries(paint)) {
+        if (value === null) copy.removeAttribute(name)
+        else copy.setAttribute(name, value)
+      }
+      return serializer.serializeToString(copy).replace(/ xmlns="[^"]*"/, '')
+    })
+    if (shapes.length && viewBox.length === 4 && viewBox[2] > 0 && viewBox[3] > 0) {
+      marker = {
+        viewBox,
+        refX: number('refX', 0),
+        refY: number('refY', 0),
+        markerWidth,
+        markerHeight,
+        markerUnits: element.getAttribute('markerUnits') ?? 'strokeWidth',
+        orient: element.getAttribute('orient') ?? '0',
+        shapes: shapes.join(''),
       }
     }
-    markers.set(id, marker)
-    return marker
   }
+  markers.set(id, marker)
+  return marker
+}
 
+/**
+ * Draws the edges' paths and arrowheads.
+ *
+ * @param {FlowSvgContext} ctx
+ * @returns {string[]}
+ */
+function drawEdges(ctx) {
+  const { root, win, colour, bounds } = ctx
   const edgeParts = []
   for (const edge of root.querySelectorAll('.vue-flow__edges .vue-flow__edge')) {
     const edgeStyle = win.getComputedStyle(edge)
@@ -554,7 +606,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
         }),
       ]
       for (const [attr, atStart] of [['marker-start', true], ['marker-end', false]]) {
-        const marker = readMarker(path.getAttribute(attr))
+        const marker = readMarker(ctx, path.getAttribute(attr))
         const placement = marker && markerPlacement(path, atStart, marker.orient)
         if (!placement) continue
         parts.push(`<g transform="${markerTransform(marker, placement.point, placement.angle, width)}">${marker.shapes}</g>`)
@@ -564,228 +616,230 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
       bounds.add(box.x - width * 3, box.y - width * 3, box.width + width * 6, box.height + width * 6)
     }
   }
+  return edgeParts
+}
 
-  // ── Nodes ─────────────────────────────────────────────────────────────
-  function emitBox(element, style, out) {
-    const rect = toFlow(element.getBoundingClientRect())
-    if (rect.width < 0.5 || rect.height < 0.5) return
-    const fill = colour(style.backgroundColor)
-    const borderWidth = parseFloat(style.borderTopWidth) || 0
-    const border = borderWidth > 0 && style.borderTopStyle !== 'none' ? colour(style.borderTopColor) : null
-    if (!fill && !border) return
-    const radius = resolveRadius(style.borderTopLeftRadius, rect.width, rect.height)
-    // CSS borders sit inside the box; SVG strokes straddle the outline.
-    const inset = border ? borderWidth / 2 : 0
-    out.push(
-      el('rect', {
-        x: rect.x + inset,
-        y: rect.y + inset,
-        width: rect.width - 2 * inset,
-        height: rect.height - 2 * inset,
-        rx: radius > 0 ? Math.max(0, radius - inset) : null,
-        ...paintAttrs('fill', fill),
-        ...(border ? { ...paintAttrs('stroke', border), 'stroke-width': borderWidth } : {}),
-        // A dashed or dotted border, as browsers draw it: dashes three widths long, dots one.
-        ...(border && style.borderTopStyle === 'dashed' ? { 'stroke-dasharray': `${num(3 * borderWidth)} ${num(2 * borderWidth)}` } : {}),
-        ...(border && style.borderTopStyle === 'dotted' ? { 'stroke-dasharray': `0 ${num(2 * borderWidth)}`, 'stroke-linecap': 'round' } : {}),
-      })
-    )
-    bounds.add(rect.x, rect.y, rect.width, rect.height)
+// ── Nodes ─────────────────────────────────────────────────────────────
+function emitBox(ctx, element, style, out) {
+  const { colour, bounds, toFlow } = ctx
+  const rect = toFlow(element.getBoundingClientRect())
+  if (rect.width < 0.5 || rect.height < 0.5) return
+  const fill = colour(style.backgroundColor)
+  const borderWidth = parseFloat(style.borderTopWidth) || 0
+  const border = borderWidth > 0 && style.borderTopStyle !== 'none' ? colour(style.borderTopColor) : null
+  if (!fill && !border) return
+  const radius = resolveRadius(style.borderTopLeftRadius, rect.width, rect.height)
+  // CSS borders sit inside the box; SVG strokes straddle the outline.
+  const inset = border ? borderWidth / 2 : 0
+  out.push(
+    el('rect', {
+      x: rect.x + inset,
+      y: rect.y + inset,
+      width: rect.width - 2 * inset,
+      height: rect.height - 2 * inset,
+      rx: radius > 0 ? Math.max(0, radius - inset) : null,
+      ...paintAttrs('fill', fill),
+      ...(border ? { ...paintAttrs('stroke', border), 'stroke-width': borderWidth } : {}),
+      // A dashed or dotted border, as browsers draw it: dashes three widths long, dots one.
+      ...(border && style.borderTopStyle === 'dashed' ? { 'stroke-dasharray': `${num(3 * borderWidth)} ${num(2 * borderWidth)}` } : {}),
+      ...(border && style.borderTopStyle === 'dotted' ? { 'stroke-dasharray': `0 ${num(2 * borderWidth)}`, 'stroke-linecap': 'round' } : {}),
+    })
+  )
+  bounds.add(rect.x, rect.y, rect.width, rect.height)
+}
+
+function emitIcon(ctx, element, style, out) {
+  const { colour, bounds, toFlow } = ctx
+  const name = [...element.classList].find((cls) => SVG_ICONS[cls])
+  const ink = colour(style.color)
+  if (!name || !ink) return
+  const rect = toFlow(element.getBoundingClientRect())
+  const size = parseFloat(style.fontSize) || 12
+  const scale = size / 14
+  const x = rect.x + rect.width / 2 - size / 2
+  const y = rect.y + rect.height / 2 - size / 2
+  out.push(
+    el('path', {
+      d: SVG_ICONS[name],
+      transform: `translate(${num(x)} ${num(y)}) scale(${num(scale * 1000) / 1000})`,
+      fill: 'none',
+      ...paintAttrs('stroke', ink),
+      'stroke-width': 1.2,
+      'stroke-linejoin': 'round',
+      'stroke-linecap': 'round',
+    })
+  )
+  bounds.add(x, y, size, size)
+}
+
+/** Nearest ancestor (up to the node) that clips overflowing text, and whether it adds an ellipsis. */
+function clipFor(ctx, element, stop) {
+  const { win, toFlow } = ctx
+  for (let current = element; current && current !== stop.parentElement; current = current.parentElement) {
+    const style = win.getComputedStyle(current)
+    if (style.overflowX === 'hidden' || style.overflowX === 'clip') {
+      const rect = toFlow(current.getBoundingClientRect())
+      const right = rect.x + rect.width - (parseFloat(style.paddingRight) || 0) - (parseFloat(style.borderRightWidth) || 0)
+      return { right, ellipsis: style.textOverflow === 'ellipsis' }
+    }
   }
+  return null
+}
 
-  function emitIcon(element, style, out) {
-    const name = [...element.classList].find((cls) => SVG_ICONS[cls])
-    const ink = colour(style.color)
-    if (!name || !ink) return
-    const rect = toFlow(element.getBoundingClientRect())
-    const size = parseFloat(style.fontSize) || 12
-    const scale = size / 14
-    const x = rect.x + rect.width / 2 - size / 2
-    const y = rect.y + rect.height / 2 - size / 2
-    out.push(
-      el('path', {
-        d: SVG_ICONS[name],
-        transform: `translate(${num(x)} ${num(y)}) scale(${num(scale * 1000) / 1000})`,
-        fill: 'none',
-        ...paintAttrs('stroke', ink),
-        'stroke-width': 1.2,
-        'stroke-linejoin': 'round',
-        'stroke-linecap': 'round',
-      })
-    )
-    bounds.add(x, y, size, size)
-  }
+function emitText(ctx, textNode, nodeRoot, out) {
+  const { doc, win, colour, measureCtx, bounds, toFlow } = ctx
+  const parent = textNode.parentElement
+  const style = win.getComputedStyle(parent)
+  const preserve = /^pre/.test(style.whiteSpace)
+  const text = preserve ? textNode.textContent : textNode.textContent.replace(/\s+/g, ' ').trim()
+  if (!text) return
+  const ink = colour(style.color)
+  if (!ink) return
 
-  /** Nearest ancestor (up to the node) that clips overflowing text, and whether it adds an ellipsis. */
-  function clipFor(element, stop) {
-    for (let current = element; current && current !== stop.parentElement; current = current.parentElement) {
-      const style = win.getComputedStyle(current)
-      if (style.overflowX === 'hidden' || style.overflowX === 'clip') {
-        const rect = toFlow(current.getBoundingClientRect())
-        const right = rect.x + rect.width - (parseFloat(style.paddingRight) || 0) - (parseFloat(style.borderRightWidth) || 0)
-        return { right, ellipsis: style.textOverflow === 'ellipsis' }
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  measureCtx.font = font
+  const measure = (value) => measureCtx.measureText(value).width
+  const metrics = measureCtx.measureText(text)
+  const size = parseFloat(style.fontSize) || 12
+  const ascent = metrics.fontBoundingBoxAscent ?? size * 0.8
+  const descent = metrics.fontBoundingBoxDescent ?? size * 0.2
+
+  const range = doc.createRange()
+  range.selectNodeContents(textNode)
+  const lineRects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map(toFlow)
+  range.detach?.()
+  if (!lineRects.length) return
+
+  // Wrapped text: share the words out over the rendered lines.
+  let lines = [text]
+  if (lineRects.length > 1) {
+    lines = []
+    let words = text.split(' ')
+    for (const [i, line] of lineRects.entries()) {
+      if (i === lineRects.length - 1) {
+        lines.push(words.join(' '))
+        break
       }
+      let take = 1
+      while (take < words.length && measure(words.slice(0, take + 1).join(' ')) <= line.width + 1) take++
+      lines.push(words.slice(0, take).join(' '))
+      words = words.slice(take)
     }
-    return null
   }
 
-  function emitText(textNode, nodeRoot, out) {
-    const parent = textNode.parentElement
-    const style = win.getComputedStyle(parent)
-    const preserve = /^pre/.test(style.whiteSpace)
-    const text = preserve ? textNode.textContent : textNode.textContent.replace(/\s+/g, ' ').trim()
-    if (!text) return
-    const ink = colour(style.color)
-    if (!ink) return
-
-    const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-    measureCtx.font = font
-    const measure = (value) => measureCtx.measureText(value).width
-    const metrics = measureCtx.measureText(text)
-    const size = parseFloat(style.fontSize) || 12
-    const ascent = metrics.fontBoundingBoxAscent ?? size * 0.8
-    const descent = metrics.fontBoundingBoxDescent ?? size * 0.2
-
-    const range = doc.createRange()
-    range.selectNodeContents(textNode)
-    const lineRects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0).map(toFlow)
-    range.detach?.()
-    if (!lineRects.length) return
-
-    // Wrapped text: share the words out over the rendered lines.
-    let lines = [text]
-    if (lineRects.length > 1) {
-      lines = []
-      let words = text.split(' ')
-      for (const [i, line] of lineRects.entries()) {
-        if (i === lineRects.length - 1) {
-          lines.push(words.join(' '))
-          break
-        }
-        let take = 1
-        while (take < words.length && measure(words.slice(0, take + 1).join(' ')) <= line.width + 1) take++
-        lines.push(words.slice(0, take).join(' '))
-        words = words.slice(take)
-      }
-    }
-
-    // Text turned on its side (a facet's name down a cell's edge): each line about the middle of its box.
-    const around = []
-    for (let current = parent; current; current = current === nodeRoot ? null : current.parentElement) {
-      around.push(current === parent ? style.transform : win.getComputedStyle(current).transform)
-    }
-    const turn = textTurn(style.writingMode, around)
-    if (turn) {
-      lines.forEach((line, i) => {
-        const rect = lineRects[i]
-        if (!line || !rect) return
-        const cx = rect.x + rect.width / 2
-        const cy = rect.y + rect.height / 2
-        out.push(
-          el(
-            'text',
-            {
-              x: cx,
-              y: cy + (ascent - descent) / 2,
-              'text-anchor': 'middle',
-              transform: `rotate(${turn} ${num(cx)} ${num(cy)})`,
-              'font-family': style.fontFamily,
-              'font-size': size,
-              'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
-              'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
-              ...paintAttrs('fill', ink),
-            },
-            escapeXml(line)
-          )
-        )
-        bounds.add(rect.x, rect.y, rect.width, rect.height)
-      })
-      return
-    }
-
-    const clip = clipFor(parent, nodeRoot)
+  // Text turned on its side (a facet's name down a cell's edge): each line about the middle of its box.
+  const around = []
+  for (let current = parent; current; current = current === nodeRoot ? null : current.parentElement) {
+    around.push(current === parent ? style.transform : win.getComputedStyle(current).transform)
+  }
+  const turn = textTurn(style.writingMode, around)
+  if (turn) {
     lines.forEach((line, i) => {
       const rect = lineRects[i]
       if (!line || !rect) return
-      const shown = clip && rect.x + measure(line) > clip.right + 0.5 ? fitText(line, clip.right - rect.x, measure, clip.ellipsis) : line
-      if (!shown) return
-      const baseline = rect.y + (rect.height - (ascent + descent)) / 2 + ascent
+      const cx = rect.x + rect.width / 2
+      const cy = rect.y + rect.height / 2
       out.push(
         el(
           'text',
           {
-            x: rect.x,
-            y: baseline,
-            'font-family': style.fontFamily,
-            'font-size': size,
-            'font-weight': style.fontWeight !== '400' ? style.fontWeight : null,
-            'font-style': style.fontStyle !== 'normal' ? style.fontStyle : null,
-            ...paintAttrs('fill', ink),
-            'xml:space': preserve ? 'preserve' : null,
+            x: cx,
+            y: cy + (ascent - descent) / 2,
+            'text-anchor': 'middle',
+            transform: `rotate(${turn} ${num(cx)} ${num(cy)})`,
+            ...textAttrs(style, size, ink),
           },
-          escapeXml(shown)
+          escapeXml(line)
         )
       )
-      bounds.add(rect.x, rect.y, Math.min(measure(shown), rect.width), rect.height)
+      bounds.add(rect.x, rect.y, rect.width, rect.height)
     })
+    return
   }
 
-  let inlineSvgCount = 0
-
-  /** Copies an inline <svg> (a glyph or other artwork in a node) into the export, clipped to its box. */
-  function emitInlineSvg(svg, style, out, isOverlay = false) {
-    const rect = toFlow(svg.getBoundingClientRect())
-    const ctm = svg.getScreenCTM?.()
-    // An overlay draws outside its own box, over nodes that give the picture its bounds.
-    if (!ctm || (!isOverlay && (rect.width < 0.5 || rect.height < 0.5))) return
-    const idPrefix = `svg${++inlineSvgCount}-`
-    const content = serialiseInlineSvg(svg, {
-      getStyle: (element) => win.getComputedStyle(element),
-      colour,
-      idPrefix,
-      serialise: (element) => new win.XMLSerializer().serializeToString(element),
-    })
-    if (!content) return
-    const clips = !isOverlay && style.overflow !== 'visible'
-    if (clips) {
-      out.push(`<clipPath id="${idPrefix}clip">${el('rect', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })}</clipPath>`)
-    }
-    // The clip is in flow coordinates, so it goes on a group outside the matrix.
+  const clip = clipFor(ctx, parent, nodeRoot)
+  lines.forEach((line, i) => {
+    const rect = lineRects[i]
+    if (!line || !rect) return
+    const shown = clip && rect.x + measure(line) > clip.right + 0.5 ? fitText(line, clip.right - rect.x, measure, clip.ellipsis) : line
+    if (!shown) return
+    const baseline = rect.y + (rect.height - (ascent + descent)) / 2 + ascent
     out.push(
-      `<g${clips ? ` clip-path="url(#${idPrefix}clip)"` : ''}><g transform="${flowMatrix(ctm, rootRect, viewport)}">${content}</g></g>`
+      el(
+        'text',
+        {
+          x: rect.x,
+          y: baseline,
+          ...textAttrs(style, size, ink),
+          'xml:space': preserve ? 'preserve' : null,
+        },
+        escapeXml(shown)
+      )
     )
-    if (!isOverlay) bounds.add(rect.x, rect.y, rect.width, rect.height)
-  }
+    bounds.add(rect.x, rect.y, Math.min(measure(shown), rect.width), rect.height)
+  })
+}
 
-  function walk(element, nodeRoot, out) {
-    if (element.matches(skip)) return
-    // walk meets SVG only where HTML holds it, which is at an outer <svg>; emitInlineSvg copies the rest.
-    if (element instanceof win.SVGElement && !(element instanceof win.SVGSVGElement)) return
-    const style = win.getComputedStyle(element)
-    if (isHidden(style)) return
-    if (element instanceof win.SVGSVGElement) {
-      const parts = []
-      emitInlineSvg(element, style, parts)
-      const opacity = parseFloat(style.opacity)
-      if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
-      else out.push(...parts)
-      return
-    }
+/** Copies an inline <svg> (a glyph or other artwork in a node) into the export, clipped to its box. */
+function emitInlineSvg(ctx, svg, style, out, isOverlay = false) {
+  const { win, serializer, colour, bounds, rootRect, viewport, toFlow } = ctx
+  const rect = toFlow(svg.getBoundingClientRect())
+  const ctm = svg.getScreenCTM?.()
+  // An overlay draws outside its own box, over nodes that give the picture its bounds.
+  if (!ctm || (!isOverlay && (rect.width < 0.5 || rect.height < 0.5))) return
+  const idPrefix = `svg${++ctx.inlineSvgCount}-`
+  const content = serialiseInlineSvg(svg, {
+    getStyle: (element) => win.getComputedStyle(element),
+    colour,
+    idPrefix,
+    serialise: (element) => serializer.serializeToString(element),
+  })
+  if (!content) return
+  const clips = !isOverlay && style.overflow !== 'visible'
+  if (clips) {
+    out.push(`<clipPath id="${idPrefix}clip">${el('rect', { x: rect.x, y: rect.y, width: rect.width, height: rect.height })}</clipPath>`)
+  }
+  // The clip is in flow coordinates, so it goes on a group outside the matrix.
+  out.push(
+    `<g${clips ? ` clip-path="url(#${idPrefix}clip)"` : ''}><g transform="${flowMatrix(ctm, rootRect, viewport)}">${content}</g></g>`
+  )
+  if (!isOverlay) bounds.add(rect.x, rect.y, rect.width, rect.height)
+}
+
+function walk(ctx, element, nodeRoot, out) {
+  const { win, skip } = ctx
+  if (element.matches(skip)) return
+  // walk meets SVG only where HTML holds it, which is at an outer <svg>; emitInlineSvg copies the rest.
+  if (element instanceof win.SVGElement && !(element instanceof win.SVGSVGElement)) return
+  const style = win.getComputedStyle(element)
+  if (isHidden(style)) return
+  if (element instanceof win.SVGSVGElement) {
     const parts = []
-    emitBox(element, style, parts)
-    if (element.matches('i.pi, span.pi')) {
-      emitIcon(element, style, parts)
-    } else {
-      for (const child of element.childNodes) {
-        if (child.nodeType === 3) emitText(child, nodeRoot, parts)
-        else if (child.nodeType === 1) walk(child, nodeRoot, parts)
-      }
-    }
-    const opacity = parseFloat(style.opacity)
-    if (parts.length && opacity < 1) out.push(`<g opacity="${num(opacity)}">`, ...parts, '</g>')
-    else out.push(...parts)
+    emitInlineSvg(ctx, element, style, parts)
+    pushWithOpacity(out, parts, style)
+    return
   }
+  const parts = []
+  emitBox(ctx, element, style, parts)
+  if (element.matches('i.pi, span.pi')) {
+    emitIcon(ctx, element, style, parts)
+  } else {
+    for (const child of element.childNodes) {
+      if (child.nodeType === 3) emitText(ctx, child, nodeRoot, parts)
+      else if (child.nodeType === 1) walk(ctx, child, nodeRoot, parts)
+    }
+  }
+  pushWithOpacity(out, parts, style)
+}
 
+/**
+ * Draws the nodes, as they are stacked.
+ *
+ * @param {FlowSvgContext} ctx
+ * @returns {{ nodeParts: string[], nodeLevels: Array<{ from: number, zIndex: number }> }}
+ */
+function drawNodes(ctx) {
+  const { root, win } = ctx
   const nodeParts = []
   // Where each node's markup starts, and the level it is stacked at, for what is laid between the nodes.
   const nodeLevels = []
@@ -793,7 +847,7 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
   const flowNodes = [...root.querySelectorAll('.vue-flow__nodes .vue-flow__node')]
   for (const node of inStackingOrder(flowNodes, (each) => win.getComputedStyle(each).zIndex)) {
     const parts = []
-    walk(node, node, parts)
+    walk(ctx, node, node, parts)
     if (!parts.length) continue
     const id = node.getAttribute('data-id')
     const name = node.querySelector('.name-text')?.textContent.trim()
@@ -805,11 +859,32 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
       '</g>'
     )
   }
+  return { nodeParts, nodeLevels }
+}
 
+/**
+ * Draws the edge labels.
+ *
+ * @param {FlowSvgContext} ctx
+ * @returns {string[]}
+ */
+function drawEdgeLabels(ctx) {
+  const { root } = ctx
   // Edge labels (Vue Flow's EdgeLabelRenderer), such as the coupling-conflict badge, are HTML too.
   const labelParts = []
-  for (const label of root.querySelectorAll('.vue-flow__edge-labels > *')) walk(label, label, labelParts)
+  for (const label of root.querySelectorAll('.vue-flow__edge-labels > *')) walk(ctx, label, label, labelParts)
+  return labelParts
+}
 
+/**
+ * Lays the drawings over the whole flow in among the nodes' markup.
+ *
+ * @param {FlowSvgContext} ctx
+ * @param {string[]} nodeParts - Changed in place.
+ * @param {Array<{ from: number, zIndex: number }>} nodeLevels
+ */
+function layOverlays(ctx, nodeParts, nodeLevels) {
+  const { root, win, skip } = ctx
   // Drawings a view lays over the whole flow, as the physiology view's species paths are, stacked among the nodes:
   // each goes in before the first node above it. The topmost first, so the places found for the others still hold.
   const overlays = [...root.querySelectorAll('.vue-flow__transformationpane > svg:not([class*="vue-flow__"])')]
@@ -818,14 +893,23 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
     .sort((a, b) => b.zIndex - a.zIndex)
   for (const { svg, zIndex } of overlays) {
     const parts = []
-    emitInlineSvg(svg, win.getComputedStyle(svg), parts, true)
+    emitInlineSvg(ctx, svg, win.getComputedStyle(svg), parts, true)
     const above = nodeLevels.find((level) => level.zIndex > zIndex)
     nodeParts.splice(above ? above.from : nodeParts.length, 0, ...parts)
   }
+}
 
-  if (bounds.empty) return null
-
-  // ── Document ──────────────────────────────────────────────────────────
+// ── Document ──────────────────────────────────────────────────────────
+/**
+ * Puts the drawn parts into a standalone SVG document, sized to what was drawn.
+ *
+ * @param {FlowSvgContext} ctx
+ * @param {{ edgeParts: string[], labelParts: string[], nodeParts: string[] }} parts
+ * @param {{ padding: number, background: 'auto'|string|null, title: string }} options
+ * @returns {string}
+ */
+function svgDocument(ctx, { edgeParts, labelParts, nodeParts }, { padding, background, title }) {
+  const { root, doc, win, colour, bounds } = ctx
   const x = bounds.minX - padding
   const y = bounds.minY - padding
   const width = bounds.maxX - bounds.minX + 2 * padding
@@ -854,4 +938,29 @@ export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto'
   ]
     .filter((line) => line !== '')
     .join('\n')
+}
+
+/**
+ * Draws the workflow inside a Vue Flow element as a standalone SVG document.
+ *
+ * @param {HTMLElement} root - The `.vue-flow` element.
+ * @param {Object} options
+ * @param {{ x: number, y: number, zoom: number }} options.viewport - Vue Flow's current viewport.
+ * @param {number} [options.padding=24] - Space around the drawing, in flow units.
+ * @param {'auto'|string|null} [options.background='auto'] - 'auto' uses the canvas background on
+ *   screen, a CSS colour sets one, null leaves it transparent.
+ * @param {string} [options.exclude=SVG_EXCLUDE_SELECTOR] - Elements to leave out.
+ * @param {boolean} [options.includeWarnings=false] - Draw the warning badges on instances and edges.
+ * @param {string} [options.title='PhLynx workflow']
+ * @returns {string|null} The SVG markup, or null when there is nothing to draw.
+ */
+export function buildFlowSvg(root, { viewport, padding = 24, background = 'auto', exclude = SVG_EXCLUDE_SELECTOR, includeWarnings = false, title = 'PhLynx workflow' }) {
+  const skip = includeWarnings ? exclude : `${exclude}, ${SVG_WARNING_SELECTOR}`
+  const ctx = flowSvgContext(root, viewport, skip)
+  const edgeParts = drawEdges(ctx)
+  const { nodeParts, nodeLevels } = drawNodes(ctx)
+  const labelParts = drawEdgeLabels(ctx)
+  layOverlays(ctx, nodeParts, nodeLevels)
+  if (ctx.bounds.empty) return null
+  return svgDocument(ctx, { edgeParts, labelParts, nodeParts }, { padding, background, title })
 }

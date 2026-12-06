@@ -3,7 +3,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { neighbourNodes } from '../services/bioView/drop'
 import { siteLinks, staleLinks } from '../services/bioView/links'
 import { mergeFreeSpans } from '../services/bioView/pieces/edits'
-import { PIECES_INSTANCE, boundToPieces, pieceSiteRef } from '../services/bioView/pieces/layout'
+import { PIECES_INSTANCE, boundToPieces, occupiedPaths, pieceSiteRef } from '../services/bioView/pieces/layout'
 import { validatePieces } from '../services/bioView/pieces/model'
 import { modulesOf, owedSites, placedSites } from '../services/bioView/pieces/pairing'
 import { topologyOf } from '../services/bioView/pieces/topology'
@@ -12,7 +12,7 @@ import { parseSiteRef } from '../services/bioView/siteRefs'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
-import { FLOW_IDS, NEW_INSTANCE_MODULE_REF } from '../utils/constants'
+import { FLOW_IDS } from '../utils/constants'
 import { notify } from '../utils/notify'
 import { useBioEdits } from './useBioEdits'
 
@@ -36,6 +36,7 @@ export function usePlacementLinks({ createInstance, connectInstances, disconnect
   const libraryStore = useLibraryStore()
   const { editPieces: editPiecesOnly, renameInstance } = useBioEdits()
 
+  /** A node's name, or its id where it has none. */
   const nameOf = (id) => main.findNode(id)?.data?.name ?? id
   /** The sites of the pieces with the modules on them, as they stand now. */
   const targets = () => placedSites(piecesStore.pieces, main.nodes.value)
@@ -191,7 +192,7 @@ export function usePlacementLinks({ createInstance, connectInstances, disconnect
    * @returns {Promise<void>}
    */
   async function fillOwedModules() {
-    const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF) ?? null
+    const module = libraryStore.newInstanceModule
     const create = createInstance()
     if (!module || !create) return
     for (const site of owedSites(piecesStore.pieces, main.nodes.value)) {
@@ -242,9 +243,7 @@ export function usePlacementLinks({ createInstance, connectInstances, disconnect
    * @returns {ReadonlyArray<Object>}
    */
   function joinFreeStretches(pieces) {
-    const { occupants } = boundToPieces(pieces, main.nodes.value)
-    const occupied = new Set([...occupants].filter(([, ids]) => ids.length).map(([path]) => path))
-    const raw = mergeFreeSpans(pieces, occupied)
+    const raw = mergeFreeSpans(pieces, occupiedPaths(pieces, main.nodes.value))
     return (raw && validatePieces(raw).pieces) || pieces
   }
 
@@ -266,6 +265,7 @@ export function usePlacementLinks({ createInstance, connectInstances, disconnect
     editPieces,
     fillOwedModules,
     moduleOfPiece,
+    nameOf,
     neighbourSites,
     neighboursAt,
     neighboursOf,

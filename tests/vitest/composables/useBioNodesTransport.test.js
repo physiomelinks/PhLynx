@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CHEBI, GO, OPB } from '../../../src/services/annotations/iris.js'
-import { mappingKey } from '../../../src/services/simulation/variableMapping.js'
+import { variableKey } from '../../../src/utils/variableKeys.js'
 
 const flow = (variable, species, location) => ({ variable, property: OPB.molarFlowRate, species: [species], location })
 const sidecar = {
@@ -49,8 +49,8 @@ describe('the arrows on a physiological view’s proteins', () => {
       ]),
     }
     run.mapping = new Map([
-      [mappingKey('n1', 'v_Na_i'), 'pump/v_Na_i'],
-      [mappingKey('n1', 'v_K_i'), 'pump/v_K_i'],
+      [variableKey('n1', 'v_Na_i'), 'pump/v_Na_i'],
+      [variableKey('n1', 'v_K_i'), 'pump/v_K_i'],
     ])
     expect(protein().data.arrows).toEqual([
       { species: CHEBI.sodium, label: 'Na⁺', direction: 'out' },

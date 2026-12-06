@@ -244,6 +244,27 @@ describe('useLiveCelldlConvert', () => {
     ])
   })
 
+  it('reads the known units for the math set with the module', async () => {
+    live.stop()
+    const asked = []
+    live = createLiveCelldlConvert({
+      host,
+      knownUnits: (mathRef) => {
+        asked.push(mathRef)
+        return []
+      },
+      createWorker: async (framework, knownUnits) => createConversionWorker(port, { framework, defaults: { knownUnits } }),
+      loadFramework: async () => FRAMEWORK,
+      isAvailable: true,
+    })
+    live.setModule({ componentName: 'rc', mathRef: 'rc.cellml:rc' })
+    await live.start()
+    expect(asked.at(-1)).toBe('rc.cellml:rc')
+    live.setModule({})
+    await nextTick()
+    expect(asked.at(-1)).toBeNull()
+  })
+
   it('generates the CellML as the module it is set to', async () => {
     live.setComponentName('rc')
     host.change('rdf')

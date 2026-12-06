@@ -1,10 +1,8 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useAppSettings } from '../../../src/composables/useAppSettings'
 import { HINT_SHOW_DELAY, TOOLTIP_SHOW_DELAY, vHint, vTooltip, withShowDelay } from '../../../src/directives/tooltip'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const { saveAppSettings } = useAppSettings()
 
@@ -38,9 +36,9 @@ describe.each([
   })
 
   it(`shows its text only once the pointer has rested on the element for ${delay} ms`, async () => {
-    const wrapper = mount(
+    const wrapper = mountWithPrime(
       { template: '<button v-tip.top="\'Save workspace\'">Save</button>', directives: { tip: directive } },
-      { global: { plugins: [PrimeVue] }, attachTo: document.body },
+      { attachTo: document.body },
     )
     await wrapper.trigger('mouseenter')
     vi.advanceTimersByTime(delay - 1)
@@ -61,12 +59,12 @@ describe('the Show button hints setting', () => {
 
   /** Rests the pointer on a control with both a hint and, beside it, a tooltip, and reports which showed. */
   async function shown() {
-    const wrapper = mount(
+    const wrapper = mountWithPrime(
       {
         template: '<div><button v-hint="\'Save workspace\'">Save</button><span v-tooltip="\'Library not ready\'">!</span></div>',
         directives: { hint: vHint, tooltip: vTooltip },
       },
-      { global: { plugins: [PrimeVue] }, attachTo: document.body },
+      { attachTo: document.body },
     )
     return async () => {
       await wrapper.find('button').trigger('mouseenter')

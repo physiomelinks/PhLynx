@@ -18,3 +18,9 @@ export function primeMenuItems(entries, icons = {}) {
     ...(items ? { items: primeMenuItems(items) } : { command: () => action?.() }),
   }))
 }
+
+/** A menu item's icon for a choice: ticked where it is the one made, else a blank as wide, so the labels line up. */
+export const checkIcon = (on) => (on ? 'pi pi-check' : 'pi pi-fw')
+
+/** How solid an image, or an area's skin, can be drawn, from its menu. */
+export const OPACITIES = [1, 0.75, 0.5, 0.25]

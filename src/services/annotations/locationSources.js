@@ -4,7 +4,7 @@
  *
  * A source has:
  * - prepare(nodes, { sidecarFor, data, workedRole }): what placeOf reads, once per coupling context; data is
- *   what read() gave, with the workspace's template instances and definitions;
+ *   what read() gave, with the workspace's pieces;
  * - placeOf(node, prepared): the node's places, its own first, as locate and rank read them; none when unplaced;
  * - locate(places, location): a side-car location resolved against a node's places (see locateAll);
  * - rank(place): orders a node's own place for an edge's direction, lowest first;
@@ -21,7 +21,7 @@ import { locateAll } from './locate.js'
 /** The built-in source: where nodes sit in the physiology view. */
 export const PLACEMENT_SOURCE = Object.freeze({
   id: 'placement',
-  prepare: (nodes, { sidecarFor, data, workedRole } = {}) => preparePlacement(nodes, { sidecarFor, ...data, workedRole }),
+  prepare: (nodes, { sidecarFor, data, workedRole } = {}) => preparePlacement({ sidecarFor, ...data, workedRole }),
   placeOf: (node, prepared) => locatePlace(node, prepared),
   locate: locateAll,
   rank: rankPlace,

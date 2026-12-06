@@ -147,6 +147,23 @@ export function getDraftKind(draft, sidecar) {
 }
 
 /**
+ * The editSidecar options a draft gives: the module's kind and accession when the draft changes them, its space kind
+ * and its variable edits.
+ *
+ * @param {Object} draft
+ * @param {Map<string, Object|null>} [variables] - The edits to apply, when not all the draft's.
+ * @returns {Object}
+ */
+export function draftEditOptions(draft, variables = draft.variables) {
+  const { componentKind, transporter } = getDraftKind(draft, null)
+  return {
+    ...(draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
+    spaceKind: draft.spaceKind,
+    variables,
+  }
+}
+
+/**
  * Sets the module's kind and, for a transporter, its UniProt accession.
  *
  * @param {Object} draft

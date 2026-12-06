@@ -2,11 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { annotatedCouplingsBetween } from '../../../../src/services/annotations/couple.js'
 import {
   annotatedCouplingsForEdge,
+  applyDriven,
   driveEdgesByAnnotations,
   drivenSummary,
+  mayDrive,
   withCouplings,
+  writeNodePorts,
 } from '../../../../src/services/annotations/edgeCouplings.js'
-import { loadToyNodes } from './toyNodes.js'
+import { loadToyNodes } from '../../helpers/toy/toyNodes.js'
 
 const manualPort = (variable) => ({ portType: 'general_ports', label: variable, variables: [variable] })
 const manualCoupling = (source, target) => ({ sourcePort: manualPort(source), targetPort: manualPort(target) })
@@ -160,5 +163,50 @@ describe('withCouplings', () => {
       manualCouplings: [4],
       other: true,
     })
+  })
+})
+
+describe('mayDrive', () => {
+  const annotated = { id: 'a', data: { ports: [{ portType: 'general_ports', label: 'x', variables: ['x'], annotation: { subject: 'x' } }] } }
+  const plain = { id: 'b', data: { ports: [manualPort('y')] } }
+
+  it('is false with no annotated ports and no couplings set aside', () => {
+    expect(mayDrive([plain], [{ id: 'e', data: { couplings: [] } }])).toBe(false)
+  })
+
+  it('is true when a node has annotated ports', () => {
+    expect(mayDrive([plain, annotated], [])).toBe(true)
+  })
+
+  it('is true when an edge has manual couplings set aside', () => {
+    expect(mayDrive([plain], [{ id: 'e', data: { manualCouplings: [manualCoupling('y', 'y')] } }])).toBe(true)
+  })
+})
+
+describe('applyDriven', () => {
+  it('writes ports and couplings onto only the nodes and edges given', () => {
+    const nodes = [
+      { id: 'a', data: { name: 'a', ports: [] } },
+      { id: 'b', data: { name: 'b', ports: [] } },
+    ]
+    const edges = [{ id: 'e1', data: { couplings: [], manualCouplings: [manualCoupling('x', 'x')] } }]
+    const ports = new Map([
+      ['a', [manualPort('p')]],
+      ['b', [manualPort('q')]],
+    ])
+    const after = { couplings: [manualCoupling('x', 'x')] }
+
+    applyDriven({ ports, changed: [{ edgeId: 'e1', after }, { edgeId: 'other', after }] }, [nodes[0]], edges)
+
+    expect(nodes[0].data).toEqual({ name: 'a', ports: [manualPort('p')] })
+    expect(nodes[1].data.ports).toEqual([])
+    expect(edges[0].data).toEqual({ couplings: after.couplings })
+  })
+
+  it('writeNodePorts leaves nodes the map does not name alone', () => {
+    const node = { id: 'a', data: { ports: [manualPort('x')] } }
+    const before = node.data
+    writeNodePorts([node], new Map())
+    expect(node.data).toBe(before)
   })
 })

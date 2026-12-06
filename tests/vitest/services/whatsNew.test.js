@@ -68,6 +68,12 @@ describe('shouldAnnounce', () => {
     expect(announce({ lastVersion: '0.8.0' })).toBe(false)
   })
 
+  it('reads a last version with a prefix or a pre-release by its major and minor', () => {
+    expect(announce({ lastVersion: 'v0.6.0' })).toBe(true)
+    expect(announce({ lastVersion: '0.7.0-beta.1' })).toBe(false)
+    expect(announce({ lastVersion: '0.6.9-rc.1' })).toBe(true)
+  })
+
   it('announces to someone who used PhLynx before versions were recorded, and not to a new user', () => {
     expect(announce({ usedBefore: true })).toBe(true)
     expect(announce({ usedBefore: false })).toBe(false)

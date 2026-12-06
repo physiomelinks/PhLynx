@@ -1,6 +1,15 @@
 import { cleanName } from './identifiers'
 import { TIME_NAMES, TIME_UNITS, ACCESS, NO_ACCESS } from './constants'
 
+/**
+ * Finds a node's variable row by name.
+ *
+ * @param {Object|null|undefined} node - A workspace node.
+ * @param {string} name
+ * @returns {Object|undefined}
+ */
+export const variableRowOf = (node, name) => node?.data?.variables?.find((row) => row.name === name)
+
 export function isEditableVariableType(variableType) {
   return variableType !== 'variable' && variableType !== 'boundary_condition'
 }
@@ -15,8 +24,15 @@ export function valuePlaceholder(variableType) {
   return variableType === 'boundary_condition' ? 'Used if no connection supplies it' : 'Enter value...'
 }
 
+/**
+ * Checks whether a value is missing: undefined, null, or a string that is empty once trimmed, so a row holding only
+ * spaces has no value, in the parameter table, the CellML build and the exports alike.
+ *
+ * @param {*} val
+ * @returns {boolean}
+ */
 export function isEmpty(val) {
-  return val === undefined || val === null || val === ''
+  return val === undefined || val === null || (typeof val === 'string' && val.trim() === '')
 }
 
 export function extractGlobalConstants(parameterArray) {
@@ -111,18 +127,25 @@ export function inferType(name, { states, assigned, voi, implicit }) {
   return 'constant'
 }
 
-// ── Values ───────────────────────────────────────────────────────────────────
-const NUMERIC_LITERAL = /^-?[\d.]+([eE][+-]?\d+)?$/
+/**
+ * The name PhLynx gives a new initialiser for a state.
+ *
+ * @param {string} name - The state's.
+ * @returns {string} `<state>_init`.
+ */
+export const initialiserNameOf = (name) => `${name}_init`
 
-export const isNumericLiteral = (value) => NUMERIC_LITERAL.test(String(value ?? '').trim())
+// ── Values ───────────────────────────────────────────────────────────────────
+const NUMERIC_LITERAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
 
 /**
- * Checks whether a value is empty once trimmed.
+ * Checks whether a value is a plain decimal number, such as `2`, `-0.5`, `.5`, `1.` or `1e-3`, once trimmed. At most
+ * one decimal point and at least one digit, so `1.2.3` and `.` are not.
  *
  * @param {*} value
  * @returns {boolean}
  */
-export const isBlank = (value) => String(value ?? '').trim() === ''
+export const isNumericLiteral = (value) => NUMERIC_LITERAL.test(String(value ?? '').trim())
 
 /**
  * Builds the declarations Simple Mode writes into the model from the table rows. They carry no

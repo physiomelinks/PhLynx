@@ -8,6 +8,7 @@ import { describeRunInputs } from '../services/simulation/trackedRuns'
 import { GLOBAL_COMPONENT } from '../services/simulation/variableIndex'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+import { globalKey } from '../utils/variableKeys'
 
 /**
  * Gives what tracking the shown run needs.
@@ -23,7 +24,7 @@ export function useTrackRun() {
     const inputs = describeRunInputs(store.runInputs?.overrides, settingsStore.parameterScanConfig?.selections, GLOBAL_COMPONENT)
     const sweep = store.results?.isSweep ? store.runInputs?.settings?.sweep : null
     if (!sweep) return inputs
-    const sweptKey = sweep.type === 'global_constant' ? `global::${sweep.parameterName}` : sweep.key
+    const sweptKey = sweep.type === 'global_constant' ? globalKey(sweep.parameterName) : sweep.key
     return inputs.filter((input) => input.key !== sweptKey)
   })
 

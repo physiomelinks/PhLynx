@@ -10,7 +10,7 @@ import {
   termIdProblem,
   termIdProblems,
 } from '../../../../src/services/annotations/termIds.js'
-import { readToy } from './toyModel.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
 
 describe('termIdProblem', () => {
   it('passes ids that fit their ontology', () => {
