@@ -1,7 +1,7 @@
 import { describeImportIssues, inlineUnitsImports } from '../services/import/cellmlImports'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
-import { fileKeyFromPath } from './namespaces'
-import { normaliseConfig, parseMathRef } from './config'
+import { fileKeyFromPath, splitMathRef } from './namespaces'
+import { normaliseConfig } from './config'
 import { extensionOf } from './import'
 import { escapeHtml } from './escape'
 import { plural, listWithMore } from './text'
@@ -142,7 +142,7 @@ export async function parseForRole(file, candidates, store = null, { path = file
  * @returns {Set<string>}
  */
 export function requiredCellMLFilenames(status) {
-  return new Set([...status.missingResources.math].map((mathRef) => parseMathRef(mathRef).componentFile).filter(Boolean))
+  return new Set([...status.missingResources.math].map((mathRef) => splitMathRef(mathRef)?.file).filter(Boolean))
 }
 
 /**

@@ -10,12 +10,11 @@ import { AFFINE_UNIT_CONVERSIONS, CELLML_NS, STANDARD_UNITS, XLINK_NS } from '..
 import { generateFlattenedModel, loggerMessages } from '../../utils/cellml'
 import { getLibCellML } from '../../utils/cellml/libcellml'
 import { stripCelsiusToArbitraryUnit, uniqueComponentIds } from '../../utils/cellmlDom'
-import { parseMathRef } from '../../utils/config'
 import { renameSidecar } from '../annotations/sidecarEdit'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
 import { TURTLE_FORMAT, sidecarLocation } from '../annotations/archiveLocations'
 import { unitsFileLocation } from './omexManifest'
-import { flatFileNames, mathRefOf } from '../../utils/namespaces'
+import { flatFileNames, mathRefOf, splitMathRef } from '../../utils/namespaces'
 import { childElements, elementsWithId, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { uniqueName } from '../../utils/identifiers'
 
@@ -64,7 +63,7 @@ export async function buildModularModel(nodes, edges, libraryStore, inspectionMo
   const own = []
   for (const source of instanceSources.values()) {
     const stored = libraryStore.availableMath.get(source.mathRef)
-    const { componentFile, componentName } = parseMathRef(source.mathRef)
+    const { file: componentFile, component: componentName } = splitMathRef(source.mathRef) ?? {}
     if (source.xml === stored) {
       if (!shared.has(componentFile)) shared.set(componentFile, new Map())
       shared.get(componentFile).set(componentName, stored)

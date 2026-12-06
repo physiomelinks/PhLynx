@@ -1,4 +1,5 @@
-import { parseMathRef, parseModuleRef, restorePorts, restoreVariables } from '../utils/config'
+import { parseModuleRef, restorePorts, restoreVariables } from '../utils/config'
+import { splitMathRef } from '../utils/namespaces'
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
 import { syncInitialiserUnits } from '../utils/variables'
@@ -19,7 +20,7 @@ import { compareText } from '../utils/text'
  */
 export function moduleConfigEntry(module, libraryStore) {
   const portsByType = restorePorts((module.ports ?? []).filter((port) => !isAnnotatedPort(port)))
-  const { componentFile, componentName } = parseMathRef(module.mathRef)
+  const { file: componentFile, component: componentName } = splitMathRef(module.mathRef) ?? {}
   const { moduleType, moduleSubtype } = parseModuleRef(module.moduleRef)
   const defaultParameterisation =
     module.defaultParameterisation ?? libraryStore?.availableModules?.get(module.moduleRef)?.defaultParameterisation

@@ -3,9 +3,8 @@
  * with import(), as it brings in the converter.
  */
 import { CELLDL_USER_MODULES_FILE, PROTECTED_MATH_REFS } from '../../utils/constants.js'
-import { parseMathRef } from '../../utils/config.js'
 import { cleanName, getUniqueName } from '../../utils/identifiers.js'
-import { mathRefOf } from '../../utils/namespaces.js'
+import { mathRefOf, splitMathRef } from '../../utils/namespaces.js'
 import { MODULE_FORMATS } from '../moduleFormats.js'
 import { groupingUnitsAfterSave } from '../userModules.js'
 import { convertCelldl, knownUnitsForModule } from './convert.js'
@@ -25,8 +24,8 @@ export function celldlImportNames(filename, libraryStore) {
   const stem = String(filename ?? '').replace(/\.celldl$/i, '')
   const taken = new Set()
   for (const mathRef of [...libraryStore.availableMath.keys(), ...PROTECTED_MATH_REFS]) {
-    const { componentFile, componentName } = parseMathRef(mathRef)
-    if (componentFile === CELLDL_USER_MODULES_FILE || PROTECTED_MATH_REFS.has(mathRef)) taken.add(componentName.toLowerCase())
+    const parts = splitMathRef(mathRef)
+    if (parts && (parts.file === CELLDL_USER_MODULES_FILE || PROTECTED_MATH_REFS.has(mathRef))) taken.add(parts.component.toLowerCase())
   }
 
   const componentName = getUniqueName(cleanName(stem) || 'celldl', {

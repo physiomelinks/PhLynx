@@ -249,7 +249,8 @@ import {
   providesMissingModule,
   requiredCellMLFilenames,
 } from '../utils/importBatch'
-import { normaliseConfig, parseMathRef } from '../utils/config'
+import { normaliseConfig } from '../utils/config'
+import { splitMathRef } from '../utils/namespaces'
 import { createMapSource } from '../services/import/cellmlImports'
 import {
   NO_NAMESPACE,
@@ -842,7 +843,10 @@ function getReferencedCellMLFilenames(instanceArrayPayload) {
     const { module, ambiguous } = findModule(availableModules, row.module_type, row.module_subtype, namespace)
     // Until the namespace is chosen, the files of each that could be are used.
     const modules = module ? [module] : ambiguous.map((each) => availableModules.get(`${row.module_type}:${row.module_subtype}:${each}`))
-    for (const { mathRef } of modules.filter(Boolean)) filenames.add(parseMathRef(mathRef).componentFile)
+    for (const { mathRef } of modules.filter(Boolean)) {
+      const file = splitMathRef(mathRef)?.file
+      if (file) filenames.add(file)
+    }
   }
   return filenames
 }

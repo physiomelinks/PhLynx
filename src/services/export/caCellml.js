@@ -6,11 +6,10 @@
 import { STANDARD_UNITS } from '../../utils/constants'
 import { uniqueComponentIds } from '../../utils/cellmlDom'
 import { combineComponentModelsInBackground } from '../libcellml/modelQueries'
-import { parseMathRef } from '../../utils/config'
 import { unitsModelXml } from '../../utils/unitExpression'
 import { closeUnits } from '../../utils/units'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
-import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey } from '../../utils/namespaces'
+import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey, splitMathRef } from '../../utils/namespaces'
 import { compareText, listWithMore } from '../../utils/text'
 import { uniqueName } from '../../utils/identifiers'
 
@@ -136,8 +135,8 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
 
   for (const entry of moduleConfig) add(entry.component_file, entry.component_type)
   if (moduleConfig.some((entry) => isHeart(entry.module_type)) && !allTypes.has('zero_flow')) {
-    const { componentFile, componentName } = parseMathRef(ZERO_FLOW_MATH_REF)
-    if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(componentFile, componentName)
+    const { file, component } = splitMathRef(ZERO_FLOW_MATH_REF)
+    if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(file, component)
   }
 
   const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => mathRefOf(file, type)))

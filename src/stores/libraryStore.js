@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia'
 import { parseLayout } from 'cellml-text-editor'
 import { ref, computed, markRaw, shallowReactive, watch } from 'vue'
-import { normaliseConfig, buildModule, parseMathRef, parseModuleRef, uniqueModuleRef } from '../utils/config'
+import { normaliseConfig, buildModule, parseModuleRef, uniqueModuleRef } from '../utils/config'
 import {
   baseNameOf,
   moduleRefOf,
   resolveComponentFile,
   namespaceOfFileKey,
   namespaceOfModuleRef,
+  splitMathRef,
 } from '../utils/namespaces'
 import { areModelsEquivalentInBackground } from '../services/libcellml/modelQueries'
 import { PROTECTED_MATH_REFS, GHOST_MATH_REF, NEW_MODULE_REF } from '../utils/constants'
@@ -220,7 +221,10 @@ export const useLibraryStore = defineStore('library', () => {
   /** Keys of every CellML file with math or units in the library. */
   function loadedFileKeys() {
     const keys = new Set(availableUnits.value.map((file) => file.componentFile))
-    for (const mathRef of availableMath.value.keys()) keys.add(parseMathRef(mathRef).componentFile)
+    for (const mathRef of availableMath.value.keys()) {
+      const file = splitMathRef(mathRef)?.file
+      if (file) keys.add(file)
+    }
     return keys
   }
 
@@ -622,7 +626,7 @@ export const useLibraryStore = defineStore('library', () => {
    * @returns {string}
    */
   function defaultModuleRef(mathRef) {
-    const { componentFile, componentName } = parseMathRef(mathRef)
+    const { file: componentFile, component: componentName } = splitMathRef(mathRef) ?? {}
     const wanted = moduleRefOf(componentName, 'default', namespaceOfFileKey(componentFile))
     return uniqueModuleRef(wanted, mathRef, (ref) => availableModules.value.get(ref))
   }
@@ -810,7 +814,9 @@ export const useLibraryStore = defineStore('library', () => {
     const byFile = new Map() // componentFile -> Map(componentName -> Modules[])
 
     for (const [mathRef, moduleRefs] of availableCollections.value) {
-      const { componentFile, componentName } = parseMathRef(mathRef)
+      const parts = splitMathRef(mathRef)
+      if (!parts) continue
+      const { file: componentFile, component: componentName } = parts
 
       let byComponent = byFile.get(componentFile)
       if (!byComponent) {

@@ -5,20 +5,6 @@ import { parseMultiport } from './multiport'
 import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 
 /**
- * Splits a math ref into its file and component, as splitMathRef does.
- *
- * @param {string} mathRef - `file:component`.
- * @returns {{ componentFile: string, componentName: string|undefined }} For a ref missing a part, what is either
- *   side of its ':', or the whole ref as the file when it has none.
- */
-export function parseMathRef(mathRef) {
-  const parts = splitMathRef(mathRef)
-  if (parts) return { componentFile: parts.file, componentName: parts.component }
-  const [componentFile, componentName] = mathRef.split(':')
-  return { componentFile, componentName }
-}
-
-/**
  * Splits a module ref into its type, subtype and, for a module in a namespace, the namespace.
  *
  * @param {string} moduleRef - `type:subtype` or `type:subtype:namespace`.
@@ -44,7 +30,7 @@ export function uniqueModuleRef(moduleRef, mathRef, getModule) {
   const isFree = (ref) => !getModule(ref) || getModule(ref).mathRef === mathRef
   if (isFree(moduleRef)) return moduleRef
 
-  const { componentName } = parseMathRef(mathRef)
+  const componentName = splitMathRef(mathRef)?.component
   const namespace = namespaceOfModuleRef(moduleRef)
   let ref = moduleRefOf(componentName, 'default', namespace)
   for (let i = 2; !isFree(ref); i++) ref = moduleRefOf(componentName, `default_${i}`, namespace)

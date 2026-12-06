@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseMathRef, parseModuleRef, uniqueModuleRef } from '../../../src/utils/config.js'
+import { parseModuleRef, uniqueModuleRef } from '../../../src/utils/config.js'
 import {
   baseNameOf,
   describeFileKey,
@@ -64,12 +64,6 @@ describe('math refs', () => {
 
   it('split to null when a part is missing', () => {
     for (const ref of ['a.cellml', ':decay', 'a.cellml:', '', null, undefined]) expect(splitMathRef(ref)).toBeNull()
-  })
-
-  it('read as a file and component name with parseMathRef, which keeps what a malformed ref holds', () => {
-    expect(parseMathRef('repo/a.cellml:decay')).toEqual({ componentFile: 'repo/a.cellml', componentName: 'decay' })
-    expect(parseMathRef('a.cellml')).toEqual({ componentFile: 'a.cellml', componentName: undefined })
-    expect(parseMathRef('a.cellml:')).toEqual({ componentFile: 'a.cellml', componentName: '' })
   })
 })
 
