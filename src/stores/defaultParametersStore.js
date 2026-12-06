@@ -9,6 +9,7 @@ import { useLibraryStore } from './libraryStore'
 import { reconcileWithConfig } from '../utils/parameters/parse'
 import { INSTANCE_SET_KIND, isOwnInstanceSet, setEntriesFromVariables } from '../utils/parameters/instanceSet'
 import { namespaceOfModuleRef } from '../utils/namespaces'
+import { uniqueName } from '../utils/identifiers'
 
 /**
  * @typedef {import('../utils/parameters/parse').Param} Param
@@ -98,10 +99,7 @@ function readSetState(saved, paramRef) {
  * @returns {string}
  */
 function freeRef(bucket, paramRef) {
-  if (!bucket.has(paramRef)) return paramRef
-  let n = 2
-  while (bucket.has(`${paramRef}_${n}`)) n++
-  return `${paramRef}_${n}`
+  return uniqueName(paramRef, (ref) => bucket.has(ref), { start: 2 })
 }
 
 export const useDefaultParametersStore = defineStore('defaultParameters', () => {

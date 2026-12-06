@@ -8,7 +8,7 @@
  */
 
 import { rankPlace } from '../bioView/placement.js'
-import { isFlowProperty, takesSpecies } from './iris.js'
+import { isFlowProperty, isSelfLocation, takesSpecies } from './iris.js'
 import { locateAll, sameLocation } from './locate.js'
 
 const OUTER_ROLES = { reader: 'owner', contributor: 'aggregator' }
@@ -20,7 +20,7 @@ const OUTER_ROLES = { reader: 'owner', contributor: 'aggregator' }
  * @returns {'owner'|'aggregator'|'reader'|'contributor'}
  */
 export function roleOf({ property, location }) {
-  const self = location === 'self' || location?.startsWith('self+')
+  const self = isSelfLocation(location)
   const flow = isFlowProperty(property)
   if (self) return flow ? 'aggregator' : 'owner'
   return flow ? 'contributor' : 'reader'
@@ -66,7 +66,14 @@ export function quantitiesFor(instance, sidecar, context = {}) {
     }))
 }
 
-const sameSpecies = (a, b) => a.length === b.length && a.every((term, index) => term === b[index])
+/**
+ * Whether two sorted species lists are the same.
+ *
+ * @param {string[]} a
+ * @param {string[]} b
+ * @returns {boolean}
+ */
+export const sameSpecies = (a, b) => a.length === b.length && a.every((term, index) => term === b[index])
 
 /**
  * How two quantities couple, if they do.

@@ -1,8 +1,6 @@
-// @vitest-environment happy-dom
 import { defineComponent, h, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ToastEventBus from 'primevue/toasteventbus'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const confirm = vi.fn(async () => true)
 const alert = vi.fn(async () => true)
@@ -24,20 +23,21 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
     useVueFlow: () => ({ nodes: flowNodes, edges: flowEdges, getSelectedNodes: computed(() => []) }),
   }
 })
-vi.mock('../../../src/utils/layout', () => ({ waitUntilStable: () => Promise.resolve() }))
+vi.mock('../../../src/utils/layout', async (importOriginal) => ({ ...(await importOriginal()), waitUntilStable: () => Promise.resolve() }))
 const run = vi.hoisted(() => vi.fn())
 // The shown results' staleness, which a test sets.
 const simulation = vi.hoisted(() => ({ isStale: null }))
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { ref } = await import('vue')
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
   simulation.isStale = ref(false)
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: simulation.isStale }) }
+  return { useSimulation: () => fakeSimulation({ run, isStale: simulation.isStale }) }
 })
 const convertCelldl = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/services/celldl/convert.js', () => ({ convertCelldl, knownUnitsFor: () => [], knownUnitsForModule: () => [] }))
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
-const { default: InstanceEditorDialog } = await import('../../../src/components/InstanceEditorDialog.vue')
+const { default: InstanceEditorDialog } = await import('../../../src/components/dialogs/InstanceEditorDialog.vue')
 const { default: ComponentSaveAsDialog } = await import('../../../src/components/dialogs/ComponentSaveAsDialog.vue')
 const { default: ModuleConfigSaveDialog } = await import('../../../src/components/dialogs/ModuleConfigSaveDialog.vue')
 const { buildInstance } = await import('../../../src/services/import/buildWorkflow.js')
@@ -47,6 +47,7 @@ const { cycleMultiportType } = await import('../../../src/utils/multiport.js')
 const { default: AnnotationTab } = await import('../../../src/components/annotations/AnnotationTab.vue')
 const { default: AnnotationChips } = await import('../../../src/components/AnnotationChips.vue')
 const { default: PortVariableSelect } = await import('../../../src/components/PortVariableSelect.vue')
+const { default: InstancePortsTab } = await import('../../../src/components/InstancePortsTab.vue')
 const { findSidecarPortChanges } = await import('../../../src/services/annotations/reconcileNodes.js')
 const { setDraftEntry, setDraftKind, setDraftSpaceKind } = await import('../../../src/services/annotations/draft.js')
 const { parseSidecar } = await import('../../../src/services/annotations/sidecar.js')
@@ -147,10 +148,10 @@ afterEach(() => wrapper?.unmount())
  */
 function mountDialog(props = {}, { isPanelReal = false } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
-  wrapper = mount(InstanceEditorDialog, {
+  wrapper = mountWithPrime(InstanceEditorDialog, {
     props: { modelValue: false, id: 'a', initialName: 'a', mathRef: MATH_REF, ...props },
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       stubs: {
         Dialog: DialogStub,
         CellMLTextEditor: FakeEditor,
@@ -175,6 +176,17 @@ async function open() {
   await wrapper.setProps({ modelValue: true })
   await vi.waitFor(() => expect(wrapper.findComponent(FakeEditor).exists()).toBe(true))
   return wrapper.findComponent(FakeEditor)
+}
+
+/**
+ * Deletes a port as the Ports tab's delete button does, showing the tab first.
+ *
+ * @param {number} index
+ */
+async function deletePort(index) {
+  wrapper.vm.showTab('ports')
+  await flushPromises()
+  wrapper.findComponent(InstancePortsTab).vm.deletePort(index)
 }
 
 /**
@@ -1418,7 +1430,7 @@ describe('InstanceEditorDialog multiport summary', () => {
     const editor = await open()
     await report(editor, 'init', XML)
 
-    wrapper.vm.deletePort(0)
+    await deletePort(0)
     await flushPromises()
     expect(summaryText()).toMatch(/x\s*=\s*x_out/)
 
@@ -1475,7 +1487,7 @@ describe('InstanceEditorDialog connection status', () => {
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'connected', from: ['Src.k_src'] })
     expect(wrapper.vm.issueChips.map((chip) => chip.key)).not.toContain('unconnected')
 
-    wrapper.vm.deletePort(0)
+    await deletePort(0)
     await flushPromises()
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'missing', from: [] })
     expect(wrapper.vm.issueChips.find((chip) => chip.key === 'unconnected')?.label).toBe('1 boundary condition not connected')
@@ -1497,7 +1509,7 @@ describe('InstanceEditorDialog connection status', () => {
     expect(wrapper.vm.parameterRows.find((row) => row.name === 'k').type).toBe('variable')
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'connected', from: ['Src.k_src'] })
 
-    wrapper.vm.deletePort(0)
+    await deletePort(0)
     await flushPromises()
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'unset', from: [] })
   })
@@ -2400,23 +2412,23 @@ describe('InstanceEditorDialog locked math', () => {
           expect(wrapper.emitted('confirm')).toBeUndefined()
         })
 
-        it("goes straight to Save As for a CellML module's name", async () => {
-          useLibraryStore().setMathSource(FAST_REF, null)
-          await openRenamed()
+        it.each([
+          [
+            "a CellML module's name",
+            () => {
+              useLibraryStore().setMathSource(FAST_REF, null)
+              return openRenamed()
+            },
+            'A component named "fast" already exists.',
+          ],
+          ["a template's name", () => openRenamed('new_module'), 'is a template'],
+        ])('goes straight to Save As for %s', async (_, open, message) => {
+          await open()
           await wrapper.findAll('button').find((candidate) => candidate.text() === 'Save').trigger('click')
           await vi.waitFor(() => expect(wrapper.findComponent(ComponentSaveAsDialog).exists()).toBe(true))
 
           expect(choose).not.toHaveBeenCalled()
-          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain('A component named "fast" already exists.')
-        })
-
-        it("goes straight to Save As for a template's name", async () => {
-          await openRenamed('new_module')
-          await wrapper.findAll('button').find((candidate) => candidate.text() === 'Save').trigger('click')
-          await vi.waitFor(() => expect(wrapper.findComponent(ComponentSaveAsDialog).exists()).toBe(true))
-
-          expect(choose).not.toHaveBeenCalled()
-          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain('is a template')
+          expect(wrapper.findComponent(ComponentSaveAsDialog).props('message')).toContain(message)
         })
       })
     })
@@ -3218,7 +3230,7 @@ local:sink_vdecayx01 semsim:hasPhysicalEntityReference local:entity_self .
     expect(wrapper.emitted('confirm')[0][0].annotations.text).not.toContain('0006096')
     expect(warning).toHaveBeenCalledWith({
       title: 'Annotations',
-      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.".replaceAll("'", '&#39;'),
+      message: "'x' no longer has its process, so its bqbiol:isVersionOf GO:0006096 was dropped.",
     })
     warning.mockRestore()
   })

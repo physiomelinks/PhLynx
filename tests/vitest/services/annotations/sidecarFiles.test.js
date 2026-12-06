@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rdfFormatOf, readSidecarComponent } from '../../../../src/services/annotations/sidecarFiles.js'
-import { readToy } from './toyModel.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
 
 describe('sidecarFiles', () => {
   it('reads the annotated component of a sidecar, ignoring entities with bqbiol:is', async () => {

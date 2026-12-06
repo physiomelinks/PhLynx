@@ -3,60 +3,41 @@
  * other sidecars in the workspace use, and pasted CURIEs or IRIs.
  */
 
-import { canonicalCurie, hasPrefix } from './iris.js'
+import { canonicalCurie, curieAsName, hasPrefix } from './iris.js'
 
-/** Common species, in their physiological charge form where they have one. */
+/**
+ * Common species, in their physiological charge form where they have one. A species' token is its short ASCII name,
+ * which names the entities a sidecar shares, e.g. 'local:Na_in'.
+ */
 export const SPECIES_ALIASES = [
-  { curie: 'CHEBI:29101', label: 'Na⁺', aliases: ['sodium', 'na', 'sodium ion'] },
-  { curie: 'CHEBI:29103', label: 'K⁺', aliases: ['potassium', 'k', 'potassium ion'] },
-  { curie: 'CHEBI:29108', label: 'Ca²⁺', aliases: ['calcium', 'ca', 'calcium ion'] },
-  { curie: 'CHEBI:17996', label: 'Cl⁻', aliases: ['chloride', 'cl'] },
-  { curie: 'CHEBI:15378', label: 'H⁺', aliases: ['proton', 'hydrogen ion', 'h'] },
-  { curie: 'CHEBI:17544', label: 'HCO₃⁻', aliases: ['bicarbonate', 'hydrogencarbonate', 'hco3'] },
-  { curie: 'CHEBI:18420', label: 'Mg²⁺', aliases: ['magnesium', 'mg'] },
-  { curie: 'CHEBI:17634', label: 'D-glucose', aliases: ['glucose', 'glc'] },
-  { curie: 'CHEBI:15422', label: 'ATP', aliases: ['adenosine triphosphate'] },
-  { curie: 'CHEBI:16761', label: 'ADP', aliases: ['adenosine diphosphate'] },
-  { curie: 'CHEBI:24838', label: 'Pi', aliases: ['inorganic phosphate', 'phosphate', 'pi'] },
-  { curie: 'CHEBI:43474', label: 'HPO₄²⁻', aliases: ['hydrogenphosphate', 'hpo4'] },
-  { curie: 'CHEBI:15377', label: 'water', aliases: ['h2o'] },
-  { curie: 'CHEBI:15379', label: 'O₂', aliases: ['oxygen', 'dioxygen', 'o2'] },
-  { curie: 'CHEBI:16526', label: 'CO₂', aliases: ['carbon dioxide', 'co2'] },
-  { curie: 'CHEBI:16651', label: 'L-lactate', aliases: ['lactate', 'lac'] },
-  { curie: 'CHEBI:15361', label: 'pyruvate', aliases: ['pyr'] },
-  { curie: 'CHEBI:16199', label: 'urea', aliases: [] },
-  { curie: 'CHEBI:28938', label: 'NH₄⁺', aliases: ['ammonium', 'nh4'] },
-  { curie: 'CHEBI:29985', label: 'L-glutamate', aliases: ['glutamate', 'glu'] },
-  { curie: 'CHEBI:29105', label: 'Zn²⁺', aliases: ['zinc', 'zn'] },
+  { curie: 'CHEBI:29101', token: 'Na', label: 'Na⁺', aliases: ['sodium', 'na', 'sodium ion'] },
+  { curie: 'CHEBI:29103', token: 'K', label: 'K⁺', aliases: ['potassium', 'k', 'potassium ion'] },
+  { curie: 'CHEBI:29108', token: 'Ca', label: 'Ca²⁺', aliases: ['calcium', 'ca', 'calcium ion'] },
+  { curie: 'CHEBI:17996', token: 'Cl', label: 'Cl⁻', aliases: ['chloride', 'cl'] },
+  { curie: 'CHEBI:15378', token: 'H', label: 'H⁺', aliases: ['proton', 'hydrogen ion', 'h'] },
+  { curie: 'CHEBI:17544', token: 'HCO3', label: 'HCO₃⁻', aliases: ['bicarbonate', 'hydrogencarbonate', 'hco3'] },
+  { curie: 'CHEBI:18420', token: 'Mg', label: 'Mg²⁺', aliases: ['magnesium', 'mg'] },
+  { curie: 'CHEBI:17634', token: 'Glc', label: 'D-glucose', aliases: ['glucose', 'glc'] },
+  { curie: 'CHEBI:15422', token: 'ATP', label: 'ATP', aliases: ['adenosine triphosphate'] },
+  { curie: 'CHEBI:16761', token: 'ADP', label: 'ADP', aliases: ['adenosine diphosphate'] },
+  { curie: 'CHEBI:24838', token: 'Pi', label: 'Pi', aliases: ['inorganic phosphate', 'phosphate', 'pi'] },
+  { curie: 'CHEBI:43474', token: 'HPO4', label: 'HPO₄²⁻', aliases: ['hydrogenphosphate', 'hpo4'] },
+  { curie: 'CHEBI:15377', token: 'H2O', label: 'water', aliases: ['h2o'] },
+  { curie: 'CHEBI:15379', token: 'O2', label: 'O₂', aliases: ['oxygen', 'dioxygen', 'o2'] },
+  { curie: 'CHEBI:16526', token: 'CO2', label: 'CO₂', aliases: ['carbon dioxide', 'co2'] },
+  { curie: 'CHEBI:16651', token: 'Lac', label: 'L-lactate', aliases: ['lactate', 'lac'] },
+  { curie: 'CHEBI:15361', token: 'Pyr', label: 'pyruvate', aliases: ['pyr'] },
+  { curie: 'CHEBI:16199', token: 'Urea', label: 'urea', aliases: [] },
+  { curie: 'CHEBI:28938', token: 'NH4', label: 'NH₄⁺', aliases: ['ammonium', 'nh4'] },
+  { curie: 'CHEBI:29985', token: 'Glu', label: 'L-glutamate', aliases: ['glutamate', 'glu'] },
+  { curie: 'CHEBI:29105', token: 'Zn', label: 'Zn²⁺', aliases: ['zinc', 'zn'] },
 ]
 
 /** Each pinned species' label by CURIE, for the label provider. */
 export const SPECIES_LABELS = new Map(SPECIES_ALIASES.map(({ curie, label }) => [curie, label]))
 
-// Short ASCII names for the pinned species, which name the entities a sidecar shares, e.g. 'local:Na_in'.
-const SPECIES_TOKENS = new Map([
-  ['CHEBI:29101', 'Na'],
-  ['CHEBI:29103', 'K'],
-  ['CHEBI:29108', 'Ca'],
-  ['CHEBI:17996', 'Cl'],
-  ['CHEBI:15378', 'H'],
-  ['CHEBI:17544', 'HCO3'],
-  ['CHEBI:18420', 'Mg'],
-  ['CHEBI:17634', 'Glc'],
-  ['CHEBI:15422', 'ATP'],
-  ['CHEBI:16761', 'ADP'],
-  ['CHEBI:24838', 'Pi'],
-  ['CHEBI:43474', 'HPO4'],
-  ['CHEBI:15377', 'H2O'],
-  ['CHEBI:15379', 'O2'],
-  ['CHEBI:16526', 'CO2'],
-  ['CHEBI:16651', 'Lac'],
-  ['CHEBI:15361', 'Pyr'],
-  ['CHEBI:16199', 'Urea'],
-  ['CHEBI:28938', 'NH4'],
-  ['CHEBI:29985', 'Glu'],
-  ['CHEBI:29105', 'Zn'],
-])
+// Each pinned species' token by CURIE.
+const SPECIES_TOKENS = new Map(SPECIES_ALIASES.map(({ curie, token }) => [curie, token]))
 
 /**
  * A species' short name for local node names: the pinned table's, e.g. 'Na', else its CURIE as 'CHEBI_29101'.
@@ -67,7 +48,7 @@ const SPECIES_TOKENS = new Map([
  */
 export function speciesToken(curieOrIri) {
   const curie = canonicalCurie(curieOrIri)
-  return SPECIES_TOKENS.get(curie) ?? curie.replace(/[^A-Za-z0-9]/g, '_')
+  return SPECIES_TOKENS.get(curie) ?? curieAsName(curie)
 }
 
 /**

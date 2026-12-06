@@ -4,15 +4,15 @@
  * one (data.bioView.position) is kept; only the rest is worked out, the same way every time.
  */
 
-import { CELL_RADIUS, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL } from './geometry.js'
-import { FACET_BAND } from './metrics.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, FACET_BAND } from './metrics.js'
 import { byName } from './slotOrder.js'
+import { boxOf, rightOf } from './rects.js'
 
 /** Size of a card for an instance with no physiological shape. */
 export const CARD = { width: 180, height: 72 }
 
 /** Size of a process drawn as its symbol, named under it, as one in a process zone of the pieces is. */
-export const PROCESS_SYMBOL = Object.freeze({ width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT })
+const PROCESS_SYMBOL = Object.freeze({ width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT })
 
 /** How big a process's place is drawn: as its symbol where it says so (`symbol`), otherwise as a card. */
 export const processSize = (place) => (place?.symbol ? PROCESS_SYMBOL : CARD)
@@ -39,40 +39,25 @@ const isPoint = (point) => point && Number.isFinite(point.x) && Number.isFinite(
  * @returns {{left: number, right: number, top: number}}
  */
 function spanOf(rects) {
-  return {
-    left: Math.min(...rects.map((r) => r.x)),
-    right: Math.max(...rects.map((r) => r.x + r.width)),
-    top: Math.min(...rects.map((r) => r.y)),
-  }
+  const box = boxOf(rects)
+  return { left: box.x, right: rightOf(box), top: box.y }
 }
 
 /**
- * Gives where the next card goes in one of a cell's process areas: a row inside the cell, below its
- * top facet's proteins, one row per area.
+ * Where the `index`th protein on no membrane is drawn: in a column left of the cells, a symbol's height and a margin
+ * apart.
  *
- * @param {Object} rect - The cell.
- * @param {number} area - The area's index in the cell.
- * @param {number} order - The card's place in that area's row.
- * @returns {{x: number, y: number}} The card's top-left.
+ * @param {{left: number, top: number}} anchor - The left and top of what the cells take.
+ * @param {number} index
+ * @returns {{x: number, y: number}}
  */
-function processSlot(rect, area, order) {
-  return {
-    x: rect.x + CELL_RADIUS + order * (CARD.width + 16),
-    y: rect.y + SYMBOL_HEIGHT + 24 + area * (CARD.height + 16),
-  }
-}
+export const trayPositionAt = (anchor, index) => ({
+  x: anchor.left - GAP - SYMBOL_WIDTH - GAP,
+  y: anchor.top + index * (SYMBOL_HEIGHT + TRAY_SPACING),
+})
 
-/**
- * Gives the area of one of a cell's process areas: the row its cards sit in, with room around them.
- *
- * @param {Object} rect - The cell.
- * @param {number} area - The area's index in the cell.
- * @returns {{x: number, y: number, width: number, height: number}}
- */
-export function processZone(rect, area) {
-  const { y } = processSlot(rect, area, 0)
-  return { x: rect.x + CELL_RADIUS / 2, y: y - 8, width: rect.width - CELL_RADIUS, height: CARD.height + 16 }
-}
+/** The room between proteins on no membrane, one above the other. */
+const TRAY_SPACING = 32
 
 /** How big a tube's room is drawn unless it says. */
 export const TUBE = Object.freeze({ width: 360, height: 120 })
@@ -123,7 +108,7 @@ export function layoutPhysiology(allNodes, roles, { placedElsewhere = new Set(),
   }
 
   ids.filter(isProtein).forEach((id, i) => {
-    const at = storedOf(id) ?? { x: anchor.left - GAP - SYMBOL_WIDTH - GAP, y: anchor.top + i * (SYMBOL_HEIGHT + 32) }
+    const at = storedOf(id) ?? trayPositionAt(anchor, i)
     layout.set(id, { kind: 'tray', ...at })
   })
   ids

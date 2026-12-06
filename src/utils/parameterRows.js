@@ -2,10 +2,95 @@
 import { PARAMETER_TYPE_OPTIONS, VALUE_REQUIRED_TYPES } from './constants'
 import { cleanName } from './identifiers'
 import { resolveUnits, sameDimensions } from './units'
-import { isBlank } from './variables'
+import { isEmpty } from './variables'
 
 export function isValueMissing(row) {
-  return !row.textInit && VALUE_REQUIRED_TYPES.has(row.type) && isBlank(row.value)
+  return !row.textInit && VALUE_REQUIRED_TYPES.has(row.type) && isEmpty(row.value)
+}
+
+/**
+ * Checks whether a row is a blank boundary condition nothing is connected to.
+ *
+ * @param {Object} row
+ * @param {Map<string, {state: string}>} connectionStatus - By variable name.
+ * @returns {boolean}
+ */
+export function isUnconnected(row, connectionStatus) {
+  return connectionStatus.get(row.name)?.state === 'missing'
+}
+
+/**
+ * The parameter table's and instance editor's wording for how a variable is connected. The fallback for an
+ * empty source list differs by place: "a connection" in sentences, "Set by a connection" as a whole title.
+ *
+ * @param {{state: string, from: string[]}|undefined} status - The variable's connection status, if it has one.
+ * @returns {{
+ *   option: string|null,
+ *   placeholder: string|null,
+ *   title: string|undefined,
+ *   icon: {icon: string, title: string}|null,
+ *   ignored: string,
+ * }} A picker option's suffix, the value field's placeholder and tooltip, the flag beside the name, and why the
+ *   value is ignored; null or undefined where the place has nothing to say.
+ */
+export function describeConnection(status) {
+  const state = status?.state
+  const list = status?.from?.join(', ') ?? ''
+  const setBy = list || 'a connection'
+  return {
+    option: state === 'connected' ? `(from ${list})` : state === 'missing' ? '(not connected)' : null,
+    placeholder:
+      state === 'connected' && list ? `from ${list}` : state === 'missing' ? 'Not connected: value required' : null,
+    title: CONNECTION_TITLES[state]?.(setBy),
+    icon: CONNECTION_ICONS[state]?.(list) ?? null,
+    ignored:
+      state === 'drivenInitial'
+        ? `Its store is set by ${setBy}, so this initial value is ignored`
+        : `Set by ${setBy}: this value is ignored on export`,
+  }
+}
+
+const CONNECTION_TITLES = {
+  connected: (setBy) => `Set by ${setBy}`,
+  own: () => 'Not connected: this value is used',
+  missing: () => 'Not connected: enter a value, or connect a module that supplies it',
+}
+
+const CONNECTION_ICONS = {
+  unset: () => ({
+    icon: 'pi-exclamation-triangle',
+    title: 'Nothing sets it: connect a module that computes or supplies it, or make it a boundary condition',
+  }),
+  shares: (list) => ({ icon: 'pi-link', title: `Shared with ${list}` }),
+  connected: (list) => ({ icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }),
+  bcOnly: (list) => ({
+    icon: 'pi-exclamation-triangle',
+    title: `Coupled only to other boundary conditions (${list}): connect a module that supplies it`,
+  }),
+  conflict: (list) => ({ icon: 'pi-exclamation-triangle', title: `Given a different value by ${list}` }),
+  overdetermined: (list) => ({
+    icon: 'pi-exclamation-triangle',
+    title: `${list ? `Also set by ${list}` : 'Set more than once'}: only one module can set a connected variable`,
+  }),
+}
+
+/**
+ * A saved variable row as the parameter tables show it: its own fields, with the shared value for a global
+ * constant.
+ *
+ * @param {Object} row - A node's saved variable row.
+ * @param {(name: string) => {value: *}|undefined} getGlobalConstant - As libraryStore.getGlobalConstant.
+ * @returns {{name: string, value: *, units: string, type: string, access: *, data_reference: *}}
+ */
+export function savedRowShown(row, getGlobalConstant) {
+  return {
+    name: row.name,
+    value: row.type === 'global_constant' ? getGlobalConstant(row.name)?.value : row.value,
+    units: row.units,
+    type: row.type,
+    access: row.access,
+    data_reference: row.data_reference,
+  }
 }
 
 export function isUnitKnown(row, unitNames) {

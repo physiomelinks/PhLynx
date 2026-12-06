@@ -8,29 +8,13 @@ import { separateNodeParameters } from '../services/workspaceMigrator'
 import { FLOW_IDS } from '../utils/constants'
 import { offsetEdgeData } from '../utils/edgeRoute'
 import { getId as getNextEdgeId } from '../utils/edges'
-import { getId as getNextNodeId, generateUniqueInstanceName } from '../utils/nodes'
+import { getId as getNextNodeId } from '../utils/nodes'
 import { detachReactivity } from '../utils/reactivity'
-import { isAnnotatedPort } from '../utils/portIdentity'
-import { driveEdgesByAnnotations, withCouplings } from '../services/annotations/edgeCouplings'
+import { applyDriven, driveEdgesByAnnotations, mayDrive, writeNodePorts } from '../services/annotations/edgeCouplings'
 import { nodeDataForCopy } from '../services/annotations/nodeData'
 import { reconcileNodePorts } from '../services/annotations/reconcileNodes'
-import { useCouplingContext } from './useCouplingContext'
-
-/**
- * Whether a workspace keyboard shortcut should be left alone: the user is typing in an input, a dialog is
- * open (shortcuts would act on the workspace behind it), or focus is inside a CodeMirror editor, which edits
- * in a focusable div rather than an INPUT/TEXTAREA.
- *
- * @param {KeyboardEvent} event
- * @param {boolean} dialogOpen
- * @returns {boolean}
- */
-export function shouldIgnoreShortcut(event, dialogOpen) {
-  if (['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return true
-  if (dialogOpen) return true
-  if (event.target.closest('.cm-editor')) return true
-  return false
-}
+import { useCouplingContext } from '../services/annotations/couplingContext'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
  * Centre of the bounding box of the nodes' centres.
@@ -155,9 +139,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       nodeIds: newNodes.map((node) => node.id),
       sidecarFor: (mathRef) => parsed.get(mathRef) ?? undefined,
     })
-    for (const node of newNodes) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
+    writeNodePorts(newNodes, ports)
     for (const edge of newEdges) {
       if ((ports.has(edge.source) || ports.has(edge.target)) && couplings.has(edge.id)) {
         edge.data = { ...edge.data, couplings: couplings.get(edge.id) }
@@ -173,17 +155,9 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
    * @param {Array<Object>} newEdges - Changed in place.
    */
   function drivePastedEdges(newNodes, newEdges) {
-    const isAnnotated = (node) => (node.data?.ports ?? []).some(isAnnotatedPort)
-    if (!newNodes.some(isAnnotated) && !newEdges.some((edge) => edge.data?.manualCouplings)) return
+    if (!mayDrive(newNodes, newEdges)) return
     const all = [...nodes.value, ...newNodes]
-    const { ports, changed } = driveEdgesByAnnotations({ nodes: all, edges: newEdges, context: getContext(all) })
-    for (const node of newNodes) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
-    const changes = new Map(changed.map((change) => [change.edgeId, change.after]))
-    for (const edge of newEdges) {
-      if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
-    }
+    applyDriven(driveEdgesByAnnotations({ nodes: all, edges: newEdges, context: getContext(all) }), newNodes, newEdges)
   }
 
   /**
@@ -259,7 +233,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       idMap[node.id] = newId
       nodeIdSet.push(newId)
 
-      const finalName = generateUniqueInstanceName(node.data.name, namesSet)
+      const finalName = getUniqueName(node.data.name, namesSet)
       namesSet.add(finalName)
 
       // Create the new node with offset position. A copy keeps its role and look, not its place (see nodeDataForCopy).

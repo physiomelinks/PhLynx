@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { AREA_SNAP, dropSites, nearestSite, patchBioView, planRelayout } from '../../../../src/services/bioView/drop.js'
+import {
+  AREA_SNAP,
+  clearedOfSite,
+  dropSites,
+  nearestSite,
+  patchBioView,
+  planRelayout,
+  writeBioView,
+} from '../../../../src/services/bioView/drop.js'
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceKey } from '../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
@@ -60,5 +68,40 @@ describe('a drop in a fold', () => {
     const { at, half, depth } = cell.folds[0]
     const point = middleOf({ x: cell.rect.x + at - half, y: cell.rect.y, width: 2 * half, height: depth })
     expect(nearestSite(dropSites(sites), point)).toMatchObject({ ref: 'pieces/t-tubule', type: 'slot' })
+  })
+})
+
+describe('clearedOfSite', () => {
+  it('drops the site, the order and the retired placement fields, keeping the rest', () => {
+    const bioView = { site: 'pieces/pm.top', order: 2, role: 'membraneProtein', cell: 'c', rect: {}, skin: 'pump' }
+    expect(clearedOfSite(bioView)).toEqual({ skin: 'pump' })
+  })
+})
+
+describe('writeBioView', () => {
+  const flowWith = (data) => {
+    const written = []
+    const node = { id: 'n', data }
+    return {
+      written,
+      findNode: (id) => (id === 'n' ? node : undefined),
+      updateNodeData: (id, next, options) => written.push({ id, next, options }),
+    }
+  }
+
+  it('sets a node’s bioView, or removes it', () => {
+    const flow = flowWith({ name: 'N', bioView: { skin: 'a' } })
+    writeBioView(flow, 'n', { skin: 'b' })
+    writeBioView(flow, 'n', undefined)
+    expect(flow.written).toEqual([
+      { id: 'n', next: { name: 'N', bioView: { skin: 'b' } }, options: { replace: true } },
+      { id: 'n', next: { name: 'N' }, options: { replace: true } },
+    ])
+  })
+
+  it('leaves a node that isn’t there', () => {
+    const flow = flowWith({})
+    writeBioView(flow, 'gone', {})
+    expect(flow.written).toEqual([])
   })
 })

@@ -1,0 +1,2744 @@
+<template>
+  <Dialog
+    :visible="modelValue"
+    modal
+    :dismissableMask="false"
+    :closeOnEscape="false"
+    :draggable="false"
+    :style="{ width: '95vw', maxWidth: '1680px', height: '90vh', maxHeight: '960px' }"
+    class="module-editor-dialog"
+    data-testid="instance-editor"
+    :pt="DIALOG_PT"
+    @update:visible="onDialogVisibleChange"
+  >
+    <template #header>
+      <div class="custom-dialog-header">
+        <div class="header-group">
+          <span class="header-label">Instance</span>
+          <SanitisedInput
+            ref="instanceNameRef"
+            v-model="editableName"
+            :sanitise="sanitiseName"
+            :invalid="!!nameError"
+            :notice="nameError"
+            placeholder="Instance name..."
+            width="260px"
+            font-size="1rem"
+          />
+        </div>
+
+        <span class="header-divider" aria-hidden="true"></span>
+
+        <div class="header-group header-group--secondary">
+          <span class="header-label header-label--secondary">Component</span>
+          <SanitisedInput
+            v-if="(isManaged && !isMathLocked) || isDiagramRenamable"
+            v-model="editableComponentName"
+            :sanitise="sanitiseName"
+            :fallback="componentNameForEditor"
+            placeholder="Component name..."
+            width="200px"
+          />
+          <span v-else class="header-static" :title="componentNameTitle">
+            {{ componentNameForEditor }}
+            <i class="pi pi-code"></i>
+          </span>
+          <span class="header-file" :title="`Defined in ${componentFile}`">
+            <i class="pi pi-file"></i>
+            <FileLabel class="header-file-name" :file-key="componentFile" />
+          </span>
+        </div>
+      </div>
+    </template>
+
+    <div v-if="loading" class="loading-overlay">
+      <ProgressSpinner style="width: 44px; height: 44px" strokeWidth="4" />
+      <span>Loading instance data...</span>
+    </div>
+
+    <div
+      v-else
+      class="editor-grid"
+      ref="editorGridRef"
+      :class="{ 'is-dragging': dragging, 'is-suppressed': isScreenTooSmall }"
+      :inert="isScreenTooSmall"
+    >
+      <!-- LEFT COLUMN: CellML Text, Math Editor or a format's own editor -->
+      <div class="pane left-pane" :style="leftPaneStyle" data-testid="instance-editor-left-pane">
+        <Tabs :key="editorTabsKey" :value="editorKind" class="editor-tabs" @update:value="switchEditor">
+          <TabList>
+            <template v-for="option in editorOptions" :key="option.value">
+              <!-- A disabled tab takes no pointer events, so its wrapper shows why. -->
+              <span v-if="option.isLocked" v-tooltip.bottom="option.lockedNotice" class="editor-tab-locked">
+                <Tab :value="option.value" disabled>
+                  <i :class="['pi', option.icon, 'tab-icon']"></i>
+                  {{ option.label }}
+                </Tab>
+              </span>
+              <Tab v-else :value="option.value">
+                <i :class="['pi', option.icon, 'tab-icon']"></i>
+                {{ option.label }}
+              </Tab>
+            </template>
+          </TabList>
+        </Tabs>
+        <Message v-if="pendingRename && !isMathLocked" class="rename-notice" severity="info" size="small" :closable="false">
+          <div class="rename-notice-body">
+            <span>
+              <strong>{{ pendingRename.from }}</strong> was renamed to <strong>{{ pendingRename.to }}</strong
+              >, but is still used in {{ pendingRename.uses }} {{ pendingRename.uses === 1 ? 'place' : 'places' }}.
+            </span>
+            <span class="rename-notice-actions">
+              <Button label="Rename all" size="small" text @click="renameEverywhere" />
+              <Button label="Keep both" size="small" text severity="secondary" @click="dismissRename" />
+            </span>
+          </div>
+        </Message>
+        <MultiportSummary v-if="isEditorReady" :entries="multiportEntries" />
+        <div ref="editorWrapperRef" class="editor-wrapper">
+          <div v-if="!isEditorReady" class="editor-pending">
+            <ProgressSpinner style="width: 32px; height: 32px" strokeWidth="4" />
+            <span>Preparing editor...</span>
+          </div>
+          <CellMLTextEditor
+            v-else-if="editorKind === 'text'"
+            ref="mathEditorRef"
+            :model-value="shownModel"
+            :layout="shownLayout"
+            :simple="isMathLocked ? isLockedSimple : isManaged"
+            @update:simple="onSimpleToggle"
+            :component-name="componentNameForEditor"
+            :variable-definitions="editorDefinitions"
+            :keep-variables="keptVariables"
+            :readonly="isMathLocked"
+            @update:component-name="onEditorComponentName"
+            @change="handleEditorChange"
+            @variable-click="plotClickedVariable"
+            @save="handleSave"
+            @undo="handleEditorUndo"
+            @redo="handleEditorRedo"
+          />
+          <MathWorkbenchEditor
+            v-else-if="editorKind === 'math'"
+            ref="mathEditorRef"
+            :model-value="shownModel"
+            :component-name="componentNameForEditor"
+            :variable-definitions="editorDefinitions"
+            :keep-variables="keptVariables"
+            :readonly="isMathLocked"
+            @change="handleEditorChange"
+            @variable-click="plotClickedVariable"
+            @save="handleSave"
+            @undo="handleEditorUndo"
+            @redo="handleEditorRedo"
+          />
+          <CelldlPane
+            v-else-if="editorKind === 'celldl'"
+            :rows="parameterRows"
+            :component-name="componentName"
+            :math-ref="diagramPreviewRef"
+            @variable-click="plotClickedVariable"
+          />
+        </div>
+      </div>
+
+      <!-- RESIZE HANDLE (also carries the collapse/expand control) -->
+      <div
+        class="resizer"
+        :class="{ 'resizer--collapsed': rightCollapsed }"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize editor and parameter panels"
+        tabindex="0"
+        @pointerdown="startResize"
+        @dblclick="resetSplit"
+        @keydown.left.prevent="nudgeSplit(-2)"
+        @keydown.right.prevent="nudgeSplit(2)"
+      >
+        <div class="resizer-grip"></div>
+        <button
+          type="button"
+          class="resizer-toggle"
+          :title="rightCollapsed ? 'Expand parameter/port panel' : 'Collapse parameter/port panel'"
+          :aria-label="rightCollapsed ? 'Expand panel' : 'Collapse panel'"
+          @pointerdown.stop
+          @click.stop="toggleRightPanel"
+        >
+          <i :class="rightCollapsed ? 'pi pi-angle-left' : 'pi pi-angle-right'"></i>
+        </button>
+      </div>
+
+      <!-- RIGHT COLUMN: Parameter & Port Tabs -->
+      <div class="pane right-pane" :class="{ 'right-pane--collapsed': rightCollapsed }" data-testid="instance-editor-right-pane">
+        <button
+          v-if="rightCollapsed"
+          type="button"
+          class="collapsed-rail"
+          :aria-label="railAriaLabel"
+          @click="toggleRightPanel"
+        >
+          <span v-if="activeTab === 'parameters' && issueChips.length" class="rail-badges">
+            <span
+              v-for="chip in issueChips"
+              :key="chip.key"
+              class="rail-badge"
+              :class="`issue-chip--${chip.kind}`"
+              :title="chip.label"
+            >
+              <i :class="['pi', chip.icon]"></i>
+              {{ chip.count }}
+            </span>
+          </span>
+          <span class="collapsed-rail-label">{{ rightTabLabel }}</span>
+        </button>
+
+        <Tabs v-else v-model:value="activeTab" class="right-pane-tabs">
+          <TabList>
+            <Tab v-for="tab in rightTabs" :key="tab.value" :value="tab.value">
+              <i :class="['pi', tab.icon, 'tab-icon']"></i>
+              {{ tab.label() }}
+            </Tab>
+          </TabList>
+
+          <TabPanels class="tab-panels-container">
+            <!-- TAB 1: PARAMETER EDITOR -->
+            <TabPanel value="parameters" class="tab-panel-flex parameters-tab">
+              <!-- Re-applies one of the math's imported parameter sets to the instance's values -->
+              <div v-if="parameterSets.length" class="parameter-set-row">
+                <label class="parameter-set-label" for="instance-parameter-set">Parameter set</label>
+                <Select
+                  :key="parameterSetPickerKey"
+                  input-id="instance-parameter-set"
+                  :model-value="shownParameterRef"
+                  :options="parameterSetOptions(parameterSets, moduleDefaultRef)"
+                  option-label="label"
+                  option-value="value"
+                  placeholder="Choose a set to apply"
+                  size="small"
+                  class="parameter-set-select"
+                  aria-label="Parameter set"
+                  @update:model-value="applyParameterSet"
+                />
+              </div>
+              <!-- A diagram's elements, whose structure is the diagram's and values this instance's -->
+              <CelldlParametersTab
+                v-if="isCelldlModule"
+                :table="celldlTable"
+                :saved-defaults="savedDefaults"
+                :is-diagram-shown="isDiagramShown"
+                :is-opening="celldlHost.isSyncing.value"
+                :connection-status="connectionStatus"
+                :ignored-notices="ignoredNotices"
+                @set-value="setInstanceValue"
+                @show-in-diagram="showInDiagram"
+              />
+              <ParameterTable
+                v-else
+                ref="parameterTableRef"
+                :rows="parameterRows"
+                :is-managed="isManaged"
+                :is-missing-units="isMissingUnits"
+                :get-units-notice="getUnitsNotice"
+                :issue-chips="issueChips"
+                :issue-filter="issueFilter"
+                :variable-kinds="variableKinds"
+                :connection-supplied="connectionSupplied"
+                :ignored-notices="ignoredNotices"
+                :connection-status="connectionStatus"
+                :config-types="configTypes"
+                :math-references="mathReferences"
+                :suggest-units="suggestUnitsFor"
+                :values-only="isMathLocked"
+              />
+            </TabPanel>
+
+            <!-- TAB 2: PORT EDITOR -->
+            <TabPanel value="ports" class="tab-panel-flex">
+              <InstancePortsTab
+                :ports="editablePorts"
+                :rows="parameterRows"
+                :flagged="flaggedPorts"
+                :connections-of="portConnections"
+                :quantity-of="portQuantity"
+                :is-placed="isNodePlaced"
+              />
+            </TabPanel>
+
+            <!-- TAB 3: SIMULATE AND PLOT, as the Simulation tab does -->
+            <TabPanel value="plot" class="tab-panel-flex plot-tab">
+              <Message v-if="hasUnsavedEdits" severity="info" size="small" class="plot-tab-note">
+                Runs use the saved instance.
+                <Button label="Save to include your edits" link size="small" class="plot-tab-save" @click="handleSave({ keepOpen: true })" />
+              </Message>
+              <!-- Kept mounted through an Apply's reload, so its choices, such as the whole model, last. -->
+              <SimulationPanel
+                v-if="activeTab === 'plot'"
+                ref="simulationPanelRef"
+                v-model:plot-config="editorPlotConfig"
+                :instance-id="id"
+                class="plot-tab-workbench"
+              >
+                <template #toolbar>
+                  <span v-if="plotNotice" class="plot-tab-notice" role="status" :title="plotNotice">{{ plotNotice }}</span>
+                  <!-- A span carries the tooltip, as a disabled button shows none. -->
+                  <span class="plot-tab-send" v-tooltip.bottom="sendPlotHint">
+                    <Button
+                      icon="pi pi-send"
+                      text
+                      rounded
+                      size="small"
+                      severity="secondary"
+                      :disabled="!plottedCount"
+                      aria-label="Add this plot to the workspace's plots"
+                      data-testid="editor-send-plot"
+                      @click="sendPlotToWorkspace"
+                    />
+                  </span>
+                </template>
+              </SimulationPanel>
+            </TabPanel>
+
+            <!-- TAB 4: ANNOTATIONS, shared by every instance of the math -->
+            <TabPanel value="annotations" class="tab-panel-flex">
+              <AnnotationTab
+                v-model:draft="annotationDraft"
+                :rows="parameterRows"
+                :variable-kinds="variableKinds"
+                :sidecar="renamedSidecar"
+                :sidecar-text="store.getModuleAnnotations(mathRef)"
+                :confirm-import="confirmAnnotationImport"
+                :math-ref="mathRef"
+                :cellml="store.availableMath.get(mathRef) ?? ''"
+                :shared-count="siblingCount + 1"
+                :workspace-terms="workspaceSpecies"
+                :unit-definitions="store.unitDefinitions"
+                :port-status="annotationPortStatus"
+                :is-placed="isNodePlaced"
+                :held-constant="heldConstant"
+                @update:held-constant="setHeldConstant"
+              />
+            </TabPanel>
+          </TabPanels>
+        </Tabs>
+      </div>
+    </div>
+
+    <!-- OVERLAY: Resize Warning -->
+    <ResizeWarningOverlay :show="isScreenTooSmall" :width="currentWidth" :needed="MIN_REQUIRED_WIDTH" />
+
+    <ComponentSaveAsDialog
+      v-if="saveAs.visible"
+      v-model="saveAs.visible"
+      :message="saveAs.message"
+      :initial-name="saveAs.initialName"
+      :file="saveAs.file"
+      :is-taken="saveAs.isTaken"
+      @confirm="(name) => resolveSaveAs(name)"
+      @cancel="resolveSaveAs(null)"
+    />
+
+    <ModuleConfigSaveDialog
+      v-if="configPrompt.visible"
+      v-model="configPrompt.visible"
+      :module-ref="configPrompt.moduleRef"
+      :match-ref="configPrompt.matchRef"
+      :other-count="configPrompt.otherCount"
+      :can-update="configPrompt.canUpdate"
+      :new-ref="configPrompt.newRef"
+      @confirm="(config) => resolveConfigPrompt(config)"
+      @cancel="resolveConfigPrompt(null)"
+    />
+
+    <ParameterSetSaveDialog
+      v-if="setPrompt.visible"
+      v-model="setPrompt.visible"
+      :param-ref="setPrompt.paramRef"
+      :is-own="setPrompt.isOwn"
+      :owner-name="setPrompt.ownerName"
+      :new-ref="setPrompt.newRef"
+      :other-count="setPrompt.otherCount"
+      :changes="setPrompt.changes"
+      @confirm="(choice) => resolveSetPrompt(choice)"
+      @cancel="resolveSetPrompt(null)"
+    />
+
+    <!-- DIALOG FOOTER -->
+    <template #footer>
+      <div class="dialog-footer" v-if="!loading && !isScreenTooSmall">
+        <div
+          v-if="siblingCount > 0"
+          class="apply-all-checkbox"
+          :title="`Ticked, math changes also reach the ${plural(siblingCount, 'other instance')} using ${componentName} from ${componentFile}. Unticked, this instance's math is saved as a new component. Parameter values only change here, and a change to ports or variable types asks first.`"
+        >
+          <Checkbox v-model="applyToAll" binary inputId="applyToAll" />
+          <label for="applyToAll">
+            Apply math changes to all {{ siblingCount + 1 }} instances of <strong>{{ componentName }}</strong>
+          </label>
+        </div>
+
+        <div class="footer-buttons">
+          <Button label="Cancel" severity="secondary" text @click="handleCancel" />
+          <Button
+            label="Apply"
+            severity="secondary"
+            outlined
+            v-hint.top="'Save and keep editing'"
+            :loading="isConverting"
+            @click="handleSave({ keepOpen: true })"
+          />
+          <Button label="Save" severity="primary" :loading="isConverting" @click="handleSave" />
+        </div>
+      </div>
+    </template>
+  </Dialog>
+</template>
+
+<script setup>
+import { ref, reactive, computed, shallowRef, watch, nextTick, toRaw, toRef, toRefs } from 'vue'
+import { useVueFlow } from '@vue-flow/core'
+
+import Button from 'primevue/button'
+import Checkbox from 'primevue/checkbox'
+import Dialog from 'primevue/dialog'
+import Message from 'primevue/message'
+import ProgressSpinner from 'primevue/progressspinner'
+import Select from 'primevue/select'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
+
+import CellMLTextEditor from '../CellMLTextEditor.vue'
+import MathWorkbenchEditor from '../MathWorkbenchEditor.vue'
+import ParameterTable from '../ParameterTable.vue'
+import InstancePortsTab from '../InstancePortsTab.vue'
+import SimulationPanel from '../simulation/SimulationPanel.vue'
+import SanitisedInput from '../SanitisedInput.vue'
+import FileLabel from '../FileLabel.vue'
+import MultiportSummary from '../MultiportSummary.vue'
+import AnnotationTab from '../annotations/AnnotationTab.vue'
+import ComponentSaveAsDialog from './ComponentSaveAsDialog.vue'
+import ModuleConfigSaveDialog from './ModuleConfigSaveDialog.vue'
+import ParameterSetSaveDialog from './ParameterSetSaveDialog.vue'
+import CelldlPane from '../celldl/CelldlPane.vue'
+import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
+import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
+
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
+import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { useIssueFilter } from '../../composables/useIssueFilter'
+import { createHistory } from '../../stores/historyStore'
+import { useGA4 } from '../../composables/useGA4'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { useMathSession } from '../../composables/useMathSession'
+import { useAppSettings } from '../../composables/useAppSettings'
+import { useInstanceSave } from '../../composables/useInstanceSave'
+import { useCouplingContext } from '../../services/annotations/couplingContext'
+import { useCelldlEditorHost } from '../../composables/useCelldlEditorHost'
+import { useEditorCloseGuard } from '../../composables/useEditorCloseGuard'
+import { useModuleConfigPrompt } from '../../composables/useModuleConfigPrompt'
+import { usePromptState } from '../../composables/usePromptState'
+import { useSplitPane } from '../../composables/useSplitPane'
+import { useWindowTooNarrow } from '../../composables/useWindowTooNarrow'
+import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
+import { useParameterIssues } from '../../composables/useParameterIssues'
+import { useEditorPlot } from '../../composables/useEditorPlot'
+import { useComponentSaveTarget } from '../../composables/useComponentSaveTarget'
+import { useDiagramSave } from '../../composables/useDiagramSave'
+
+import { variableIdsOf } from '../../services/math/variableIds'
+import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
+import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
+import {
+  applyAnnotationDraft,
+  classifyAnnotationRow,
+  createAnnotationDraft,
+  draftBaseSidecar,
+  draftEditOptions,
+  getDraftEntry,
+  getDraftKind,
+  hasDraftEdits,
+  renameDraftVariables,
+  signDraft,
+} from '../../services/annotations/draft'
+import { hasPrefix } from '../../services/annotations/iris'
+import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
+import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
+import { spreadConfig } from '../../services/configSpread'
+import { isSoleOwnConfig } from '../../services/configOwnership'
+import { isModuleConfig } from '../../services/moduleConfig'
+import { createSinglePlotConfig, getNodePlotEntries } from '../../services/simulation/plotSelections'
+
+import { syncInitialiserUnits } from '../../utils/variables'
+import { savedRowShown } from '../../utils/parameterRows'
+import { NEW_MODULE_MATH_REF, PROTECTED_MATH_REFS } from '../../utils/constants'
+import { cleanName, sanitiseName } from '../../utils/identifiers'
+import { detachReactivity } from '../../utils/reactivity'
+import { waitUntilStable, nextPaint } from '../../utils/layout'
+import { notify } from '../../utils/notify'
+import { prepareSavedMathInBackground } from '../../services/libcellml/modelQueries'
+import { getEditorTabFormats, getModuleFormat } from '../../services/moduleFormats'
+import { buildElementTable, variableRenames } from '../../services/celldl/elementTable'
+import { configuredTypes, renamePortVariables, renameValues } from '../../services/math/reconcileRows'
+import { liveComponentMathInBackground } from '../../services/libcellml/cellmlImport'
+import { sectionLayout } from '../../services/celldl/sectionLayout'
+import { analyzeMathXml } from '../../services/math/analyzeMath'
+import { rescaleValues } from '../../services/math/unitRescale'
+import { findPort, portDisplayName } from '../../utils/portIdentity'
+import { describeIncompletePorts, isBlankPort, isIncompletePort, isMissingFactor } from '../../utils/portChecks'
+import { multiportSummary } from '../../utils/multiport'
+import { suggestUnits } from '../../utils/unitExpression'
+import { planSetApply, planSharedSetUpdate, setApplyConfirmation } from '../../utils/parameters/apply'
+import {
+  changedSetEntries,
+  hasSetEntries,
+  isInstanceSet,
+  isOwnInstanceSet,
+  isSharedSet,
+  otherSetUsers,
+} from '../../utils/parameters/instanceSet'
+import { parameterSetOptions, pickedRef } from '../../utils/parameters/sets'
+import { plural } from '../../utils/text'
+import { readStored, writeStored } from '../../utils/storage'
+
+const props = defineProps({
+  modelValue: { type: Boolean, default: false },
+  id: { type: String, required: true },
+  initialName: { type: String, default: '' },
+  mathRef: { type: String, required: true },
+  variables: { type: Array, default: () => [] },
+  initialPorts: { type: Array, default: () => [] },
+  existingNames: { type: Array, default: () => [] },
+  defaultTab: { type: String, default: 'parameters' }, // 'parameters', 'ports', 'plot' or 'annotations'
+})
+
+const emit = defineEmits(['update:modelValue', 'confirm'])
+const { id: instanceId, mathRef: instanceMathRef } = toRefs(props)
+
+const store = useLibraryStore()
+const defaultParameters = useDefaultParametersStore()
+const simulationSettingsStore = useSimulationSettingsStore()
+const history = reactive(createHistory())
+
+const { trackEvent } = useGA4()
+const { nodes, edges } = useVueFlow()
+const { confirm, alert, choose } = useConfirmDialog()
+const { settings: appSettings } = useAppSettings()
+const { findDroppedCouplings, findVariableRenames } = useInstanceSave()
+
+/** Each units name's expansion beside its suggestion, in the units the user chose in Settings. */
+const unitExpansions = computed(() =>
+  appSettings.unitDisplay === 'base' ? store.unitExpansions : store.builtInUnitExpansions
+)
+
+/**
+ * Library units that could complete the typed units; a units expression (e.g. `mV/ms`) also offers a new units, and a
+ * new name (e.g. `number_of_sharks`) a new base units.
+ */
+function suggestUnitsFor(typed) {
+  const library = {
+    names: store.availableUnitNames,
+    definitions: store.unitDefinitions,
+    expansions: store.unitExpansions,
+    baseUnits: store.generatedBaseUnits,
+  }
+  const options = { details: unitExpansions.value, builtIn: appSettings.unitDisplay !== 'base' }
+  return suggestUnits(typed, library, options).map(({ create, ...item }) =>
+    create ? { ...item, onPick: () => store.addGeneratedUnits(create) } : item
+  )
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+const loading = ref(false)
+const activeTab = ref('parameters')
+
+// Ticked by default, so math edits reach the other instances, except on the template: a new module made from it
+// is this instance's alone.
+const applyToAll = ref(props.mathRef !== NEW_MODULE_MATH_REF)
+// The editor mounts after the table paints, so its synchronous parse doesn't delay the table.
+const isEditorReady = ref(false)
+const editorWrapperRef = ref(null)
+// The dialog focuses its close button once its opening transition ends, so the editor takes focus
+// after that. Dialog has no event for it; its transition options are merged into its <Transition>.
+const isDialogShown = ref(false)
+/** A class on the dialog's mask, so the close guard knows it from other dialogs' masks. */
+const EDITOR_MASK_CLASS = 'module-editor-mask'
+const DIALOG_PT = {
+  // Clicks on it and Escape are guarded (useEditorCloseGuard).
+  mask: { class: EDITOR_MASK_CLASS },
+  transition: {
+    onAfterEnter: () => {
+      isDialogShown.value = true
+    },
+  },
+}
+
+// Port & Instance State
+const editableName = ref('')
+/** The parameter set the instance's values were last seeded or re-applied from; saved as its `parameterisation`. */
+const chosenParameterRef = ref(null)
+const editablePorts = ref([])
+// The plotted variables' names as the math session renames them, so a save can rename the plots.
+const trackedNames = ref([])
+const instanceNameRef = ref(null)
+// Why the last save rejected the instance name; cleared once the name changes.
+const nameError = ref('')
+let rejectedName = ''
+// The ports a save rejected. Only these are flagged, so rows added afterwards start clean.
+const flaggedPorts = ref(new Set())
+// The Annotations tab's unsaved edits to the math's sidecar.
+const annotationDraft = ref(createAnnotationDraft())
+// Whether this instance's summed flows are held at 0 (annotationOverlay.heldConstant), as the save leaves it.
+const heldConstant = ref(false)
+
+watch(editableName, (name) => {
+  if (name !== rejectedName) nameError.value = ''
+})
+
+// Component Name
+const editableComponentName = ref('')
+const componentNameForEditor = ref('')
+
+watch(editableComponentName, (value) => {
+  const cleaned = cleanName(value)
+  if (cleaned) componentNameForEditor.value = cleaned
+})
+
+// Advanced Mode component name
+function onEditorComponentName(name) {
+  editableComponentName.value = name
+  componentNameForEditor.value = name
+}
+
+// Ref to the mounted math editor, used to imperatively replay text during undo/redo
+const mathEditorRef = ref(null)
+const parameterTableRef = ref(null)
+
+/** The types the node's module config gives its variables, which its rows keep. */
+const configTypes = computed(() =>
+  configuredTypes(store.availableModules.get(nodes.value.find((node) => node.id === props.id)?.data?.moduleRef))
+)
+
+// The math, its analysis and the parameter rows.
+const session = useMathSession({
+  history,
+  editorRef: mathEditorRef,
+  ports: editablePorts,
+  plotVariables: trackedNames,
+  beforeInit: () => signEditorState() === savedEditorState.value,
+  onInit: rebaselineEditorState,
+  isLocked: () => isMathLocked.value,
+  configTypes: () => configTypes.value,
+})
+const {
+  isManaged,
+  currentModel,
+  currentLayout,
+  parameterRows,
+  analysis: mathAnalysis,
+  editorDefinitions,
+  keptVariables,
+  variableKinds,
+  connectionSupplied,
+  mathReferences,
+  pendingRename,
+  isMissingUnits,
+  handleEditorChange,
+  renameEverywhere,
+  dismissRename,
+} = session
+
+// ── Module Format ───────────────────────────────────────────────────────────
+// A module keeps the format its math is stored in. The template starts in none: the first editor the user changes
+// decides, until the edits are undone, and Save As fixes it.
+const isTemplate = computed(() => props.mathRef === NEW_MODULE_MATH_REF)
+const storedFormat = computed(() => getModuleFormat(store.getMathFormat(props.mathRef)))
+
+// The CellDL editor, which a module's diagram opens in when its tab shows. Escape there is the editor's,
+// e.g. to drop a path being drawn, so it doesn't close the dialog.
+const celldlHost = useCelldlEditorHost()
+
+/** Whether the math differs from what was loaded, valid or not. */
+const isMathEdited = computed(() => session.isDirty() || session.isLayoutDirty() || session.hasUnsavedInvalidEdit())
+
+// A diagram saved from the template stays chosen until the dialog reloads on its new module, though the math it
+// generated now differs from the template's.
+const isDiagramSaved = ref(false)
+
+/** The format the template's edits chose: CellDL once a diagram is drawn, CellML once its math is edited. */
+const chosenFormat = computed(() => {
+  if (!isTemplate.value || loading.value) return null
+  if (celldlHost.isDirty.value || isDiagramSaved.value) return getModuleFormat('celldl')
+  return isMathEdited.value ? storedFormat.value : null
+})
+
+/** The format the math is authored in (see services/moduleFormats). */
+const moduleFormat = computed(() => chosenFormat.value ?? storedFormat.value)
+/** Whether the math is generated from a source, so only its values can be edited here. */
+const isMathLocked = computed(() => moduleFormat.value.isMathLocked)
+/** Whether the format is settled, so editors for other formats' sources are locked. */
+const isSourceLocked = computed(() => !isTemplate.value || chosenFormat.value !== null)
+
+const isDiagramEditable = computed(() => isEditorOffered('celldl'))
+/**
+ * Whether the component name field names a diagram's module: renamed, a save makes a new module for this instance,
+ * as a renamed CellML component does. The template is always saved as a new component.
+ */
+const isDiagramRenamable = computed(
+  () => isDiagramEditable.value && isMathLocked.value && !isTemplate.value && moduleFormat.value.id === 'celldl'
+)
+/** Whether the diagram has edits, which a run doesn't see either. */
+const isDiagramDirty = computed(() => isDiagramEditable.value && celldlHost.isDirty.value)
+
+const componentNameTitle = computed(() =>
+  isMathLocked.value
+    ? `The ${moduleFormat.value.label} source sets the component name.`
+    : 'While Simple Mode is off, the text sets the component name (def comp ... as).'
+)
+
+// ── Editor Choice ───────────────────────────────────────────────────────────
+const EDITOR_STORAGE_KEY = 'instanceEditorDialog.editorKind'
+const MATH_EDITOR_OPTIONS = [
+  { value: 'text', label: 'CellML Text', icon: 'pi-code', errorHeader: 'CellML Text Has Errors' },
+  { value: 'math', label: 'Math Editor', icon: 'pi-calculator', errorHeader: 'Math Has Errors' },
+]
+const MATH_EDITOR_KINDS = new Set(MATH_EDITOR_OPTIONS.map((option) => option.value))
+
+/**
+ * The editor tabs: the math editors, then each available format's own editor, locked once the math is in another
+ * format.
+ */
+const editorOptions = computed(() => [
+  ...MATH_EDITOR_OPTIONS,
+  ...getEditorTabFormats().map((format) => ({
+    ...format.editorTab,
+    isLocked: isSourceLocked.value && format.id !== moduleFormat.value.id,
+    lockedNotice: isTemplate.value ? format.editorTab.editedNotice : format.editorTab.lockedNotice,
+  })),
+])
+
+/** Whether an editor can be chosen for this math. */
+const isEditorOffered = (kind) => editorOptions.value.some((option) => option.value === kind && !option.isLocked)
+
+/**
+ * Gets the editor last chosen, if this math offers it.
+ *
+ * @returns {string}
+ */
+function loadStoredEditorKind() {
+  const stored = readStored(EDITOR_STORAGE_KEY)
+  return isEditorOffered(stored) ? stored : 'text'
+}
+
+const editorKind = ref(loadStoredEditorKind())
+// Tabs keeps its own selection, so a cancelled switch remounts it to show the current editor.
+const editorTabsKey = ref(0)
+
+// A tab locked while shown, e.g. the template's diagram once a Parameters edit makes it CellML, gives way.
+watch(
+  () => !loading.value && !isEditorOffered(editorKind.value),
+  (isLocked) => {
+    if (isLocked) editorKind.value = loadStoredEditorKind()
+  }
+)
+
+// The diagram's live conversion, which the math editors show while the diagram has unsaved edits. Locked math
+// ignores what they report, so the session keeps the saved math.
+const liveConvert = useLiveCelldlConvert()
+
+// ── CellDL Parameters ───────────────────────────────────────────────────────
+/**
+ * Whether the Parameters tab shows the diagram's elements: for a module drawn in CellDL, and for the template
+ * while its diagram is shown and no format is chosen yet, where this build can edit diagrams.
+ */
+const isCelldlModule = computed(
+  () =>
+    isDiagramEditable.value &&
+    (moduleFormat.value.id === 'celldl' || (isTemplate.value && chosenFormat.value === null && editorKind.value === 'celldl'))
+)
+
+/** Whether the diagram shows, so the editor can change it. */
+const isDiagramShown = computed(
+  () =>
+    editorKind.value === 'celldl' &&
+    celldlHost.isActive.value &&
+    !celldlHost.isSyncing.value &&
+    !celldlHost.error.value
+)
+
+/** The module's values as saved: the defaults its instances' rows follow. */
+const savedDefaults = computed(() => store.getMathDefaults(props.mathRef))
+
+/**
+ * Values typed for variables an unsaved diagram edit adds, which have no row until the diagram is saved, by name.
+ * The save gives them to the rows it makes.
+ */
+const pendingValues = ref(new Map())
+
+/** The instance's rows, with the pending values as rows of their own. */
+const celldlRows = computed(() => {
+  const rows = parameterRows.value
+  const names = new Set(rows.map((row) => row.name))
+  const pending = [...pendingValues.value]
+    .filter(([name]) => !names.has(name))
+    .map(([name, value]) => ({ name, value, units: '', type: 'constant', pending: true }))
+  return [...rows, ...pending]
+})
+
+/**
+ * Gets the element manifest of the diagram as saved for the math.
+ *
+ * @returns {Object|null} Null when the math has no saved diagram.
+ */
+function savedElements() {
+  return store.getMathSource(props.mathRef)?.elements ?? null
+}
+
+/**
+ * The element manifest for the diagram as it is, from the live conversion once it has caught up; null until then.
+ * Names are read from the last one, or the saved diagram's, meanwhile.
+ */
+const liveManifest = computed(() => {
+  const elements = liveConvert.result.value?.elements
+  return !liveConvert.isPending.value && elements && Object.keys(elements).length ? elements : null
+})
+const namesManifest = computed(() => {
+  const elements = liveConvert.result.value?.elements
+  if (elements && Object.keys(elements).length) return elements
+  return savedElements()
+})
+
+/**
+ * The variables the diagram's unsaved edits renamed, e.g. `K_q_S_c` to `K_q_Sub_c` for a new species, whose values
+ * this instance's rows hold under their old names until the save renames them.
+ */
+const celldlRenames = computed(() => variableRenames(savedElements(), namesManifest.value))
+
+const celldlTable = computed(() =>
+  buildElementTable({
+    elements: celldlHost.elements.value,
+    manifest: liveManifest.value,
+    namesManifest: namesManifest.value,
+    rows: celldlRows.value,
+    savedDefaults: savedDefaults.value,
+    savedManifest: savedElements(),
+    renames: celldlRenames.value,
+    supplied: connectionSuppliedNames.value,
+  })
+)
+
+// The editor lists a diagram's elements as it opens and as it changes; one it holds without either, e.g. drawn
+// before the tab showed, is listed once the table needs it.
+watch(
+  () => isCelldlModule.value && isDiagramShown.value && activeTab.value === 'parameters' && !celldlHost.elements.value.length,
+  (isNeeded) => {
+    if (isNeeded) celldlHost.listElements().catch((e) => console.error("CellDL diagram's elements couldn't be listed:", e))
+  },
+  { immediate: true }
+)
+
+/**
+ * Sets this instance's value of a diagram element's variable: in its row, or, for a variable the diagram has yet to
+ * be saved with, kept until the save makes its row. A blank value follows the diagram's.
+ *
+ * @param {{name: string|null, row: Object|null}} cell - A value cell (services/celldl/elementTable).
+ * @param {string} value
+ */
+function setInstanceValue(cell, value) {
+  if (!cell.name) return
+  const row = parameterRows.value.find((candidate) => candidate.name === cell.name)
+  if (row) {
+    row.value = value
+    return
+  }
+  const next = new Map(pendingValues.value)
+  // A blank value for a renamed variable is kept, so the value its old name held doesn't come back.
+  const isRenamed = [...celldlRenames.value.values()].includes(cell.name)
+  if (value === '' && !isRenamed) next.delete(cell.name)
+  else next.set(cell.name, value)
+  pendingValues.value = next
+}
+
+/**
+ * Shows the diagram in the CellDL tab, then selects an element in it.
+ *
+ * @param {string|null} id
+ */
+async function showInDiagram(id) {
+  if (!id) return switchEditor('celldl')
+  if (!(await openDiagram())) return
+  celldlHost.selectElement(id, 'if-hidden').catch(() => {})
+}
+
+/**
+ * Shows the diagram in the CellDL tab, then takes the user to the element an issue names, centring it at the same
+ * zoom, or says it has gone since.
+ *
+ * @param {{elementId: string, label: string}} issue
+ */
+async function showIssueInDiagram({ elementId, label }) {
+  if (!(await openDiagram())) return
+  try {
+    const { ok } = await celldlHost.revealElement(elementId)
+    if (!ok) notify.info({ message: `${label} is no longer in the diagram.`, duration: 3000 })
+  } catch (e) {
+    console.error("CellDL element couldn't be shown:", e)
+  }
+}
+
+/**
+ * Switches to the CellDL tab, waiting for it to show its diagram.
+ *
+ * @returns {Promise<boolean>} Whether it shows the diagram.
+ */
+async function openDiagram() {
+  await switchEditor('celldl')
+  await new Promise((resolve) => {
+    const stop = watch(
+      isDiagramShown,
+      (isShown) => {
+        if (!isShown) return
+        queueMicrotask(() => stop())
+        resolve()
+      },
+      { immediate: true }
+    )
+    setTimeout(() => {
+      stop()
+      resolve()
+    }, 10000)
+  })
+  return isDiagramShown.value
+}
+
+/**
+ * The live conversion's math, read only for a math editor shown over an edited diagram; null otherwise. Read from the
+ * conversion's CellML in the libCellML worker, so it follows the conversion once that answers.
+ */
+const liveMath = shallowRef(null)
+let liveMathRequest = 0
+watch(
+  () => {
+    if (!isMathLocked.value || !isDiagramDirty.value || !MATH_EDITOR_KINDS.has(editorKind.value)) return null
+    return liveConvert.cellml.value
+  },
+  async (conversion) => {
+    const request = ++liveMathRequest
+    const math = conversion ? await liveComponentMathInBackground(conversion.cellml, conversion.componentName) : null
+    if (request === liveMathRequest) liveMath.value = math || null
+  },
+  { immediate: true }
+)
+
+/** The math the math editors show: the live conversion's, or else the session's. */
+const shownModel = computed(() => liveMath.value || currentModel.value)
+
+/** The text layout of the math shown: the live math's sections, or else the session's. */
+const shownLayout = computed(() => {
+  if (!liveMath.value) return currentLayout.value
+  const conversion = liveConvert.cellml.value
+  return sectionLayout(liveMath.value, conversion.componentName, conversion.sections)
+})
+
+// A mounted editor follows the live math, and goes back to the session's once the diagram is saved.
+watch(liveMath, () => {
+  if (!MATH_EDITOR_KINDS.has(editorKind.value)) return
+  mathEditorRef.value?.setModel?.(shownModel.value, shownLayout.value)
+})
+
+/**
+ * Gets the mounted editor's errors. Locked math ignores its editor, so none of them can be saved.
+ *
+ * @returns {Array}
+ */
+function getEditorErrors() {
+  if (isMathLocked.value) return []
+  return mathEditorRef.value?.getErrors?.() ?? []
+}
+
+/**
+ * Swaps the math editor, keeping the session. The Math Editor works in Simple Mode, unless the math is
+ * locked, where the table can't rewrite it.
+ *
+ * @param {string} kind - An editor option's value.
+ */
+async function switchEditor(kind) {
+  if (kind === editorKind.value || !isEditorOffered(kind)) return
+  await session.flushPendingChanges()
+
+  if (getEditorErrors().length > 0) {
+    const proceed = await confirm({
+      header: 'Discard Invalid Edits?',
+      message: 'The math has errors. If you switch editors, edits since the last valid version will be lost.',
+      severity: 'warning',
+      acceptLabel: 'Switch',
+      rejectLabel: 'Cancel',
+    })
+    if (!proceed) {
+      editorTabsKey.value++
+      return
+    }
+  }
+
+  if (kind === 'math' && !isMathLocked.value) isManaged.value = true
+  editorKind.value = kind
+  // Only a math editor is remembered: a format's own editor opens with its math anyway.
+  if (!MATH_EDITOR_OPTIONS.some((option) => option.value === kind)) return
+  writeStored(EDITOR_STORAGE_KEY, kind)
+}
+
+// ── Simple Mode preference ──────────────────────────────────────────────────
+// One app-wide choice, the last one the user made; it is never saved with the workspace.
+const MANAGED_STORAGE_KEY = 'instanceEditorDialog.simpleMode'
+
+/** Whether locked math, which is never managed, is shown in Simple Mode: only how it reads, as it can't be edited. */
+const isLockedSimple = ref(loadStoredManaged())
+
+/** Simple Mode unless the user turned it off, including when storage is unavailable. */
+function loadStoredManaged() {
+  return readStored(MANAGED_STORAGE_KEY) !== 'false'
+}
+
+/**
+ * Applies the user's Simple Mode toggle and remembers it for the next open.
+ *
+ * @param {boolean} simple
+ */
+function onSimpleToggle(simple) {
+  if (isMathLocked.value) isLockedSimple.value = simple
+  else isManaged.value = simple
+  writeStored(MANAGED_STORAGE_KEY, simple)
+}
+
+// ── Split / Collapse State ──────────────────────────────────────────────────
+const { editorGridRef, rightCollapsed, leftPaneStyle, dragging, startResize, nudgeSplit, resetSplit, toggleRightPanel } =
+  useSplitPane()
+
+// ── Too-small-window overlay ────────────────────────────────────────────────
+const MIN_REQUIRED_WIDTH = 1000
+const { isScreenTooSmall, currentWidth } = useWindowTooNarrow(MIN_REQUIRED_WIDTH)
+
+// ── Issues ───────────────────────────────────────────────────────────────────
+const { getUnitsNotice, connectionStatus, connectionSuppliedNames, ignoredNotices, issueMatchers, issueChips } =
+  useParameterIssues({
+    store,
+    instance: {
+      id: instanceId,
+      mathRef: instanceMathRef,
+      analysis: mathAnalysis,
+      rows: parameterRows,
+      ports: editablePorts,
+      variableKinds,
+      isMissingUnits,
+    },
+    canvas: { nodes, edges },
+    celldl: { isModule: isCelldlModule, table: celldlTable },
+    portChecks: { isBlankPort, isIncompletePort },
+  })
+
+// ── "Show only" filter ───────────────────────────────────────────────────────
+const issueFilter = useIssueFilter({
+  rows: parameterRows,
+  matchers: issueMatchers,
+  availableKeys: computed(() => issueChips.value.map((chip) => chip.key)),
+})
+
+/** The node being edited, as the workspace holds it. */
+const instanceNode = computed(() => nodes.value.find((node) => node.id === props.id) ?? null)
+
+// ── Plot tab ─────────────────────────────────────────────────────────────────
+const {
+  editorPlotConfig,
+  simulationPanelRef,
+  plotNotice,
+  plottedCount,
+  getEditorPlotNames,
+  followSavedNames,
+  clearPlotNotice,
+  plotClickedVariable,
+  sendPlotHint,
+  sendPlotToWorkspace,
+  renamedPlotEntries,
+} = useEditorPlot({
+  instance: { id: instanceId, initialName: toRef(props, 'initialName'), name: editableName, node: instanceNode, rows: parameterRows },
+  view: { activeTab, rightCollapsed },
+  workspace: { nodes, simulationSettingsStore },
+  trackedNames,
+})
+
+/**
+ * Signs what the editor saves besides its math: the instance's name, rows and ports, and the annotation draft.
+ *
+ * @returns {string}
+ */
+const signEditorState = () =>
+  JSON.stringify({
+    name: editableName.value,
+    rows: parameterRows.value.map(({ name, value, type, units, initialiser }) => ({ name, value, type, units, initialiser })),
+    ports: editablePorts.value,
+    parameterisation: chosenParameterRef.value,
+    annotations: signDraft(annotationDraft.value),
+  })
+// The signature as loaded, so edits to values, the name or the ports count as unsaved.
+const savedEditorState = ref('')
+
+/**
+ * Moves the baseline to the state once the editor's first view of the math is applied, so anything
+ * that view changes in the rows or ports (e.g. a variable it no longer declares) never shows as an
+ * unsaved edit on open. The load sets the baseline first, in case no editor mounts. An edit made before the
+ * editor mounted keeps the old baseline, so it still counts as unsaved.
+ *
+ * @param {boolean} [wasUnchanged=true] - Whether the state still matched the baseline just before that view.
+ */
+function rebaselineEditorState(wasUnchanged = true) {
+  if (!loading.value && wasUnchanged) savedEditorState.value = signEditorState()
+}
+
+// Edits a run wouldn't see, since runs use the saved instance.
+const hasUnsavedEdits = computed(
+  () => !loading.value && (isMathEdited.value || isDiagramDirty.value || signEditorState() !== savedEditorState.value)
+)
+
+/** How many rows the Parameters tab has: a diagram's elements and constants, or the math's variables. */
+const parametersCount = computed(() =>
+  isCelldlModule.value
+    ? celldlTable.value.sections.reduce((count, section) => count + section.rows.length, 0)
+    : parameterRows.value.length
+)
+
+/**
+ * The right-hand tabs, each labelled with its name and count. Labels are read on demand, so the collapsed rail
+ * counts only the active tab.
+ */
+const rightTabs = [
+  { value: 'parameters', icon: 'pi-sliders-h', label: () => `Parameters (${parametersCount.value})` },
+  { value: 'ports', icon: 'pi-link', label: () => `Ports (${editablePorts.value.length})` },
+  { value: 'plot', icon: 'pi-chart-line', label: () => `Plot (${plottedCount.value})` },
+  {
+    value: 'annotations',
+    icon: 'pi-tag',
+    label: () => `Annotations (${annotationCounts.value.annotated}/${annotationCounts.value.annotatable})`,
+  },
+]
+
+/** The active right-hand tab's name and count, shown on the collapsed rail. */
+const rightTabLabel = computed(() => (rightTabs.find((tab) => tab.value === activeTab.value) ?? rightTabs[0]).label())
+
+/**
+ * Gets what the collapsed rail's badges say about the active tab, for screen readers.
+ *
+ * @returns {string}
+ */
+function getRailSummary() {
+  if (activeTab.value === 'parameters') return issueChips.value.map((chip) => chip.label).join(', ')
+  if (activeTab.value === 'annotations' && hasDraftEdits(annotationDraft.value)) return 'Unsaved annotation edits'
+  return ''
+}
+
+// Screen readers get the same information the badges show.
+const railAriaLabel = computed(() => {
+  const summary = getRailSummary()
+  return summary ? `Expand panel. ${rightTabLabel.value}. ${summary}` : `Expand panel. ${rightTabLabel.value}`
+})
+
+// ── Computed ─────────────────────────────────────────────────────────────────
+const componentFile = computed(() => props.mathRef?.split(':')[0])
+const componentName = computed(() => props.mathRef?.split(':')[1])
+
+const siblings = computed(() => (componentName.value && componentFile.value ? otherNodesOn(props.mathRef) : []))
+
+const siblingCount = computed(() => siblings.value.length)
+
+/**
+ * Gets the other nodes on a math reference.
+ *
+ * @param {string} mathRef
+ * @returns {string[]} Their ids.
+ */
+function otherNodesOn(mathRef) {
+  return nodes.value.filter((n) => n.id !== props.id && n.data?.mathRef === mathRef).map((n) => n.id)
+}
+
+// ── Parameter Sets ───────────────────────────────────────────────────────────
+
+/** The parameter sets imported for the math. */
+const parameterSets = computed(() => defaultParameters.setsFor(props.mathRef))
+/** The default parameterisation of the node's config. */
+const moduleDefaultRef = computed(() => store.availableModules.get(instanceNode.value?.data?.moduleRef)?.defaultParameterisation ?? null)
+/** The set the picker shows: the instance's own, while the math still has it. */
+const shownParameterRef = computed(() => pickedRef(parameterSets.value, chosenParameterRef.value, null))
+/** Remakes the picker, which shows what was picked until its value changes, so a cancelled pick shows the set again. */
+const parameterSetPickerKey = ref(0)
+
+/**
+ * Re-applies a parameter set to the instance's values, as one undo step. Values it would change are listed to
+ * confirm first; a global constant already set keeps its shared value.
+ *
+ * @param {string} paramRef
+ */
+async function applyParameterSet(paramRef) {
+  const set = defaultParameters.getSet(props.mathRef, paramRef)
+  if (!set) {
+    parameterSetPickerKey.value++
+    return
+  }
+  // An edit still in flight reaches the rows first, so the set applies over it.
+  await session.flushPendingChanges()
+  const { rows, changes } = planSetApply(parameterRows.value, set)
+  if (changes.length) {
+    const proceed = await confirm(setApplyConfirmation(paramRef, changes))
+    if (!proceed) {
+      parameterSetPickerKey.value++
+      return
+    }
+  }
+  const before = { rows: parameterRows.value, ref: chosenParameterRef.value }
+  const after = { rows, ref: set.ref }
+  const restore = (state) => {
+    parameterRows.value = state.rows
+    chosenParameterRef.value = state.ref
+  }
+  await history.executeAndAddCommand({
+    type: 'apply-parameter-set',
+    undo: async () => restore(before),
+    redo: async () => restore(after),
+  })
+}
+
+/** The prompt a save of changed values on a shared parameter set shows (ParameterSetSaveDialog). */
+const {
+  state: setPrompt,
+  ask: askSetPrompt,
+  resolve: resolveSetPrompt,
+} = usePromptState({ paramRef: '', isOwn: false, ownerName: '', newRef: '', otherCount: 0, changes: [] })
+
+/**
+ * Asks what a save does to the parameter set the instance shares with others (an imported set, one another instance
+ * made, or its own once another instance is tagged with it) when it changes values the set holds otherwise: update
+ * the set, which the other instances tagged with it follow, or make a set of the instance's own, as Parameters "None"
+ * does. An instance's own set that no other instance uses, or none, never asks; nor do edits to anything but values.
+ *
+ * @param {string} mathRef - The math the save writes to.
+ * @returns {Promise<{action: 'update'|'new'}|null|false>} The choice, null when nothing asks, or false if cancelled.
+ */
+async function resolveParameterSet(mathRef) {
+  const node = instanceNode.value
+  const paramRef = chosenParameterRef.value
+  const set = node && paramRef ? defaultParameters.getSet(mathRef, paramRef) : null
+  const target = { nodeId: props.id, mathRef, paramRef }
+  const users = set ? otherSetUsers(nodes.value, target) : []
+  if (!isSharedSet(set, props.id, users)) return null
+  const entries = changedSetEntries(set, node.data.variables, parameterRows.value)
+  if (!hasSetEntries(entries)) return null
+
+  const isOwn = isOwnInstanceSet(set, props.id)
+  const owner = isInstanceSet(set) ? nodes.value.find((other) => other.id === set.source.nodeId) : null
+  const choice = await askSetPrompt({
+    paramRef,
+    isOwn,
+    ownerName: isInstanceSet(set) && !isOwn ? (owner?.data?.name ?? 'another instance') : '',
+    newRef: defaultParameters.instanceSetRef(mathRef, editableName.value),
+    otherCount: users.length,
+    changes: planSharedSetUpdate(nodes.value, target, entries).changes,
+  })
+  return choice ?? false
+}
+
+// ── Watchers & Handlers ──────────────────────────────────────────────────────
+let openRequestId = 0
+
+watch(
+  () => isDialogShown.value && isEditorReady.value,
+  async (canFocus) => {
+    if (!canFocus) return
+    await nextTick()
+    mathEditorRef.value?.focus?.()
+  }
+)
+
+watch(
+  () => props.modelValue,
+  async (isOpen) => {
+    if (!isOpen) {
+      clearPlotNotice()
+      isEditorReady.value = false
+      isDialogShown.value = false
+      history.clear()
+      reloadAfterSave = false
+      return
+    }
+    editorPlotConfig.value = createSinglePlotConfig()
+    await loadEditor()
+  }
+)
+
+// A save that keeps the editor open reloads it from the saved instance, once the workspace has it.
+let reloadAfterSave = false
+watch(
+  () => [props.mathRef, props.variables, props.initialName, props.initialPorts, store.getModuleAnnotations(props.mathRef)],
+  () => {
+    if (!reloadAfterSave || !props.modelValue) return
+    reloadAfterSave = false
+    loadEditor({ keepTab: true })
+  }
+)
+
+/**
+ * Loads the instance into the editor, as it opens or after a save that keeps it open.
+ *
+ * @param {{keepTab?: boolean}} [options] - Stay on the tab shown, rather than the one it opens on.
+ */
+async function loadEditor({ keepTab = false } = {}) {
+  const requestId = ++openRequestId
+  history.clear()
+  loading.value = true
+  isDiagramSaved.value = false
+  isEditorReady.value = false
+  applyToAll.value = !isTemplate.value
+  nameError.value = ''
+  rejectedName = ''
+  flaggedPorts.value = new Set()
+  if (!keepTab) activeTab.value = props.defaultTab
+  // A format with its own editor opens on it, where this build offers it; another math's editor is locked.
+  const formatEditor = isEditorOffered(moduleFormat.value.editorTab?.value) ? moduleFormat.value.editorTab.value : null
+  if (formatEditor && !keepTab) editorKind.value = formatEditor
+  else if (!isEditorOffered(editorKind.value)) {
+    editorKind.value = formatEditor ?? loadStoredEditorKind()
+  }
+  issueFilter.reset()
+  annotationDraft.value = createAnnotationDraft()
+  heldConstant.value = !!instanceNode.value?.data?.annotationOverlay?.heldConstant
+  pendingValues.value = new Map()
+  // The diagram opens as the tab first shows, so a dialog that never shows it never loads the editor.
+  if (isDiagramEditable.value) celldlHost.prepare(store.getMathSource(props.mathRef))
+
+  editableName.value = props.initialName
+  chosenParameterRef.value = instanceNode.value?.data?.parameterisation ?? null
+  ensureAnnotations()
+  editableComponentName.value = componentName.value
+  componentNameForEditor.value = componentName.value
+  editablePorts.value = detachReactivity(props.initialPorts || []).map((port) => ({
+    ...port,
+    variables: Array.isArray(port.variables)
+      ? port.variables.map((v) => (typeof v === 'object' && v !== null ? v.name : v))
+      : [],
+  }))
+  indexPortConnections()
+  if (keepTab) editorPlotConfig.value = followSavedNames(editorPlotConfig.value)
+  // What the instance plots, so a rename in the math reaches its plots. Only these: tracking every name could
+  // see a rename onto a removed variable's name merged away (see useMathSession).
+  const plottedNames = [...getNodePlotEntries(simulationSettingsStore.plotConfig, props.id).map(({ name }) => name), ...getEditorPlotNames()]
+  trackedNames.value = [...new Set(plottedNames)].map((name) => ({ name, savedName: name }))
+
+  // Saved stateRole/initialiser keep pairings the math alone can't reveal, such as shared initialisers.
+  const savedRows = props.variables.map((row) => ({
+    ...savedRowShown(row, store.getGlobalConstant),
+    data_reference: row.data_reference ?? null,
+    ...(row.stateRole === 'state' ? { stateRole: 'state', initialiser: row.initialiser } : {}),
+  }))
+
+  try {
+    await session.load({
+      mathRef: props.mathRef,
+      rows: savedRows,
+      // Locked math is shown as stored, never rebuilt from the table.
+      managed: !isMathLocked.value && (loadStoredManaged() || editorKind.value === 'math'),
+    })
+    isLockedSimple.value = loadStoredManaged()
+  } catch (e) {
+    console.error('Failed to load CellML source', e)
+  }
+  await store.ensureModuleAnnotations(props.mathRef).catch(() => null)
+  if (requestId !== openRequestId) return
+  findWorkspaceSpecies()
+
+  reconcileEditablePorts()
+  savedEditorState.value = signEditorState()
+  loading.value = false
+  await nextTick()
+  // The table is on screen first.
+  await nextPaint()
+  // The editor measures its glyphs when it mounts, so it waits out the dialog's opening scale.
+  await waitUntilStable(editorWrapperRef.value, 400)
+  if (requestId === openRequestId && props.modelValue) isEditorReady.value = true
+}
+
+// Pending editor changes are recorded first, so undo steps back from the latest edit.
+async function handleEditorUndo() {
+  await session.flushPendingChanges()
+  if (!history.canUndo) return
+  await history.undo()
+}
+
+async function handleEditorRedo() {
+  await session.flushPendingChanges()
+  if (!history.canRedo) return
+  await history.redo()
+}
+
+// The modules each port is connected to, read from the canvas edges when the editor opens.
+const connectionsByPort = new WeakMap()
+// Each editable port's saved self, which the canvas edges hold.
+const originalByPort = new WeakMap()
+
+const nameOf = (id) => nodes.value.find((node) => node.id === id)?.data.name ?? id
+
+/** Records, for each editable port, its saved self and the names of the modules its couplings reach. */
+function indexPortConnections() {
+  editablePorts.value.forEach((port, i) => {
+    const original = props.initialPorts[i]
+    originalByPort.set(toRaw(port), original)
+    const names = edges.value.flatMap((edge) =>
+      (edge.data?.couplings ?? []).flatMap(({ sourcePort, targetPort }) => {
+        const own = edge.source === props.id ? sourcePort : edge.target === props.id ? targetPort : null
+        return own && findPort([original], own) ? [nameOf(edge.source === props.id ? edge.target : edge.source)] : []
+      })
+    )
+    connectionsByPort.set(toRaw(port), names)
+  })
+}
+
+/** The math export builds for this instance's Sum and Multiply variables, as the ports are edited. */
+const multiportEntries = computed(() =>
+  multiportSummary(props.id, edges.value ?? [], {
+    nameOf,
+    ownPorts: editablePorts.value.map((current) => ({ original: originalByPort.get(toRaw(current)), current })),
+  })
+)
+
+const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
+
+// Annotated ports: their places come from where the node is placed, their side-car from the library.
+const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
+const isNodePlaced = computed(() => isPlaced(instanceNode.value))
+
+/** An annotated port's quantity, for its chips' detail. */
+const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })
+
+/**
+ * Holds this instance's summed flows at 0, making their rows constant 0, or lets connected instances supply them
+ * again as boundary conditions that keep their values (see services/annotations/heldConstant.js).
+ *
+ * @param {boolean} isHeld
+ */
+function setHeldConstant(isHeld) {
+  const aggregators = aggregatorVariables(renamedSidecar.value)
+  heldConstant.value = isHeld
+  parameterRows.value = isHeld
+    ? holdAtZero(parameterRows.value, aggregators)
+    : asBoundaryConditions(parameterRows.value, aggregators)
+}
+
+/**
+ * The instance's annotationOverlay as the save leaves it.
+ *
+ * @returns {Object|null} Null when it has nothing left.
+ */
+function overlayToSave() {
+  const { heldConstant: _held, ...rest } = instanceNode.value?.data?.annotationOverlay ?? {}
+  const overlay = heldConstant.value ? { ...rest, heldConstant: true } : rest
+  return Object.keys(overlay).length ? overlay : null
+}
+
+/** Parses what annotated ports read; their chips fill in when it lands. */
+function ensureAnnotations() {
+  const parse = instanceNode.value ? ensureContext([instanceNode.value]) : store.ensureModuleAnnotations(props.mathRef)
+  parse.catch(() => {})
+}
+
+/** This instance's math's parsed sidecar, or undefined when it has none or it is not parsed yet. */
+const instanceSidecar = computed(() => store.getParsedModuleAnnotations(props.mathRef) ?? undefined)
+
+/** The stored math's variable ids by name, which the draft's new annotations are subjects of. */
+const storedVariableIds = computed(() => variableIdsOf(store.availableMath.get(props.mathRef) ?? ''))
+
+/**
+ * Moves each side-car entry onto the variable its port now reads, where an edit to the math renamed it, as save
+ * renames the side-car.
+ *
+ * @param {Object|null} sidecar - From parseSidecar.
+ * @param {Set<string>} variables - The math's variable names.
+ * @returns {Object|null}
+ */
+function buildRenamedSidecar(sidecar, variables) {
+  if (!sidecar?.variables) return sidecar
+  const renamedTo = new Map(
+    editablePorts.value
+      .filter((port) => isSidecarPort(port) && variables.has(port.variables?.[0]))
+      .map((port) => [port.annotation.subject, port.variables[0]])
+  )
+  if (!renamedTo.size) return sidecar
+  return {
+    ...sidecar,
+    variables: sidecar.variables.map((entry) =>
+      renamedTo.has(entry.subject) && !variables.has(entry.variable) ? { ...entry, variable: renamedTo.get(entry.subject) } : entry
+    ),
+  }
+}
+
+/**
+ * Gives each complete annotation of the math its side-car port, as save would. A change made while nothing was
+ * edited joins the baseline, so it never shows as unsaved on its own.
+ */
+function reconcileEditablePorts() {
+  const hasSidecarText = store.getModuleAnnotations(props.mathRef) !== null
+  if (instanceSidecar.value === undefined && (hasSidecarText || !hasDraftEdits(annotationDraft.value))) return
+  const variables = parameterRows.value.map((row) => row.name)
+  const sidecar = applyAnnotationDraft(
+    draftBaseSidecar(annotationDraft.value, buildRenamedSidecar(instanceSidecar.value, new Set(variables))),
+    annotationDraft.value,
+    props.mathRef,
+    { ids: storedVariableIds.value }
+  )
+  // A port's variables follow a rename only after the rows do, so they count until then.
+  const portVariables = editablePorts.value.filter(isSidecarPort).flatMap((port) => port.variables ?? [])
+  const { ports, added, removed, changed } = reconcileAnnotatedPorts(editablePorts.value, sidecar, {
+    mathRef: props.mathRef,
+    variables: [...variables, ...portVariables],
+  })
+  if (!added.length && !removed.length && !changed.length) return
+  // A changed port keeps the saved self it had; one added since opening has none.
+  for (const { before, after } of changed) {
+    if (!originalByPort.has(toRaw(before))) continue
+    originalByPort.set(toRaw(after), originalByPort.get(toRaw(before)))
+    connectionsByPort.set(toRaw(after), connectionsByPort.get(toRaw(before)))
+  }
+  const wasUnchanged = signEditorState() === savedEditorState.value
+  editablePorts.value = ports
+  rebaselineEditorState(wasUnchanged)
+}
+
+const sidecarPortVariables = () =>
+  editablePorts.value
+    .filter(isSidecarPort)
+    .map((port) => (port.variables ?? []).join(','))
+    .join('\n')
+
+watch([instanceSidecar, annotationDraft, () => parameterRows.value.map((row) => row.name).join('\n'), sidecarPortVariables], () => {
+  if (!loading.value) reconcileEditablePorts()
+})
+
+/** The math's side-car under the editor's variable names, as the Annotations tab edits it. */
+const renamedSidecar = computed(() =>
+  buildRenamedSidecar(instanceSidecar.value ?? null, new Set(parameterRows.value.map((row) => row.name)))
+)
+
+/** Each variable whose side-car port this editor opened with: 'connected' or 'exists'. */
+const annotationPortStatus = computed(
+  () =>
+    new Map(
+      editablePorts.value
+        .filter((port) => isSidecarPort(port) && originalByPort.has(toRaw(port)))
+        .map((port) => [port.variables?.[0], portConnections(port).length ? 'connected' : 'exists'])
+    )
+)
+
+/** How many variables the draft leaves annotated, of those the Annotations tab lists by default. */
+const annotationCounts = computed(() => {
+  let annotated = 0
+  let annotatable = 0
+  const base = draftBaseSidecar(annotationDraft.value, renamedSidecar.value)
+  for (const row of parameterRows.value) {
+    const role = classifyAnnotationRow(row, variableKinds.value)
+    const isAnnotated = !!getDraftEntry(annotationDraft.value, base, row.name)
+    if (isAnnotated) annotated++
+    if (role === 'variable' || (role === 'constant' && isAnnotated)) annotatable++
+  }
+  return { annotated, annotatable }
+})
+
+// ChEBI species other sidecars in the workspace use, offered first in the Annotations tab.
+const workspaceSpecies = ref([])
+
+/** Collects the species every parsed sidecar in the workspace uses. */
+async function findWorkspaceSpecies() {
+  const refs = [...store.moduleAnnotations.keys()]
+  const sidecars = await Promise.all(refs.map((ref) => store.ensureModuleAnnotations(ref).catch(() => null)))
+  const terms = sidecars.flatMap((sidecar) => (sidecar?.variables ?? []).flatMap((entry) => entry.species ?? []))
+  workspaceSpecies.value = [...new Set(terms)].filter((curie) => hasPrefix(curie, 'CHEBI')).sort()
+}
+
+/**
+ * Builds the sidecar a save writes: the math's sidecar moved to the saved math, with the Annotations tab's draft
+ * applied. Its variable subjects are ids, so they follow renamed variables as they are.
+ *
+ * @param {string} mathRef - The math the save writes.
+ * @param {string|null} math - The saved math, with an id on each annotated variable, or null when it is unchanged.
+ * @param {Object} draft - The Annotations tab's draft, under the saved math's names (see renameDraftVariables).
+ * @param {(message: string) => void} [onWarning] - Told of other triples the edit drops (see editSidecar).
+ * @returns {Promise<string>}
+ * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no accession.
+ */
+async function buildAnnotationText(mathRef, math, draft, onWarning) {
+  let text = draft.imported?.text ?? store.getModuleAnnotations(props.mathRef) ?? ''
+  if (text && mathRef !== props.mathRef) text = await renameSidecar(text, props.mathRef, mathRef)
+  const { componentKind, transporter } = getDraftKind(draft, null)
+  const base = draftBaseSidecar(draft, instanceSidecar.value)
+  const hasSavedAccession = (base?.component?.is ?? []).some((curie) => hasPrefix(curie, 'uniprot'))
+  if (componentKind === 'transporter' && !transporter && !hasSavedAccession) {
+    throw new Error('a transporter needs a UniProt accession.')
+  }
+  return editSidecar(text, mathRef, {
+    ...draftEditOptions(draft),
+    cellml: math ?? store.availableMath.get(props.mathRef),
+    onWarning,
+  })
+}
+
+/**
+ * Asks before a save that would drop annotated couplings, as its side-car ports are reconciled.
+ *
+ * @param {Object} save - The `confirm` payload.
+ * @returns {Promise<boolean>} Whether to go on.
+ */
+async function confirmDroppedCouplings(save) {
+  const dropped = await findDroppedCouplings(save)
+  if (!dropped.couplings) return true
+  return confirm({
+    header: 'Remove Couplings?',
+    message: `Removes ${plural(dropped.couplings, 'coupling')} on ${plural(dropped.connections, 'connection')}.`,
+    severity: 'warning',
+    acceptLabel: 'Save',
+    rejectLabel: 'Cancel',
+  })
+}
+
+/**
+ * Asks before an imported sidecar replaces the math's.
+ *
+ * @returns {Promise<boolean>}
+ */
+function confirmAnnotationImport() {
+  return confirm({
+    header: 'Import annotations',
+    message: `Replace this module's annotations with the file's? They apply to every instance of it once saved.`,
+    acceptLabel: 'Import',
+    rejectLabel: 'Cancel',
+  })
+}
+
+/**
+ * Whether the instance has edits Cancel asks before discarding. Plots and sliders apply as they change, so only the
+ * instance's own edits count.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function hasDiscardableEdits() {
+  const isDirty =
+    session.hasUnsavedInvalidEdit() || (await session.checkDirty()) || session.isLayoutDirty() || isDiagramDirty.value
+  return isDirty || hasDraftEdits(annotationDraft.value)
+}
+
+/** Commits any rename and editor change still in flight, so an edit typed just before closing counts. */
+async function flushEdits() {
+  parameterTableRef.value?.flushPendingRenames()
+  await session.flushPendingChanges()
+}
+
+/** Closes the editor on a click outside it, unless that would discard edits. */
+async function closeOnOutsideClick() {
+  if (loading.value) return
+  await flushEdits()
+  // Any edit at all keeps the editor open, the instance's name and ports included.
+  // Discardable edits first: it waits for the math's comparison, which hasUnsavedEdits reads.
+  if ((await hasDiscardableEdits()) || hasUnsavedEdits.value) {
+    notify.info({ message: 'Save or cancel your edits to close the editor.', duration: 2500 })
+    return
+  }
+  emit('update:modelValue', false)
+}
+
+useEditorCloseGuard({
+  isOpen: () => props.modelValue,
+  maskClass: EDITOR_MASK_CLASS,
+  // Escape in the CellDL editor is its own, e.g. to drop a path being drawn.
+  ownsEscape: () => celldlHost.isEngaged.value,
+  onOutsideClick: closeOnOutsideClick,
+  onEscape: handleCancel,
+})
+
+const onDialogVisibleChange = (visible) => {
+  if (visible) {
+    emit('update:modelValue', true)
+  } else {
+    handleCancel()
+  }
+}
+
+async function handleCancel() {
+  await flushEdits()
+  if (await hasDiscardableEdits()) {
+    // Keeping the edits is the default, so a stray Enter or click doesn't lose them.
+    const confirmed = await confirm({
+      header: 'Unsaved Changes',
+      message: 'Are you sure you want to discard changes?',
+      severity: 'warning',
+      acceptLabel: 'Discard & Close',
+      rejectLabel: 'Keep Editing',
+      isRejectDefault: true,
+    })
+    if (!confirmed) return
+  }
+  emit('update:modelValue', false)
+}
+
+// ── Save As ──────────────────────────────────────────────────────────────────
+const {
+  saveAs,
+  resolveSaveAs,
+  newComponentFile,
+  isComponentNameTaken,
+  promptComponentSaveAs,
+  handleMathOverwrite,
+  renamedDiagramComponent,
+  diagramPreviewRef,
+  overwritableDiagram,
+  resolveMathTarget,
+} = useComponentSaveTarget({
+  store,
+  module: {
+    mathRef: instanceMathRef,
+    componentName,
+    componentFile,
+    format: moduleFormat,
+    isDiagramRenamable,
+    typedName: editableComponentName,
+  },
+  instance: { name: editableName, applyToAll, siblings, otherNodesOn },
+  choose,
+})
+
+// ── Module Config ────────────────────────────────────────────────────────────
+const { configPrompt, resolveConfigPrompt, promptModuleConfig } = useModuleConfigPrompt()
+
+/**
+ * Gets the instance's module and the other instances that would follow a change to it: every other instance on the
+ * module, or, for math no module uses yet, those of them moving to that math with this instance.
+ *
+ * @param {{mathRef: string, math: string|null, updateAll: boolean}} save - As resolveModuleConfig takes it.
+ * @returns {{moduleRef: string, module: Object, isNewModule: boolean, followers: Array}|null} Null without a module.
+ */
+function moduleFollowers({ mathRef, math, updateAll }) {
+  const moduleRef = instanceNode.value?.data?.moduleRef
+  const module = moduleRef && store.availableModules.get(moduleRef)
+  if (!module) return null
+  const isNewModule = math !== null && !PROTECTED_MATH_REFS.has(mathRef) && !store.availableCollections.has(mathRef)
+  const others = nodes.value.filter((n) => n.id !== props.id && n.data?.moduleRef === moduleRef)
+  const followers = isNewModule ? others.filter((n) => updateAll && n.data.mathRef === props.mathRef) : others
+  return { moduleRef, module, isNewModule, followers }
+}
+
+/**
+ * Works out what a save does to the instance's module, asking when the ports or variable units, access or types no
+ * longer match it. Values never count. A config the instance made, and alone uses, is updated without asking (see
+ * configOwnership); any other asks to be overwritten or left for a new config, even with no other instance on it. Math
+ * saved for every instance on the module's math takes the module along. Math no module uses gets a module of its own
+ * (see useInstanceSave), which the instances switching from this module share.
+ *
+ * @param {Object|null} found - The module and its followers, from moduleFollowers.
+ * @param {Object} save
+ * @param {string} save.mathRef - The math the instance saves to.
+ * @param {string|null} save.math - The math written, or null.
+ * @param {Array} save.ports
+ * @param {boolean} save.updateAll
+ * @returns {Promise<Object|null|false>} The save's `config`, null when the module needs no change, or false if cancelled.
+ */
+async function resolveModuleConfig(found, { mathRef, math, ports, updateAll }) {
+  if (!found) return null
+  const { moduleRef, module, isNewModule, followers } = found
+  if (isNewModule && !followers.length) return null
+
+  const isFollowing = isNewModule || (updateAll && props.mathRef === module.mathRef)
+  const moduleMathRef = isFollowing ? mathRef : module.mathRef
+  const analysis = isFollowing && math !== null ? analyzeMathXml(math) : store.getMathAnalysis(moduleMathRef)
+  const config = { moduleRef, mathRef, ports, variables: parameterRows.value }
+  if (isModuleConfig(config, { ...module, mathRef: moduleMathRef }, analysis)) {
+    return !isNewModule && moduleMathRef !== module.mathRef ? { action: 'follow' } : null
+  }
+  if (isSoleOwnConfig(module, props.id, followers.length)) return { action: 'update' }
+
+  const choice = await promptModuleConfig(
+    {
+      moduleRef: isNewModule ? store.defaultModuleRef(mathRef) : moduleRef,
+      matchRef: isNewModule ? moduleRef : '',
+      otherCount: followers.length,
+      canUpdate: mathRef === moduleMathRef,
+    },
+    editableName.value
+  )
+  if (!choice) return false
+  // Leaving a module whose instances all switched math, take it along.
+  return choice.action === 'new' && !isNewModule && moduleMathRef !== module.mathRef ? { ...choice, follow: true } : choice
+}
+
+// ── Save Processing ──────────────────────────────────────────────────────────
+/**
+ * Flags the instance name field with a save error and moves focus to it.
+ *
+ * @param {string} message
+ */
+function rejectInstanceName(message) {
+  notify.error({ message })
+  nameError.value = message
+  rejectedName = editableName.value
+  instanceNameRef.value?.focus()
+}
+
+/**
+ * Shows a tab of the right panel, expanding the panel if it was collapsed.
+ *
+ * @param {'parameters'|'ports'|'plot'|'annotations'} tab
+ */
+function showTab(tab) {
+  activeTab.value = tab
+  rightCollapsed.value = false
+}
+
+/** Whether a save is under way, which may wait on a conversion and on the user's answers. */
+const isSaving = ref(false)
+
+// ── Diagram staging ──────────────────────────────────────────────────────────
+const { isConverting, stageDiagram, applyCelldlValues, renameCelldlRows, confirmUnitRescales, rescaleInstanceValues } =
+  useDiagramSave({
+    store,
+    module: { mathRef: instanceMathRef, componentName, format: moduleFormat, isDiagramDirty },
+    values: { rows: parameterRows, pendingValues, savedDefaults, trackedNames, applyToAll, siblingCount },
+    target: {
+      renamedDiagramComponent,
+      newComponentFile,
+      overwritableDiagram,
+      isComponentNameTaken,
+      promptComponentSaveAs,
+      handleMathOverwrite,
+    },
+    diagram: { celldlHost, showIssueInDiagram },
+    editor: { requestId: () => openRequestId, isOpen: () => props.modelValue },
+    dialogs: { alert, confirm },
+  })
+
+/**
+ * Asks once about each CellDL store the saved ports would newly couple to what another instance computes, whether the
+ * connection should drive it (see confirmPortEditDrives). When the save updates the module, the ports spread to its
+ * other instances, whose edges are asked about too.
+ *
+ * @param {Array} ports - The ports to save.
+ * @param {Array} spreadTo - The other instances the module update gives the ports to.
+ * @returns {Promise<Map<string, Array>|null>} Each previewed edge's couplings as they will be, marked where they drive
+ *   a store; null when declined.
+ */
+async function confirmPortDrives(ports, spreadTo) {
+  const config = { ports, variables: parameterRows.value }
+  const edits = new Map([[props.id, config], ...spreadTo.map((node) => [node.id, spreadConfig(node, config)])])
+  return confirmPortEditDrives({ nodes: nodes.value ?? [], edges: edges.value ?? [], edits, libraryStore: store, confirm })
+}
+
+/**
+ * Validates and saves the instance, then closes the editor, or keeps it open on the saved instance.
+ *
+ * @param {{keepOpen?: boolean}|Event} [options] - A button's click event passes as no options.
+ */
+async function handleSave(options) {
+  if (isSaving.value) return
+  isSaving.value = true
+  try {
+    await saveInstance(options)
+  } finally {
+    isSaving.value = false
+  }
+}
+
+/** What a save step returns to stop the save, having told the user why or been cancelled. */
+const STOP = Symbol('stop')
+
+/**
+ * Saves the instance (see handleSave): each step below returns what the later ones need, or STOP.
+ *
+ * @param {{keepOpen?: boolean}|Event} [options]
+ */
+async function saveInstance(options) {
+  const keepOpen = options?.keepOpen === true
+  // Commit any rename and editor change still in flight before reading state.
+  await flushEdits()
+
+  if (validateInstanceName() === STOP) return
+  const finalPorts = validatePorts()
+  if (finalPorts === STOP) return
+  if (validateRowNames() === STOP) return
+  if ((await confirmEditorErrors()) === STOP) return
+
+  const diagram = await stageDiagramMath()
+  if (diagram === STOP) return
+  settleRowValues(diagram)
+
+  const math = await resolveSavedMath(diagram)
+  if (math === STOP) return
+  const annotated = await buildSavedAnnotations(math)
+  if (annotated === STOP) return
+
+  const module = await resolveModuleSave(math, finalPorts, diagram.renames)
+  if (module === STOP) return
+
+  // 5. A port change that couples a CellDL store to what another instance computes asks, once for every instance an
+  // update gives the ports.
+  const spreadTo = module.config?.action === 'update' ? (module.found?.followers ?? []) : []
+  const drivenCouplings = await confirmPortDrives(module.savedPorts, spreadTo)
+  if (!drivenCouplings) return
+
+  // 6. Changed values on a parameter set others share ask whether to update it or make the instance its own.
+  const parameterSet = await resolveParameterSet(math.newMathRef)
+  if (parameterSet === false) return
+
+  trackEvent('editor_action', {
+    category: 'Editor',
+    action: 'save_unified_module',
+    label: editableName.value,
+  })
+
+  const save = buildSave({ diagram, math, annotated, module, drivenCouplings, parameterSet, keepOpen })
+  if (!(await confirmDroppedCouplings(save))) return
+  finishSave(save, { staged: diagram.staged, annotationWarnings: annotated.annotationWarnings, keepOpen })
+}
+
+/**
+ * 1. Checks the instance name, sanitising it, and the component name typed.
+ *
+ * @returns {typeof STOP|undefined}
+ */
+function validateInstanceName() {
+  if (!editableName.value || !editableName.value.trim()) {
+    rejectInstanceName('Instance name cannot be empty.')
+    return STOP
+  }
+
+  const sanitised = sanitiseName(editableName.value)
+
+  if (!sanitised) {
+    rejectInstanceName('Instance name is invalid.')
+    return STOP
+  }
+  editableName.value = sanitised
+
+  const nameExists = props.existingNames.some((n) => n === editableName.value && n !== props.initialName)
+  if (nameExists) {
+    rejectInstanceName('An instance with this name already exists.')
+    return STOP
+  }
+
+  if ((isManaged.value || isDiagramRenamable.value) && !cleanName(editableComponentName.value)) {
+    notify.error({ message: 'Component name is invalid.' })
+    return STOP
+  }
+}
+
+/**
+ * 2. Checks the ports, flagging an incomplete one or one missing its Multiply factor.
+ *
+ * @returns {Array<Object>|typeof STOP} The ports to save: those not left blank.
+ */
+function validatePorts() {
+  const incompletePorts = editablePorts.value.filter(isIncompletePort)
+  if (incompletePorts.length) {
+    flaggedPorts.value = new Set(incompletePorts)
+    notify.error({ message: describeIncompletePorts(incompletePorts) })
+    showTab('ports')
+    return STOP
+  }
+  const finalPorts = editablePorts.value.filter((p) => !isBlankPort(p))
+  const invalidFactor = finalPorts.find(isMissingFactor)
+  if (invalidFactor) {
+    flaggedPorts.value = new Set([invalidFactor])
+    notify.error({ message: `Port "${portDisplayName(invalidFactor)}" has Multiply selected but missing scale factor.` })
+    showTab('ports')
+    return STOP
+  }
+  return finalPorts
+}
+
+/**
+ * 2b. Checks that no two parameter rows share a name. This can only happen via a renamed initialiser colliding with
+ * another row - block it here since a saved duplicate would silently break every name-keyed lookup downstream
+ * (buildVariableDeclarations, the initialiser picker options, port variable selection, ...).
+ *
+ * @returns {typeof STOP|undefined}
+ */
+function validateRowNames() {
+  const nameCounts = new Map()
+  parameterRows.value.forEach((row) => {
+    const cleaned = cleanName(row.name)
+    if (!cleaned) return
+    nameCounts.set(cleaned, (nameCounts.get(cleaned) ?? 0) + 1)
+  })
+  const duplicateName = [...nameCounts.entries()].find(([, count]) => count > 1)?.[0]
+  if (duplicateName) {
+    notify.error({ message: `Two variables are both named "${duplicateName}". Rename one before saving.` })
+    showTab('parameters')
+    return STOP
+  }
+}
+
+/**
+ * Asks before saving the last valid math over an editor with errors.
+ *
+ * @returns {Promise<typeof STOP|undefined>}
+ */
+async function confirmEditorErrors() {
+  const textErrors = getEditorErrors()
+  if (textErrors.length > 0) {
+    const proceed = await confirm({
+      header: editorOptions.value.find((option) => option.value === editorKind.value)?.errorHeader ?? 'Math Has Errors',
+      message:
+        'If you continue, the last valid version of the model will be saved and any edits since then will be lost.',
+      severity: 'warning',
+      acceptLabel: 'Proceed',
+      rejectLabel: 'Cancel',
+    })
+    if (!proceed) return STOP
+  }
+}
+
+/**
+ * Stages an edited diagram (stageDiagram), whose regenerated math replaces the session's once its unit rescales are
+ * confirmed, with this instance's rows renamed and rescaled to follow it.
+ *
+ * @returns {Promise<{staged: Object|null, isRegenerated: boolean, target: Object|null, previousDefaults: Map,
+ *   renames: Map, unitRescales: Array}|typeof STOP>}
+ */
+async function stageDiagramMath() {
+  // An edited diagram gives the math, and values for variables new to the module.
+  const staged = await stageDiagram()
+  if (staged === false) return STOP
+  // A diagram giving new math, not one whose diagram alone changed.
+  const isRegenerated = !!staged?.math
+  // Its math replaces the session's only once the save goes ahead, so a cancelled save keeps the stored math.
+  let target = null
+  // The module's defaults before this save, which its variables keep (keepDefaults).
+  let previousDefaults = isRegenerated && store.getMathSource(props.mathRef) ? new Map(store.getMathDefaults(props.mathRef)) : new Map()
+  let renames = new Map()
+  // Variables whose units the regenerated math changed, whose values every instance that moves to it rescales.
+  let unitRescales = []
+  if (isRegenerated) {
+    // Variables the edit renamed keep this instance's values under their new names.
+    renames = variableRenames(savedElements(), staged.source.elements ?? null)
+    const rescales = await confirmUnitRescales(staged, renames, previousDefaults)
+    if (!rescales) return STOP
+    unitRescales = rescales
+    previousDefaults = rescaleValues(previousDefaults, rescales, renames)
+    // A diagram saved under its module's name overwrites it, as asked while staging. The template's, a renamed one's, or
+    // one saved as a new component, was named as it converted, so is a new module.
+    target = {
+      mathRef: staged.mathRef,
+      math: staged.math,
+      layout: staged.layout,
+    }
+    renameCelldlRows(renames)
+    rescaleInstanceValues(rescales, renames)
+    session.applyGeneratedModel(staged.math, { previousDefaults: renameValues(previousDefaults, renames) })
+  }
+  return { staged, isRegenerated, target, previousDefaults, renames, unitRescales }
+}
+
+/**
+ * Settles the rows' values and units before the math is compared.
+ *
+ * @param {{isRegenerated: boolean}} diagram - stageDiagramMath's.
+ */
+function settleRowValues({ isRegenerated }) {
+  if (isCelldlModule.value) applyCelldlValues({ isStaged: isRegenerated })
+
+  // Values typed into the text belong in the rows, so an edit to values alone leaves the math unchanged.
+  session.separateTypedValues()
+
+  // Give each state and its initialiser the same units. In Advanced Mode the text owns units, so only
+  // blank initialisers are filled (see syncInitialiserUnits).
+  syncInitialiserUnits(parameterRows.value, { overwrite: isManaged.value })
+}
+
+/**
+ * 3. Checks the math's new reference. A diagram's math is saved with its values, the math's defaults, even when
+ * only they changed. Template math keeps no annotations, so they also need a new component.
+ *
+ * @param {{isRegenerated: boolean, renames: Map, target: Object|null}} diagram - stageDiagramMath's.
+ * @returns {Promise<{isAnnotationChanged: boolean, isMathChanged: boolean, draft: Object, idsChanged: boolean,
+ *   newMathRef: string, mathToSave: string|undefined, layoutToSave: Object|null}|typeof STOP>}
+ */
+async function resolveSavedMath({ isRegenerated, renames, target }) {
+  const isAnnotationChanged = hasDraftEdits(annotationDraft.value)
+  const isMathChanged =
+    isRegenerated || (await session.checkDirty()) || (isAnnotationChanged && PROTECTED_MATH_REFS.has(props.mathRef))
+  // The editor drops ids, so the stored math's go back on, following renamed variables. A variable annotated
+  // anew gets one, which its sidecar subject names.
+  const editedMath = target?.math ?? currentModel.value
+  const idRenames = isRegenerated
+    ? renames
+    : isMathChanged
+      ? findVariableRenames({ previousMathRef: props.mathRef, math: editedMath })
+      : new Map()
+  const draft = renameDraftVariables(annotationDraft.value, idRenames, new Set(parameterRows.value.map((row) => row.name)))
+  const { math: savedMath, idsChanged } = await prepareSavedMathInBackground({
+    storedMath: store.availableMath.get(props.mathRef) ?? '',
+    editedMath,
+    isMathChanged,
+    renames: idRenames,
+    idsFor: [...draft.variables].filter(([, entry]) => entry).map(([name]) => name),
+  })
+  if (target && savedMath !== null) target = { ...target, math: savedMath }
+  if (isMathChanged && !target) {
+    target = await resolveMathTarget(savedMath ?? currentModel.value, currentLayout.value)
+    if (!target) return STOP
+  }
+  // Only ids changed: the math is written under its own reference, as the same math (see isNewModuleSave).
+  if (idsChanged) target = { mathRef: props.mathRef, math: savedMath, layout: currentLayout.value }
+  const newMathRef = target?.mathRef ?? props.mathRef
+  const mathToSave = target?.math
+  const layoutToSave = target ? target.layout : currentLayout.value
+  return { isAnnotationChanged, isMathChanged, draft, idsChanged, newMathRef, mathToSave, layoutToSave }
+}
+
+/**
+ * Builds the sidecar the save writes, when the Annotations tab has edits.
+ *
+ * @param {Object} math - resolveSavedMath's.
+ * @returns {Promise<{annotations: {text: string}|undefined, annotationWarnings: Array<string>}|typeof STOP>}
+ */
+async function buildSavedAnnotations({ isAnnotationChanged, isMathChanged, idsChanged, mathToSave, newMathRef, draft }) {
+  let annotations
+  const annotationWarnings = []
+  if (isAnnotationChanged) {
+    try {
+      const math = isMathChanged || idsChanged ? mathToSave : null
+      const onWarning = (warning) => annotationWarnings.push(warning)
+      annotations = { text: await buildAnnotationText(newMathRef, math, draft, onWarning) }
+    } catch (err) {
+      notify.error({ message: `Could not save the annotations: ${err.message}` })
+      showTab('annotations')
+      return STOP
+    }
+  }
+  return { annotations, annotationWarnings }
+}
+
+/**
+ * 4. Checks the ports and variable kinds against the module.
+ *
+ * @param {Object} math - resolveSavedMath's.
+ * @param {Array<Object>} finalPorts - validatePorts'.
+ * @param {Map<string, string>} renames - The variables a diagram edit renamed.
+ * @returns {Promise<{updateAll: boolean, savedPorts: Array, found: Object|null, config: Object|null}|typeof STOP>}
+ */
+async function resolveModuleSave({ newMathRef, isMathChanged, mathToSave }, finalPorts, renames) {
+  const updateAll = applyToAll.value || siblingCount.value === 0
+  const savedPorts = renamePortVariables(finalPorts, renames)
+
+  const moduleSave = { mathRef: newMathRef, math: isMathChanged ? mathToSave : null, updateAll }
+  const found = moduleFollowers(moduleSave)
+  const config = await resolveModuleConfig(found, { ...moduleSave, ports: savedPorts })
+  if (config === false) return STOP
+  return { updateAll, savedPorts, found, config }
+}
+
+/**
+ * Builds the `confirm` payload from the steps' results.
+ *
+ * @returns {Object}
+ */
+function buildSave({ diagram, math, annotated, module, drivenCouplings, parameterSet, keepOpen }) {
+  const { staged, isRegenerated, previousDefaults, renames, unitRescales } = diagram
+  const { isMathChanged, idsChanged, newMathRef, mathToSave, layoutToSave } = math
+  const { annotations } = annotated
+  const { updateAll, savedPorts, config } = module
+  const wasGlobal = new Set(props.variables.filter((row) => row.type === 'global_constant').map((row) => row.name))
+
+  return detachReactivity({
+    id: props.id,
+    name: editableName.value,
+    mathRef: newMathRef,
+    previousMathRef: props.mathRef,
+    math: isMathChanged || idsChanged ? mathToSave : null,
+    // Only ids changed: the math is written, but as the same math (see isNewModuleSave).
+    idsChanged,
+    layout: layoutToSave,
+    isLayoutChanged: !isMathChanged && !idsChanged && session.isLayoutDirty(),
+    source: staged?.source ?? null,
+    isSourceChanged: !!staged,
+    units: staged?.units ?? null,
+    // The module's defaults before the diagram regenerated its math, which its variables keep.
+    previousDefaults: isRegenerated ? [...previousDefaults] : null,
+    // Variables the diagram edit renamed, whose values every instance's rows on the saved math move to the new names.
+    renames: [...renames],
+    // Variables whose units the regenerated math changed, by their new names, whose values those rows rescale.
+    unitRescales,
+    // Only rows that were already global edit the shared value; a row just switched to global joins it as is.
+    globalConstants: parameterRows.value
+      .filter((row) => row.type === 'global_constant')
+      .map(({ name, value, units, data_reference }) => ({
+        name,
+        value,
+        units,
+        data_reference,
+        overwrite: wasGlobal.has(name),
+      })),
+    variables: parameterRows.value,
+    parameterisation: chosenParameterRef.value,
+    // What the save does to a parameter set the instance shares, as asked; null when nothing asked.
+    parameterSet,
+    ports: savedPorts,
+    // Edges' couplings set to drive a CellDL store, which they keep once recomputed from the ports.
+    drivenCouplings: [...drivenCouplings],
+    // The instance's plotted variables, under the names this save gives them.
+    plotVariables: renamedPlotEntries(),
+    ...(annotations ? { annotations } : {}),
+    annotationOverlay: overlayToSave(),
+    updateAll,
+    siblings: updateAll ? siblings.value : [],
+    config,
+    keepOpen,
+  })
+}
+
+/**
+ * Hands the save to the workspace, then closes the editor, or keeps it open to reload on the saved instance.
+ *
+ * @param {Object} save - buildSave's.
+ * @param {{staged: Object|null, annotationWarnings: Array<string>, keepOpen: boolean}} options
+ */
+function finishSave(save, { staged, annotationWarnings, keepOpen }) {
+  emit('confirm', save)
+  if (annotationWarnings.length) {
+    notify.warning({ title: 'Annotations', message: annotationWarnings.join('\n') })
+  }
+
+  // The editor keeps the diagram as saved, so the dialog reloading after Apply doesn't open it again, unless it shows
+  // another document, which the reload then opens.
+  if (staged) {
+    isDiagramSaved.value = true
+    if (staged.isEditorDocument) celldlHost.markSaved(staged.source)
+    else if (isDiagramDirty.value) celldlHost.markClean()
+  }
+  if (keepOpen) reloadAfterSave = true
+  else emit('update:modelValue', false)
+}
+</script>
+
+<style scoped>
+.custom-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.header-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.header-group--secondary {
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: normal;
+}
+
+.header-label {
+  color: var(--p-text-color);
+}
+
+.header-label--secondary {
+  color: var(--p-text-muted-color);
+}
+
+.header-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 0.25rem 0.25rem;
+  background: var(--p-content-border-color);
+}
+
+/* The component name while the CellML text owns it: read-only, with a hint that it's set in the text */
+.header-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--p-text-color);
+  cursor: help;
+}
+
+.header-static .pi {
+  font-size: 0.75rem;
+  color: var(--p-text-muted-color);
+}
+
+.header-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  max-width: 16rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+  font-weight: normal;
+}
+
+.header-file .pi {
+  flex: 0 0 auto;
+  font-size: 0.8125rem;
+}
+
+.header-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.module-editor-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.module-editor-dialog :deep(.p-dialog-header) {
+  overflow: visible;
+}
+
+.module-editor-dialog :deep(.p-dialog-content) {
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  padding-bottom: 16px !important;
+}
+
+.editor-grid {
+  --dlg-fs-label: 0.875rem; /* 14px - field/section labels */
+  --dlg-fs-body: 0.875rem; /* 14px - table cells, inputs */
+  --dlg-fs-small: 0.8125rem; /* 13px - secondary/meta text */
+  --dlg-fs-tiny: 0.75rem; /* 12px - badges, prefixes only */
+
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  max-width: 100%;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.editor-grid.is-dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.editor-grid.is-suppressed {
+  pointer-events: none;
+  opacity: 0.4;
+  filter: blur(2px) saturate(0.7);
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  background: var(--p-content-background);
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 8px;
+  padding: 12px;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editor-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.rename-notice {
+  margin-bottom: 8px;
+}
+
+.rename-notice-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.rename-notice-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* ── Resize handle between the two panes; also hosts the collapse/expand button ── */
+.resizer {
+  position: relative;
+  flex: 0 0 14px;
+  margin: 0 -3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.resizer--collapsed {
+  cursor: pointer;
+}
+
+.resizer-grip {
+  width: 4px;
+  height: 48px;
+  border-radius: 3px;
+  background: var(--p-content-border-color);
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.resizer--collapsed .resizer-grip {
+  opacity: 0.35;
+}
+
+.resizer:hover .resizer-grip,
+.resizer:focus-visible .resizer-grip {
+  background: var(--p-primary-color);
+}
+
+.resizer:focus-visible {
+  outline: none;
+}
+
+.resizer-toggle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 1.5rem;
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--p-content-border-color);
+  border-radius: 999px;
+  background: var(--p-content-background);
+  color: var(--p-text-muted-color);
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  opacity: 0.55;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.resizer:hover .resizer-toggle,
+.resizer:focus-visible .resizer-toggle,
+.resizer--collapsed .resizer-toggle {
+  opacity: 1;
+}
+
+.resizer-toggle:hover {
+  color: var(--p-text-color);
+  background: var(--p-content-hover-background, rgba(0, 0, 0, 0.04));
+}
+
+/* ── Right pane / collapse behaviour ── */
+.right-pane {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 32%;
+  max-width: 72%;
+  transition: min-width 0.15s ease, flex-basis 0.15s ease;
+}
+
+.right-pane--collapsed {
+  flex: 0 0 32px;
+  min-width: 32px;
+  padding: 8px 4px;
+  align-items: center;
+}
+
+.rail-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.rail-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  width: 100%;
+  padding: 3px 0;
+  border-radius: 6px;
+  font-size: var(--dlg-fs-tiny);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--p-text-color);
+  background-color: color-mix(in srgb, var(--chip-color) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--chip-color) 40%, transparent);
+}
+
+.rail-badge .pi {
+  font-size: 0.7rem;
+  color: var(--chip-color);
+}
+
+.collapsed-rail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+}
+
+.collapsed-rail-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: var(--dlg-fs-label);
+  font-weight: 600;
+  color: var(--p-text-muted-color);
+  white-space: nowrap;
+}
+
+/* ── Tabs: make the whole chain fill available height so the scroll ── */
+.right-pane-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Narrow, as at the default split on a laptop screen, the tabs drop their icons to keep all four labels in view */
+.right-pane-tabs {
+  container-type: inline-size;
+}
+
+@container (max-width: 36rem) {
+  .right-pane-tabs :deep(.p-tab) {
+    padding-inline: 0.625rem;
+  }
+
+  .right-pane-tabs .tab-icon {
+    display: none;
+  }
+}
+
+.right-pane-tabs :deep(.p-tablist) {
+  flex-shrink: 0;
+}
+
+.tab-panels-container {
+  flex: 1;
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.right-pane-tabs :deep(.p-tabpanels) {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tab-panel-flex {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.parameters-tab {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The table fills what the set picker leaves. */
+.parameters-tab > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.parameter-set-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0 0.5rem;
+}
+
+.parameter-set-label {
+  font-size: 0.85rem;
+  color: var(--p-text-muted-color);
+}
+
+.parameter-set-select {
+  min-width: 14rem;
+}
+
+.right-pane-tabs :deep(.p-tabpanel) {
+  height: 100%;
+}
+
+/* Matches the right pane's tab bar, so the two panes' headers line up */
+.editor-tabs {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.tab-icon {
+  margin-right: 6px;
+  font-size: var(--dlg-fs-small);
+}
+
+.editor-tab-locked {
+  display: flex;
+}
+
+/* Plot Tab: the workbench fills the pane, with a note above it while edits are unsaved */
+.plot-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Shrinks to an ellipsis, its full text in the title, so it never pushes the toolbar's buttons off. */
+.plot-tab-notice {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--p-text-muted-color);
+}
+
+.plot-tab-send {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.plot-tab-note {
+  flex-shrink: 0;
+}
+
+.plot-tab-save {
+  padding: 0 0 0 4px;
+}
+
+.plot-tab-workbench {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Tints mix with the row's own opaque colour: the frozen delete cell inherits it, and a see-through
+   background would show the cells scrolling underneath. */
+.right-pane :deep(tr.port-row--invalid) {
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 10%, var(--p-datatable-row-background));
+}
+
+.right-pane :deep(tr.p-row-odd.port-row--invalid) {
+  background: color-mix(in srgb, var(--p-red-500, #ef4444) 10%, var(--p-datatable-row-striped-background));
+}
+
+/* Above the inputs in the cells scrolling underneath, which set their own stacking order */
+.right-pane :deep(.p-datatable-frozen-column) {
+  z-index: 2;
+  box-shadow: inset 1px 0 0 var(--p-datatable-body-cell-border-color);
+}
+
+/* Normalise table typography - DataTable renders these cells directly */
+/* in our own template output (not teleported), so :deep() reaches them. */
+.right-pane :deep(.p-datatable) {
+  font-size: var(--dlg-fs-body);
+}
+
+.right-pane :deep(.p-datatable-thead > tr > th) {
+  font-size: var(--dlg-fs-small);
+  font-weight: 600;
+}
+
+.right-pane :deep(.p-select-label),
+.right-pane :deep(.p-inputtext) {
+  font-size: var(--dlg-fs-body);
+}
+
+/* Footer */
+.dialog-footer {
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.apply-all-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.footer-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.editor-pending {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  height: 100%;
+  color: var(--p-text-muted-color);
+}
+
+.loading-overlay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 400px;
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .editor-grid {
+    flex-direction: column;
+  }
+
+  .left-pane {
+    min-width: 0;
+    flex-basis: 45vh !important;
+  }
+
+  .resizer {
+    display: none;
+  }
+
+  .right-pane {
+    flex-basis: 45vh !important;
+    min-width: 0;
+  }
+
+  .right-pane--collapsed {
+    display: none;
+  }
+}
+</style>

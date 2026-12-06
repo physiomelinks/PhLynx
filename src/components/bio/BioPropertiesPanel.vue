@@ -1,6 +1,6 @@
 <template>
   <div class="bio-properties-panel" data-testid="bio-properties-panel">
-    <p v-if="!skinIds.length" class="hint">Select one or more instances to choose how they are shown here.</p>
+    <p v-if="!ids.length" class="hint">Select one or more instances to choose how they are shown here.</p>
 
     <!-- ── The skin a protein, process, compartment or membrane is drawn with ─────────── -->
     <div v-if="skinContext" class="panel-block">
@@ -14,7 +14,7 @@
           :class="{ 'skin-tile--active': commonSkin === null }"
           :aria-pressed="commonSkin === null"
           :data-skin="NO_SKIN"
-          @click="properties.chooseSkin(skinIds, NO_SKIN)"
+          @click="properties.chooseSkin(ids, NO_SKIN)"
         >
           <span class="skin-tile__art"></span>
           <span class="skin-tile__name">None</span>
@@ -28,7 +28,7 @@
           :aria-pressed="commonSkin === skin.id"
           :data-skin="skin.id"
           :title="skin.name"
-          @click="properties.chooseSkin(skinIds, skin.id)"
+          @click="properties.chooseSkin(ids, skin.id)"
         >
           <BioSymbol v-if="skin.renderer === 'symbol'" class="skin-tile__art" :skin="skin.id" />
           <img v-else-if="skin.renderer === 'area'" class="skin-tile__art skin-tile__picture" :src="skinHref(skin.svg)" alt="" />
@@ -56,12 +56,12 @@
           type="button"
           class="tone-swatch"
           :class="{ 'tone-swatch--active': commonTone === tone }"
-          :style="{ background: `var(--p-${tone}-300)` }"
+          :style="{ background: toneColour(tone, 300) }"
           :aria-pressed="commonTone === tone"
           :aria-label="tone"
-          :title="tone[0].toUpperCase() + tone.slice(1)"
+          :title="toneLabel(tone)"
           :data-tone="tone"
-          @click="properties.chooseTone(skinIds, tone)"
+          @click="properties.chooseTone(ids, tone)"
         ></button>
       </div>
     </div>
@@ -75,8 +75,9 @@ import { useVueFlow } from '@vue-flow/core'
 import BioJointSymbol from './BioJointSymbol.vue'
 import BioMembraneLine from './BioMembraneLine.vue'
 import BioSymbol from './BioSymbol.vue'
-import { NO_SKIN, allowsNoSkin, skinsFor } from '../../services/bioView/skinRegistry'
-import { TONES } from '../../services/bioView/pieces/constants'
+import { allowsNoSkin, skinsFor } from '../../services/bioView/skinRegistry'
+import { NO_SKIN } from '../../services/bioView/skinContext'
+import { TONES, toneColour, toneLabel } from '../../services/bioView/pieces/constants'
 import { skinHref } from '../../services/bioView/skins'
 import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
 
@@ -94,6 +95,7 @@ const MIXED = Symbol('mixed')
 
 const { getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
 const selected = computed(() => getSelectedNodes.value.filter((node) => node.type !== GHOST_NODE_TYPE))
+/** The selected nodes a skin is chosen for: the instances, a compartment's, membrane's or tube's being that piece. */
 const ids = computed(() => selected.value.map((node) => node.id))
 
 /** The value every selected node shares, or MIXED. */
@@ -101,16 +103,13 @@ function shared(values) {
   return values.every((value) => value === values[0]) ? values[0] : MIXED
 }
 
-/** The selected nodes a skin is chosen for: the instances, a compartment's, membrane's or tube's being that piece. */
-const skinIds = ids
-
 /** A node's skin: what it is for its skin, and the skin it is drawn with (null for none); null with no skin. */
 const skinOfNode = (id) => {
   if (props.properties.skinOf) return props.properties.skinOf(id)
   const role = props.properties.roles.value.get(id)
   return role?.skinContext ? { context: role.skinContext, skin: role.skin } : null
 }
-const selectedSkins = computed(() => skinIds.value.map(skinOfNode))
+const selectedSkins = computed(() => ids.value.map(skinOfNode))
 
 /**
  * What the whole selection is, for its skin: the target every selected node shares, ranked by all their terms; null
@@ -126,7 +125,7 @@ const noneAllowed = computed(() => !!skinContext.value && allowsNoSkin(skinConte
 const commonSkin = computed(() => shared(selectedSkins.value.map((entry) => entry?.skin ?? null)))
 
 /** The colour each selected node's compartment is drawn in; null for a node with no colour to choose. */
-const selectedTones = computed(() => skinIds.value.map((id) => props.properties.toneOf?.(id) ?? null))
+const selectedTones = computed(() => ids.value.map((id) => props.properties.toneOf?.(id) ?? null))
 /** Whether every selected node has a colour to choose. */
 const hasTones = computed(() => selectedTones.value.length > 0 && selectedTones.value.every(Boolean))
 /** The colour the whole selection shares, or MIXED. */
@@ -166,19 +165,10 @@ const loadHint = computed(
   font-weight: 600;
 }
 
-.context-count {
-  font-weight: normal;
-  color: var(--p-text-muted-color);
-}
-
 .hint {
   margin: 0;
   font-size: 0.75rem;
   color: var(--p-text-muted-color);
-}
-
-.w-full {
-  width: 100%;
 }
 
 .skin-tiles {

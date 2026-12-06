@@ -1,6 +1,6 @@
 import { useVueFlow } from '@vue-flow/core'
 import { useNodeDataHistory } from './useNodeDataHistory'
-import { whole } from '../services/bioView/drop'
+import { clearedOfSite, whole, writeBioView } from '../services/bioView/drop'
 import { PIECES_INSTANCE } from '../services/bioView/pieces/layout'
 import { stampTemplate } from '../services/bioView/pieces/stamp'
 import { isPieceModule } from '../services/bioView/pieces/pairing'
@@ -10,6 +10,7 @@ import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { FLOW_IDS } from '../utils/constants'
 import { sanitiseName } from '../utils/identifiers'
+import { nextTask } from '../utils/layout'
 
 /**
  * Edits made in the physiological view: new bioViews for diagram nodes, and changes to the pieces it is built from.
@@ -42,12 +43,7 @@ export function useBioEdits() {
       keys: ['bioView'],
       library: storeEdit,
       apply: () => {
-        ids.forEach((id) => {
-          const node = main.findNode(id)
-          const { bioView, ...rest } = node.data
-          const next = plan.get(id)
-          main.updateNodeData(id, next === undefined ? rest : { ...rest, bioView: next }, { replace: true })
-        })
+        ids.forEach((id) => writeBioView(main, id, plan.get(id)))
         storeEdit?.apply()
       },
     })
@@ -83,10 +79,7 @@ export function useBioEdits() {
    */
   function unbindPlan(nodes) {
     const plan = new Map()
-    for (const node of nodes) {
-      const { site, order, role, ...rest } = node.data.bioView
-      plan.set(node.id, rest)
-    }
+    for (const node of nodes) plan.set(node.id, clearedOfSite(node.data.bioView))
     return plan
   }
 
@@ -95,10 +88,11 @@ export function useBioEdits() {
    * don't offer now is on none, and the edit leaves it be.
    *
    * @param {ReadonlyArray<Object>} next - Validated pieces.
+   * @param {Array<Object>} [sitesNow] - The sites the pieces offer now, where the caller has them.
    * @returns {Array<Object>}
    */
-  function strandedBy(next) {
-    const offeredNow = new Set(topologyOf(pieces.pieces).sites.map((site) => site.path))
+  function strandedBy(next, sitesNow = topologyOf(pieces.pieces).sites) {
+    const offeredNow = new Set(sitesNow.map((site) => site.path))
     const offered = new Set(topologyOf(next).sites.map((site) => site.path))
     return main.nodes.value.filter((node) => {
       const parsed = parseSiteRef(node.data?.bioView?.site)
@@ -132,8 +126,9 @@ export function useBioEdits() {
    */
   async function editPieces(next, type = 'bio-pieces-edit') {
     if (busy()) return false
-    const stranded = strandedBy(next)
-    const sites = new Map(topologyOf(pieces.pieces).sites.map((site) => [site.path, site]))
+    const sitesNow = topologyOf(pieces.pieces).sites
+    const stranded = strandedBy(next, sitesNow)
+    const sites = new Map(sitesNow.map((site) => [site.path, site]))
     const kept = new Set(next.map((piece) => piece.id))
     const going = stranded.filter((node) => goesWithSite(node, sites, kept)).map((node) => node.id)
     const edit = () =>
@@ -147,7 +142,7 @@ export function useBioEdits() {
     try {
       main.removeNodes(going, true)
       // The handles at the far ends of their edges turn ghost a tick later, which belongs in this step.
-      await new Promise((resolve) => setTimeout(resolve, 0))
+      await nextTask()
       return await edit()
     } finally {
       history.endBatch(type)

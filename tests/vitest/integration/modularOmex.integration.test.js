@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 // The OMEX export, modular as it is, run by libOpenCOR: its SED-ML names the main model, which imports each
 // instance's component from a module file and its units from a units file, and libOpenCOR resolves both.
 import { createNodeLibOpenCOR } from '../helpers/libopencor.js'
@@ -6,7 +5,7 @@ import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
-import { generateOmexArchive } from '../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../src/services/export/omex.js'
 import { buildModularModel } from '../../../src/services/export/modularCellml.js'
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'

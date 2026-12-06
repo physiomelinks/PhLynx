@@ -1,11 +1,12 @@
 import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handles'
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
-import { resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
+import { edgeIdBetween, resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { configuredTypes, getPortVariables, reconcileRows } from '../math/reconcileRows'
-import { isBlank } from '../../utils/variables'
+import { isEmpty } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
+import { listWithMore, plural } from '../../utils/text'
 
 /**
  * Builds an instance's variables from its math analysis, keeping the module's configured values and types
@@ -19,7 +20,7 @@ import { findModule } from '../../utils/namespaces'
 function resolveInstanceVariables(moduleData, mathAnalysis, mathDefaults) {
   // A module's blank value means none was configured, so the math's default should fill it.
   const templateRows = (moduleData.variables ?? []).map((variable) =>
-    isBlank(variable.value) ? { ...variable, value: null } : variable
+    isEmpty(variable.value) ? { ...variable, value: null } : variable
   )
   if (mathAnalysis) {
     return reconcileRows(mathAnalysis, templateRows, {
@@ -64,8 +65,22 @@ export function buildInstance(
 }
 
 /**
+ * Gives the data an instance of a module starts with, before it has a name or handles: what checks against a module's
+ * own configuration and module replacement compare with.
+ *
+ * @param {Object} moduleData
+ * @param {Object|null} [mathAnalysis]
+ * @param {Map<string, string>} [mathDefaults] - From libraryStore.getMathDefaults.
+ * @returns {Object} The node's data.
+ */
+export const instanceDataFor = (moduleData, mathAnalysis = null, mathDefaults = new Map()) =>
+  buildInstance(null, '', null, moduleData, [], null, mathAnalysis, mathDefaults).data
+
+/**
  * Builds an instance node for each instance array row, seeded with its parameter set: the row's `parameterisation`,
  * else its module's default.
+ *
+ * @returns {{pendingInstances: Array, problems: string[]}}
  */
 function buildInstances(
   instanceRefs,
@@ -78,6 +93,7 @@ function buildInstances(
   preferredNamespace
 ) {
   const pendingInstances = []
+  const problems = []
   let nodeId = getNextNodeId(currentNodes.map((n) => n.id))
 
   instanceRefs.forEach((instanceRef, index) => {
@@ -91,20 +107,16 @@ function buildInstances(
       instanceRef.module_subtype,
       preferredNamespace
     )
+    // A row the library has no one module for is left out: the dialog checks every row before an import, but a
+    // namespace cancelled while it loads leaves out the configs it brought.
+    const moduleRef = `${instanceRef.module_type}:${instanceRef.module_subtype}`
     if (ambiguous.length) {
-      console.warn(
-        `Module "${instanceRef.name}" (${instanceRef.module_type}:${instanceRef.module_subtype}) ` +
-          `is defined in several namespaces: ${ambiguous.join(', ')}`
-      )
-    } else if (!module) {
-      console.warn(
-        `No config found for module "${instanceRef.name}" ` +
-          `(module_type: ${instanceRef.module_type}, module_subtype: ${instanceRef.module_subtype})`
-      )
+      problems.push(`${instanceRef.name}: ${moduleRef} is defined in several namespaces (${ambiguous.join(', ')}).`)
+      return
     }
-
-    if (progressCallback && index === instanceRefs.length) {
-      progressCallback(instanceRefs.length, instanceRefs.length, 'Building connections...')
+    if (!module) {
+      problems.push(`${instanceRef.name}: no module ${moduleRef} is loaded.`)
+      return
     }
 
     const nodeType = MAIN_NODE_TYPE
@@ -116,26 +128,38 @@ function buildInstances(
       position = { x: instanceRef.x, y: instanceRef.y }
     }
 
-    const mathAnalysis = module ? getMathAnalysis?.(module.mathRef) ?? null : null
-    const mathDefaults = (module && getMathDefaults?.(module.mathRef)) ?? new Map()
+    const mathAnalysis = getMathAnalysis?.(module.mathRef) ?? null
+    const mathDefaults = getMathDefaults?.(module.mathRef) ?? new Map()
     const instance = buildInstance(nodeId, instanceRef.name, nodeType, module, handles, position, mathAnalysis, mathDefaults)
-    const seedRef = module && seedRefFor(module, instanceRef.parameterisation)
+    const seedRef = seedRefFor(module, instanceRef.parameterisation)
     pendingInstances.push(seedInstance(instance, (seedRef && getParameterSet?.(module.mathRef, seedRef)) || null))
 
     nodeId = getNextNodeId([nodeId])
   })
 
-  return pendingInstances
+  return { pendingInstances, problems }
 }
 
+/**
+ * Builds the edges an instance array's `out_instances` describe, between the instances built for it.
+ *
+ * @param {Array<Object>} instanceRefs - Instance array rows.
+ * @param {Array<Object>} pendingInstances - From buildInstances.
+ * @returns {{pendingEdges: Array, warnings: string[]}} `warnings` says which edges were left out, and why.
+ */
 function buildEdges(instanceRefs, pendingInstances) {
-
   const pendingEdges = []
+  const warnings = []
+  /** Leaves an edge out, saying why on the console and in the warnings. */
+  const skip = (message) => {
+    console.warn(`[buildEdges] ${message}`)
+    warnings.push(message)
+  }
 
   const nodeMap = new Map(pendingInstances.map((n) => [n.data.name, n]))
 
   // Tracks consumed single-connection port label slots across all edges built so far.
-  // Populated via checkAndClaimCouplings; see portCouplings.js for key format.
+  // Populated via checkAndClaimCouplings; see portKey in utils/edges.js for the key format.
   const usedPortKeys = new Set()
 
   // For each target node, track how many times it has been connected to as a
@@ -148,12 +172,12 @@ function buildEdges(instanceRefs, pendingInstances) {
 
     const sourceNode = nodeMap.get(instanceRef.name)
 
-    if (!sourceNode || sourceNode.data.error) return
+    if (!sourceNode) return
 
     const targets = instanceRef.out_instances.split(' ').filter((t) => t.trim())
     targets.forEach((targetName, sourceIndex) => {
       const targetNode = nodeMap.get(targetName)
-      if (!targetNode || targetNode.data.error) return
+      if (!targetNode) return
 
       const sourceHandle = sourceNode.data.handles.find(
         (p) => p.type === SOURCE_HANDLE_TYPE && p.name === targetName
@@ -164,9 +188,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!sourceHandle || !targetHandle) {
-        console.warn(
-          `[buildEdges] Could not find matching handles between "${instanceRef.name}" and "${targetName}" — skipping.`
-        )
+        skip(`${instanceRef.name} → ${targetName}: neither has a handle for the other.`)
         return
       }
 
@@ -184,9 +206,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (couplings.length === 0) {
-        console.warn(
-          `[buildEdges] No compatible port label matches between "${instanceRef.name}" and "${targetName}" — conduit edge skipped.`
-        )
+        skip(`${instanceRef.name} → ${targetName}: no ports with matching labels.`)
         return
       }
 
@@ -200,10 +220,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       )
 
       if (!valid) {
-        console.warn(
-          `[buildEdges] Conduit "${instanceRef.name}" -> "${targetName}" rejected:\n` +
-            conflicts.map((c) => `  • ${c}`).join('\n')
-        )
+        skip(`${instanceRef.name} → ${targetName}: ${conflicts.join(' ')}`)
         return
       }
 
@@ -211,7 +228,7 @@ function buildEdges(instanceRefs, pendingInstances) {
       targetInboundCount.set(targetName, targetIndex + 1)
 
       pendingEdges.push({
-        id: `${sourceNode.id}--${targetNode.id}`,
+        id: edgeIdBetween(sourceNode.id, targetNode.id),
         source: sourceNode.id,
         target: targetNode.id,
         sourceHandle: getHandleId(sourceHandle),
@@ -223,7 +240,24 @@ function buildEdges(instanceRefs, pendingInstances) {
     })
   })
 
-  return pendingEdges
+  return { pendingEdges, warnings }
+}
+
+// Connections listed in a notice before the rest are counted.
+const MAX_LISTED_CONNECTIONS = 5
+
+/**
+ * The notice of the connections an import left out (buildWorkflowGraph's `warnings`).
+ *
+ * @param {string[]} warnings
+ * @returns {{title: string, message: string}|null} Null when none were left out.
+ */
+export function leftOutConnectionsNotice(warnings) {
+  if (!warnings?.length) return null
+  return {
+    title: 'Connections Left Out',
+    message: `${plural(warnings.length, 'connection')} in the file couldn't be made:\n${listWithMore(warnings, MAX_LISTED_CONNECTIONS, { separator: '\n', more: '\n…and ' })}`,
+  }
 }
 
 /**
@@ -238,7 +272,9 @@ function buildEdges(instanceRefs, pendingInstances) {
  * @param {(mathRef: string, ref: string) => Object|null} [getParameterSet] - Gives the set an instance is seeded with.
  * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
  *   preferred where several namespaces define a row's type and subtype (see findModule).
- * @returns {{pendingInstances: Array, pendingEdges: Array}}
+ * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[], warnings: string[]}} `problems` names
+ *   the rows left out because the library has no one module for them; `warnings` the edges left out, and why (see
+ *   leftOutConnectionsNotice).
  */
 export function buildWorkflowGraph(
   instanceRefs,
@@ -250,7 +286,7 @@ export function buildWorkflowGraph(
   getParameterSet = null,
   preferredNamespace = null
 ) {
-  const pendingInstances = buildInstances(
+  const { pendingInstances, problems } = buildInstances(
     instanceRefs,
     availableModules,
     getMathAnalysis,
@@ -260,6 +296,6 @@ export function buildWorkflowGraph(
     getParameterSet,
     preferredNamespace
   )
-  const pendingEdges = buildEdges(instanceRefs, pendingInstances)
-  return { pendingInstances, pendingEdges }
+  const { pendingEdges, warnings } = buildEdges(instanceRefs, pendingInstances)
+  return { pendingInstances, pendingEdges, problems, warnings }
 }

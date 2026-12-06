@@ -15,6 +15,31 @@ export const SOLVERS = {
   RungeKutta4: { label: 'Fourth-order Runge–Kutta', kisaoId: 'KISAO:0000032', className: 'SolverFourthOrderRungeKutta', isFixedStep: true },
 }
 
+/** The solvers as a Select's options. */
+export const SOLVER_OPTIONS = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
+
+/**
+ * Checks whether a solver takes fixed steps; CVODE and unknown solvers don't.
+ *
+ * @param {string} solver - A key of SOLVERS.
+ * @returns {boolean}
+ */
+export const isFixedStep = (solver) => !!SOLVERS[solver]?.isFixedStep
+
+/**
+ * Changes the settings' solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
+ * between the two starts it afresh: a tenth of the point interval, or no limit.
+ *
+ * @param {Object} settings - Simulation settings, changed in place.
+ * @param {string} solver - A key of SOLVERS.
+ */
+export function changeSolver(settings, solver) {
+  if (isFixedStep(solver) !== isFixedStep(settings.solver)) {
+    settings.timeStep = isFixedStep(solver) && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
+  }
+  settings.solver = solver
+}
+
 /**
  * The solver settings exports always used before they could be changed, and still the defaults: CVODE, a
  * relative and absolute tolerance of 1e-7, at most 500 steps between output points, and no limit on a step (0).
@@ -27,8 +52,17 @@ export const MAX_SOLVER_STEPS = 2 ** 31 - 1
 // The KiSAO id of a fixed-step solver's step.
 const FIXED_STEP_KISAO_ID = 'KISAO:0000483'
 
+// The CVODE settings that can be changed, in the order SED-ML has them: each one's KiSAO id, the simulation setting
+// it sets and its name in libOpenCOR.
+const CVODE_SETTINGS = [
+  { kisaoId: 'KISAO:0000209', setting: 'relativeTolerance', name: 'relativeTolerance' },
+  { kisaoId: 'KISAO:0000211', setting: 'absoluteTolerance', name: 'absoluteTolerance' },
+  { kisaoId: 'KISAO:0000415', setting: 'maxSteps', name: 'maximumNumberOfSteps' },
+  { kisaoId: 'KISAO:0000467', setting: 'timeStep', name: 'maximumStep' },
+]
+
 // The KiSAO ids of the CVODE settings that can be changed, with the simulation setting each one sets.
-const CVODE_SETTING_KISAO_IDS = { 'KISAO:0000209': 'relativeTolerance', 'KISAO:0000211': 'absoluteTolerance', 'KISAO:0000415': 'maxSteps', 'KISAO:0000467': 'timeStep' }
+const CVODE_SETTING_KISAO_IDS = Object.fromEntries(CVODE_SETTINGS.map(({ kisaoId, setting }) => [kisaoId, setting]))
 
 // The CVODE settings that can't be changed, as written in SED-ML.
 const FIXED_CVODE_PARAMETERS = [
@@ -69,6 +103,27 @@ export function resolveSolverSettings(settings) {
 }
 
 /**
+ * Finds what stops the settings from describing a time course to run, if anything: numbers throughout, an end after
+ * the start, a positive point interval no longer than the course, and an initial time no later than the start.
+ *
+ * @param {Object} settings - Simulation settings.
+ * @returns {string|null} The problem, or null when there is none.
+ */
+export function findTimeCourseProblem(settings) {
+  const { initialPoint, startingPoint, endingPoint, pointInterval } = settings
+  if (![initialPoint, startingPoint, endingPoint, pointInterval].every(Number.isFinite)) {
+    return 'Every time in the simulation settings needs a value.'
+  }
+  if (endingPoint <= startingPoint) return 'The simulation settings need an end after the start.'
+  if (pointInterval <= 0) return 'The simulation settings need a point interval above 0.'
+  if (pointInterval > endingPoint - startingPoint) {
+    return 'The point interval is longer than the time between the start and the end.'
+  }
+  if (initialPoint > startingPoint) return 'The initial time can’t be after the start.'
+  return null
+}
+
+/**
  * Finds what stops the solver settings from being used, if anything. A setting a settings object lacks
  * takes its default, but one cleared in Simulation Settings (null) needs a value.
  *
@@ -79,18 +134,17 @@ export function findSolverSettingsProblem(settings) {
   const solver = SOLVERS[resolveSolverSettings(settings).solver]
   if (!solver) return `The simulation settings name a solver PhLynx doesn’t know: ${settings.solver}.`
   const value = (name) => (settings?.[name] === undefined ? DEFAULT_SOLVER_SETTINGS[name] : settings[name])
-  const isNumber = (candidate) => typeof candidate === 'number' && Number.isFinite(candidate)
   const timeStep = value('timeStep')
-  if (solver.isFixedStep) return isNumber(timeStep) && timeStep > 0 ? null : `${solver.label} needs a time step above 0.`
+  if (solver.isFixedStep) return Number.isFinite(timeStep) && timeStep > 0 ? null : `${solver.label} needs a time step above 0.`
   const relativeTolerance = value('relativeTolerance')
   const absoluteTolerance = settings?.absoluteTolerance === undefined ? relativeTolerance : settings.absoluteTolerance
   const maxSteps = value('maxSteps')
-  if (!isNumber(relativeTolerance) || relativeTolerance <= 0) return 'CVODE needs a relative tolerance above 0.'
-  if (!isNumber(absoluteTolerance) || absoluteTolerance <= 0) return 'CVODE needs an absolute tolerance above 0.'
+  if (!Number.isFinite(relativeTolerance) || relativeTolerance <= 0) return 'CVODE needs a relative tolerance above 0.'
+  if (!Number.isFinite(absoluteTolerance) || absoluteTolerance <= 0) return 'CVODE needs an absolute tolerance above 0.'
   if (!Number.isInteger(maxSteps) || maxSteps < 1 || maxSteps > MAX_SOLVER_STEPS) {
     return `CVODE needs a maximum number of steps from 1 to ${MAX_SOLVER_STEPS}.`
   }
-  if (!isNumber(timeStep) || timeStep < 0) return 'CVODE needs a maximum step of 0 or more; 0 means no limit.'
+  if (!Number.isFinite(timeStep) || timeStep < 0) return 'CVODE needs a maximum step of 0 or more; 0 means no limit.'
   return null
 }
 
@@ -123,19 +177,16 @@ export function readSolverSettings(kisaoId, parameters) {
  * @returns {{solver: Object, parameters: Array<{kisaoId: string, name: string, value: string}>}}
  */
 export function buildAlgorithm(settings) {
-  const { solver: solverName, timeStep, relativeTolerance, absoluteTolerance, maxSteps } = resolveSolverSettings(settings)
-  const solver = SOLVERS[solverName]
-  if (!solver) throw new Error(`Unknown solver '${solverName}'.`)
+  const resolved = resolveSolverSettings(settings)
+  const solver = SOLVERS[resolved.solver]
+  if (!solver) throw new Error(`Unknown solver '${resolved.solver}'.`)
   if (solver.isFixedStep) {
-    return { solver, parameters: [{ kisaoId: FIXED_STEP_KISAO_ID, name: 'step', value: formatSedNumber(timeStep) }] }
+    return { solver, parameters: [{ kisaoId: FIXED_STEP_KISAO_ID, name: 'step', value: formatSedNumber(resolved.timeStep) }] }
   }
   return {
     solver,
     parameters: [
-      { kisaoId: 'KISAO:0000209', name: 'relativeTolerance', value: formatSedNumber(relativeTolerance) },
-      { kisaoId: 'KISAO:0000211', name: 'absoluteTolerance', value: formatSedNumber(absoluteTolerance) },
-      { kisaoId: 'KISAO:0000415', name: 'maximumNumberOfSteps', value: formatSedNumber(maxSteps) },
-      { kisaoId: 'KISAO:0000467', name: 'maximumStep', value: formatSedNumber(timeStep) },
+      ...CVODE_SETTINGS.map(({ kisaoId, setting, name }) => ({ kisaoId, name, value: formatSedNumber(resolved[setting]) })),
       ...FIXED_CVODE_PARAMETERS,
     ],
   }

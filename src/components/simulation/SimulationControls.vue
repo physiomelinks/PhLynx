@@ -52,7 +52,7 @@
         :nodes="nodes"
         :index="index"
         :scope-node-ids="scopeNodeIds"
-        :series-slots="resultsStore.getSeriesSlots()"
+        :series-slots="resultsStore.shownSeriesSlots"
         @update:plot-config="setPlotConfig"
         @add-here="focusPicker"
       />
@@ -100,7 +100,7 @@ import SweepEditor from './SweepEditor.vue'
 import VariablePathPicker from './VariablePathPicker.vue'
 import { sliderValueKey } from '../../services/simulation/parameterSliders'
 import { addPlotSelection, plotVariable, resolveGroups } from '../../services/simulation/plotSelections'
-import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, describeEntry, indexKeyOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
@@ -219,11 +219,8 @@ function findOwnGlobalRow(entry) {
  * @returns {string|null}
  */
 function describePlottable(entry) {
-  const notes = []
-  if (plottedGroups.value.has(entry.key)) notes.push(`On ${plotNames.value.get(plottedGroups.value.get(entry.key)) ?? 'no plot'}`)
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
+  const isPlotted = plottedGroups.value.has(entry.key)
+  return describeEntry(entry, isPlotted ? [`On ${plotNames.value.get(plottedGroups.value.get(entry.key)) ?? 'no plot'}`] : [])
 }
 
 /**
@@ -278,12 +275,12 @@ function plotEntry(entry) {
  * @param {Object|null} sweep
  */
 function setSweep(sweep) {
-  settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep })
+  resultsStore.setSweep(sweep)
 }
 
 /** Puts the cursor in the search box, for a plot's add button. */
 function focusPicker() {
-  plotPicker.value?.$el?.querySelector('input')?.focus()
+  plotPicker.value?.focus()
 }
 </script>
 
@@ -322,13 +319,10 @@ function focusPicker() {
   text-overflow: ellipsis;
 }
 
+/* Hidden by clip-path, not the shared clip (see main.css). */
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
+  clip: auto;
   clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .controls-view-count {

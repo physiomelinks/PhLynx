@@ -6,7 +6,6 @@
       edge && `bio-region--edge-${edge}`,
       {
         'bio-region--selected': selected,
-        'bio-region--template': data.instance,
         'bio-region--inner': data.form === 'inner',
         'bio-region--lumen': !!lumen,
         'bio-region--lumen-across': lumen && (lumen.edge === 'top' || lumen.edge === 'bottom'),
@@ -14,7 +13,7 @@
         'bio-region--tinting': !!tintOf,
       },
     ]"
-    :style="[clipStyle, lumenStyle, tintStyle]"
+    :style="[{ '--bio-tone': toneColour(tone) }, clipStyle, lumenStyle, tintStyle]"
     :data-tint="tintStyle ? data.tint : undefined"
     data-testid="bio-region"
     :data-site="data.site ?? undefined"
@@ -47,7 +46,8 @@ import BioHandles from './BioHandles.vue'
 import BioPieceName from './BioPieceName.vue'
 import BioPieceResize from './BioPieceResize.vue'
 import { roundedRectPath } from '../../services/bioView/geometry'
-import { tintColour } from '../../services/bioView/speciesLayout'
+import { tintColour } from '../../services/bioView/speciesScales'
+import { DEFAULT_TONE, toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
   /** Its node id, for renaming it. */
@@ -58,9 +58,6 @@ const props = defineProps({
 
 /** Its corners' radius, as its style rounds them, where it has no clip to follow. */
 const REGION_RADIUS = 12
-
-/** The colour of a compartment with none of its own. */
-const DEFAULT_TONE = 'sky'
 
 /** The edge of the membrane the compartment lies against, as the pieces' layout gives it. */
 const edge = computed(() => props.data.edge ?? null)
@@ -148,52 +145,13 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
   width: 100%;
   height: 100%;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--p-sky-200) 40%, transparent);
+  background: color-mix(in srgb, var(--bio-tone) 40%, transparent);
   border: 2px solid transparent;
 }
 
-.bio-region--tone-rose {
-  background: color-mix(in srgb, var(--p-rose-200) 40%, transparent);
-}
-
+/* Teal is mixed a little stronger, to hold its own beside the others. */
 .bio-region--tone-teal {
-  background: color-mix(in srgb, var(--p-teal-200) 45%, transparent);
-}
-
-.bio-region--tone-amber {
-  background: color-mix(in srgb, var(--p-amber-200) 40%, transparent);
-}
-
-.bio-region--tone-violet {
-  background: color-mix(in srgb, var(--p-violet-200) 40%, transparent);
-}
-
-.bio-region--tone-lime {
-  background: color-mix(in srgb, var(--p-lime-200) 40%, transparent);
-}
-
-.bio-region--tone-slate {
-  background: color-mix(in srgb, var(--p-slate-200) 40%, transparent);
-}
-
-/* Its top runs under the cells, so its name goes at the bottom, clear of their corners */
-.bio-region--edge-bottom .bio-region__label {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-}
-
-/* Narrow, down a cell's side, so its name runs down it, on the outer side away from the cell */
-.bio-region--edge-left .bio-region__label,
-.bio-region--edge-right .bio-region__label {
-  writing-mode: vertical-rl;
-  padding: 12px 8px;
-}
-
-.bio-region--edge-right .bio-region__label {
-  position: absolute;
-  top: 0;
-  right: 0;
+  background: color-mix(in srgb, var(--bio-tone) 45%, transparent);
 }
 
 .bio-region--selected {
@@ -201,24 +159,24 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
 }
 
 /*
- * A template's compartment runs under its cells' rounded corners on one side, or on both for the gap between
- * two cells, so its name goes midway across it, where no cell covers it.
+ * A compartment runs under its cells' rounded corners on one side, or on both for the gap between two cells, so its
+ * name goes midway across it, where no cell covers it; down a cell's side, its name runs down it. The leading
+ * .bio-region keeps these over the lumen's label rules.
  */
-.bio-region--template.bio-region--edge-top .bio-region__label,
-.bio-region--template.bio-region--edge-bottom .bio-region__label {
+.bio-region.bio-region--edge-top .bio-region__label,
+.bio-region.bio-region--edge-bottom .bio-region__label {
   position: absolute;
   left: 0;
   top: 50%;
-  bottom: auto;
   transform: translateY(-50%);
 }
 
-.bio-region--template.bio-region--edge-left .bio-region__label,
-.bio-region--template.bio-region--edge-right .bio-region__label {
+.bio-region.bio-region--edge-left .bio-region__label,
+.bio-region.bio-region--edge-right .bio-region__label {
+  writing-mode: vertical-rl;
   position: absolute;
   top: 50%;
   left: 50%;
-  right: auto;
   padding: 0;
   transform: translate(-50%, -50%);
   white-space: nowrap;

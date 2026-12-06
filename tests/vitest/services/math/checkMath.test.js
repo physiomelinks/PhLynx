@@ -1,34 +1,12 @@
-// @vitest-environment happy-dom
-import { createPinia, setActivePinia } from 'pinia'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 
 import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy } from '../../../../src/services/math/checkMath.js'
-import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
-import { getLibCellML } from '../../../../src/utils/cellml.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
+import { UNITS, decay } from '../../fixtures/mathCheck.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
-const UNITS = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="units">
-  <units name="per_second"><unit units="second" exponent="-1"/></units>
-  <units name="ms"><unit units="second" prefix="milli"/></units>
-  <units name="per_ms"><unit units="ms" exponent="-1"/></units>
-</model>`
 const DEFINITIONS = mergeUnitDefinitions([UNITS])
-
-/** dx/dt = k*x, as the library keeps math: no values and no units of its own. */
-const decay = (kUnits) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="PhLynxComponent">
-  <component name="decay">
-    <variable name="t" units="second" interface="public_and_private"/>
-    <variable name="x" units="metre" interface="public_and_private"/>
-    <variable name="k" units="${kUnits}" interface="public_and_private"/>
-    <math xmlns="http://www.w3.org/1998/Math/MathML">
-      <apply><eq/>
-        <apply><diff/><bvar><ci>t</ci></bvar><ci>x</ci></apply>
-        <apply><times/><ci>k</ci><ci>x</ci></apply>
-      </apply>
-    </math>
-  </component>
-</model>`
 
 describe('unitsNeededBy', () => {
   it('takes the library units the math uses and those they build on, but no built-in units', () => {
@@ -95,53 +73,5 @@ describe('checkMath', () => {
     expect(checkMath(libcellml, xml, DEFINITIONS).invalid.map(summariseInvalid)).toEqual([
       "MathML ci element has the child text 'k_typo' which does not correspond with any variable names.",
     ])
-  })
-})
-
-describe('libraryStore.getMathCheck', () => {
-  let store
-  // Asks for the check until it lands, as a node's computed would when the result arrives.
-  const checked = (expected) => vi.waitFor(() => expect(store.getMathCheck('file:decay')).toMatchObject(expected))
-
-  beforeAll(async () => {
-    await ensureLibCellmlReady()
-  }, 120000)
-
-  beforeEach(() => {
-    setActivePinia(createPinia())
-    store = useLibraryStore()
-  })
-
-  it('finds nothing until the background check lands', () => {
-    store.addMath('file:decay', decay('second'))
-    expect(store.getMathCheck('file:decay')).toEqual({ invalid: [], imbalances: [] })
-  })
-
-  it('checks again when the math changes', async () => {
-    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS })
-    store.addMath('file:decay', decay('second'))
-    await checked({ imbalances: [expect.any(String)] })
-
-    store.addMath('file:decay', decay('per_second'))
-    await checked({ invalid: [], imbalances: [] })
-  })
-
-  it('drops a check of math edited while it ran, and checks the new math', async () => {
-    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS })
-    store.addMath('file:decay', decay('per_second'))
-    store.getMathCheck('file:decay') // checking the balanced math
-    store.addMath('file:decay', decay('second'))
-
-    // Without asking again, as a node whose math changed under it wouldn't.
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(store.getMathCheck('file:decay').imbalances).toHaveLength(1)
-  })
-
-  it('checks again when the units change', async () => {
-    store.addMath('file:decay', decay('per_second'))
-    await checked({ invalid: [expect.stringContaining("'per_second'")], imbalances: [] })
-
-    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS.replace('exponent="-1"', 'exponent="1"') })
-    await checked({ invalid: [], imbalances: [expect.any(String)] })
   })
 })

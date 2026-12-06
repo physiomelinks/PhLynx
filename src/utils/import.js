@@ -1,10 +1,12 @@
+import JSZip from 'jszip'
 import Papa from 'papaparse'
 
 import { IMPORT_KEYS, IMPORT_LABELS, RELEVANT_EXTENSIONS, TTL_FILE_TYPES } from './constants'
 import { isCellMLInBackground } from '../services/libcellml/cellmlImport'
 import { csvToParameterFile, parseParametersJson } from './parameters/parse'
 import { readSidecarComponent } from '../services/annotations/sidecarFiles'
-import { findModule } from './namespaces'
+import { findModule, sanitiseNamespace } from './namespaces'
+import { readFileAsArrayBuffer, readFileAsText } from './misc'
 
 /** Columns an instance array CSV must have. */
 const INSTANCE_ARRAY_COLUMNS = ['name', 'module_type', 'module_subtype', 'inp_instances', 'out_instances']
@@ -49,6 +51,23 @@ export function hasRelevantExtension(filename) {
   return RELEVANT_EXTENSIONS.has(extensionOf(filename))
 }
 
+/**
+ * Folders an import leaves out, beside any whose name starts with a dot. `__MACOSX` holds the file metadata macOS
+ * adds when it zips a folder; it is left out of folder imports too, so a zip and its unpacked folder import alike.
+ */
+const IGNORED_NAMES = Object.freeze(['node_modules', '__MACOSX'])
+
+/**
+ * Whether an import leaves a file or folder out: some segment of its path is hidden, its name starting with a dot,
+ * or is one of the ignored names.
+ *
+ * @param {string[]} segments - The path's folder and file names; a walk that skips as it goes passes just the name.
+ * @returns {boolean}
+ */
+export function isIgnoredPath(segments) {
+  return segments.some((segment) => segment.startsWith('.') || IGNORED_NAMES.includes(segment))
+}
+
 export function readEntries(dirReader) {
   return new Promise((resolve, reject) => dirReader.readEntries(resolve, reject))
 }
@@ -59,7 +78,7 @@ export function fileFromEntry(fileEntry) {
 
 export async function collectEntry(entry, path, depth, maxDepth, results) {
   if (!entry || depth > maxDepth) return
-  if (entry.name.startsWith('.') || entry.name === 'node_modules') return
+  if (isIgnoredPath([entry.name])) return
 
   const fullPath = path ? `${path}/${entry.name}` : entry.name
 
@@ -138,78 +157,6 @@ export const checkResourcesAreLoaded = (requestedModules, store, { preferredName
     resourcesAreLoaded: warnings.length === 0,
     missingResources,
   }
-}
-
-/**
- * Groups collection file issues by file AND issue type.
- * This ensures different issues (e.g., 'missing_file' vs 'component_not_in_file')
- * for the same file are reported separately.
- * @param {Array} componentFileIssues - Array of issue objects
- * @returns {Array} Grouped issues with consolidated messages
- */
-export function groupCollectionFileIssues(componentFileIssues) {
-  if (!componentFileIssues || componentFileIssues.length === 0) {
-    return []
-  }
-
-  // key: "file:issueType"
-  const issuesGrouped = new Map()
-  
-  componentFileIssues.forEach(issue => {
-    const file = issue.expectedFile
-    // Create a composite key to separate different issues for the same file
-    const groupKey = `${file}:${issue.issue}`
-    
-    if (!issuesGrouped.has(groupKey)) {
-      issuesGrouped.set(groupKey, {
-        file,
-        issue: issue.issue,
-        configs: [],
-        componentTypes: new Set(),
-        // Generate a unique ID for UI loops
-        uniqueKey: groupKey
-      })
-    }
-    
-    const group = issuesGrouped.get(groupKey)
-    group.configs.push(issue.config)
-    if (issue.componentType) {
-      group.componentTypes.add(issue.componentType)
-    }
-  })
-  
-  // Convert to array and format messages
-  return Array.from(issuesGrouped.values()).map(group => {
-    let message = ''
-    
-    switch (group.issue) {
-      case 'missing_file':
-        message = `Component file "${group.file}" not found.`
-        break
-      case 'stub_file':
-        message = `Component file "${group.file}" needs to be uploaded.`
-        break
-      case 'component_not_in_file':
-        message = `Component file "${group.file}" missing components: ${[...group.componentTypes].join(', ')}.`
-        break
-      case 'no_file_specified':
-        message = `Module config doesn't specify a component file.`
-        break
-      default:
-        message = `Issue with "${group.file}"`
-    }
-    
-    message += ` (needed for: ${group.configs.join(', ')})`
-    
-    return {
-      file: group.file,
-      issue: group.issue,
-      message,
-      configs: group.configs,
-      componentTypes: [...group.componentTypes],
-      uniqueKey: group.uniqueKey
-    }
-  })
 }
 
 const parseInstanceArray = (file, libraryStore = null) => {
@@ -321,27 +268,16 @@ function instanceArrayResult(data, libraryStore) {
  * @param {Object} [libraryStore]
  * @returns {Promise<{ data: Object[], completionStatus: Object|null }>}
  */
-export const parseInstanceArrayJson = (file, libraryStore = null) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result)
-        if (!Array.isArray(parsed)) {
-          throw Object.assign(new Error('Instance array file must be an array of instance records.'), { unrelated: true })
-        }
-        if (parsed.length === 0) throw new Error('Instance array file has no rows.')
-        if (!isModuleArrayShape(parsed)) {
-          throw Object.assign(new Error('Invalid instance array file format. Records need a name.'), { unrelated: true })
-        }
-        resolve(instanceArrayResult(moduleArrayRows(parsed), libraryStore))
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
+const parseInstanceArrayJson = async (file, libraryStore = null) => {
+  const parsed = JSON.parse(await readFileAsText(file))
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error('Instance array file must be an array of instance records.'), { unrelated: true })
+  }
+  if (parsed.length === 0) throw new Error('Instance array file has no rows.')
+  if (!isModuleArrayShape(parsed)) {
+    throw Object.assign(new Error('Invalid instance array file format. Records need a name.'), { unrelated: true })
+  }
+  return instanceArrayResult(moduleArrayRows(parsed), libraryStore)
 }
 
 /**
@@ -353,32 +289,22 @@ export const parseInstanceArrayJson = (file, libraryStore = null) => {
 export const parseInstanceArrayFile = (file, libraryStore = null) =>
   extensionOf(file?.name ?? '') === '.json' ? parseInstanceArrayJson(file, libraryStore) : parseInstanceArray(file, libraryStore)
 
-const parseConfigJson = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const parsed = JSON.parse(e.target.result)
-        if (!Array.isArray(parsed)) {
-          throw Object.assign(new Error('Config file must be an array of configuration objects.'), { unrelated: true })
-        }
-        if (parsed.length === 0) {
-          throw new Error('Config file must be a non-empty array of configuration objects.')
-        }
-        if (isModuleArrayShape(parsed)) {
-          throw Object.assign(new Error('This is an instance array, not a module configuration file.'), { unrelated: true })
-        }
-        const components = parsed.filter((entry) => !isSupermoduleEntry(entry))
-        if (components.length === 0) throw new Error('Config file has no component entries; supermodule entries are not read here.')
-        const schemaError = missingFieldsError('module configuration file', MODULE_CONFIG_KEYS, Object.keys(components[0] ?? {}), 'keys')
-        if (schemaError) throw schemaError
-        resolve(components)
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.readAsText(file)
-  })
+const parseConfigJson = async (file) => {
+  const parsed = JSON.parse(await readFileAsText(file))
+  if (!Array.isArray(parsed)) {
+    throw Object.assign(new Error('Config file must be an array of configuration objects.'), { unrelated: true })
+  }
+  if (parsed.length === 0) {
+    throw new Error('Config file must be a non-empty array of configuration objects.')
+  }
+  if (isModuleArrayShape(parsed)) {
+    throw Object.assign(new Error('This is an instance array, not a module configuration file.'), { unrelated: true })
+  }
+  const components = parsed.filter((entry) => !isSupermoduleEntry(entry))
+  if (components.length === 0) throw new Error('Config file has no component entries; supermodule entries are not read here.')
+  const schemaError = missingFieldsError('module configuration file', MODULE_CONFIG_KEYS, Object.keys(components[0] ?? {}), 'keys')
+  if (schemaError) throw schemaError
+  return components
 }
 
 export const parseParametersFile = (file) => {
@@ -426,7 +352,7 @@ export const parseParameters = async (input, fileName) => {
 }
 
 const parseCellML = async (file) => {
-  const content = await readText(file)
+  const content = await readFileAsText(file)
   if (!(await isCellMLInBackground(content))) {
     // Files without the CellML namespace are some other XML, not broken CellML.
     throw Object.assign(new Error('Invalid CellML file.'), { unrelated: !/cellml\.org\/cellml/.test(content) })
@@ -444,34 +370,18 @@ const CELLDL_METADATA = /<metadata\b[^>]*\bid\s*=\s*["']celldl-rdf-metadata["']/
  * @param {string} content
  * @returns {boolean}
  */
-export function isCelldl(content) {
+function isCelldl(content) {
   return typeof content === 'string' && /<svg\b/.test(content) && CELLDL_METADATA.test(content)
 }
 
-const parseCelldl = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      const content = e.target.result
-      if (!isCelldl(content)) {
-        // An SVG without CellDL's metadata is a drawing, not a broken diagram.
-        reject(Object.assign(new Error('Invalid CellDL file: it has no CellDL metadata.'), { unrelated: !/<svg\b/.test(content) }))
-        return
-      }
-      resolve(content)
-    }
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
+const parseCelldl = async (file) => {
+  const content = await readFileAsText(file)
+  if (!isCelldl(content)) {
+    // An SVG without CellDL's metadata is a drawing, not a broken diagram.
+    throw Object.assign(new Error('Invalid CellDL file: it has no CellDL metadata.'), { unrelated: !/<svg\b/.test(content) })
+  }
+  return content
 }
-
-const readText = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => resolve(e.target.result)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsText(file)
-  })
 
 const acceptOf = (fileTypes) => fileTypes.flatMap((type) => Object.values(type.accept).flat()).join(', ')
 
@@ -482,7 +392,7 @@ const acceptOf = (fileTypes) => fileTypes.flatMap((type) => Object.values(type.a
  * @returns {Promise<{ text: string, mathRef: string }>} mathRef is the component the sidecar annotates.
  */
 const parseSidecarFile = async (file) => {
-  const text = await readText(file)
+  const text = await readFileAsText(file)
   let component
   try {
     component = await readSidecarComponent(text)
@@ -493,24 +403,10 @@ const parseSidecarFile = async (file) => {
   return { text, mathRef: component.mathRef }
 }
 
-const parseOMEX = (file) => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = (e) => {
-      try {
-        const content = e.target.result
-        // Basic validation for OMEX (COMBINE Archive)
-        if (!file.name.endsWith('.omex') && !file.name.endsWith('.zip')) {
-          reject(new Error('Invalid OMEX file.'))
-          return
-        }
-        resolve(content)
-      } catch (err) {
-        reject(err)
-      }
-    }
-    reader.readAsArrayBuffer(file)
-  })
+const parseOMEX = async (file) => {
+  // Basic validation for OMEX (COMBINE Archive)
+  if (!file.name.endsWith('.omex') && !file.name.endsWith('.zip')) throw new Error('Invalid OMEX file.')
+  return readFileAsArrayBuffer(file)
 }
 
 export function createDynamicFields(completionStatus) {
@@ -524,7 +420,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.cellml, .xml',
       parser: parseCellML,
-      helpText: `Required components: ${(completionStatus.missingResources.math)}`,
       processUpload: 'cellml',
     })
   }
@@ -536,7 +431,6 @@ export function createDynamicFields(completionStatus) {
       required: true,
       accept: '.json',
       parser: parseConfigJson,
-      helpText: `Required Configurations: ${(completionStatus.missingResources.modules)}`,
       processUpload: 'config',
     })
   }
@@ -612,17 +506,6 @@ const configs = {
       },
     ],
   },
-  [IMPORT_KEYS.UNITS]: {
-    title: 'Import Units Configuration',
-    fields: [
-      {
-        key: IMPORT_KEYS.UNITS,
-        label: IMPORT_LABELS.UNITS,
-        accept: '.cellml, .xml',
-        parser: parseCellML,
-      },
-    ],
-  },
   [IMPORT_KEYS.TURTLE]: {
     title: 'Import Module Annotations',
     fields: [
@@ -650,4 +533,80 @@ const configs = {
 
 export function getImportConfig(type) {
   return configs[type] || null
+}
+
+const isZip = (name) => name.toLowerCase().endsWith('.zip')
+
+/**
+ * Lists the relevant files inside a zip, with paths relative to the zip's root, so a zipped
+ * module repository resolves its CellML imports as the unzipped folder would. A path's first
+ * folder names the files' namespace; when the zip has no single top folder, the zip's own name does.
+ *
+ * @param {File} zipFile
+ * @returns {Promise<{ file: File, path: string }[]>}
+ */
+async function entriesFromZip(zipFile) {
+  const archive = await JSZip.loadAsync(zipFile)
+  const results = []
+  for (const entry of Object.values(archive.files)) {
+    if (entry.dir) continue
+    const segments = entry.name.split('/')
+    const name = segments.at(-1)
+    if (isIgnoredPath(segments)) continue
+    if (!hasRelevantExtension(name)) continue
+    results.push({ file: new File([await entry.async('blob')], name), path: entry.name })
+  }
+  const tops = new Set(results.map(({ path }) => (path.includes('/') ? path.slice(0, path.indexOf('/')) : null)))
+  if (tops.size === 1 && !tops.has(null)) return results
+  const stem = sanitiseNamespace((zipFile.name ?? 'archive').replace(/\.zip$/i, '')) || 'archive'
+  return results.map(({ file, path }) => ({ file, path: `${stem}/${path}` }))
+}
+
+/**
+ * Reads the files of a drop, walking folders and opening zips.
+ *
+ * @param {DataTransfer} dataTransfer
+ * @param {Object} [options]
+ * @param {number} [options.maxDepth] - Folder levels below a dropped folder to walk; deep enough for
+ *   a module repository with its CellML one level down (`CellML/math/x.cellml`).
+ * @returns {Promise<{ file: File, path: string }[]>}
+ */
+export async function filesFromDataTransfer(dataTransfer, { maxDepth = 4 } = {}) {
+  const items = dataTransfer?.items
+  const results = []
+
+  const supportsEntries = items && items.length > 0 && typeof items[0]?.webkitGetAsEntry === 'function'
+
+  /** Adds a loose file: a zip's contents, or the file itself when it is of a kind imported. */
+  const addFile = async (file) => {
+    if (!file) return
+    if (isZip(file.name)) {
+      results.push(...(await entriesFromZip(file)))
+    } else if (hasRelevantExtension(file.name)) {
+      results.push({ file, path: file.name })
+    }
+  }
+
+  if (supportsEntries) {
+    // Every item is read now, as the drop's items are only readable during the event. An item with no entry, such
+    // as a file a script put in the DataTransfer, is read as a file.
+    const dropped = Array.from(items).map((item) => ({
+      entry: item.webkitGetAsEntry?.() ?? null,
+      file: item.kind === 'file' ? item.getAsFile?.() ?? null : null,
+    }))
+
+    for (const { entry, file } of dropped) {
+      if (!entry) {
+        await addFile(file)
+      } else if (entry.isFile && isZip(entry.name)) {
+        results.push(...(await entriesFromZip(await fileFromEntry(entry))))
+      } else {
+        await collectEntry(entry, '', 0, maxDepth, results)
+      }
+    }
+    return results
+  }
+
+  for (const file of Array.from(dataTransfer?.files || [])) await addFile(file)
+  return results
 }

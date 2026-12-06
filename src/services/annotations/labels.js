@@ -3,40 +3,32 @@
  * ahead of the built-in table later.
  */
 
-import { canonicalCurie } from './iris.js'
+import { GO, OPB, SBO, canonicalCurie } from './iris.js'
 import { SPECIES_LABELS } from './species.js'
 
+// Species' labels are the pinned species table's (SPECIES_LABELS), the default provider's next source.
 export const BUILT_IN_LABELS = new Map([
   // OPB properties (ids TO-VERIFY, see iris.js)
-  ['OPB:00340', 'concentration'],
-  ['OPB:00425', 'amount'],
-  ['OPB:00592', 'molar flow rate'],
-  ['OPB:00593', 'chemical amount density flow rate'],
-  ['OPB:00154', 'fluid volume'],
-  ['OPB:00295', 'spatial area'],
-  ['OPB:00378', 'chemical potential'],
-  ['OPB:00506', 'electrical potential'],
-  ['OPB:00318', 'charge flow rate'],
-  // CHEBI species
-  ['CHEBI:29101', 'Na⁺'],
-  ['CHEBI:29103', 'K⁺'],
-  ['CHEBI:17634', 'D-glucose'],
-  ['CHEBI:15378', 'H⁺'],
-  ['CHEBI:15422', 'ATP'],
-  ['CHEBI:16761', 'ADP'],
-  ['CHEBI:24838', 'Pi'],
-  ['CHEBI:43474', 'HPO₄²⁻'],
+  [OPB.concentration, 'concentration'],
+  [OPB.amount, 'amount'],
+  [OPB.molarFlowRate, 'molar flow rate'],
+  [OPB.amountDensityFlowRate, 'chemical amount density flow rate'],
+  [OPB.fluidVolume, 'fluid volume'],
+  [OPB.spatialArea, 'spatial area'],
+  [OPB.chemicalPotential, 'chemical potential'],
+  [OPB.electricalPotential, 'electrical potential'],
+  [OPB.chargeFlowRate, 'charge flow rate'],
   // GO cellular components, activities and processes
-  ['GO:0005737', 'cytoplasm'],
-  ['GO:0005576', 'extracellular region'],
-  ['GO:0005886', 'plasma membrane'],
-  ['GO:0005412', 'glucose:sodium symporter activity'],
-  ['GO:0055056', 'D-glucose transmembrane transporter activity'],
-  ['GO:0005391', 'P-type sodium:potassium-exchanging transporter activity'],
-  ['GO:0005242', 'inward rectifier potassium channel activity'],
-  ['GO:0006096', 'glycolytic process'],
+  [GO.cytoplasm, 'cytoplasm'],
+  [GO.extracellularRegion, 'extracellular region'],
+  [GO.plasmaMembrane, 'plasma membrane'],
+  [GO.glucoseSodiumSymporter, 'glucose:sodium symporter activity'],
+  [GO.glucoseTransporter, 'D-glucose transmembrane transporter activity'],
+  [GO.sodiumPotassiumAtpase, 'P-type sodium:potassium-exchanging transporter activity'],
+  [GO.inwardRectifierPotassiumChannel, 'inward rectifier potassium channel activity'],
+  [GO.glycolysis, 'glycolytic process'],
   // SBO
-  ['SBO:0000290', 'physical compartment'],
+  [SBO.physicalCompartment, 'physical compartment'],
 ])
 
 /**

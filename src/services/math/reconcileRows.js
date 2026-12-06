@@ -14,16 +14,7 @@
  * port it becomes a boundary condition, else a constant.
  */
 import { ACCESS, NO_ACCESS } from '../../utils/constants'
-import {
-  accessFromInterface,
-  findImplicitVariables,
-  findVoiNames,
-  inferType,
-  isBlank,
-  isEmpty,
-  isNumericLiteral,
-  syncInitialiserUnits,
-} from '../../utils/variables'
+import { accessFromInterface, findImplicitVariables, findVoiNames, inferType, initialiserNameOf, isEmpty, isNumericLiteral, syncInitialiserUnits } from '../../utils/variables'
 
 export const SIMPLE_MODE = 'simple'
 export const ADVANCED_MODE = 'advanced'
@@ -55,7 +46,7 @@ function getRoles(analysis, rows, defaults = new Map()) {
     const row = rowsByName.get(name)
     if (!row) return isNumericLiteral(defaults.get(name)) || isNumericLiteral(initialValues.get(name))
     if (row.type === 'variable') return false
-    return row.type !== 'constant' || !isBlank(row.value ?? defaults.get(name))
+    return row.type !== 'constant' || !isEmpty(row.value ?? defaults.get(name))
   }
   const computed = new Set(rows.filter((row) => row.type === 'variable').map((row) => row.name))
   return { ...roles, implicit: findImplicitVariables(analysis, roles, isSupplied, computed) }
@@ -276,7 +267,7 @@ function resolveStateInitialisers(rows, stateNames) {
     stateRow.type = 'variable'
     if (stateRow.initialiser && rowsByName.has(stateRow.initialiser)) continue
 
-    const defaultName = `${stateName}_init`
+    const defaultName = initialiserNameOf(stateName)
     let initialiserRow = rowsByName.get(defaultName)
     if (!initialiserRow) {
       const seed = String(stateRow.value ?? '').trim()

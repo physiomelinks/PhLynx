@@ -2,10 +2,6 @@ import { Position } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 
 import {
-  FACET_INSET,
-  MIN_CELL,
-  SLOT_PITCH,
-  facetOfPart,
   facetSlots,
   fitCellRect,
   cornerLipids,
@@ -18,13 +14,16 @@ import {
   CHANNEL_CORNER,
   neckPocket,
   notchPath,
-  partOf,
   pitchBetween,
-  proteinLabelWidth,
   proteinPlacement,
   roundedRectPath,
   slotPositions,
+  FOLD,
+  MEMBRANE_BAND_HALF,
+  NECK_MOUTH_HALF,
+  foldPocket,
 } from '../../../../src/services/bioView/geometry.js'
+import { CELL_RADIUS, FACET_INSET, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from '../../../../src/services/bioView/metrics.js'
 
 const cell = { x: 0, y: 0, width: 400, height: 300 }
 
@@ -41,11 +40,6 @@ describe('physiological view geometry', () => {
   it('gives each side of the lateral facet its own row down the cell', () => {
     expect(slotPositions(cell, 'lateral-left', 2).map((s) => s.x)).toEqual([0, 0])
     expect(slotPositions(cell, 'lateral-right', 1)).toEqual([{ x: 400, y: 150 }])
-    expect(partOf('lateral', 'right')).toBe('lateral-right')
-    expect(partOf('lateral')).toBe('lateral-left')
-    expect(partOf('apical')).toBe('apical')
-    expect(facetOfPart('lateral-right')).toEqual({ facet: 'lateral', at: 'right' })
-    expect(facetOfPart('basolateral')).toEqual({ facet: 'basolateral', at: undefined })
   })
 
   it('keeps the slots of a span facing a gap within the gap’s stretch of its side, centred on it', () => {
@@ -178,14 +172,12 @@ describe('a fold', () => {
     processes: [],
   }
 
-  it('comes in near the far end of its side, as deep as it is given, short of the cell’s far side', async () => {
-    const { foldPocket } = await import('../../../../src/services/bioView/geometry.js')
+  it('comes in near the far end of its side, as deep as it is given, short of the cell’s far side', () => {
     expect(foldPocket(rect, shape.facets[1])).toEqual({ edge: 'top', at: 600 - 40 - 24 - 38, half: 38, depth: 300 })
     expect(foldPocket(rect, { fold: 'left', depth: 900 })).toMatchObject({ edge: 'left', at: 500 - 40 - 24 - 38, depth: 560 })
   })
 
-  it('has its proteins down its two walls in turn, each facing into its lumen', async () => {
-    const { proteinPlacement, facetSlots } = await import('../../../../src/services/bioView/geometry.js')
+  it('has its proteins down its two walls in turn, each facing into its lumen', () => {
     const first = proteinPlacement(rect, 'tubule', 0, 3, shape)
     const second = proteinPlacement(rect, 'tubule', 1, 3, shape)
     const third = proteinPlacement(rect, 'tubule', 2, 3, shape)
@@ -196,16 +188,14 @@ describe('a fold', () => {
     expect(facetSlots(rect, 'tubule', 1, shape).at(-1)).toMatchObject({ x: second.x, y: second.y, order: 1, spare: true })
   })
 
-  it('has them down the one wall, from further in, where it is drawn facing an organelle', async () => {
-    const { proteinPlacement } = await import('../../../../src/services/bioView/geometry.js')
+  it('has them down the one wall, from further in, where it is drawn facing an organelle', () => {
     const facing = { facets: [{ ...shape.facets[1], lead: 120, facing: true }], processes: [] }
     const [a, b] = [0, 1].map((order) => proteinPlacement(rect, 'tubule', order, 2, facing))
     expect([a.x, b.x]).toEqual([560, 560])
     expect([a.y, b.y]).toEqual([50 + 120 + 32, 50 + 120 + 32 + 88])
   })
 
-  it('has them down the wall a gap lies along, centred on the gap’s stretch of it, the next slot past them', async () => {
-    const { proteinPlacement, facetSlots } = await import('../../../../src/services/bioView/geometry.js')
+  it('has them down the wall a gap lies along, centred on the gap’s stretch of it, the next slot past them', () => {
     const high = { facets: [{ ...shape.facets[1], window: [200, 260], facing: 'high' }], processes: [] }
     const [a, b] = [0, 1].map((order) => proteinPlacement(rect, 'tubule', order, 2, high))
     expect([a.x, b.x]).toEqual([100 + 498 + 38, 100 + 498 + 38])
@@ -214,8 +204,7 @@ describe('a fold', () => {
     expect(facetSlots(rect, 'tubule', 0, high)).toEqual([{ x: a.x, y: 50 + 230, order: 0, spare: true }])
   })
 
-  it('takes the far end of its side from the side’s own proteins, and makes the cell big enough to hold it', async () => {
-    const { slotPositions, fitCellRect } = await import('../../../../src/services/bioView/geometry.js')
+  it('takes the far end of its side from the side’s own proteins, and makes the cell big enough to hold it', () => {
     const plain = { facets: [shape.facets[0]], processes: [] }
     expect(slotPositions(rect, 'top', 1, shape)[0].x).toBeLessThan(slotPositions(rect, 'top', 1, plain)[0].x)
     const fitted = fitCellRect({ x: 0, y: 0, width: 100, height: 100 }, { tubule: 4 }, shape)
@@ -223,8 +212,7 @@ describe('a fold', () => {
     expect(fitted.width).toBeGreaterThan(fitCellRect({ x: 0, y: 0, width: 100, height: 100 }, {}, plain).width)
   })
 
-  it('is followed by the outline, the strips of the bilayer and its rounded end', async () => {
-    const { foldPocket, leafletPath, leafletSides, leafletFoldEnds } = await import('../../../../src/services/bioView/geometry.js')
+  it('is followed by the outline, the strips of the bilayer and its rounded end', () => {
     const folds = [foldPocket(rect, shape.facets[1])]
     expect(leafletPath(600, 500, 0, folds)).toContain('H 460 V 262 A 38 38 0 0 0 536 262 V 0')
     // Grown outward, the pocket narrows.
@@ -255,8 +243,7 @@ describe('a neck', () => {
     processes: [],
   }
 
-  it('pinches each side in to the channel’s wall with a flat pocket, its mouth clear of the corners', async () => {
-    const { NECK, neckPocket } = await import('../../../../src/services/bioView/geometry.js')
+  it('pinches each side in to the channel’s wall with a flat pocket, its mouth clear of the corners', () => {
     expect(neckPocket(rect, shape.necks[0])).toEqual({
       edge: 'top',
       at: 450,
@@ -269,8 +256,7 @@ describe('a neck', () => {
     expect(neckPocket({ width: 300, height: 600 }, { edge: 'left', at: 0.5 })).toMatchObject({ at: 300, depth: 122 })
   })
 
-  it('keeps the proteins either side of it as far from each body’s end as from a cell’s corners', async () => {
-    const { NECK, NECK_MOUTH_HALF } = await import('../../../../src/services/bioView/geometry.js')
+  it('keeps the proteins either side of it as far from each body’s end as from a cell’s corners', () => {
     expect(NECK_MOUTH_HALF).toBe(NECK.half + FACET_INSET)
     for (const count of [1, 3]) {
       const before = slotPositions(rect, 'os', count, shape)
@@ -283,8 +269,7 @@ describe('a neck', () => {
     expect(slotPositions(rect, 'tip', 2, shape)).toEqual(slotPositions(rect, 'tip', 2, plain))
   })
 
-  it('makes the cell long enough for the pockets and the proteins beside them, and wide enough for the channel', async () => {
-    const { NECK, NECK_MOUTH_HALF, MEMBRANE_BAND_HALF } = await import('../../../../src/services/bioView/geometry.js')
+  it('makes the cell long enough for the pockets and the proteins beside them, and wide enough for the channel', () => {
     const fitted = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, shape)
     const plain = fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, { os: 4 }, { ...shape, necks: undefined })
     expect(fitted.width).toBeGreaterThan(plain.width)
@@ -422,5 +407,85 @@ describe('a neck', () => {
         `L ${high + 3} 132 A 17 17 0 0 0 ${high + 20} 115 L ${high + 20} 60 A 30 30 0 0 1 ${high + 50} 30 ` +
         `L ${high + 50} 10 Z`,
     )
+  })
+})
+
+// A facet given as a stretch of its side, and a fold at a point along it.
+describe('stretches of a side', () => {
+  const rect = { x: 0, y: 0, width: 600, height: 300 }
+  const shape = {
+    facets: [
+      { id: 'left-half', label: 'Left half', edge: 'top', from: 0, to: 0.5 },
+      { id: 'right-half', label: 'Right half', edge: 'top', from: 0.5, to: 1 },
+    ],
+  }
+
+  describe('a span along part of its side', () => {
+    it('has its slots in its own stretch', () => {
+      const [left] = slotPositions(rect, 'left-half', 1, shape)
+      const [right] = slotPositions(rect, 'right-half', 1, shape)
+      expect(left.x).toBeLessThan(300)
+      expect(right.x).toBeGreaterThan(300)
+      expect(left.y).toBe(0)
+    })
+
+    it('needs its whole side long enough for its row to fit its stretch', () => {
+      const narrow = { facets: [{ id: 'tip', label: 'Tip', edge: 'top', from: 0, to: 0.25 }] }
+      const whole = { facets: [{ id: 'tip', label: 'Tip', edge: 'top' }] }
+      const counts = { tip: 4 }
+      expect(fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, counts, narrow).width).toBeGreaterThan(
+        fitCellRect({ x: 0, y: 0, width: 0, height: 0 }, counts, whole).width,
+      )
+    })
+  })
+
+  describe('a span along part of a side with a fold', () => {
+    const cell = { x: 0, y: 0, width: 680, height: 580 }
+    const fold = { id: 't', label: 'T', fold: 'top', at: 0.75 }
+    const folded = (spans) => ({ facets: [...spans, fold] })
+    const mouth = 0.75 * 680 - FOLD.width / 2 - FOLD.clearance
+
+    it('has its slots where its microdomain is, as the dock’s stretch runs along the side', () => {
+      const shape = folded([
+        { id: 'md', label: 'MD', edge: 'top', from: 0, to: 0.3 },
+        { id: 'rest', label: 'Rest', edge: 'top', from: 0.3, to: 1 },
+      ])
+      const slots = slotPositions(cell, 'md', 2, shape)
+      for (const slot of slots) {
+        expect(slot.x).toBeGreaterThan(0)
+        expect(slot.x).toBeLessThan(0.3 * 680)
+      }
+      // The rest runs across the fold's mouth: its slots go in the longer part of it beside the mouth.
+      for (const slot of slotPositions(cell, 'rest', 2, shape)) {
+        expect(slot.x).toBeGreaterThan(0.3 * 680)
+        expect(slot.x).toBeLessThan(mouth)
+      }
+    })
+
+    it('leaves a whole folded side, and a side with no fold, as they were', () => {
+      // One slot, in the middle of the side less the corners and what the fold takes from its far end.
+      const reserve = CELL_RADIUS + FOLD.margin + FOLD.width + FOLD.clearance - FACET_INSET
+      const [whole] = slotPositions(cell, 'top', 1, folded([{ id: 'top', label: 'Top', edge: 'top', from: 0, to: 1 }]))
+      expect(whole.x).toBe((FACET_INSET + 680 - FACET_INSET - reserve) / 2)
+      const [half] = slotPositions(rect, 'left-half', 1, shape)
+      expect(half.x).toBe(FACET_INSET + (600 - 2 * FACET_INSET) / 4)
+    })
+
+    it('needs its side long enough for its row in its own stretch, and the mouth where it runs across it', () => {
+      const counts = { md: 3 }
+      const narrow = fitCellRect(cell, counts, folded([{ id: 'md', label: 'MD', edge: 'top', from: 0, to: 0.2 }]))
+      const wider = fitCellRect(cell, counts, folded([{ id: 'md', label: 'MD', edge: 'top', from: 0, to: 0.4 }]))
+      expect(narrow.width).toBeGreaterThan(wider.width)
+      const across = fitCellRect(cell, counts, folded([{ id: 'md', label: 'MD', edge: 'top', from: 0.6, to: 1 }]))
+      expect(across.width).toBeGreaterThan(wider.width)
+    })
+  })
+
+  describe('a fold at a point along its side', () => {
+    it('dips in there, kept clear of the corners', () => {
+      expect(foldPocket(rect, { fold: 'top', at: 0.5 }).at).toBe(300)
+      expect(foldPocket(rect, { fold: 'top', at: 0 }).at).toBe(CELL_RADIUS + FOLD.margin + FOLD.width / 2)
+      expect(foldPocket(rect, { fold: 'top', at: 1 }).at).toBe(600 - CELL_RADIUS - FOLD.margin - FOLD.width / 2)
+    })
   })
 })

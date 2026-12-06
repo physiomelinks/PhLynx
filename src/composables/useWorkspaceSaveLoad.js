@@ -1,25 +1,22 @@
-import { useGtm } from './useGtm'
+import { useGA4 } from './useGA4'
 import { useClearWorkspace } from './useClearWorkspace'
-import { useDefaultParametersStore } from '../stores/defaultParametersStore'
-import { useCouplingContext } from './useCouplingContext'
-import { useBioPiecesStore } from '../stores/bioPiecesStore'
-import { useSkinLibraryStore } from '../stores/skinLibraryStore'
-import { useNodeThemeStore } from '../stores/nodeThemeStore'
+import { useCouplingContext } from '../services/annotations/couplingContext'
+import { useWorkspaceStores } from './useWorkspaceStores'
 import { useFlowHistoryStore } from '../stores/historyStore'
-import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
-import { useLibraryStore } from '../stores/libraryStore'
-import { useOmexStore } from '../stores/omexStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
-import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
-import { driveEdgesByAnnotations, drivenSummary, withCouplings } from '../services/annotations/edgeCouplings'
+import {
+  applyDriven,
+  driveEdgesByAnnotations,
+  drivenSummary,
+  mayDrive,
+  writeNodePorts,
+} from '../services/annotations/edgeCouplings'
 import { dropStaleAnnotatedPorts } from '../services/annotations/reconcileNodes'
-import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { buildWorkspaceFile } from '../services/workspaceFile'
 import { migrateWorkspaceInBackground } from '../services/workspaceMigrator'
 import { JSON_FILE_TYPES } from '../utils/constants'
 import { notify } from '../utils/notify'
-import { isAnnotatedPort } from '../utils/portIdentity'
-import { ensureExtension, legacyDownload, saveFileHandle, writeFileHandle } from '../utils/save'
+import { ensureExtension, legacyDownload, saveFileHandle, stripExtension, writeFileHandle } from '../utils/save'
 
 /**
  * Saves the workspace to a JSON file and restores it from a loaded one.
@@ -53,19 +50,21 @@ export function useWorkspaceSaveLoad({
   recomputeMissingCouplings,
   fillOwedModules,
 }) {
-  const libraryStore = useLibraryStore()
   const sessionMetadataStore = useSessionMetadataStore()
-  const inspectionModuleStore = useInspectionModuleStore()
-  const simulationSettingsStore = useSimulationSettingsStore()
-  const omexStore = useOmexStore()
-  const defaultParametersStore = useDefaultParametersStore()
-  const bioPiecesStore = useBioPiecesStore()
-  const skinLibraryStore = useSkinLibraryStore()
-  const nodeThemeStore = useNodeThemeStore()
-  const appearanceStore = useWorkspaceAppearanceStore()
-  const { trackEvent } = useGtm()
+  const stores = useWorkspaceStores()
+  const { trackEvent } = useGA4()
   const historyStore = useFlowHistoryStore()
   const { ensureContext } = useCouplingContext()
+  const { clearWorkspace } = useClearWorkspace()
+
+  /**
+   * Records a save, or a failed one, in analytics; both ways of saving record the same event.
+   *
+   * @param {string} label - The file saved to, or the error.
+   */
+  function trackSave(label) {
+    trackEvent('save_action', { category: 'Save', action: 'save_workflow', label, file_type: 'json' })
+  }
 
   /**
    * Saves with the native file picker, or opens the save dialog when the browser has none.
@@ -79,24 +78,14 @@ export function useWorkspaceSaveLoad({
       if (result.handle) {
         const blob = createSaveBlob()
         try {
-          await writeFileHandle(result.handle, blob)
-          sessionMetadataStore.setLastSaveName(result.handle.name)
-          trackEvent('save_action', {
-            category: 'Save',
-            action: 'save_workflow',
-            label: `File: ${result.handle.name}`,
-            file_type: 'json',
-          })
+          if (await writeFileHandle(result.handle, blob)) return 'cancelled'
+          sessionMetadataStore.setLastSaveName(stripExtension(result.handle.name))
+          trackSave(`File: ${result.handle.name}`)
           historyStore.markSaved()
           notify.success({ title: 'Workflow saved!' })
           return 'saved'
         } catch (err) {
-          trackEvent('save_action', {
-            category: 'Save',
-            action: 'save_workflow',
-            label: `Error: ${err.message}`,
-            file_type: 'json',
-          })
+          trackSave(`Error: ${err.message}`)
           notify.error({
             title: 'Error Saving Workflow',
             message: err.message,
@@ -112,18 +101,7 @@ export function useWorkspaceSaveLoad({
 
   /** The workspace, as a save writes it. */
   function buildSaveState() {
-    return buildWorkspaceFile({
-      flow: toObject(),
-      library: libraryStore,
-      simulation: simulationSettingsStore,
-      inspectionModules: inspectionModuleStore,
-      omex: omexStore,
-      parameters: defaultParametersStore,
-      bioPieces: bioPiecesStore,
-      bioSkins: skinLibraryStore,
-      nodeTheme: nodeThemeStore,
-      appearance: appearanceStore,
-    })
+    return buildWorkspaceFile({ flow: toObject(), ...stores.fileSources() })
   }
 
   /**
@@ -135,18 +113,28 @@ export function useWorkspaceSaveLoad({
   }
 
   /**
-   * Collects all state and downloads it as a JSON file.
+   * Collects all state and downloads it as a JSON file. A save, or a failure, is shown and recorded as the native
+   * save does.
    */
   const onSaveConfirm = async (fileName) => {
     const baseName = fileName || sessionMetadataStore.lastSaveName
     const finalName = ensureExtension(baseName, '.json')
-    const blob = createSaveBlob()
+    try {
+      const blob = createSaveBlob()
 
-    legacyDownload(finalName, blob)
+      legacyDownload(finalName, blob)
 
-    sessionMetadataStore.setLastSaveName(fileName)
-    historyStore.markSaved()
-    notify.success({ title: 'Workflow saved!' })
+      sessionMetadataStore.setLastSaveName(stripExtension(finalName))
+      trackSave(`File: ${finalName}`)
+      historyStore.markSaved()
+      notify.success({ title: 'Workflow saved!' })
+    } catch (err) {
+      trackSave(`Error: ${err.message}`)
+      notify.error({
+        title: 'Error Saving Workflow',
+        message: err.message,
+      })
+    }
   }
 
   /**
@@ -155,8 +143,7 @@ export function useWorkspaceSaveLoad({
    * @returns {Promise<string|null>} From drivenSummary; null when nothing switched or the side-cars can't be read.
    */
   async function driveLoadedEdges() {
-    const hasAnnotatedPorts = (node) => (node.data?.ports ?? []).some(isAnnotatedPort)
-    if (!nodes.value.some(hasAnnotatedPorts) && !edges.value.some((edge) => edge.data?.manualCouplings)) return null
+    if (!mayDrive(nodes.value, edges.value)) return null
     let context
     try {
       context = await ensureContext(nodes.value)
@@ -165,13 +152,7 @@ export function useWorkspaceSaveLoad({
       return null
     }
     const result = driveEdgesByAnnotations({ nodes: nodes.value, edges: edges.value, context })
-    for (const node of nodes.value) {
-      if (result.ports.has(node.id)) node.data = { ...node.data, ports: result.ports.get(node.id) }
-    }
-    const changes = new Map(result.changed.map((change) => [change.edgeId, change.after]))
-    for (const edge of edges.value) {
-      if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
-    }
+    applyDriven(result, nodes.value, edges.value)
     return drivenSummary(result.changed)
   }
 
@@ -181,9 +162,7 @@ export function useWorkspaceSaveLoad({
   function dropStalePorts() {
     const { ports, couplings, dropped } = dropStaleAnnotatedPorts(nodes.value, edges.value)
     if (!dropped.length) return
-    for (const node of nodes.value) {
-      if (ports.has(node.id)) node.data = { ...node.data, ports: ports.get(node.id) }
-    }
+    writeNodePorts(nodes.value, ports)
     for (const edge of edges.value) {
       if (couplings.has(edge.id)) edge.data = { ...edge.data, couplings: couplings.get(edge.id) }
     }
@@ -198,8 +177,6 @@ export function useWorkspaceSaveLoad({
    * Restores the application state from a loaded workspace. Errors are rethrown for the caller to report.
    */
   async function applyWorkspaceState(loadedState, { source = 'json' } = {}) {
-    const { clearWorkspace } = useClearWorkspace()
-
     try {
       // Validate the loaded file
       if (!loadedState.flow || !loadedState.store) {
@@ -221,15 +198,7 @@ export function useWorkspaceSaveLoad({
       recomputeMissingCouplings()
 
       // Restore Pinia store state.
-      libraryStore.loadState(migratedState.store)
-      simulationSettingsStore.loadState(migratedState.simulation)
-      inspectionModuleStore.loadState(migratedState.inspectionModules)
-      omexStore.loadState(migratedState.workspace)
-      defaultParametersStore.loadState(migratedState.parameters)
-      const piecesDropped = bioPiecesStore.loadState(migratedState.bioPieces)
-      skinLibraryStore.loadState(migratedState.bioSkins)
-      nodeThemeStore.loadState(migratedState.nodeTheme)
-      appearanceStore.loadState(migratedState.appearance)
+      const { piecesDropped } = stores.load(migratedState)
       // After the templates, which place the nodes.
       const driven = await driveLoadedEdges()
       await fillOwedModules?.()

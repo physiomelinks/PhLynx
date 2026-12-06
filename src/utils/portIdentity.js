@@ -14,6 +14,14 @@
 export const isAnnotatedPort = (port) => typeof port?.annotation?.subject === 'string' && !!port.annotation.subject
 
 /**
+ * Whether a coupling goes through an annotated port at either end.
+ *
+ * @param {{ sourcePort: Object, targetPort: Object }} coupling
+ * @returns {boolean}
+ */
+export const isAnnotatedCoupling = ({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)
+
+/**
  * The ports a node shows and connects through: its annotated ports when it has any, which take over, else all of
  * them. Its manual ports stay in its data, hidden.
  *

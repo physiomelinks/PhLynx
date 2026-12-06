@@ -36,6 +36,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
   /** Its way, as the tube's: right-angle stretches from one compartment's edge to the other's, in this node's frame. */
@@ -56,13 +57,13 @@ const lining = radius - WALL / 2 - 3
 const end = Math.round(radius * 0.38)
 
 const lumenStyle = computed(
-  () => props.tone && { stroke: `color-mix(in srgb, var(--p-${props.tone}-200) 45%, var(--p-content-background))` },
+  () => props.tone && { stroke: `color-mix(in srgb, ${toneColour(props.tone)} 45%, var(--p-content-background))` },
 )
 const capStyle = computed(
-  () => props.tone && { fill: `color-mix(in srgb, var(--p-${props.tone}-200) 45%, var(--p-content-background))` },
+  () => props.tone && { fill: `color-mix(in srgb, ${toneColour(props.tone)} 45%, var(--p-content-background))` },
 )
 const openingStyle = computed(
-  () => props.tone && { fill: `color-mix(in srgb, var(--p-${props.tone}-300) 60%, var(--p-content-background))` },
+  () => props.tone && { fill: `color-mix(in srgb, ${toneColour(props.tone, 300)} 60%, var(--p-content-background))` },
 )
 
 /** A point moved `by` from `from` toward `toward`, at most halfway. */

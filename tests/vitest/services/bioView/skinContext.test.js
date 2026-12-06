@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../src/services/bioView/pieces/topology.js'
 import { contextOfModule, contextOfPiece } from '../../../../src/services/bioView/skinContext.js'
-import { CARDIOMYOCYTE, CHEMICAL_SYNAPSE, ROD, TWO_CELL_EPITHELIUM } from '../../fixtures/pieces.js'
+import { template } from '../../helpers/pieces.js'
+
+const CARDIOMYOCYTE = template('cardiomyocyte')
+const ROD = template('rod-photoreceptor')
+const CHEMICAL_SYNAPSE = template('chemical-synapse')
+const TWO_CELL_EPITHELIUM = template('two-cell-epithelium')
 
 /** Each piece's target, by id; fails the test on any error. */
 function targets(raw) {
@@ -29,7 +34,7 @@ describe('what a piece is, for its skin', () => {
   it('gives a cell its cytosol and plasma membrane, an organelle its own, and a cleft within it a subcompartment', () => {
     expect(targets(CARDIOMYOCYTE)).toEqual({
       myocyte: 'cytosol',
-      'myocyte-membrane': 'plasmaMembrane',
+      'sarcolemma': 'plasmaMembrane',
       't-tubule': null,
       myofilaments: null,
       mitochondria: null,
@@ -50,7 +55,7 @@ describe('what a piece is, for its skin', () => {
     })
     expect(targets(ROD)).toMatchObject({
       'inner-segment': 'subcompartment',
-      'rod-membrane': 'plasmaMembrane',
+      'plasma-membrane': 'plasmaMembrane',
       cilium: 'bridge',
       extracellular: 'extracellular',
     })

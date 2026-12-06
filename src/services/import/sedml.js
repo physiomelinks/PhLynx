@@ -1,4 +1,6 @@
 import { readSolverSettings } from '../simulation/sedParameters'
+import { SEDML_L1V3_NS, SEDML_NS } from '../../utils/constants'
+import { tryParseXml } from '../../utils/xmlDom'
 
 /**
  * Reads the solver settings of a time course's algorithm.
@@ -18,7 +20,7 @@ function readAlgorithm(timeCourse) {
   return readSolverSettings(algorithm.getAttribute('kisaoID'), parameters)
 }
 
-export function extractSimData(sedmlData, filename, options = {}) {
+export function extractSimDataFromSedml(sedmlData) {
   let simData = {
     startingPoint: null,
     endingPoint: null,
@@ -27,15 +29,13 @@ export function extractSimData(sedmlData, filename, options = {}) {
   }
 
   if (sedmlData) {
-    const parser = new DOMParser()
-    const doc = parser.parseFromString(sedmlData, 'application/xml')
-    const parseError = doc.querySelector('parsererror')
-    if (parseError) {
-      throw new Error(`Failed to parse SED-ML XML: ${parseError.textContent}`)
+    const { doc, error } = tryParseXml(sedmlData)
+    if (error !== null) {
+      throw new Error(`Failed to parse SED-ML XML: ${error}`)
     }
 
     const sedmlElement = doc.documentElement
-    if (sedmlElement?.localName !== 'sedML' || !(sedmlElement?.namespaceURI === 'http://sed-ml.org/sed-ml/level1/version4' || sedmlElement?.namespaceURI === 'http://sed-ml.org/sed-ml/level1/version3')) {
+    if (sedmlElement?.localName !== 'sedML' || !(sedmlElement?.namespaceURI === SEDML_NS || sedmlElement?.namespaceURI === SEDML_L1V3_NS)) {
       throw new Error(`Invalid SED-ML file: root element is not <sedML> in the expected namespace ( found namespace: ${sedmlElement?.namespaceURI})`)
     }
 

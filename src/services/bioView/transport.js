@@ -13,16 +13,6 @@ import { isMolarFlow } from '../annotations/iris.js'
 import { sideOf } from './sides.js'
 
 /**
- * Gives a species' name, as the annotation chips show it.
- *
- * @param {string} species - A species CURIE or IRI.
- * @returns {string} Its label, else its CURIE.
- */
-export function speciesLabel(species) {
-  return displayLabel(species)
-}
-
-/**
  * Finds the species a protein carries across its membrane: those with a molar flow both inside the cell
  * and outside it.
  *
@@ -36,7 +26,7 @@ export function transportedSpecies(sidecar) {
     if (!isMolarFlow(property) || species?.length !== 1) continue
     const side = sideOf(location)
     if (side !== 'inside' && side !== 'outside') continue
-    const entry = flows.get(species[0]) ?? { species: species[0], label: speciesLabel(species[0]) }
+    const entry = flows.get(species[0]) ?? { species: species[0], label: displayLabel(species[0]) }
     entry[side] ??= variable
     flows.set(species[0], entry)
   }

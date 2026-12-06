@@ -17,6 +17,11 @@ import {
   TIME_UNITS,
 } from '../../utils/constants'
 import { isNumericLiteral } from '../../utils/variables'
+import { tryParseXml } from '../../utils/xmlDom'
+import { mathRefOf } from '../../utils/namespaces'
+import { unionFind } from '../../utils/unionFind'
+import { edgeIdBetween } from '../../utils/edges'
+import { cyrb53 } from '../../utils/misc'
 
 /**
  * Lists the variables a component's math computes: each equation's left-hand side, or the variable
@@ -99,23 +104,15 @@ function buildVariableRow(name, units, sharedValue) {
  * @returns {Map<string, Map<string, string>>} Each constant's value, by component.
  */
 function findSharedConstants(mappings, ownedVars, constantValues) {
-  const parent = new Map()
-  const root = (key) => {
-    while (parent.get(key) !== key) key = parent.get(key)
-    return key
-  }
-  const add = (comp, name) => {
-    const key = JSON.stringify([comp, name])
-    if (!parent.has(key)) parent.set(key, key)
-    return key
-  }
-  for (const { comp1, var1, comp2, var2 } of mappings) parent.set(root(add(comp1, var1)), root(add(comp2, var2)))
+  const sets = unionFind()
+  const keyOf = (comp, name) => JSON.stringify([comp, name])
+  for (const { comp1, var1, comp2, var2 } of mappings) sets.union(keyOf(comp1, var1), keyOf(comp2, var2))
 
   const owners = new Map()
-  for (const key of parent.keys()) {
+  for (const key of [...sets.keys()]) {
     const [comp, name] = JSON.parse(key)
     if (!ownedVars.get(comp)?.has(name)) continue
-    const set = root(key)
+    const set = sets.find(key)
     owners.set(set, [...(owners.get(set) ?? []), { comp, name }])
   }
 
@@ -129,18 +126,17 @@ function findSharedConstants(mappings, ownedVars, constantValues) {
   return shared
 }
 
-export function parseCellMLConnections(cellmlContent, componentFile) {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(cellmlContent, 'application/xml')
-  const parseError = doc.querySelector('parsererror')
-  if (parseError) {
-    throw new Error(`Failed to parse CellML XML: ${parseError.textContent}`)
-  }
+/** The key of an unordered pair of components. */
+const pairKeyOf = (comp1, comp2) => [comp1, comp2].sort().join('|||')
 
-  const randomStr = Math.random().toString(36).slice(2, 11)
-  const cellmlModuleSubtype = `cellml_import_${randomStr}`
-
-  // --- 1. Detect time variable names from the environment component ---
+/**
+ * Finds what an import leaves out: the environment component and the time variables it holds, and the parameter
+ * components a PhLynx export adds.
+ *
+ * @param {Document} doc
+ * @returns {{excludedComponents: Set<string>, excludedVarNames: Set<string>, parameterComponents: string[]}}
+ */
+function readEnvironment(doc) {
   // A PhLynx export marks the environment it adds by id, which leaves a module called environment a module.
   const components = Array.from(doc.querySelectorAll('component'))
   const phlynxEnvironment = components.find((comp) => comp.getAttribute('id') === PHLYNX_ENVIRONMENT_COMPONENT_ID)
@@ -163,12 +159,21 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
       excludedVarNames.add(varName)
     }
   }
+  return { excludedComponents, excludedVarNames, parameterComponents }
+}
 
-  // --- 2. Build component info, owned-variable sets and constant candidates ---
-  const componentVariableInfo = new Map()
-  const componentOwnedVars = new Map()
+/**
+ * Reads each component's variables, the variables it owns and its constant candidates.
+ *
+ * @param {Document} doc
+ * @returns {{variableInfo: Map<string, Map<string, {units: string}>>, ownedVars: Map<string, Set<string>>,
+ *   constantValues: Map<string, Map<string, string>>}} Each by component.
+ */
+function readComponents(doc) {
+  const variableInfo = new Map()
+  const ownedVars = new Map()
   // Numeric initial values nothing computes, by component: constants if they turn out to be shared.
-  const componentConstantValues = new Map()
+  const constantValues = new Map()
 
   for (const comp of doc.querySelectorAll('component')) {
     const compName = comp.getAttribute('name')
@@ -176,7 +181,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
 
     const computed = getComputedVariables(comp)
     const varMap = new Map()
-    const constantValues = new Map()
+    const constants = new Map()
     for (const variable of comp.querySelectorAll('variable')) {
       const varName = variable.getAttribute('name')
       if (!varName) continue
@@ -184,14 +189,26 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
         units: variable.getAttribute('units') ?? 'dimensionless',
       })
       const initialValue = variable.getAttribute('initial_value')?.trim()
-      if (isNumericLiteral(initialValue) && !computed.has(varName)) constantValues.set(varName, initialValue)
+      if (isNumericLiteral(initialValue) && !computed.has(varName)) constants.set(varName, initialValue)
     }
-    componentVariableInfo.set(compName, varMap)
-    componentOwnedVars.set(compName, getOwnedVariables(comp, computed))
-    componentConstantValues.set(compName, constantValues)
+    variableInfo.set(compName, varMap)
+    ownedVars.set(compName, getOwnedVariables(comp, computed))
+    constantValues.set(compName, constants)
   }
+  return { variableInfo, ownedVars, constantValues }
+}
 
-  // --- 3. Parse all <connection> blocks ---
+/**
+ * Reads the `<connection>` blocks between components that aren't left out, with the variable mappings that aren't.
+ *
+ * @param {Document} doc
+ * @param {Set<string>} excludedComponents
+ * @param {Set<string>} excludedVarNames
+ * @returns {{pairInfoMap: Map<string, {comp1: string, comp2: string, mappings: Array<{var1: string, var2: string}>}>,
+ *   edgeSet: Map<string, {source: string, target: string}>, allMappings: Array<Object>}} The first connection of each
+ *   pair, by pair key, and every mapping.
+ */
+function readConnections(doc, excludedComponents, excludedVarNames) {
   const pairInfoMap = new Map()
   const edgeSet = new Map()
   const allMappings = []
@@ -210,7 +227,7 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     if (!comp1 || !comp2) continue
     if (excludedComponents.has(comp1) || excludedComponents.has(comp2)) continue
 
-    const pairKey = [comp1, comp2].sort().join('|||')
+    const pairKey = pairKeyOf(comp1, comp2)
 
     const validMappings = []
     for (const mapVar of connection.querySelectorAll('map_variables')) {
@@ -225,102 +242,108 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     allMappings.push(...validMappings.map(({ var1, var2 }) => ({ comp1, var1, comp2, var2 })))
 
     if (!pairInfoMap.has(pairKey)) {
-      let chosen = validMappings.find(({ var1, var2 }) => {
-        const o1 = componentOwnedVars.get(comp1)?.has(var1)
-        const o2 = componentOwnedVars.get(comp2)?.has(var2)
-        return (o1 && !o2) || (o2 && !o1)
-      }) ?? validMappings[0]
-
-      const { var1, var2 } = chosen
-      const owned1 = componentOwnedVars.get(comp1)?.has(var1)
-      const owned2 = componentOwnedVars.get(comp2)?.has(var2)
-
-      let canonicalLabel, ownerComp
-      if (owned1 && !owned2) {
-        canonicalLabel = var1
-        ownerComp = comp1
-      } else if (owned2 && !owned1) {
-        canonicalLabel = var2
-        ownerComp = comp2
-      } else {
-        canonicalLabel = [var1, var2].sort()[0]
-        ownerComp = canonicalLabel === var1 ? comp1 : comp2
-      }
-
-      pairInfoMap.set(pairKey, { canonicalLabel, ownerComp, comp1, comp2, mappings: validMappings })
+      pairInfoMap.set(pairKey, { comp1, comp2, mappings: validMappings })
       edgeSet.set(pairKey, { source: comp1, target: comp2 })
     }
   }
+  return { pairInfoMap, edgeSet, allMappings }
+}
 
-  const sharedConstants = findSharedConstants(allMappings, componentOwnedVars, componentConstantValues)
+/**
+ * Chooses which side of a variable mapping names the port: the side that owns its variable, or, when both or
+ * neither do, the variable whose name sorts first.
+ *
+ * @param {string} comp1
+ * @param {string} var1
+ * @param {string} comp2
+ * @param {string} var2
+ * @param {Map<string, Set<string>>} ownedVars - By component.
+ * @returns {{label: string, owner: string}} The variable and component naming the port.
+ */
+function canonicalOwner(comp1, var1, comp2, var2, ownedVars) {
+  const owned1 = ownedVars.get(comp1)?.has(var1)
+  const owned2 = ownedVars.get(comp2)?.has(var2)
+  if (owned1 && !owned2) return { label: var1, owner: comp1 }
+  if (owned2 && !owned1) return { label: var2, owner: comp2 }
+  const label = [var1, var2].sort()[0]
+  return { label, owner: label === var1 ? comp1 : comp2 }
+}
 
-  // --- 4. Build Component Roster ---
-  const validComponentNames = [...componentVariableInfo.keys()].filter(
+/**
+ * Builds a component's ports: a general port for each variable mapping it takes part in, named for the side that
+ * owns the variable, once each.
+ *
+ * @param {string} compName
+ * @param {Map<string, {source: string, target: string}>} edgeSet
+ * @param {Map<string, Object>} pairInfoMap
+ * @param {Map<string, Set<string>>} ownedVars
+ * @returns {Array<Object>}
+ */
+function buildPorts(compName, edgeSet, pairInfoMap, ownedVars) {
+  return [...edgeSet.values()]
+    .filter(({ source, target }) => source === compName || target === compName)
+    .reduce((acc, { source, target }) => {
+      const info = pairInfoMap.get(pairKeyOf(source, target))
+      if (!info) return acc
+
+      for (const { var1, var2 } of info.mappings) {
+        const { label, owner } = canonicalOwner(info.comp1, var1, info.comp2, var2, ownedVars)
+        const portLabel = `${label}__${owner}`
+        const localVar = info.comp1 === compName ? var1 : var2
+
+        // Checking against 'label' as defined in normalisePorts
+        if (!acc.some((p) => p.label === portLabel)) {
+          acc.push({
+            portType: 'general_ports',
+            label: portLabel,
+            multiportType: 'True',
+            variables: [localVar],
+          })
+        }
+      }
+      return acc
+    }, [])
+}
+
+export function parseCellMLConnections(cellmlContent, componentFile) {
+  const { doc, error } = tryParseXml(cellmlContent)
+  if (error !== null) {
+    throw new Error(`Failed to parse CellML XML: ${error}`)
+  }
+
+  // Named from the file's name and content, so importing the same file again gives the same subtype (and reuses its
+  // modules), while another file, even of the same name, gets its own.
+  const cellmlModuleSubtype = `cellml_import_${cyrb53(`${componentFile}\n${cellmlContent}`).toString(36)}`
+
+  const { excludedComponents, excludedVarNames, parameterComponents } = readEnvironment(doc)
+  const { variableInfo, ownedVars, constantValues } = readComponents(doc)
+  const { pairInfoMap, edgeSet, allMappings } = readConnections(doc, excludedComponents, excludedVarNames)
+  const sharedConstants = findSharedConstants(allMappings, ownedVars, constantValues)
+
+  // The components an import keeps: those that aren't left out and connect to another.
+  const validComponentNames = [...variableInfo.keys()].filter(
     (name) =>
       !excludedComponents.has(name) &&
       [...edgeSet.values()].some(({ source, target }) => source === name || target === name)
   )
 
-  // --- 5. Generate Nodes & Modules ---
   const nodes = []
   const modules = []
-
   for (const compName of validComponentNames) {
-    // A. Parse Normalized Ports
-    const ports = [...edgeSet.values()]
-      .filter(({ source, target }) => source === compName || target === compName)
-      .reduce((acc, { source, target }) => {
-        const pairKey = [source, target].sort().join('|||')
-        const info = pairInfoMap.get(pairKey)
-        if (!info) return acc
-
-        for (const { var1, var2 } of info.mappings) {
-          const owned1 = componentOwnedVars.get(info.comp1)?.has(var1)
-          const owned2 = componentOwnedVars.get(info.comp2)?.has(var2)
-
-          let canonicalLabel, ownerComp
-          if (owned1 && !owned2) {
-            canonicalLabel = var1
-            ownerComp = info.comp1
-          } else if (owned2 && !owned1) {
-            canonicalLabel = var2
-            ownerComp = info.comp2
-          } else {
-            canonicalLabel = [var1, var2].sort()[0]
-            ownerComp = canonicalLabel === var1 ? info.comp1 : info.comp2
-          }
-
-          const portLabel = `${canonicalLabel}__${ownerComp}`
-          const localVar = info.comp1 === compName ? var1 : var2
-
-          // Checking against 'label' as defined in normalisePorts
-          if (!acc.some((p) => p.label === portLabel)) {
-            acc.push({
-              portType: 'general_ports',
-              label: portLabel,
-              multiportType: 'True', 
-              variables: [localVar],
-            })
-          }
-        }
-        return acc
-      }, [])
-
-    // B. Parse Normalized Variables
+    const ports = buildPorts(compName, edgeSet, pairInfoMap, ownedVars)
     const constants = sharedConstants.get(compName)
     const variables = []
-    for (const [varName, { units }] of componentVariableInfo.get(compName)) {
+    for (const [varName, { units }] of variableInfo.get(compName)) {
       variables.push(buildVariableRow(varName, units, constants?.get(varName) ?? null))
     }
-    
-    const moduleRef = `${compName}:${cellmlModuleSubtype}`
-    const mathRef = `${componentFile}:${compName}`
 
-    // C. Build Vue Flow Node
+    const moduleRef = `${compName}:${cellmlModuleSubtype}`
+    const mathRef = mathRefOf(componentFile, compName)
+
     nodes.push({
       id: compName,
       type: MAIN_NODE_TYPE,
-      position: { x: 0, y: 0 }, 
+      position: { x: 0, y: 0 },
       data: {
         name: compName,
         moduleRef,
@@ -330,7 +353,6 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
       },
     })
 
-    // D. Build Normalized Library Module
     modules.push({
       moduleRef,
       mathRef,
@@ -342,18 +364,17 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
     })
   }
 
-  // --- 6. Generate Edges ---
   const edges = [...edgeSet.keys()].map((pairKey) => {
     const { source, target } = edgeSet.get(pairKey)
     const info = pairInfoMap.get(pairKey)
-    
+
     return {
-      id: `${source}--${target}`,
+      id: edgeIdBetween(source, target),
       source,
       target,
       data: {
-        rawMappings: info.mappings 
-      }
+        rawMappings: info.mappings,
+      },
     }
   })
 
