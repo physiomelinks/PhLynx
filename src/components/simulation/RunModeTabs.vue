@@ -27,7 +27,7 @@
  * What play runs: the time course, the workspace's protocol or the sweep, one at a time. A mode that isn't set up yet
  * shows disabled, with what to do in its tooltip. Choosing a mode runs it at once.
  */
-import { computed, useId, watch } from 'vue'
+import { computed, useId } from 'vue'
 
 import SweepIcon from '../icons/SweepIcon.vue'
 import { findSweepProblem, sweepLabel } from '../../services/simulation/sweep'
@@ -48,10 +48,6 @@ const settingsStore = useSimulationSettingsStore()
 const hintId = useId()
 
 const sweep = computed(() => settingsStore.simulationSettings.sweep ?? null)
-// With the sweep removed, from whichever view, play runs once again, and a later sweep starts off.
-watch(sweep, (value) => {
-  if (!value) resultsStore.isSweepMode = false
-})
 
 const hasProtocol = computed(() => !!(protocolStore.hasProtocol || protocolStore.source?.parseError))
 const current = computed(() => (protocolStore.isProtocolMode ? 'protocol' : resultsStore.isSweepMode ? 'sweep' : 'run'))
@@ -85,8 +81,7 @@ const modes = computed(() => {
  */
 function select(mode) {
   if (mode.disabledReason || mode.value === current.value) return
-  protocolStore.isProtocolMode = mode.value === 'protocol'
-  resultsStore.isSweepMode = mode.value === 'sweep'
+  resultsStore.setRunMode(mode.value)
   if (props.canPlay && !props.isRunning) emit('play')
 }
 </script>
@@ -155,14 +150,5 @@ function select(mode) {
 
 .run-mode-tab--sweep.run-mode-tab--on :deep(.sweep-curve--3) {
   stroke: var(--p-emerald-500);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 </style>

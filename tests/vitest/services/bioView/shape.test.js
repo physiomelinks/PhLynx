@@ -1,23 +1,9 @@
 import { Position } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 
-import {
-  FACET_INSET,
-  FACET_PARTS,
-  SYMBOL_WIDTH,
-  MIN_CELL,
-  SLOT_PITCH,
-  fitCellRect,
-  proteinPlacement,
-  slotPositions,
-} from '../../../../src/services/bioView/geometry.js'
-import {
-  EPITHELIAL_SHAPE,
-  annotationOfFacet,
-  facetOfAnnotation,
-  facetsInGroup,
-  shapeOf,
-} from '../../../../src/services/bioView/shape.js'
+import { fitCellRect, proteinPlacement, slotPositions } from '../../../../src/services/bioView/geometry.js'
+import { FACET_INSET, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH } from '../../../../src/services/bioView/metrics.js'
+import { EPITHELIAL_SHAPE, shapeOf } from '../../../../src/services/bioView/shape.js'
 
 /** A cell with membrane only along its top and bottom. */
 const SLAB = shapeOf({
@@ -40,37 +26,12 @@ describe('cell shapes', () => {
       { id: 'lateral-right', edge: 'right', group: 'lateral' },
     ])
     expect(EPITHELIAL_SHAPE.processes).toEqual([{ id: 'metabolism', label: 'Metabolism' }])
-    expect(FACET_PARTS).toEqual(EPITHELIAL_SHAPE.facets.map((facet) => facet.id))
     expect(Object.isFrozen(EPITHELIAL_SHAPE.facets[0])).toBe(true)
   })
 
   it('keeps only the facet fields a shape needs', () => {
     expect(SLAB.facets[1]).toEqual({ id: 'inner', label: 'Inner', edge: 'bottom' })
     expect(SLAB.processes).toEqual([])
-  })
-
-  it('goes from an annotation to a facet only through the alias table', () => {
-    expect(facetOfAnnotation(EPITHELIAL_SHAPE, { facet: 'apical' })).toBe('apical')
-    expect(facetOfAnnotation(EPITHELIAL_SHAPE, { facet: 'basolateral', at: 'left' })).toBe('basolateral')
-    expect(facetOfAnnotation(EPITHELIAL_SHAPE, { facet: 'lateral', at: 'right' })).toBe('lateral-right')
-    expect(facetOfAnnotation(EPITHELIAL_SHAPE, { facet: 'lateral', at: 'left' })).toBe('lateral-left')
-    // No side: the callers share these out between the group.
-    expect(facetOfAnnotation(EPITHELIAL_SHAPE, { facet: 'lateral' })).toBeNull()
-    // A shape with no aliases matches nothing.
-    expect(facetOfAnnotation(SLAB, { facet: 'apical' })).toBeNull()
-  })
-
-  it('goes from a facet back to its annotation', () => {
-    expect(annotationOfFacet(EPITHELIAL_SHAPE, 'apical')).toEqual({ facet: 'apical' })
-    expect(annotationOfFacet(EPITHELIAL_SHAPE, 'lateral-left')).toEqual({ facet: 'lateral', at: 'left' })
-    expect(annotationOfFacet(EPITHELIAL_SHAPE, 'nowhere')).toBeNull()
-    expect(annotationOfFacet(SLAB, 'outer')).toBeNull()
-  })
-
-  it('lists the facets in a group', () => {
-    expect(facetsInGroup(EPITHELIAL_SHAPE, 'lateral')).toEqual(['lateral-left', 'lateral-right'])
-    expect(facetsInGroup(EPITHELIAL_SHAPE, 'apical')).toEqual([])
-    expect(facetsInGroup(SLAB, 'lateral')).toEqual([])
   })
 })
 

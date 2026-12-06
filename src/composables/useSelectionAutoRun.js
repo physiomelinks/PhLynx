@@ -12,7 +12,8 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
 import { useSimulation } from './useSimulation'
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
+import { isTimeCourseSweep } from '../services/simulation/sweep'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useViewModeStore } from '../stores/viewModeStore'
 import { FLOW_IDS } from '../utils/constants'
@@ -54,12 +55,12 @@ export function useSelectionAutoRun({ isActive = () => true } = {}) {
   function runIfChosen() {
     timer = null
     if (!isActive() || store.scopeMode !== 'selection' || userSelectionActive.value) return
-    if (['unavailable', 'error', 'loading'].includes(libopencor.status)) return
+    if (isSimulatorDown() || libopencor.status === 'loading') return
     const ids = selectedIds.value
     const shown = store.scopeNodeIds ? [...store.scopeNodeIds].sort() : null
     if (!ids.length || JSON.stringify(ids) === JSON.stringify(shown)) return
     // A sweep of a model with ODEs runs a time course per point, too slow to follow the selection: play runs it.
-    if (store.results?.isSweep && !store.results.isSteadyState) return
+    if (isTimeCourseSweep(store.results)) return
     run(ids)
   }
 

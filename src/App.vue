@@ -1,9 +1,6 @@
 <template>
   <div class="app-layout">
     <header class="global-nav">
-      <!-- <div class="image-container">
-        
-      </div> -->
       <div class="brand">
         <img src="/phlynxlogo.svg" alt="PhLynx Logo" class="centred-image" />
         <strong data-testid="app-version">PhLynx v{{ appVersion }}</strong>
@@ -79,12 +76,13 @@ import { updateDocumentTitle } from './router/documentTitle'
 import { useNotices } from './composables/useNotices'
 import { useSessionMetadataStore } from './stores/sessionMetadataStore'
 
-import ConfirmDialog from './components/ConfirmDialog.vue'
+import ConfirmDialog from './components/dialogs/ConfirmDialog.vue'
 import BugIcon from './components/icons/BugIcon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import WhatsNewCard from './components/WhatsNewCard.vue'
+import { appVersionLabel } from './utils/appVersion'
 
-const appVersion = __APP_VERSION__ + __BUILD_STATE_MARKER__
+const appVersion = appVersionLabel()
 const route = useRoute()
 const sessionMetadataStore = useSessionMetadataStore()
 
@@ -124,6 +122,18 @@ const checkOverflow = () => {
   }
 }
 
+// The name is clipped by the header's width as well as by its own length, so its size is watched too. Observing
+// starts with a measurement, which covers mounting and coming back from editing.
+let sessionNameObserver = null
+watch(sessionNameEl, (el) => {
+  sessionNameObserver?.disconnect()
+  sessionNameObserver = null
+  if (!el || typeof ResizeObserver === 'undefined') return
+  sessionNameObserver = new ResizeObserver(checkOverflow)
+  sessionNameObserver.observe(el)
+})
+onBeforeUnmount(() => sessionNameObserver?.disconnect())
+
 watch(sessionName, () => {
   nextTick(checkOverflow)
   // The router sets the title on navigation; a rename, save or load changes the name in place.
@@ -154,6 +164,8 @@ async function startEditing(e) {
 }
 
 function saveEdit() {
+  // Unmounting the field can fire a late blur, so ignore commits once editing has ended.
+  if (!isEditing.value) return
   const name = editingValue.value.trim()
 
   if (!name) {

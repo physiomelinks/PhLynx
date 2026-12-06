@@ -173,7 +173,7 @@ import {
   acceptsUnits,
   addPlot,
   assignSelection,
-  choosePlotForUnits,
+  plotForUnits,
   getPlotUnits,
   movePlot,
   removePlot,
@@ -184,7 +184,7 @@ import {
   setPlotXAxis,
 } from '../../services/simulation/plotSelections'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
-import { INSPECTION_COMPONENT, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { componentLabelOf, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 
 const targetPlotId = defineModel('targetPlotId', { type: String, default: null })
@@ -227,16 +227,16 @@ const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, nod
  * @returns {Object}
  */
 function describeSelection(selection) {
-  const node = nodesById.value.get(selection.nodeId)
   const isInspection = isInspectionNodeId(selection.nodeId)
   const inScope = isInspection || !props.scopeNodeIds || props.scopeNodeIds.includes(selection.nodeId)
   const slot = props.seriesSlots.get(selection.key)
+  const componentLabel = componentLabelOf(selection.nodeId, nodesById.value)
   return {
     ...selection,
-    componentLabel: isInspection ? INSPECTION_COMPONENT : node?.data?.name ?? 'missing instance',
+    componentLabel,
     inScope,
     colour: slot === undefined || !inScope ? null : SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light'][slot],
-    title: `${isInspection ? INSPECTION_COMPONENT : node?.data?.name}/${selection.variableName}${inScope ? '' : ': not in the last run'}`,
+    title: `${componentLabel}/${selection.variableName}${inScope ? '' : ': not in the last run'}`,
   }
 }
 
@@ -248,7 +248,7 @@ function describeSelection(selection) {
  */
 function describeXAxis(xAxis) {
   if (!xAxis) return null
-  const componentLabel = isInspectionNodeId(xAxis.nodeId) ? INSPECTION_COMPONENT : nodesById.value.get(xAxis.nodeId)?.data?.name ?? 'missing instance'
+  const componentLabel = componentLabelOf(xAxis.nodeId, nodesById.value)
   return { ...xAxis, componentLabel, label: `${componentLabel}/${xAxis.variableName}` }
 }
 
@@ -342,13 +342,8 @@ async function removeWithConfirm(plot) {
 function moveUnassigned(id) {
   // One unit per plot: a variable in other units goes to a plot in its units, or a new one.
   const config = unassigned.value.reduce((current, selection) => {
-    let plotId = choosePlotForUnits(current, selection.units, id, selection.key)
-    if (!plotId) {
-      const added = addPlot(current)
-      current = added.plotConfig
-      plotId = added.id
-    }
-    return assignSelection(current, selection.key, plotId)
+    const { plotConfig: next, plotId } = plotForUnits(current, selection.units, id, selection.key)
+    return assignSelection(next, selection.key, plotId)
   }, props.plotConfig)
   emitConfig(config)
 }
@@ -557,11 +552,6 @@ function openMenu(event, plot) {
 .plot-move {
   flex-shrink: 0;
   width: 6.5rem;
-}
-
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
 }
 
 .plot-x {

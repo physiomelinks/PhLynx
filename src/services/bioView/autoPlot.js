@@ -6,7 +6,10 @@
 
 import { displayLabel } from '../annotations/labels.js'
 import { locationText } from '../annotations/display.js'
-import { OPB } from '../annotations/iris.js'
+import { OPB, ownPlaceTerm } from '../annotations/iris.js'
+
+/** The key a variable to plot has: the instance it is in, and its name. */
+export const entryKey = (nodeId, variable) => `${nodeId}::${variable}`
 
 /** The selection plot's group id, apart from the workspace's `plot-<n>` ones. */
 export const SELECTION_PLOT_ID = '__selection__'
@@ -33,7 +36,8 @@ const PROPERTIES_BY_ROLE = {
  */
 function placeOf(location) {
   if (!location || location === 'self') return null
-  return location.startsWith('self+') ? displayLabel(location.slice('self+'.length)) : locationText(location)
+  const own = ownPlaceTerm(location)
+  return own !== null ? displayLabel(own) : locationText(location)
 }
 
 /**
@@ -90,7 +94,7 @@ export function buildSelectionPlot(nodes, { roleOf, sidecarOf, limit = SELECTION
   const variables = []
   const unannotated = []
   const add = (entry, nodeName) => {
-    const key = `${entry.nodeId}::${entry.variable}`
+    const key = entryKey(entry.nodeId, entry.variable)
     if (seen.has(key)) return
     seen.add(key)
     variables.push({ ...entry, key, nodeName })

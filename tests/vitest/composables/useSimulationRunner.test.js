@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { defineComponent, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -15,13 +14,14 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
 })
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
 const libopencor = vi.hoisted(() => ({ status: 'ready' }))
 vi.mock('../../../src/services/simulation/libopencorLoader', async () => {
   const { reactive } = await import('vue')
-  return { libopencor: reactive(libopencor) }
+  const state = reactive(libopencor)
+  return { libopencor: state, isSimulatorDown: () => state.status === 'unavailable' || state.status === 'error' }
 })
 
 const { useSimulationRunner } = await import('../../../src/composables/useSimulationRunner.js')
@@ -119,6 +119,16 @@ describe('useSimulationRunner', () => {
     expect(runner.statusLine.value).toMatchObject({ severity: 'warn', icon: 'pi-exclamation-triangle', notes: ['"a.u" uses its own value.'] })
     expect(runner.statusLine.value.text).toMatch(/1 warning\.$/)
     expect(runner.statusLine.value.details).toEqual([{ title: 'Warnings', lines: ['"a.w" is set to 0.'] }])
+  })
+
+  it('says where a settling run started and where its plots start, in the run’s time unit', async () => {
+    const runner = setUpRunner()
+    const { useSimulationSettingsStore } = await import('../../../src/stores/simulationSettingsStore.js')
+    const settings = useSimulationSettingsStore()
+    settings.setSimulationSettings({ ...settings.simulationSettings, initialPoint: -10, startingPoint: 0 })
+    runner.store.status = 'done'
+    runner.store.results = { voi: { values: [0], unit: 'ms' } }
+    expect(runner.statusLine.value.text).toContain(' from -10 ms, plotted from 0 ms')
   })
 
   it('runs the whole model from an instance editor, or its instance on its own when switched to it', () => {

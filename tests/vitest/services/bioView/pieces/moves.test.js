@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
+import { dragModeOf } from '../../../../../src/services/bioView/pieces/docks.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import {
   bendTube,
-  dragModeOf,
   fitToContents,
   moveFold,
   moveFrame,
@@ -22,17 +22,17 @@ import { NECK_MOUTH_HALF } from '../../../../../src/services/bioView/geometry.js
 import { foldMouths, leastStretch } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { piecePlaces } from '../../../../../src/services/bioView/pieces/placement.js'
+import { byId, rectsOf, right } from '../../../helpers/pieces.js'
 
+// A move gives pieces as a template writes them, so they validate with no warnings either.
 const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
+  const { pieces, errors, warnings } = validatePieces(raw)
   expect(errors).toEqual([])
+  expect(warnings).toEqual([])
   return pieces
 }
-const rectsOf = (pieces) => layoutPieces(pieces).rects
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
-const right = (rect) => rect.x + rect.width
 
-const cardiomyocyte = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
+const cardiomyocyte = valid(writtenPieces(getBuiltInPieceTemplate('cardiomyocyte').pieces))
 
 /** A cell with a microdomain docked along the middle of its top, inside. */
 const withMicrodomain = valid([
@@ -75,6 +75,18 @@ describe('dragModeOf', () => {
 })
 
 describe('moveFrame', () => {
+  it('gives pieces as a template writes them, which validate without warnings', () => {
+    const rects = rectsOf(withMicrodomain)
+    const moved = moveFrame(withMicrodomain, 'pm', { x: 10, y: 0 }, rects)
+
+    expect(validatePieces(moved).warnings).toEqual([])
+    expect(byId(moved, 'pm').sides.top.map((span) => Object.keys(span))).toEqual([
+      ['id', 'label', 'to'],
+      ['id', 'label', 'to'],
+      ['id', 'label'],
+    ])
+  })
+
   it('moves a cell, and everything in and against it with it', () => {
     const rects = rectsOf(cardiomyocyte)
     const moved = valid(moveFrame(cardiomyocyte, 'sarcolemma', { x: 100, y: 50 }, rects))
@@ -142,7 +154,7 @@ describe('moveFrame', () => {
   it('moves an organelle drawn clear of a fold from where it is drawn, not the frame that put it on the fold', () => {
     // Its frame puts the SR on the T-tubule; it is drawn beside it.
     const onFold = valid(
-      cardiomyocyte.map((piece) =>
+      writtenPieces(cardiomyocyte).map((piece) =>
         piece.id === 'sr-membrane' ? { ...piece, frame: { ...piece.frame, x: 420, y: 100 } } : piece,
       ),
     )
@@ -302,7 +314,6 @@ describe('resizing a compartment beside a cell', () => {
   ])
   const rects = rectsOf(pieces)
   const [c, a] = [rects.get('c'), rects.get('am')]
-  const right = (rect) => rect.x + rect.width
   const gap = a.x - right(c)
   /** Where the two are drawn through a resize of the compartment to each of these widths in turn. */
   const through = (widths) => {
@@ -343,7 +354,7 @@ describe('resizing a compartment beside a cell', () => {
 
   it('comes no nearer than a gap to a cell that stood further off, then pushes it', () => {
     const far = valid(
-      pieces.map((piece) => (piece.id === 'am' ? { ...piece, frame: { ...piece.frame, x: 800 } } : piece)),
+      writtenPieces(pieces).map((piece) => (piece.id === 'am' ? { ...piece, frame: { ...piece.frame, x: 800 } } : piece)),
     )
     const before = rectsOf(far)
     const start = before.get('c')
@@ -363,7 +374,7 @@ describe('resizing a compartment beside a cell', () => {
 
   it('pushes what lies below it down, and on to what that then comes near', () => {
     const below = (id, y) => ({ id, kind: 'compartment', label: id, frame: { x: 100, y, width: 200, height: 100 } })
-    const stacked = valid([...pieces, below('d', 600), below('e', 720)])
+    const stacked = valid([...writtenPieces(pieces), below('d', 600), below('e', 720)])
     const before = rectsOf(stacked)
     const start = before.get('c')
     const grow = 600 - (start.y + start.height) + 30
@@ -560,7 +571,7 @@ describe('stretchDock', () => {
 
   it('stops at a fold’s mouth inside the cell', () => {
     const pieces = valid([
-      ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+      ...writtenPieces(getBuiltInPieceTemplate('cardiomyocyte').pieces),
       {
         id: 'md',
         kind: 'compartment',
@@ -577,7 +588,7 @@ describe('stretchDock', () => {
   })
 
   it('moves the boundary between a rod’s segments, both of them, along both sides', () => {
-    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rod = valid(writtenPieces(getBuiltInPieceTemplate('rod-photoreceptor').pieces))
     const rects = rectsOf(rod)
     const cell = rects.get('plasma-membrane')
     // Only the outer segment has a grip there; neither has one at the corners it docks round.
@@ -600,7 +611,7 @@ describe('stretchDock', () => {
   })
 
   it('keeps room either side of a rod’s neck for its pocket’s mouth as well as the least stretch, the neck going along', () => {
-    const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+    const rod = valid(writtenPieces(getBuiltInPieceTemplate('rod-photoreceptor').pieces))
     const rects = rectsOf(rod)
     const cell = rects.get('plasma-membrane')
     const least = leastStretch(cell, 'top') + NECK_MOUTH_HALF / cell.width
@@ -715,7 +726,7 @@ describe('stretchDock', () => {
     })
 
     it('moves a rod’s boundary only as far as keeps the cell its size', () => {
-      const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+      const rod = valid(writtenPieces(getBuiltInPieceTemplate('rod-photoreceptor').pieces))
       const nodes = ['os-upper', 'is-upper'].map((span, n) => ({
         id: `p${n}`,
         data: { name: `p${n}`, bioView: { site: `pieces/plasma-membrane.${span}` } },
@@ -761,7 +772,7 @@ describe('stretchDock', () => {
     ])
     expect(stretchDock(cardiomyocyte, 'extracellular', 'to', { x: 0, y: 0 }, rectsOf(cardiomyocyte))).toBeNull()
     // Nor a gap between two cells.
-    const synapse = valid(getBuiltInPieceTemplate('chemical-synapse').pieces)
+    const synapse = valid(writtenPieces(getBuiltInPieceTemplate('chemical-synapse').pieces))
     expect([...layoutPieces(synapse).places.keys()].filter((key) => /^grip:(from|to):/.test(key))).toEqual([])
     const pieces = domain()
     const { places: grips, rects } = layoutPieces(pieces)
@@ -960,7 +971,7 @@ describe('stretchDock on a cleft between a fold’s wall and an organelle’s si
 
 describe('slideDock and moveFold keep clear of a fold’s mouth', () => {
   const withDomain = valid([
-    ...getBuiltInPieceTemplate('cardiomyocyte').pieces,
+    ...writtenPieces(getBuiltInPieceTemplate('cardiomyocyte').pieces),
     {
       id: 'md',
       kind: 'compartment',
@@ -993,7 +1004,7 @@ describe('slideDock and moveFold keep clear of a fold’s mouth', () => {
 })
 
 describe('widenGap', () => {
-  const epithelium = valid(getBuiltInPieceTemplate('two-cell-epithelium').pieces)
+  const epithelium = valid(writtenPieces(getBuiltInPieceTemplate('two-cell-epithelium').pieces))
 
   it('moves the far cell across the gap, and what is docked to it with it; the near one stays', () => {
     const rects = rectsOf(epithelium)
@@ -1004,7 +1015,7 @@ describe('widenGap', () => {
     expect(after.get('paracellular').width).toBe(rects.get('paracellular').width + 60)
     expect(right(after.get('apical-fluid'))).toBe(right(rects.get('apical-fluid')) + 60)
     // A synaptic cleft: the postsynaptic cell, below, moves down.
-    const synapse = valid(getBuiltInPieceTemplate('chemical-synapse').pieces)
+    const synapse = valid(writtenPieces(getBuiltInPieceTemplate('chemical-synapse').pieces))
     const before = rectsOf(synapse)
     const deeper = rectsOf(valid(widenGap(synapse, 'cleft', { x: 40, y: 30 }, before)))
     expect(deeper.get('post-membrane')).toMatchObject({
@@ -1022,7 +1033,9 @@ describe('widenGap', () => {
     expect(rectsOf(still)).toEqual(rects)
     // Already nearer than that, a drag in moves nothing, and a drag out moves it as far as dragged.
     const close = valid(
-      epithelium.map((piece) => (piece.id === 'b-membrane' ? { ...piece, frame: { ...piece.frame, x: 330 } } : piece)),
+      writtenPieces(epithelium).map((piece) =>
+        piece.id === 'b-membrane' ? { ...piece, frame: { ...piece.frame, x: 330 } } : piece,
+      ),
     )
     const closeRects = rectsOf(close)
     expect(rectsOf(valid(widenGap(close, 'paracellular', { x: -20, y: 0 }, closeRects))).get('b-membrane').x).toBe(330)
@@ -1032,7 +1045,7 @@ describe('widenGap', () => {
   it('moves nothing but a gap between two cells not joined by gap junctions', () => {
     expect(widenGap(cardiomyocyte, 'cleft', { x: 20, y: 0 }, rectsOf(cardiomyocyte))).toBeNull()
     expect(widenGap(epithelium, 'apical-fluid', { x: 0, y: 20 }, rectsOf(epithelium))).toBeNull()
-    const joined = valid([...epithelium, { id: 'gj', kind: 'tube', label: 'GJ', ends: ['a', 'b'], flux: 'junction' }])
+    const joined = valid([...writtenPieces(epithelium), { id: 'gj', kind: 'tube', label: 'GJ', ends: ['a', 'b'], flux: 'junction' }])
     expect(widenGap(joined, 'paracellular', { x: 20, y: 0 }, rectsOf(joined))).toBeNull()
     expect(layoutPieces(joined).places.has('grip:gap:paracellular')).toBe(false)
   })

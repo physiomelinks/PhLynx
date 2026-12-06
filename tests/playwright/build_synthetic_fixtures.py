@@ -15,17 +15,7 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 from config import BASE_URL
-from fixtures import SYNTHETIC_PATH, wait_for_library
-
-DROP_FILE_JS = """
-([name, content]) => {
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([content], name, { type: 'application/xml' }));
-    document.querySelector('.dnd-flow').dispatchEvent(
-        new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true })
-    );
-}
-"""
+from fixtures import DROP_CELLML_JS, SYNTHETIC_PATH, wait_for_library
 
 # Stands in for the browser's save picker, keeping what the app writes.
 CAPTURE_SAVE_JS = """
@@ -61,7 +51,7 @@ def build(playwright, cellml_path):
     page.goto(BASE_URL)
     wait_for_library(page)
     with open(cellml_path) as f:
-        page.evaluate(DROP_FILE_JS, [file_name, f.read()])
+        page.evaluate(DROP_CELLML_JS, [file_name, f.read()])
     expect(page.locator(".vue-flow__node").first).to_be_visible()
     # Let the layout settle, so the saved positions are where the app put the nodes.
     page.wait_for_timeout(1000)

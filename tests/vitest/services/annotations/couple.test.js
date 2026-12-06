@@ -15,19 +15,19 @@ import { PLACEMENT_SOURCE } from '../../../../src/services/annotations/locationS
 import { matchCouplings } from '../../../../src/services/annotations/match.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
 import { portIdentity } from '../../../../src/utils/portIdentity.js'
-import { readToy } from './toyModel.js'
-import { TOY_TEMPLATES, loadToyNodes } from './toyNodes.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
+import { TOY_TEMPLATES, loadToyNodes } from '../../helpers/toy/toyNodes.js'
+
+let toy
+
+beforeAll(async () => {
+  toy = await loadToyNodes()
+})
 
 /** A port whose annotation carries a resolved place of its own, as a copy keeps it. */
 const withPlace = (port, place) => ({ ...port, annotation: { ...port.annotation, absoluteLocation: place } })
 
 describe('annotated ports on workspace nodes', () => {
-  let toy
-
-  beforeAll(async () => {
-    toy = await loadToyNodes()
-  })
-
   it('gives no places until placement is known', () => {
     expect(placesOf(toy.unplaced('cell'), toy.context())).toEqual([])
     expect(buildCouplingContext()).toMatchObject({ nodes: [] })
@@ -83,12 +83,6 @@ describe('annotated ports on workspace nodes', () => {
 })
 
 describe('mirrorAnnotation', () => {
-  let toy
-
-  beforeAll(async () => {
-    toy = await loadToyNodes()
-  })
-
   it('keeps the partner’s resolved place when the node is not placed', () => {
     const context = toy.context()
     const [porterIn, cell] = [toy.unplaced('porter_in'), toy.unplaced('cell')]
@@ -132,12 +126,6 @@ describe('mirrorAnnotation', () => {
 })
 
 describe('portsForCouplings', () => {
-  let toy
-
-  beforeAll(async () => {
-    toy = await loadToyNodes()
-  })
-
   const quantityOf = (port) => ({ ...port.annotation, variable: port.variables[0] })
 
   it('reuses an annotated port already on a node, and makes the others', () => {
@@ -166,12 +154,6 @@ describe('portsForCouplings', () => {
 })
 
 describe('annotated ports on placed nodes', () => {
-  let toy
-
-  beforeAll(async () => {
-    toy = await loadToyNodes()
-  })
-
   const TOY_NAMES = ['outside', 'cell', 'wall', 'porter_in', 'porter_out', 'vessel']
   const keysOf = (quantity) => quantity.locations.map((location) => location.key)
 

@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { GO } from '../../../../src/services/annotations/iris.js'
-import { locateAll, sameLocation, shortName } from '../../../../src/services/annotations/locate.js'
+import { locateAll, sameLocation } from '../../../../src/services/annotations/locate.js'
 
 describe('locate', () => {
-  it('names IRIs by their fragment or last path segment', () => {
-    expect(shortName('https://example.org/model.cellml#cell.c_A')).toBe('cell.c_A')
-    expect(shortName('https://example.org/terms/region-1')).toBe('region-1')
-    expect(shortName(undefined)).toBe('undefined')
-  })
-
   it('resolves a location to the places that answer it, with their labels and facets', () => {
     const places = [
       { key: 'site:t/cell.apical', label: 'Apical membrane', as: [] },

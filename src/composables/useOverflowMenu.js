@@ -10,13 +10,36 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
  * @param {import('vue').Ref<HTMLElement|null>} rowRef The row, which overflows (rather than wraps or clips) when its
  *   controls don't fit. It can appear, or be replaced, after mounting.
  * @param {import('vue').Ref<Array<string>>} ids The ids of the controls that can be hidden, the first to go first.
- * @param {Function} [contents] Gives what, besides its width, changes how wide the row's controls are, such as a
- *   button's label, so the row is fitted again when it changes.
- * @returns {{hidden: import('vue').ComputedRef<Set<string>>, fit: Function}}
+ * @param {Object} [options]
+ * @param {Function} [options.contents] Gives what, besides its width, changes how wide the row's controls are, such
+ *   as a button's label, so the row is fitted again when it changes.
+ * @param {() => Object<string, Object>} [options.items] Gives the menu item for each control by id, in the row's
+ *   order, for `moreItems`.
+ * @returns {{
+ *   hidden: import('vue').ComputedRef<Set<string>>,
+ *   fit: Function,
+ *   moreItems: import('vue').ComputedRef<Array<Object>>,
+ *   moreMenu: import('vue').Ref<Object|null>,
+ * }} `moreItems` are the items of the controls hidden, in the row's order; bind the menu offering them to
+ *   `moreMenu`, which closes once nothing is hidden, as its button goes then.
  */
-export function useOverflowMenu(rowRef, ids, contents = () => null) {
+export function useOverflowMenu(rowRef, ids, { contents = () => null, items = () => ({}) } = {}) {
   const hiddenCount = ref(0)
   const hidden = computed(() => new Set(ids.value.slice(0, hiddenCount.value)))
+
+  const moreMenu = ref(null)
+  const moreItems = computed(() => {
+    const byId = items()
+    return Object.keys(byId)
+      .filter((id) => hidden.value.has(id))
+      .map((id) => byId[id])
+  })
+  watch(
+    () => hidden.value.size,
+    (size) => {
+      if (!size) moreMenu.value?.hide()
+    }
+  )
 
   // A later fit supersedes one still going, as the row has changed under it.
   let fitCount = 0
@@ -68,5 +91,5 @@ export function useOverflowMenu(rowRef, ids, contents = () => null) {
   })
   onBeforeUnmount(() => resizeObserver?.disconnect())
 
-  return { hidden, fit }
+  return { hidden, fit, moreItems, moreMenu }
 }

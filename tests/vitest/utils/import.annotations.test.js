@@ -1,10 +1,9 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
 import { IMPORT_KEYS } from '../../../src/utils/constants.js'
 import { getImportConfig } from '../../../src/utils/import.js'
 import { parseForRole } from '../../../src/utils/importBatch.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 
 const fileOf = (name, text) => new File([text], name)
 const fields = () => getImportConfig(IMPORT_KEYS.TURTLE).fields

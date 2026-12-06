@@ -1,16 +1,13 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { createPinia, setActivePinia } from 'pinia'
 import { computed, nextTick, watchEffect } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 
-const TOY = resolve(__dirname, '../fixtures/annotations/toy')
-const read = (name) => readFileSync(resolve(TOY, name), 'utf8')
 const MATH_REF = 'pool.cellml:pool'
-const SIDECAR = read('pool.ttl')
-const MATH = read('pool.cellml')
+const SIDECAR = readToy('pool.ttl')
+const MATH = readToy('pool.cellml')
 
 describe('libraryStore module annotations', () => {
   let library
@@ -90,9 +87,9 @@ describe('libraryStore module annotations', () => {
 
   it('tells a reader once for parses started together, and only for the maths it read', async () => {
     const PORTER = 'porter.cellml:porter'
-    library.addMath(PORTER, read('porter.cellml'))
+    library.addMath(PORTER, readToy('porter.cellml'))
     library.setModuleAnnotations(MATH_REF, SIDECAR)
-    library.setModuleAnnotations(PORTER, read('porter.ttl'))
+    library.setModuleAnnotations(PORTER, readToy('porter.ttl'))
     let both = 0
     let porterOnly = 0
     watchEffect(() => {

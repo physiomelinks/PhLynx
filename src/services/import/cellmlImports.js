@@ -6,11 +6,12 @@
  * so nothing that reaches the library points at a file the library cannot open. Component
  * imports are left in place and reported.
  */
-import { getLibCellML, loggerMessages } from '../../utils/cellml'
-import { childElements, parseXml, removeNode } from '../../utils/xmlDom'
+import { loggerMessages } from '../../utils/cellml'
+import { getLibCellML } from '../../utils/cellml/libcellml'
+import { childElements, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 import { flattenImportedUnitsInBackground } from '../libcellml/cellmlImport'
+import { XLINK_NS } from '../../utils/constants'
 
-const XLINK_NS = 'http://www.w3.org/1999/xlink'
 const ABSOLUTE_URL = /^[a-z][a-z0-9+.-]*:/i
 
 /**
@@ -215,7 +216,7 @@ async function collectImports(rootPath, rootDoc, source) {
       continue
     }
     await visit(path, doc, false)
-    files.set(path, new XMLSerializer().serializeToString(doc))
+    files.set(path, serializeXml(doc))
   }
   return { files, targets }
 }
@@ -248,7 +249,7 @@ function unitsImportsModel(namespace, unitsImports) {
     for (const unit of units) element.appendChild(adoptInNamespace(doc, unit, namespace))
     doc.documentElement.appendChild(element)
   }
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }
 
 /**
@@ -384,7 +385,7 @@ export async function inlineUnitsImports(cellml, path, source) {
   }
   removeNode(marker)
 
-  return { cellml: new XMLSerializer().serializeToString(doc), inlined, issues }
+  return { cellml: serializeXml(doc), inlined, issues }
 }
 
 /**
