@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -260,14 +259,14 @@ describe('libraryStore removing and restoring math', () => {
   it('removes math with its hash, defaults, layout and analysis', () => {
     store.addMath(MATH_REF, XML, true, layout)
     expect(store.getMathLayout(MATH_REF)).not.toBeNull()
-    const hash = store.getMathHashByRef(MATH_REF)
-    expect(store.getMathRefsByHash(hash)).toEqual([MATH_REF])
+    const math = store.availableMath.get(MATH_REF)
+    expect(store.findMathRefByMath(math)).toBe(MATH_REF)
     expect(store.getMathAnalysis(MATH_REF)).not.toBeNull()
 
     store.removeMath(MATH_REF)
     expect(store.availableMath.has(MATH_REF)).toBe(false)
     expect(store.getMathHashByRef(MATH_REF)).toBeFalsy()
-    expect(store.getMathRefsByHash(hash)).toEqual([])
+    expect(store.findMathRefByMath(math)).toBeNull()
     expect(store.getMathDefaults(MATH_REF).size).toBe(0)
     expect(store.getMathLayout(MATH_REF)).toBeNull()
     expect(store.getMathAnalysis(MATH_REF)).toBeNull()

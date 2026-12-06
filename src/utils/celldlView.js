@@ -3,6 +3,8 @@
  * memory and the browser's storage, never in the workspace.
  */
 
+import { readJson, writeJson } from './storage'
+
 const STORAGE_KEY = 'phlynx.celldl.views'
 /** The most modules' views kept; the longest unviewed go first. */
 const MAX_VIEWS = 200
@@ -25,13 +27,9 @@ function isView(view) {
 function loadViews() {
   if (views) return views
   views = new Map()
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}')
-    for (const [key, view] of Object.entries(stored ?? {})) {
-      if (isView(view)) views.set(key, { scale: view.scale, centre: { x: view.centre.x, y: view.centre.y } })
-    }
-  } catch {
-    // No storage, or nothing readable in it
+  const stored = readJson(STORAGE_KEY, {})
+  for (const [key, view] of Object.entries(stored ?? {})) {
+    if (isView(view)) views.set(key, { scale: view.scale, centre: { x: view.centre.x, y: view.centre.y } })
   }
   return views
 }
@@ -58,11 +56,8 @@ export function rememberView(key, view) {
   all.delete(key)
   all.set(key, { scale: view.scale, centre: { x: view.centre.x, y: view.centre.y } })
   while (all.size > MAX_VIEWS) all.delete(all.keys().next().value)
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(all)))
-  } catch {
-    // Kept in memory only
-  }
+  // Kept in memory only when storage is unavailable.
+  writeJson(STORAGE_KEY, Object.fromEntries(all))
 }
 
 /** Forgets every view, in memory only; for tests. */

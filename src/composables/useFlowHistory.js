@@ -7,24 +7,6 @@ import { detachReactivity } from '../utils/reactivity'
 import { useEdgeDragOffsets } from './useEdgeDragOffsets'
 
 /**
- * Maps a keydown event to an undo or redo request: Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z and
- * Ctrl/Cmd+Y redo. Ignores whether there is anything to undo or redo.
- *
- * @param {KeyboardEvent} event
- * @returns {'undo'|'redo'|null}
- */
-export function getUndoRedoAction(event) {
-  const isCtrl = event.ctrlKey || event.metaKey
-  const isShift = event.shiftKey
-  const key = event.key.toLowerCase()
-
-  if (isCtrl && !isShift && key === 'z') return 'undo'
-  if (isCtrl && isShift && key === 'z') return 'redo'
-  if (isCtrl && key === 'y') return 'redo'
-  return null
-}
-
-/**
  * Turns Vue Flow node and edge changes into undo/redo commands on the history store.
  *
  * @param {Object} options
@@ -53,50 +35,18 @@ export function useFlowHistory({
   const libraryStore = useLibraryStore()
 
   const activeInteractionBuffer = new Map()
-  const undoRedoSelection = false
 
-  const createSelectCommand = (changes, findFn) => {
-    return {
-      type: 'select',
-      undo: () => {
-        changes.forEach((s) => {
-          const item = findFn(s.id)
-          if (item) item.selected = s.from
-        })
-      },
-      redo: () => {
-        changes.forEach((s) => {
-          const item = findFn(s.id)
-          if (item) item.selected = s.to
-        })
-      },
-    }
+  /**
+   * Copies, without reactivity, the node or edge a change is about: the item an add brings, or the one the flow
+   * holds now, found with `find`; null when it holds none.
+   */
+  const snapshotWith = (find) => (change) => {
+    if (change.type === 'add') return detachReactivity(change.item)
+    const item = find(change.id)
+    return item ? detachReactivity(item) : null
   }
-
-  const snapshotEdge = (change) => {
-    if (change.type === 'add') {
-      return detachReactivity(change.item)
-    }
-
-    const edge = findEdge(change.id)
-    if (!edge) return null
-
-    // Create a deep copy to break reactivity references
-    return detachReactivity(edge)
-  }
-
-  const snapshotNode = (change) => {
-    if (change.type === 'add') {
-      // For added nodes, snapshot is the node itself
-      return detachReactivity(change.item)
-    }
-
-    const node = findNode(change.id)
-    if (!node) return null
-
-    // Create a deep copy to break reactivity references
-    return detachReactivity(node)
-  }
+  const snapshotEdge = snapshotWith(findEdge)
+  const snapshotNode = snapshotWith(findNode)
 
   const processPositionChange = (c, buffer, moveChanges) => {
     if (c.position === undefined && c.from && buffer.has(c.id)) {
@@ -246,7 +196,6 @@ export function useFlowHistory({
     const addChanges = []
     const removeChanges = []
     const moveChanges = []
-    const selectChanges = []
     // Arrow-key moves come as one position change each, with no drag around them.
     const nudges = changes.filter((c) => c.type === 'position' && c.position && !c.dragging)
     if (nudges.length) carryRoutesWhileNudging(nudges)
@@ -266,11 +215,6 @@ export function useFlowHistory({
           addChanges.push({ node: snapshotNode(c) })
         } else if (c.type === 'remove') {
           removeChanges.push({ node: snapshotNode(c) })
-        } else if (c.type === 'select' && undoRedoSelection) {
-          const node = findNode(c.id)
-          if (node) {
-            selectChanges.push({ id: c.id, from: node.selected, to: c.selected })
-          }
         }
       }
     })
@@ -329,10 +273,6 @@ export function useFlowHistory({
         },
       })
     }
-    if (selectChanges.length) {
-      historyStore.addCommand(createSelectCommand(selectChanges, findNode))
-    }
-
     updateHelperLines(changes, nodes.value)
 
     // Have Vue Flow update the graph
@@ -352,7 +292,6 @@ export function useFlowHistory({
 
     const removeChanges = []
     const addChanges = []
-    const selectChanges = []
     changes.forEach((c) => {
       if (c.type === 'remove') {
         indexRemoveEdge(c)
@@ -364,9 +303,6 @@ export function useFlowHistory({
         if (!suppressedEdgeIds.has(c.item.id)) {
           addChanges.push({ edge: snapshotEdge(c) })
         }
-      } else if (c.type === 'select' && undoRedoSelection) {
-        const edge = findEdge(c.id)
-        selectChanges.push({ id: c.id, from: edge.selected, to: c.selected })
       }
     })
 
@@ -406,10 +342,6 @@ export function useFlowHistory({
           edgesToRestore.forEach((edge) => revertHandlesForEdge(edge, idsToRemove, { trackHistory: false }))
         },
       })
-    }
-
-    if (selectChanges.length) {
-      historyStore.addCommand(createSelectCommand(selectChanges, findEdge))
     }
 
     applyEdgeChanges(changes)

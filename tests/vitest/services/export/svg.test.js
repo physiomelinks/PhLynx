@@ -4,7 +4,6 @@ import {
   SVG_ICONS,
   cssPlacement,
   el,
-  escapeXml,
   fitText,
   inStackingOrder,
   markerPlacement,
@@ -38,10 +37,6 @@ describe('SVG export helpers', () => {
     // A facet's name reads up a cell's edge: vertical writing turned half way round.
     expect(textTurn('vertical-rl', ['matrix(-1, 0, 0, -1, 0, 0)', 'none'])).toBe(-90)
     expect(textTurn('horizontal-tb', ['matrix(0, 1, -1, 0, 0, 0)'])).toBe(90)
-  })
-
-  it('escapes text for content and attributes', () => {
-    expect(escapeXml(`a<b> & "c" 'd'`)).toBe('a&lt;b&gt; &amp; &quot;c&quot; &apos;d&apos;')
   })
 
   it('writes numbers with at most two decimals', () => {

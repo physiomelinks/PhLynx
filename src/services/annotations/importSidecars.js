@@ -1,8 +1,7 @@
 /**
  * Matching side-car files to the library modules they annotate, by the component each one names.
  */
-import { parseMathRef } from '../../utils/config'
-import { baseNameOf, namespaceOfFileKey } from '../../utils/namespaces'
+import { baseNameOf, namespaceOfFileKey, splitMathRef } from '../../utils/namespaces'
 
 /**
  * Finds the library math a side-car's component subject names. A subject names its file by name
@@ -17,14 +16,16 @@ import { baseNameOf, namespaceOfFileKey } from '../../utils/namespaces'
  */
 export function resolveSidecarMathRef(mathRef, sidecarKey, hasMath, mathRefs) {
   if (hasMath(mathRef)) return { mathRef, candidates: [] }
-  const { componentFile, componentName } = parseMathRef(mathRef)
+  const parsed = splitMathRef(mathRef)
+  if (!parsed) return { mathRef: null, candidates: [] }
+  const { file: componentFile, component: componentName } = parsed
   const name = baseNameOf(componentFile)
   const candidates = [...mathRefs].filter((ref) => {
-    const parts = parseMathRef(ref)
-    return parts.componentName === componentName && baseNameOf(parts.componentFile) === name
+    const parts = splitMathRef(ref)
+    return parts?.component === componentName && baseNameOf(parts.file) === name
   })
   const namespace = namespaceOfFileKey(sidecarKey)
-  const own = namespace ? candidates.filter((ref) => namespaceOfFileKey(parseMathRef(ref).componentFile) === namespace) : []
+  const own = namespace ? candidates.filter((ref) => namespaceOfFileKey(splitMathRef(ref).file) === namespace) : []
   if (own.length === 1) return { mathRef: own[0], candidates: [] }
   if (candidates.length === 1) return { mathRef: candidates[0], candidates: [] }
   return { mathRef: null, candidates: own.length > 1 ? own : candidates }

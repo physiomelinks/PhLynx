@@ -1,22 +1,18 @@
 <template>
-  <Dialog
-    :visible="modelValue"
+  <ChoiceDialog
+    v-model="visible"
     header="Save Parameter Set"
-    modal
-    :draggable="false"
-    :style="{ width: '460px' }"
-    :appendTo="'body'"
-    @update:visible="(visible) => !visible && handleCancel()"
-    @mousedown.stop
-    @wheel.stop
+    width="460px"
+    @save="handleConfirm"
+    @cancel="emit('cancel')"
   >
-    <form class="set-form" @submit.prevent="handleConfirm">
-      <p class="set-message">
+    <form class="choice-form" @submit.prevent="handleConfirm">
+      <p class="choice-message">
         This instance's values come from <strong>{{ paramRef }}</strong
         >, {{ setDescription }}.
       </p>
 
-      <div class="set-option">
+      <div class="choice-option">
         <RadioButton v-model="choice" input-id="parameter-set-update" value="update" />
         <label for="parameter-set-update">
           Update {{ paramRef }}
@@ -29,7 +25,7 @@
         </li>
       </ul>
 
-      <div class="set-option">
+      <div class="choice-option">
         <RadioButton v-model="choice" input-id="parameter-set-new" value="new" />
         <label for="parameter-set-new">
           Create new parameter set
@@ -40,25 +36,20 @@
         </label>
       </div>
     </form>
-
-    <template #footer>
-      <div class="dialog-footer">
-        <Button label="Cancel" text @click="handleCancel" />
-        <Button label="Save" @click="handleConfirm" />
-      </div>
-    </template>
-  </Dialog>
+  </ChoiceDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
 
+import ChoiceDialog from './ChoiceDialog.vue'
+import { plural } from '../../utils/text'
+
+const visible = defineModel({ type: Boolean, default: false })
+
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   /** The set the instance's values come from. */
   paramRef: { type: String, required: true },
   /** Whether this instance made the set, which other instances now use too. */
@@ -73,7 +64,7 @@ const props = defineProps({
   changes: { type: Array, default: () => [] },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
 
 const choice = ref('new')
 
@@ -86,14 +77,14 @@ const updateHint = computed(() => {
   const files = props.ownerName || props.isOwn ? '' : ' Your files are not changed; exports write the updated set.'
   const count = props.otherCount
   if (count === 0) return `No other instances use it.${files}`
-  const instances = `the ${count} other instance${count !== 1 ? 's' : ''} using it`
+  const instances = `the ${plural(count, 'other instance')} using it`
   if (!props.changes.length) return `Also tags ${instances}, whose values already match.${files}`
   const values = props.changes.length
-  return `Also changes ${values} value${values !== 1 ? 's' : ''} on ${instances}, listed below.${files}`
+  return `Also changes ${plural(values, 'value')} on ${instances}, listed below.${files}`
 })
 
 watch(
-  () => props.modelValue,
+  visible,
   (isVisible) => {
     if (isVisible) choice.value = props.changes.length ? 'new' : 'update'
   },
@@ -102,43 +93,11 @@ watch(
 
 function handleConfirm() {
   emit('confirm', { action: choice.value })
-  emit('update:modelValue', false)
-}
-
-function handleCancel() {
-  emit('cancel')
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
 <style scoped>
-.set-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.set-message {
-  margin: 0;
-  color: var(--p-text-muted-color);
-}
-
-.set-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.set-option label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.hint-text {
-  color: var(--p-text-muted-color);
-}
-
 .change-list {
   margin: 0;
   padding-left: 3rem;
@@ -146,11 +105,5 @@ function handleCancel() {
   overflow-y: auto;
   font-size: 0.85rem;
   font-family: var(--p-font-family-mono, monospace);
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
 }
 </style>

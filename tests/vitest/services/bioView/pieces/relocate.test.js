@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { dropScene, previewDrop, resolveCarry } from '../../../../../src/services/bioView/pieces/drops.js'
+import { dropScene, previewDrop, resolveCarry } from '../../../../../src/services/bioView/pieces/drop.js'
 import { layoutPieces } from '../../../../../src/services/bioView/pieces/layout.js'
 import { EMPTY_SPAN } from '../../../../../src/services/bioView/geometry.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
@@ -17,14 +17,8 @@ import {
 } from '../../../../../src/services/bioView/pieces/relocate.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { dockInLumen } from '../../../../../src/services/bioView/pieces/edits.js'
+import { byId, rectsOf, valid } from '../../../helpers/pieces.js'
 
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
-const rectsOf = (pieces) => layoutPieces(pieces).rects
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
 const template = (id) => valid(getBuiltInPieceTemplate(id).pieces)
 
 const cardiomyocyte = template('cardiomyocyte')

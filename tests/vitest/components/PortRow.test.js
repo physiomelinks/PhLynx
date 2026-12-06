@@ -1,6 +1,3 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 
@@ -10,6 +7,8 @@ import PortVariableChips from '../../../src/components/PortVariableChips.vue'
 import PortVariableSelect from '../../../src/components/PortVariableSelect.vue'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const annotation = (source) => ({
   subject: 'pump.cellml#pump.v_Na',
@@ -46,14 +45,14 @@ let wrapper
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountRow(props = {}) {
-  wrapper = mount(PortRow, {
+  wrapper = mountWithPrime(PortRow, {
     props: {
       side: 'source',
       port: reactive({ portType: 'exit_ports', label: 'out', variables: ['v'], multiportType: 'None' }),
       variables: [{ name: 'v' }, { name: 'q' }],
       ...props,
     },
-    global: { plugins: [PrimeVue], stubs: { Handle: true }, directives: { tooltip: {}, hint: {} } },
+    global: { stubs: { Handle: true }, directives: { tooltip: {}, hint: {} } },
   })
   return wrapper
 }
@@ -118,5 +117,29 @@ describe('PortRow', () => {
     expect(wrapper.findComponent(InputText).exists()).toBe(true)
     mountRow()
     expect(wrapper.find('[data-test="hidden-port"]').exists()).toBe(false)
+  })
+
+  describe('a port taken by another instance', () => {
+    const classesFor = (multiportType) => {
+      const port = reactive({ portType: 'exit_ports', label: 'out', variables: ['v'], multiportType })
+      mountRow({ port, isTakenElsewhere: true })
+      const row = wrapper.find('.port-row').classes()
+      const handle = wrapper.findComponent({ name: 'Handle' }).classes()
+      wrapper.unmount()
+      return { row, handle }
+    }
+
+    // A legacy workspace's port keeps the multiport value it was saved with, which may be missing.
+    it.each([['None'], [undefined], [false]])('shows a one-connection port (%s) as taken, row and handle', (type) => {
+      const { row, handle } = classesFor(type)
+      expect(row).toContain('row--taken')
+      expect(handle).toContain('handle--taken')
+    })
+
+    it.each([['True'], [['True', 'sum']]])('shows a multiport (%j) as taken but still free to take more', (type) => {
+      const { row, handle } = classesFor(type)
+      expect(row).toContain('row--taken-multi')
+      expect(handle).toContain('handle--free')
+    })
   })
 })

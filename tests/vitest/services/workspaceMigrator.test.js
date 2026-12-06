@@ -84,51 +84,6 @@ describe('separateNodeParameters', () => {
 })
 
 describe('migrateWorkspace', () => {
-  it('separates the values of a current-format workspace', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(byName(migrated.flow.nodes[0].data.variables).k.value).toBe('0.5')
-    expect(migrated.store.availableMath[0][1]).not.toMatch(/initial_value="[\d.]+"/)
-    expect(migrated.version).toBe(PHLYNX_PROJECT_VERSION)
-  })
-
-  it('records the values taken out of the math as its defaults', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(new Map(new Map(migrated.store.mathDefaults).get(MATH_REF))).toEqual(
-      new Map([
-        ['k', '0.5'],
-        ['x_init', '1.5'],
-      ])
-    )
-  })
-
-  it('keeps data references, moving a state\'s onto its new initialiser', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: {
-        nodes: [
-          node([
-            { name: 'k', value: '', type: 'constant', data_reference: 'Smith2001' },
-            { name: 'x', value: '', type: 'variable', data_reference: 'Jones1999' },
-          ]),
-        ],
-        edges: [],
-      },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    const rows = byName(migrated.flow.nodes[0].data.variables)
-    expect(rows.k.data_reference).toBe('Smith2001')
-    expect(rows.x.data_reference).toBe('Jones1999')
-    expect(rows.x_init.data_reference).toBe('Jones1999')
-  })
-
   describe('global constants', () => {
     const globalNode = (id) => ({
       ...node([{ name: 'k', value: '', type: 'global_constant', units: 'per_second' }]),
@@ -145,16 +100,6 @@ describe('migrateWorkspace', () => {
 
     it('gives a global with no stored value its math value', () => {
       expect(migrateGlobals().get('k')).toEqual({ value: '0.5', units: 'per_second', data_reference: null })
-    })
-
-    it('keeps a stored value', () => {
-      const stored = { value: '9', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual(stored)
-    })
-
-    it('fills a stored blank value', () => {
-      const stored = { value: '', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual({ ...stored, value: '0.5' })
     })
 
     it('makes one entry for a global several nodes share', () => {
@@ -313,6 +258,46 @@ describe('migrating the synthetic legacy workspace', () => {
       const xPort = { portType: 'general_ports', label: 'x_port', variables: ['x'], multiportType: 'None' }
       expect(edge.data.couplings).toEqual([{ sourcePort: xPort, targetPort: xPort }])
     }
+  })
+
+  it('keeps the handles of a node with more ports on a side than it has slots', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'original')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const migrated = migrateWorkspace(workspace)
+    const handles = migrated.flow.nodes.find((each) => each.data.name === 'original').data.handles
+    expect(Array.isArray(handles)).toBe(true)
+    // The five left slots take the first five ports; the right port still gets its slot.
+    expect(handles.filter((handle) => handle.side === 'left' && handle.type === 'target')).toHaveLength(5)
+    expect(handles.filter((handle) => handle.side === 'right' && handle.type === 'source')).toHaveLength(1)
+  })
+
+  it('gives the slots on a crowded side to the ports an edge uses first', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const spare = Array.from({ length: 6 }, (_, i) => ({ uid: `spare-${i}`, side: 'left', type: 'target', name: `spare${i}` }))
+    crowded.data.ports = [...spare, ...crowded.data.ports]
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const edge = migrated.flow.edges.find((each) => each.target === other.id)
+    const handle = other.data.handles.find((each) => `handle_${each.uid}` === edge.targetHandle)
+    expect(handle).toMatchObject({ side: 'left', type: 'target' })
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(5)
+  })
+
+  it('adds a handle for a connected port when its side has no slot left', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const template = workspace.flow.edges[0]
+    workspace.flow.edges = lefts.map((port) => ({ ...template, id: `e-${port.uid}`, targetHandle: `port_${port.uid}` }))
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const uids = new Set(other.data.handles.map((each) => `handle_${each.uid}`))
+    expect(migrated.flow.edges.map((each) => uids.has(each.targetHandle))).toEqual(Array(6).fill(true))
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(6)
   })
 
   it('templateUserModules: gives each module made from the template its own moduleRef', () => {

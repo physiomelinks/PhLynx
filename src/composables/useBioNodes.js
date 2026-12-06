@@ -6,20 +6,14 @@ import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { readNodeSeries } from '../services/simulation/variableMapping'
 import { flowDirection, transportedSpecies } from '../services/bioView/transport'
 import { facePoint, handleFace } from '../services/bioView/faces'
+import { middleOf } from '../services/bioView/rects'
 import { getSkin } from '../services/bioView/skinRegistry'
 import { crossingFlow, ownSpecies, speciesNetwork } from '../services/bioView/species'
-import {
-  cellHintAt,
-  cellNameBox,
-  concentrationTints,
-  facetLabelBoxes,
-  flowScales,
-  placeSpeciesTokens,
-  regionNameAt,
-  routeSpecies,
-} from '../services/bioView/speciesLayout'
+import { cellHintAt, cellNameBox, facetLabelBoxes, regionNameAt } from '../services/bioView/nameLayout'
+import { placeSpeciesTokens, routeSpecies } from '../services/bioView/speciesLayout'
+import { concentrationTints, flowScales } from '../services/bioView/speciesScales'
 import { getHandleId } from '../utils/handles'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth } from '../services/bioView/geometry'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, proteinLabelWidth } from '../services/bioView/metrics'
 import { whole } from '../services/bioView/drop'
 import { CARD, layoutPhysiology, processSize } from '../services/bioView/layout'
 import { resolveBioRole } from '../services/bioView/roles'
@@ -29,7 +23,7 @@ import { OPB } from '../services/annotations/iris'
 // Stacking: the cells and compartments (see structureZ) under everything drawn on them.
 // A membrane is its cell's child, which vue-flow draws one above max(its own, its parent's): -8, over every cell and
 // compartment, so none docked inside it covers its band.
-const Z = { membrane: -9, link: -7, joint: -6, zone: -5, grip: 5 }
+const Z = { membrane: -9, link: -7, joint: -6, zone: -5, edge: -5, grip: 5 }
 
 /**
  * How far below the rest the cells and compartments are drawn, each nesting a layer above what it is in, and a
@@ -107,7 +101,8 @@ function pieceData(place) {
  * around them (a cell's name, species tokens) keeps clear of them.
  *
  * @param {Map<string, Object>} byId - The diagram's nodes by id.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Map<string, Array<Object>>} transport - Node id -> its symbol's arrows.
  * @returns {(id: string) => {name: string, detail: string}}
  */
@@ -116,21 +111,6 @@ const viewLabels = (byId, layout, transport) => (id) => ({
   detail: (transport.get(id) ?? []).map((arrow) => arrow.label).join(' · '),
 })
 
-/**
- * Turns the physiological layout into nodes for the physiological view's flow. Each has the id of the
- * instance it draws, so selection and edits map straight back. Proteins in a membrane and processes in
- * a cell are children of the cell, so they move with it. A piece with no module on it is a node of its own, keyed
- * 'pc:<id>', and so are its zones, images and grips.
- *
- * @param {Array<Object>} nodes - The diagram's nodes.
- * @param {Map<string, Object>} roles - Node id -> resolveBioRole's result.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {Map<string, Array<Object>>} [transport] - Node id -> what its symbol's arrows show (see useBioNodes).
- * @param {Object} [options]
- * @param {boolean} [options.selection=true] - Whether each node says if it is selected; useBioNodes adds that
- *   itself, so a selection doesn't lay the nodes out again.
- * @returns {Array<Object>} vue-flow nodes; parents come before their children.
- */
 /**
  * What only some kinds of node set, cleared on every node: vue-flow merges a node onto the one it had under the
  * same id, so a field left out keeps its old value when an instance is shown as something else. A card that
@@ -144,16 +124,38 @@ const UNSET = Object.freeze({
   draggable: undefined,
 })
 
+/**
+ * Turns the physiological layout into nodes for the physiological view's flow. Each has the id of the
+ * instance it draws, so selection and edits map straight back. Proteins in a membrane and processes in
+ * a cell are children of the cell, so they move with it. A piece with no module on it is a node of its own, keyed
+ * 'pc:<id>', and so are its zones, images and grips.
+ *
+ * @param {Array<Object>} nodes - The diagram's nodes.
+ * @param {Map<string, Object>} roles - Node id -> resolveBioRole's result.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
+ * @param {Map<string, Array<Object>>} [transport] - Node id -> what its symbol's arrows show (see useBioNodes).
+ * @param {Object} [options]
+ * @param {boolean} [options.selection=true] - Whether each node says if it is selected; useBioNodes adds that
+ *   itself, so a selection doesn't lay the nodes out again.
+ * @returns {Array<Object>} vue-flow nodes; parents come before their children.
+ */
 export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { selection = true } = {}) {
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const labelOf = viewLabels(byId, layout, transport)
+  // Each place's base once, as both its node and its node's data spread it.
+  const bases = new Map()
   const base = (id) => {
+    if (!bases.has(id)) bases.set(id, baseOf(id))
+    return bases.get(id)
+  }
+  function baseOf(id) {
     const node = byId.get(id)
     if (!node) {
       const place = layout.get(id)
       const data = { name: place.label ?? id, domainType: null, empty: true }
       // An empty piece is selected to be deleted, its module gone first (see BioFlow's deletionLayers).
-      return { ...UNSET, id, selectable: true, draggable: !place.piece, data }
+      return { ...UNSET, id, selectable: true, draggable: false, data }
     }
     return {
       ...UNSET,
@@ -252,8 +254,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
           position: { x, y },
           width,
           height,
-          // A tube of the pieces is selected by its empty room or joint, the rest of it taking no pointer.
-          selectable: !!place.piece,
+          // A tube is selected by its empty room or joint, the rest of it taking no pointer.
+          selectable: true,
           draggable: false,
           zIndex: Z.link,
           style: { pointerEvents: 'none' },
@@ -275,16 +277,10 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
                     channel: { ...place.channel, from: shift(place.channel.from), to: shift(place.channel.to) },
                   }),
                 }
-              : place.points
-                ? {
-                    points: place.points.map(shift),
-                    ...(place.conduit && { conduit: place.conduit, tone: place.tone }),
-                  }
-                : {
-                    from: shift(place.line.from),
-                    to: shift(place.line.to),
-                    ...(place.line.via && { via: shift(place.line.via) }),
-                  }),
+              : {
+                  points: place.points.map(shift),
+                  ...(place.conduit && { conduit: place.conduit, tone: place.tone }),
+                }),
             zone: { ...place.zone, ...shift(place.zone) },
             width,
             height,
@@ -295,8 +291,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
       case 'cell': {
         const { x, y, width, height } = place.rect
         const own = base(id)
-        // A membrane of the pieces filled by docked compartments alone has no inside of its own to name.
-        if (place.piece && !place.bulk) own.data = { ...own.data, name: '' }
+        // A membrane filled by docked compartments alone has no inside of its own to name.
+        if (!place.bulk) own.data = { ...own.data, name: '' }
         const named = !own.data.empty && cellNameBox(id, layout, labelOf)
         // An empty cell's name and hint keep clear of its proteins' names.
         const hint = own.data.empty && cellHintAt(id, layout, labelOf)
@@ -304,7 +300,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
           ...own,
           // A piece moves as its own drag says (see BioFlow), with or without a module on it; one with no way to
           // move is held still, to be lifted out with Alt.
-          ...(place.piece && { draggable: true }),
+          draggable: true,
           type: 'bioCell',
           position: { x, y },
           width,
@@ -331,7 +327,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
         const named = regionNameAt(id, layout, labelOf)
         parents.push({
           ...own,
-          ...(place.piece && { draggable: true }),
+          draggable: true,
           type: 'bioRegion',
           position: { x, y },
           width,
@@ -493,7 +489,7 @@ const REACH = 56
 /**
  * Gives a drawn node's box in flow coordinates.
  *
- * @param {Object} place - From layoutPhysiology.
+ * @param {Object} place - One of the view's places.
  * @returns {{x: number, y: number, width: number, height: number}|null}
  */
 function boxOf(place) {
@@ -516,7 +512,6 @@ function boxOf(place) {
   }
 }
 
-const centreOf = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 const clampInto = (point, box) => ({
   x: Math.min(Math.max(point.x, box.x), box.x + box.width),
   y: Math.min(Math.max(point.y, box.y), box.y + box.height),
@@ -547,7 +542,8 @@ function couplingNames(edge, byId) {
  *
  * @param {Array<Object>} nodes - The diagram's nodes.
  * @param {Array<Object>} edges - The diagram's edges.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Set<string>} selected - The selected nodes' ids.
  * @param {Function} sidecarOf - Node -> its module's parsed sidecar, or null.
  * @param {Function} [facesOf] - Node id -> its symbol's face anchors, if it has any.
@@ -591,7 +587,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
         if (face) Object.assign(end, facePoint(end.place, face, size, facesOf(end.nodeId)))
         else end.point = { x: end.place.x, y: end.place.y }
       } else if (!['cell', 'region', 'membrane'].includes(end.place.kind)) {
-        end.point = centreOf(boxOf(end.place))
+        end.point = middleOf(boxOf(end.place))
       }
     }
     for (const [end, other] of [ends, [...ends].reverse()]) {
@@ -603,7 +599,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
               { x: other.point.x + other.direction.x * REACH, y: other.point.y + other.direction.y * REACH },
               box,
             )
-          : centreOf(box)
+          : middleOf(box)
     }
 
     for (const end of ends) {
@@ -621,7 +617,7 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
       focusable: false,
       updatable: false,
       // Over the cells and compartments (see STRUCTURE_Z), under the proteins and cards drawn on them.
-      zIndex: -5,
+      zIndex: Z.edge,
       // An edge nothing couples is drawn dashed, so a placed but uncoupled neighbour stands out.
       data: { names: couplingNames(edge, byId), uncoupled: !edge.data?.couplings?.length },
     })
@@ -690,8 +686,15 @@ const COMPARTMENT_ROLES = new Set(['cytosol', 'region'])
  *   `focusedSpecies`, a Ref<{nodeId: string, species: string}|null>: the focused species token, whose concentration tints
  *   every compartment holding it, scaled as `tintMode` says (see concentrationTints).
  * @returns {{ roles: ComputedRef<Map>, layout: ComputedRef<Map>, sites: ComputedRef<Array<Object>>,
- *   bioNodes: ComputedRef<Array<Object>>, hasSpecies: ComputedRef<boolean>, species: ComputedRef<Object|null> }}
- *   `species` is the species network and where it is drawn, while species mode is on; `speciesOrderPreview` places
+ *   pieceLayoutOptions: ComputedRef<Object>, laidOutNodes: ComputedRef<Array<Object>>,
+ *   bioNodes: ComputedRef<Array<Object>>,
+ *   couplingEdges: ComputedRef<Array<Object>>, hasSpecies: ComputedRef<boolean>, species: ComputedRef<Object|null>,
+ *   concentrationTint: ComputedRef<Object|null>, tintsOnlyAmounts: ComputedRef<boolean>, chipTints: ComputedRef<Map>,
+ *   speciesOrderPreview: Function, loadSidecars: Function }}
+ *   `pieceLayoutOptions` is how the pieces are laid out with the nodes on them; `laidOutNodes`, the view's nodes where
+ *   bioNodes draws them, which neither a selection nor a run changes; `couplingEdges`, the edges drawn
+ *   between the view's nodes for their couplings; `loadSidecars` parses every module's sidecar, so roles from
+ *   sidecars are known. `species` is the species network and where it is drawn, while species mode is on; `speciesOrderPreview` places
  *   one compartment's tokens in an order of the caller's; `concentrationTint`, the focused species' compartments
  *   and how strongly each is tinted at the cursor, null with nothing to tint; `tintsOnlyAmounts`, whether only amounts
  *   can tint, which are scaled each against itself whatever `tintMode` says; `chipTints`, with no species focused, each
@@ -706,13 +709,17 @@ export function useBioNodes(
   const piecesStore = useBioPiecesStore()
   const simulationResults = useSimulationResultsStore()
 
+  const sidecarOf = (node) => (node?.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null)
+  /** The diagram's nodes by id, made again only when the nodes change, not on every frame of a run. */
+  const nodesById = computed(() => new Map(nodes.value.map((node) => [node.id, node])))
+
   const roles = computed(() => {
     const source = locationSource()
     // A module on a piece is what its site is: as a drag of a piece would leave it, so a drag shows it.
     const siteRoles = siteRolesOf(piecesStore.draft ?? piecesStore.pieces, nodes.value)
     return new Map(
       nodes.value.map((node) => {
-        const sidecar = node.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null
+        const sidecar = sidecarOf(node)
         const worked = source.workedRole(node, { sidecar })
         return [node.id, resolveBioRole(node.data, { sidecar, worked, siteRole: siteRoles.get(node.id) })]
       }),
@@ -720,12 +727,12 @@ export function useBioNodes(
   })
   /** How the pieces are laid out with the nodes on them: the nodes and their names' widths. */
   const pieceLayoutOptions = computed(() => {
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     // What a protein carries shows under its name, so it spaces neighbours too.
     const detailOf = (id) => {
-      const mathRef = byId.get(id)?.data?.mathRef
-      if (!mathRef) return ''
-      return transportedSpecies(libraryStore.getParsedModuleAnnotations(mathRef))
+      const node = byId.get(id)
+      if (!node?.data?.mathRef) return ''
+      return transportedSpecies(sidecarOf(node))
         .map(({ label }) => label)
         .join(' · ')
     }
@@ -753,7 +760,7 @@ export function useBioNodes(
     const species = new Map()
     for (const node of nodes.value) {
       if (roles.value.get(node.id)?.role !== 'membraneProtein' || !node.data?.mathRef) continue
-      species.set(node.id, transportedSpecies(libraryStore.getParsedModuleAnnotations(node.data.mathRef)))
+      species.set(node.id, transportedSpecies(sidecarOf(node)))
     }
     return species
   })
@@ -777,7 +784,6 @@ export function useBioNodes(
       ]),
     )
   })
-  const sidecarOf = (node) => (node?.data?.mathRef ? libraryStore.getParsedModuleAnnotations(node.data.mathRef) : null)
   const facesOf = (id) => getSkin(roles.value.get(id)?.skin)?.faces
   // What a protein's symbol's arrows carry, in order, and where it spreads them.
   const arrowsOf = (id) => ({
@@ -791,6 +797,8 @@ export function useBioNodes(
       (node) => COMPARTMENT_ROLES.has(roles.value.get(node.id)?.role) && ownSpecies(sidecarOf(node)).size,
     ),
   )
+  /** What the species layout keeps tokens clear of: each node's name, and for a protein what it carries. */
+  const labelOf = computed(() => viewLabels(nodesById.value, layout.value, carriedArrows.value))
   // The species network and where its tokens go, worked out only while species mode is on: a run changes neither.
   const speciesTokens = computed(() => {
     const mode = unref(speciesMode)
@@ -805,11 +813,10 @@ export function useBioNodes(
       keep: mode.keep ?? null,
       hidden: mode.hidden ?? [],
     })
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
-    const labelOf = viewLabels(byId, layout.value, carriedArrows.value)
+    const byId = nodesById.value
     // A compartment's tokens in the order the user dragged them into.
     const orderOf = (id) => byId.get(id)?.data?.bioView?.speciesOrder
-    return { network, tokens: placeSpeciesTokens(network, layout.value, { labelOf, orderOf }) }
+    return { network, tokens: placeSpeciesTokens(network, layout.value, { labelOf: labelOf.value, orderOf }) }
   })
 
   /**
@@ -821,10 +828,8 @@ export function useBioNodes(
    */
   function speciesOrderPreview(nodeId, order) {
     if (!speciesTokens.value) return []
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
-    const labelOf = viewLabels(byId, layout.value, carriedArrows.value)
-    const orderOf = (id) => (id === nodeId ? order : byId.get(id)?.data?.bioView?.speciesOrder)
-    return placeSpeciesTokens(speciesTokens.value.network, layout.value, { labelOf, orderOf, only: nodeId })
+    const orderOf = (id) => (id === nodeId ? order : nodesById.value.get(id)?.data?.bioView?.speciesOrder)
+    return placeSpeciesTokens(speciesTokens.value.network, layout.value, { labelOf: labelOf.value, orderOf, only: nodeId })
   }
   // The flow each path and exchange follows in the latest run, and whether it going in is the path going 'out'.
   const speciesFlows = computed(() => {
@@ -832,7 +837,7 @@ export function useBioNodes(
     const { network } = speciesTokens.value
     const { results, mapping } = simulationResults
     if (!results || !mapping || results.isSweep) return new Map()
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     const valuesOf = (id, variable) => readNodeSeries(results, mapping, id, variable)?.values ?? null
     const flows = new Map()
     for (const path of network.paths) {
@@ -993,7 +998,7 @@ export function useBioNodes(
   // Each node's data keeps its identity while it doesn't change, so vue-flow re-renders only the nodes a selection
   // or a run touches.
   const bioNodes = computed((previous) => {
-    const byId = new Map(nodes.value.map((node) => [node.id, node]))
+    const byId = nodesById.value
     // How strongly the focused species' concentration tints each compartment holding it, at the cursor.
     const tints = new Map((concentrationTint.value?.tints ?? []).map((tint) => [tint.nodeId, tint.intensity]))
     const next = laidOutNodes.value.map((node) => {
@@ -1040,6 +1045,7 @@ export function useBioNodes(
     layout,
     sites: computed(() => physiology.value.sites),
     pieceLayoutOptions,
+    laidOutNodes,
     bioNodes,
     couplingEdges,
     hasSpecies,
@@ -1049,5 +1055,6 @@ export function useBioNodes(
     chipTints,
     speciesOrderPreview,
     loadSidecars,
+    sidecarOf,
   }
 }

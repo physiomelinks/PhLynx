@@ -6,7 +6,7 @@
  * namespace that fits, and the user picks only when several do.
  */
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
-import { parseMathRef } from '../../utils/config'
+import { splitMathRef } from '../../utils/namespaces'
 import {
   NO_NAMESPACE,
   baseNameOf,
@@ -22,8 +22,8 @@ const MAX_LISTED = 6
 
 function describeClash({ kind, key }) {
   if (kind === 'math') {
-    const { componentFile, componentName } = parseMathRef(key)
-    return `math of ${componentName} in ${componentFile}`
+    const parts = splitMathRef(key)
+    return parts ? `math of ${parts.component} in ${parts.file}` : `math ${key}`
   }
   if (kind === 'units') return `units in ${key}`
   const [type, subtype] = key.split(':')
@@ -33,13 +33,13 @@ function describeClash({ kind, key }) {
 /** The namespace a clash is in, '' for none. */
 function namespaceOfClash({ kind, key }) {
   if (kind === 'module') return namespaceOfModuleRef(key) ?? NO_NAMESPACE
-  return namespaceOfFileKey(kind === 'math' ? parseMathRef(key).componentFile : key) ?? NO_NAMESPACE
+  return namespaceOfFileKey(kind === 'math' ? (splitMathRef(key)?.file ?? key) : key) ?? NO_NAMESPACE
 }
 
 /** The file a clash is about, or null for a module's. */
 function fileOfClash({ kind, key }) {
   if (kind === 'module') return null
-  return kind === 'math' ? parseMathRef(key).componentFile : key
+  return kind === 'math' ? (splitMathRef(key)?.file ?? key) : key
 }
 
 /**

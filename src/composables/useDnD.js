@@ -8,8 +8,7 @@ import {
   NUM_GHOST_HANDLES_LEFT_RIGHT,
   NUM_GHOST_HANDLES_TOP_BOT
 } from '../utils/constants'
-import { getId as getNextNodeId } from '../utils/nodes'
-import { attachNewNodeToFrame, findAnyNode, generateUniqueInstanceName } from '../utils/nodes'
+import { attachNewNodeToFrame, getId as getNextNodeId } from '../utils/nodes'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { buildGhostHandles } from '../utils/handles'
 import { useLibraryStore } from '../stores/libraryStore'
@@ -19,9 +18,10 @@ import { NO_PARAMETER_SET } from '../utils/parameters/sets'
 import { extractGlobalConstants } from '../utils/variables'
 import { variableNamesOf } from '../services/annotations/nodeData'
 import { reconcileAnnotatedPorts } from '../services/annotations/ports'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
- * In a real world scenario you'd want to avoid creating refs in a global scope like this as they might not be cleaned up properly.
+ * The drag state, shared by every caller, as only one drag happens at a time.
  * @type {{draggedType: Ref<string|null>, isDragOver: Ref<boolean>, isDragging: Ref<boolean>}}
  */
 const state = {
@@ -33,19 +33,26 @@ const state = {
   isDragging: ref(false),
 }
 
-export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
+let isWatching = false
+
+/**
+ * The drag of a library module, shared by the library, the Bio view and every flow it can be dropped on. Holds no
+ * component state, so any number of components can use it.
+ *
+ * @returns {{ draggedType: Ref, isDragOver: Ref<boolean>, isDragging: Ref<boolean>, onDragStart: Function,
+ *   onDragOver: Function, onDragLeave: Function, endDrag: Function }}
+ */
+export function useLibraryDrag() {
   const { draggedType, isDragOver, isDragging } = state
-
-  const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
   const store = useLibraryStore()
-  const defaultParameters = useDefaultParametersStore()
 
-  const isGhostSetupOpen = ref(false)
-  const pendingGhostNodeId = ref(null)
-
-  watch(isDragging, (dragging) => {
-    document.body.style.userSelect = dragging ? 'none' : ''
-  })
+  // Text isn't selected while dragging. One watcher for every caller, as the state is shared.
+  if (!isWatching) {
+    isWatching = true
+    watch(isDragging, (dragging) => {
+      document.body.style.userSelect = dragging ? 'none' : ''
+    })
+  }
 
   function onDragStart(event, module) {
     if (event.dataTransfer) {
@@ -57,7 +64,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
     isDragging.value = true
     if (module?.mathRef) store.ensureModuleAnnotations(module.mathRef).catch(() => {})
 
-    document.addEventListener('drop', onDragEnd)
+    document.addEventListener('drop', endDrag)
   }
 
   /**
@@ -81,12 +88,32 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
     isDragOver.value = false
   }
 
-  function onDragEnd() {
+  /** Ends the drag: nothing is carried any more. A drop on the document ends it by itself. */
+  function endDrag() {
     isDragging.value = false
     isDragOver.value = false
     draggedType.value = null
-    document.removeEventListener('drop', onDragEnd)
+    document.removeEventListener('drop', endDrag)
   }
+
+  return { draggedType, isDragOver, isDragging, onDragStart, onDragOver, onDragLeave, endDrag }
+}
+
+/**
+ * Builds instance nodes of library modules and adds them to a flow, as a drop of a dragged module does.
+ *
+ * @param {Set<string>} pendingHistoryNodes - Gets the id of each node added, for the caller's history to record.
+ * @param {string} [flowId=FLOW_IDS.MAIN]
+ */
+export function useInstanceDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
+  const { draggedType } = state
+
+  const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
+  const store = useLibraryStore()
+  const defaultParameters = useDefaultParametersStore()
+
+  const isGhostSetupOpen = ref(false)
+  const pendingGhostNodeId = ref(null)
 
   /**
    * Gives a new node's ports one side-car port per complete annotation of its math.
@@ -114,7 +141,7 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
   function buildInstanceNode(nodeId, moduleData, position, handles = [], extraData = {}) {
     const existingNames = new Set(getNodes.value.map((n) => n.data.name))
     const instanceName = moduleData.moduleRef.includes(":") ? moduleData.moduleRef.split(":")[0] : moduleData.moduleRef
-    const finalName = extraData.name ?? generateUniqueInstanceName(instanceName, existingNames)
+    const finalName = extraData.name ?? getUniqueName(instanceName, existingNames)
 
     const allHandles = [...handles, ...buildGhostHandles(NUM_GHOST_HANDLES_TOP_BOT, NUM_GHOST_HANDLES_LEFT_RIGHT)]
 
@@ -184,7 +211,8 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
           y: node.position.y - node.dimensions.height / 2,
         }
 
-        const existingNode = findAnyNode()
+        // A dropped node joins the layout frame of a node already laid out in the flow it is dropped on.
+        const existingNode = getNodes.value.find((n) => n.data?.layoutFrame)
         const frameData = existingNode
           ? attachNewNodeToFrame(centredPosition, existingNode.data)
           : null
@@ -226,14 +254,8 @@ export default function useDragAndDrop(pendingHistoryNodes, flowId = FLOW_IDS.MA
   }
 
   return {
-    draggedType,
-    isDragOver,
-    isDragging,
     isGhostSetupOpen,
     pendingGhostNodeId,
-    onDragStart,
-    onDragLeave,
-    onDragOver,
     onDrop,
     buildInstanceNode,
     createInstanceNode,

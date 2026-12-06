@@ -1,15 +1,12 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: vi.fn() }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 
-import ModuleReplacementDialog from '../../../src/components/ModuleReplacementDialog.vue'
+import ModuleReplacementDialog from '../../../src/components/dialogs/ModuleReplacementDialog.vue'
 import { useDefaultParametersStore } from '../../../src/stores/defaultParametersStore'
+import { DialogStub, mountWithPrime } from '../helpers/mounting.js'
 
-const DialogStub = { template: '<div><slot /><slot name="footer" /></div>' }
 const LibraryAreaStub = { name: 'LibraryArea', template: '<div />', emits: ['select'] }
 
 const MODULE = {
@@ -38,9 +35,9 @@ beforeEach(() => setActivePinia(createPinia()))
 afterEach(() => wrapper?.unmount())
 
 async function confirmWith(retain, module = MODULE) {
-  wrapper = mount(ModuleReplacementDialog, {
+  wrapper = mountWithPrime(ModuleReplacementDialog, {
     props: { modelValue: true, currentInstance: INSTANCE },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub, LibraryArea: LibraryAreaStub } },
+    global: { stubs: { Dialog: DialogStub, LibraryArea: LibraryAreaStub } },
   })
   wrapper.findComponent(LibraryAreaStub).vm.$emit('select', module)
   await wrapper.vm.$nextTick()

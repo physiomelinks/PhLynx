@@ -1,11 +1,10 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSessionMetadataStore } from '../../../src/stores/sessionMetadataStore'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.stubGlobal('__APP_VERSION__', '1.2.3')
 vi.stubGlobal('__BUILD_STATE_MARKER__', '-dirty')
@@ -51,10 +50,10 @@ async function mountApp(path = '/') {
   await router.push(path)
   await router.isReady()
   const store = useSessionMetadataStore()
-  const wrapper = mount(App, {
+  const wrapper = mountWithPrime(App, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, router],
+      plugins: [router],
       directives: { tooltip, hint: tooltip },
       stubs: { ConfirmDialog: true },
     },
@@ -71,6 +70,41 @@ describe('App', () => {
   })
   afterEach(() => {
     document.body.innerHTML = ''
+  })
+
+  it('shows the full session name on hover once the header clips it, without a rename', async () => {
+    const observers = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback) {
+          this.callback = callback
+          observers.push(this)
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const seen = []
+    tooltip.updated = (el, { value }) => el.matches('.session-name strong') && seen.push(value.value)
+    try {
+      const { wrapper, store } = await mountApp()
+      store.lastSaveName = 'A long session name'
+      await flushPromises()
+      const name = wrapper.find('.session-name strong').element
+      Object.defineProperty(name, 'scrollWidth', { configurable: true, value: 300 })
+      Object.defineProperty(name, 'clientWidth', { configurable: true, value: 100 })
+      observers.at(-1).callback()
+      await flushPromises()
+      expect(seen.at(-1)).toBe('A long session name')
+      wrapper.unmount()
+    } finally {
+      tooltip.updated = () => {}
+      vi.unstubAllGlobals()
+      vi.stubGlobal('__APP_VERSION__', '1.2.3')
+      vi.stubGlobal('__BUILD_STATE_MARKER__', '-dirty')
+      vi.stubGlobal('fetch', fetchMock)
+    }
   })
 
   it('shows the version with the build state marker', async () => {
@@ -294,6 +328,22 @@ describe('App', () => {
       expect(spy).not.toHaveBeenCalled()
       expect(store.lastSaveName).toBe('Keep me')
       expect(wrapper.find('.session-name strong').text()).toBe('Keep me')
+      wrapper.unmount()
+    })
+
+    it('discards the edit on Escape even when the field blurs as it goes', async () => {
+      const { wrapper, store } = await mountApp('/')
+      store.setLastSaveName('Keep me')
+      await flushPromises()
+      const input = await startEditing(wrapper)
+      await input.setValue('Discarded')
+      const field = input.element
+      await input.trigger('keyup.esc')
+      // A browser blurs a focused field as it is removed, after Escape has ended the edit.
+      field.dispatchEvent(new Event('blur'))
+      await flushPromises()
+
+      expect(store.lastSaveName).toBe('Keep me')
       wrapper.unmount()
     })
 

@@ -1,11 +1,11 @@
-// @vitest-environment happy-dom
 import fs from 'node:fs'
 import path from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CellMLTextParser, analyzeModelXml } from 'cellml-text-editor'
 
 import { buildModelFromEquations, extractEquationsMathML } from '../../../../src/services/math/mathmlModel'
-import { areModelsEquivalent, extractComponentsFromCellmlString } from '../../../../src/utils/cellml'
+import { areModelsEquivalent } from '../../../../src/utils/cellml'
+import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/components'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
 const MODULES_DIR = path.resolve(__dirname, '../../../../src/assets/modules')

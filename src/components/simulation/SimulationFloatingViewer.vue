@@ -52,18 +52,13 @@
           @click="(event) => plotEditor.toggle(event)"
         />
         <span class="viewer-spacer"></span>
-        <!-- As the light/dark switch does, its handle shows the mode: the whole model, or the selection. -->
-        <ToggleSwitch
+        <ScopeSwitch
           v-model="isWholeModel"
           class="viewer-scope"
           aria-label="Simulate the whole model, not the selection"
-          v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedIds.length})`"
+          v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedNodeIds.length})`"
           @mousedown.stop
-        >
-          <template #handle="{ checked }">
-            <i :class="['pi', checked ? 'pi-sitemap' : 'pi-box']" class="scope-icon" aria-hidden="true"></i>
-          </template>
-        </ToggleSwitch>
+        />
         <Button
           v-if="isRunning"
           icon="pi pi-stop"
@@ -82,7 +77,7 @@
           rounded
           size="small"
           :disabled="!canPlay"
-          :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedIds.length})`"
+          :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedNodeIds.length})`"
           v-tooltip.top="playHint"
           @mousedown.stop
           @click="play"
@@ -149,7 +144,7 @@
 
     <Popover ref="plotEditor" @show="onEditorShow">
       <div class="viewer-plot-editor">
-        <template v-if="plotId !== INSPECTION_PLOT">
+        <template v-if="plotId !== INSPECTION_PLOT.id">
           <div class="viewer-editor-head">
             <h3 class="viewer-editor-title">Variables on {{ shownPlotName }}</h3>
             <Button icon="pi pi-times" text rounded size="small" severity="secondary" aria-label="Close" @click="plotEditor.hide()" />
@@ -173,24 +168,17 @@
 
           <p v-if="plotNote" class="viewer-note" role="status">{{ plotNote }}</p>
           <!-- Last, as Add slider and Add plot are. The search shows when asked for. -->
-          <div v-if="isAddingVariable" ref="variableSearchEl" class="viewer-variable-search">
-            <VariablePathPicker
-              :index="variableIndex"
-              :filter="(entry) => entry.plottable"
-              placeholder="Search for a variable…"
-              :aria-label="`Add a variable to ${shownPlotName}`"
-              @pick="plotEntry"
-            />
-            <Button
-              icon="pi pi-times"
-              text
-              rounded
-              size="small"
-              severity="secondary"
-              aria-label="Close the variable search"
-              @click="isAddingVariable = false"
-            />
-          </div>
+          <AddFromSearch
+            v-if="isAddingVariable"
+            ref="variableSearchEl"
+            :index="variableIndex"
+            :filter="(entry) => entry.plottable"
+            placeholder="Search for a variable…"
+            :aria-label="`Add a variable to ${shownPlotName}`"
+            close-label="Close the variable search"
+            @pick="plotEntry"
+            @close="isAddingVariable = false"
+          />
           <Button v-else label="Add variable" icon="pi pi-plus" text size="small" class="viewer-add-variable" @click="startAddingVariable" />
         </template>
       </div>
@@ -262,7 +250,6 @@
  * Simulation tab, and track the shown run to keep its lines on the plot.
  */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useVueFlow } from '@vue-flow/core'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -270,7 +257,7 @@ import Menu from 'primevue/menu'
 import Select from 'primevue/select'
 import Popover from 'primevue/popover'
 import Splitter from 'primevue/splitter'
-import ToggleSwitch from 'primevue/toggleswitch'
+import ScopeSwitch from './ScopeSwitch.vue'
 import SplitterPanel from 'primevue/splitterpanel'
 
 import RunIcon from '../icons/RunIcon.vue'
@@ -278,24 +265,23 @@ import ProtocolResultsControls from './ProtocolResultsControls.vue'
 import FeaturePlot from './FeaturePlot.vue'
 import SimulationPlot from './SimulationPlot.vue'
 import SliderList from './SliderList.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import { useFloatingViewer } from '../../composables/useFloatingViewer'
 import { useOverflowMenu } from '../../composables/useOverflowMenu'
-import { useSimulation } from '../../composables/useSimulation'
-import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT, useSimulationCharts } from '../../composables/useSimulationCharts'
+import { useSimulationCharts } from '../../composables/useSimulationCharts'
+import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT } from '../../services/simulation/plotSelections'
 import { OBS_DATA_PLOT } from '../../services/simulation/protocolPlotGroups'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
+import { useSimulationRunner } from '../../composables/useSimulationRunner'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { useTrackRun } from '../../composables/useTrackRun'
-import { libopencor } from '../../services/simulation/libopencorLoader'
 import { addPlot, plotVariable, removePlotSelection, resolveGroups } from '../../services/simulation/plotSelections'
 import { MAX_TRACKED_RUNS } from '../../services/simulation/trackedRuns'
-import { INSPECTION_COMPONENT, buildVariableIndex, isInspectionNodeId, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { useVoiCursorStore } from '../../stores/voiCursorStore'
-import { FLOW_IDS } from '../../utils/constants'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -305,44 +291,33 @@ const props = defineProps({
 })
 
 const { state, returnToTab } = useFloatingViewer()
-const { getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
 const store = useSimulationResultsStore()
 const voiCursor = useVoiCursorStore()
 const { trackBlocker, track } = useTrackRun()
 const settingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
-const { run, stop, keepCurrent } = useSimulation()
+// Play works as in the Simulation tab, sharing its choice of the selection or the whole model, and its reading of the
+// selection: a species focused in Bio view stands for its compartment and the proteins coupled to it.
+const { isRunning, isLoading, selectedNodeIds, scopeMode, blockedReason, canPlay, scopeNodes, play, stop, keepCurrent } =
+  useSimulationRunner()
 const { rerunForSliders } = useSliderReruns()
 // Runs the canvas selection once it is chosen, while the box is open.
 useSelectionAutoRun({ isActive: () => state.visible && props.isCanvasShown })
 
 const showSliders = ref(false)
-const isRunning = computed(() => store.status === 'running')
-
-// Play here works as in the Simulation tab, sharing its choice of the selection or the whole model.
-const selectedIds = computed(() => getSelectedNodes.value.map((node) => node.id).sort())
 const isWholeModel = computed({
-  get: () => store.scopeMode === 'model',
-  set: (value) => {
-    if (value === isWholeModel.value) return
-    store.scopeMode = value ? 'model' : 'selection'
-    // Flipping the switch runs at once; picking instances on the canvas never does (see SimulationPanel).
-    if (canPlay.value) play()
-  },
+  get: () => scopeMode.value === 'model',
+  set: (value) => (scopeMode.value = value ? 'model' : 'selection'),
 })
-const blockedReason = computed(() => {
-  if (['unavailable', 'error'].includes(libopencor.status)) return libopencor.reason ?? 'The simulator isn’t available.'
-  if (libopencor.status === 'loading') return 'Loading the simulator…'
-  if (!isWholeModel.value && !selectedIds.value.length) return 'Select instances on the canvas'
-  return null
-})
-const canPlay = computed(() => !blockedReason.value)
-const playHint = computed(() => blockedReason.value ?? (isWholeModel.value ? 'Simulate the whole model' : `Simulate the selection (${selectedIds.value.length})`))
-
-/** Simulates the whole model or the canvas selection, as the switch says. */
-function play() {
-  run(isWholeModel.value ? null : selectedIds.value)
-}
+const playHint = computed(
+  () =>
+    blockedReason.value ??
+    (isLoading.value
+      ? 'Loading the simulator…'
+      : isWholeModel.value
+        ? 'Simulate the whole model'
+        : `Simulate the selection (${selectedNodeIds.value.length})`)
+)
 
 // Showing the sliders makes the window taller, rather than squeezing the plot, with a divider between them
 // to drag; hiding them gives the height back.
@@ -374,7 +349,6 @@ function resizeBy(element, change) {
   if (overflow > 0) element.style.top = `${Math.max(8, rect.top - overflow)}px`
   return height - rect.height
 }
-const scopeNodes = computed(() => (store.scopeNodeIds ? props.nodes.filter((node) => store.scopeNodeIds.includes(node.id)) : props.nodes))
 // The values a protocol set are one of its plots to pick, rather than shown on a toggle.
 const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, { hasInputs: true })
 
@@ -382,8 +356,8 @@ const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, 
 const plotOptions = computed(() => {
   const plots = resolveGroups(settingsStore.plotConfig).map(({ id, name }) => ({ id, name }))
   // The values a protocol set, while they're shown.
-  if (charts.value.some((chart) => chart.plotId === PROTOCOL_INPUTS_PLOT)) plots.push({ id: PROTOCOL_INPUTS_PLOT, name: 'Protocol inputs' })
-  if (charts.value.some((chart) => chart.plotId === INSPECTION_PLOT)) plots.push({ id: INSPECTION_PLOT, name: 'Inspection modules' })
+  if (charts.value.some((chart) => chart.plotId === PROTOCOL_INPUTS_PLOT.id)) plots.push({ ...PROTOCOL_INPUTS_PLOT })
+  if (charts.value.some((chart) => chart.plotId === INSPECTION_PLOT.id)) plots.push({ ...INSPECTION_PLOT })
   // A protocol run's obs_data plots, together, and each of its prediction plots.
   if (charts.value.some((chart) => chart.plotId === OBS_DATA_PLOT)) plots.push({ id: OBS_DATA_PLOT, name: 'obs_data' })
   return [...plots, ...predictionPlotCharts.value.map((chart) => ({ id: chart.key, name: `Prediction plot: ${chart.title}` }))]
@@ -410,7 +384,7 @@ const shownPlotName = computed(() => plotOptions.value.find((plot) => plot.id ==
 const shownCharts = computed(() => charts.value.filter((chart) => chart.plotId === plotId.value))
 const shownPredictionPlot = computed(() => predictionPlotCharts.value.find((chart) => chart.key === plotId.value) ?? null)
 // The plots of the config, whose variables can be changed here; the others follow the run or the obs_data.
-const isEditablePlot = computed(() => plotId.value !== INSPECTION_PLOT && plotId.value !== OBS_DATA_PLOT && !shownPredictionPlot.value)
+const isEditablePlot = computed(() => plotId.value !== INSPECTION_PLOT.id && plotId.value !== OBS_DATA_PLOT && !shownPredictionPlot.value)
 const emptyText = computed(() => {
   if (!shownSelections.value.length) return `Nothing on ${shownPlotName.value} yet.`
   return store.results ? `${shownPlotName.value}'s variables weren't in the last run.` : 'Press play to simulate it.'
@@ -428,8 +402,8 @@ const variableIndex = computed(() =>
   })
 )
 const shownSelections = computed(() => (settingsStore.plotConfig?.selections ?? []).filter((selection) => selection.groupId === plotId.value))
-const nodeName = (nodeId) =>
-  isInspectionNodeId(nodeId) ? INSPECTION_COMPONENT : props.nodes.find((node) => node.id === nodeId)?.data?.name ?? 'missing instance'
+const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
+const nodeName = (nodeId) => componentLabelOf(nodeId, nodesById.value)
 
 // Whether the editor's search is open: as it opens on an empty plot, or when asked for.
 const isAddingVariable = ref(false)
@@ -449,7 +423,7 @@ function startAddingVariable() {
 /** Puts the cursor in the editor's search once it shows. */
 async function focusVariableSearch() {
   await nextTick()
-  variableSearchEl.value?.querySelector('input')?.focus()
+  variableSearchEl.value?.focus()
 }
 
 /**
@@ -482,14 +456,11 @@ function startNewPlot() {
 // and the scope switch stay, as in the Simulation tab's toolbar.
 const head = ref(null)
 const hideable = computed(() => ['tab', 'track', 'sliders', isEditablePlot.value && 'edit'].filter(Boolean))
-// Play's button changes to stop and back, but keeps its width.
-const { hidden } = useOverflowMenu(head, hideable)
-
-// The menu's items, for the buttons hidden, in the header's order.
-const moreMenu = ref(null)
 const moreButton = ref(null)
-const moreItems = computed(() => {
-  const items = {
+// Play's button changes to stop and back, but keeps its width. The menu's items, for the buttons hidden, are in the
+// header's order.
+const { hidden, moreItems, moreMenu } = useOverflowMenu(head, hideable, {
+  items: () => ({
     edit: {
       label: 'Edit this plot’s variables',
       icon: 'pi pi-pencil',
@@ -504,16 +475,8 @@ const moreItems = computed(() => {
       command: track,
     },
     tab: { label: 'Back to the Simulation tab', icon: 'pi pi-window-maximize', command: returnToTab },
-  }
-  return Object.keys(items).filter((id) => hidden.value.has(id)).map((id) => items[id])
+  }),
 })
-// Its button gone, the menu closes too.
-watch(
-  () => hidden.value.size,
-  (size) => {
-    if (!size) moreMenu.value?.hide()
-  }
-)
 
 // The plot fills the space left to it, so resizing the window resizes the plot.
 const chartEl = ref(null)
@@ -596,10 +559,6 @@ function pinWhereShown() {
   }
 }
 
-.scope-icon {
-  font-size: 0.7rem;
-}
-
 .viewer-plot-edit {
   flex-shrink: 0;
 }
@@ -647,17 +606,6 @@ function pinWhereShown() {
   font-size: 0.8125rem;
 }
 
-.viewer-variable-search {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.viewer-variable-search > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-
 .viewer-add-variable {
   align-self: flex-start;
 }
@@ -666,11 +614,6 @@ function pinWhereShown() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
 }
 
 .viewer-editor-title {
@@ -705,8 +648,6 @@ function pinWhereShown() {
   flex-direction: column;
   gap: 8px;
 }
-
-
 
 .viewer-empty {
   margin: auto 0;

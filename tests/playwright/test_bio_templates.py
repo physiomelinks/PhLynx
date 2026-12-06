@@ -1,38 +1,22 @@
-import os
 import re
 import sys
 import unittest
+from contextlib import contextmanager
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright, expect
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE
-    from .fixtures import use_default_timeouts, wait_for_library, wait_until_still
-    from .test_annotations import TOY_MATHS, add_template, import_files, inside_of, toy
+    from .config import HEADLESS_MODE
+    from .fixtures import (
+        BIO, BIO_NODE, LIBRARY_CARD, DRAG_OVER_AND_DROP_JS, add_template, centre, drop_named, inside_of, open_app,
+        open_toys_on_template, piece, show_physiology, undo_with_button, use_default_timeouts, wait_until_still,
+    )
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE
-    from fixtures import use_default_timeouts, wait_for_library, wait_until_still
-    from test_annotations import TOY_MATHS, add_template, import_files, inside_of, toy
-
-
-BIO = ".bio-flow"
-BIO_NODE = f"{BIO} .vue-flow__node"
-LIBRARY_CARD = ".mlc__card--draggable"
-# Where some tests leave screenshots of what they drew, to look at: none unless it is set.
-SHOTS = os.environ.get("PHLYNX_SHOTS")
-
-# Drag a library card onto the screen point the way the browser would: dragstart on the card, then dragover and
-# drop on whatever is under the point, sharing one DataTransfer so the drop sees what the card put in it.
-DRAG_OVER_AND_DROP_JS = """
-([x, y, transfer]) => {
-    const target = document.elementFromPoint(x, y);
-    for (const type of ['dragover', 'drop']) {
-        target.dispatchEvent(new DragEvent(type, {
-            dataTransfer: transfer, clientX: x, clientY: y, bubbles: true, cancelable: true,
-        }));
-    }
-}
-"""
+    from config import HEADLESS_MODE
+    from fixtures import (
+        BIO, BIO_NODE, LIBRARY_CARD, DRAG_OVER_AND_DROP_JS, add_template, centre, drop_named, inside_of, open_app,
+        open_toys_on_template, piece, show_physiology, undo_with_button, use_default_timeouts, wait_until_still,
+    )
 
 
 # Drag a library card over a screen point without dropping it, so the drop prompts show.
@@ -77,16 +61,6 @@ SAVED_IMAGES_JS = """
 """
 
 
-def centre(box):
-    return (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-
-
-def piece(page, path):
-    """The node drawing a site of the pieces, by its path ('cell', 'apical-fluid', 'plasma-membrane.apical', ...):
-    empty, or holding a module, as one the build palette places holds a new one."""
-    return page.locator(f'{BIO_NODE}:has([data-site="pieces/{path}"])').first
-
-
 def empty_piece(page, path):
     """The node drawing a site of the pieces while no module is on it."""
     return page.locator(f'{BIO_NODE}[data-id^="pc:"]:has([data-site="pieces/{path}"])')
@@ -100,12 +74,6 @@ def bound(page, kind):
 def palette_piece(page, kind):
     """One of the build palette's five pieces."""
     return page.locator(f"[data-testid=bio-palette-piece][data-piece={kind}]")
-
-
-def undo(page):
-    button = page.locator("button:has(.pi-undo)").first
-    expect(button).to_be_enabled()
-    button.click()
 
 
 def has_class(name):
@@ -162,20 +130,11 @@ class TestBioTemplates(unittest.TestCase):
 
     # ---------- helpers -----------
 
-    def shot(self, name):
-        """A screenshot of the page, in PHLYNX_SHOTS where that is set."""
-        if SHOTS:
-            self.page.screenshot(path=os.path.join(SHOTS, f"{name}.png"))
-
     def open_physiology(self):
         """Open the app on the physiological view, with the library's first group open to drag from."""
         page = self.page
-        page.goto(BASE_URL)
-        expect(page.locator(".vue-flow__pane").first).to_be_visible()
-        # The library's cards come with the built-in library.
-        wait_for_library(page)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        open_app(page)
+        show_physiology(page)
         page.locator(".mlc__group-header").first.click()
         expect(page.locator(LIBRARY_CARD).nth(2)).to_be_visible()
 
@@ -195,6 +154,16 @@ class TestBioTemplates(unittest.TestCase):
         cell = self.page.locator(f'{BIO} .vue-flow__node-bioCell:has([data-site="pieces/{path}"])')
         expect(cell).to_be_visible()
         return cell
+
+    def drop_fold(self, cell, across):
+        """Drops a fold by a cell's top side, a fraction of the way across, and fits the view round it. Gives the fold."""
+        outer = cell.bounding_box()
+        self.drop_piece("fold", (outer["x"] + outer["width"] * across, outer["y"] + 10))
+        fold = self.page.locator("[data-testid=bio-fold]")
+        expect(fold).to_have_count(1)
+        self.page.locator(f"{BIO} .vue-flow__controls-fitview").click()
+        wait_until_still(self.page)
+        return fold
 
     def grow_taller(self, cell, by):
         """Drag a cell's resize handle down, so it is taller by about `by` screen pixels."""
@@ -264,13 +233,17 @@ class TestBioTemplates(unittest.TestCase):
         field.press("Enter")
         expect(piece(page, "compartment-2")).to_contain_text("Lumen")
 
+    @contextmanager
+    def diagram_shown(self):
+        """Shows the diagram view for what is checked in the with block, then comes back to the physiological view."""
+        self.page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
+        yield
+        show_physiology(self.page)
+
     def expect_in_diagram(self, count):
         """Looks in the diagram view for how many instances there are, and comes back."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(".vue-flow:not(.bio-flow) .vue-flow__node")).to_have_count(count)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        with self.diagram_shown():
+            expect(self.page.locator(".vue-flow:not(.bio-flow) .vue-flow__node")).to_have_count(count)
 
     def delete_at(self, point):
         """Select what is drawn at a screen point and press Delete."""
@@ -278,11 +251,12 @@ class TestBioTemplates(unittest.TestCase):
         self.page.mouse.click(*point)
         self.page.keyboard.press("Delete")
 
-    def test_delete_takes_a_piece_with_its_module_in_one_press(self):
+    def test_delete_takes_a_piece_with_its_module_a_membrane_alone_and_a_selection_whole(self):
         page = self.page
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         regions = page.locator(f"{BIO} .vue-flow__node-bioRegion")
+        nodes = page.locator(f"{BIO} .vue-flow__node")
 
         # A compartment is its module: one Delete takes both, unasked.
         self.drop_piece("compartment", self.pane_point(0.3, 0.3))
@@ -302,35 +276,37 @@ class TestBioTemplates(unittest.TestCase):
         dialog = page.locator(".p-dialog")
         expect(dialog).to_contain_text("goes with it")
         dialog.get_by_role("button", name="Delete", exact=True).click()
-        expect(page.locator(f"{BIO} .vue-flow__node")).to_have_count(0)
+        expect(nodes).to_have_count(0)
         self.expect_in_diagram(0)
         # One step, undone as one: the cell back with both its modules.
-        undo(page)
+        undo_with_button(page)
         expect(bound(page, "bioCell")).to_have_count(1)
         expect(bound(page, "bioMembrane")).to_have_count(1)
         self.expect_in_diagram(2)
 
-    def test_delete_on_a_cells_membrane_takes_the_membrane_alone(self):
-        page = self.page
-        self.open_physiology()
-        page.locator("[data-testid=library-tab-build]").click()
-        cells = page.locator(f"{BIO} .vue-flow__node-bioCell")
-
-        cell = self.drop_cell(self.pane_point(0.5, 0.45), "compartment")
+        # Its membrane: the membrane and its module go, unasked, leaving the compartment and its module as they were.
         box = cell.bounding_box()
-        band = (box["x"] + 2, box["y"] + box["height"] / 2)
-        inside = (box["x"] + box["width"] * 0.25, box["y"] + box["height"] * 0.3)
-
-        # The membrane and its module go, unasked, leaving the compartment and its module as they were.
-        self.delete_at(band)
-        expect(cells).to_have_count(0)
+        self.delete_at((box["x"] + 2, box["y"] + box["height"] / 2))
+        expect(bound(page, "bioCell")).to_have_count(0)
         expect(bound(page, "bioRegion")).to_have_count(1)
         expect(page.locator(".p-dialog")).to_have_count(0)
         self.expect_in_diagram(1)
-        # Then the compartment, in one press.
-        self.delete_at(inside)
-        expect(page.locator(f"{BIO} .vue-flow__node-bioRegion")).to_have_count(0)
+        undo_with_button(page)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
+        self.expect_in_diagram(2)
+
+        # The cell, selected whole: one Delete takes its two modules and its two pieces, unasked, as one step.
+        wait_until_still(page)
+        self.box_select(cell.bounding_box())
+        expect(page.locator(f"{BIO} .vue-flow__node.selected")).to_have_count(2)
+        page.keyboard.press("Delete")
+        expect(nodes).to_have_count(0)
+        expect(page.locator(".p-dialog")).to_have_count(0)
         self.expect_in_diagram(0)
+        undo_with_button(page)
+        expect(bound(page, "bioCell")).to_have_count(1)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
+        self.expect_in_diagram(2)
 
     def box_select(self, box, margin=40):
         """Drag a selection box, with Shift, round a bounding box."""
@@ -343,27 +319,6 @@ class TestBioTemplates(unittest.TestCase):
         page.mouse.move(*end, steps=8)
         page.mouse.up()
         page.keyboard.up("Shift")
-
-    def test_delete_takes_a_box_selection_whole(self):
-        page = self.page
-        self.open_physiology()
-        page.locator("[data-testid=library-tab-build]").click()
-        nodes = page.locator(f"{BIO} .vue-flow__node")
-
-        # A cell, selected whole: one Delete takes its two modules and its two pieces, unasked, as one step.
-        cell = self.drop_cell(self.pane_point(0.5, 0.45), "compartment")
-        wait_until_still(page)
-        box = cell.bounding_box()
-        self.box_select(box)
-        expect(page.locator(f"{BIO} .vue-flow__node.selected")).to_have_count(2)
-        page.keyboard.press("Delete")
-        expect(nodes).to_have_count(0)
-        expect(page.locator(".p-dialog")).to_have_count(0)
-        self.expect_in_diagram(0)
-        undo(page)
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        self.expect_in_diagram(2)
 
     def on_top_at_its_centre(self, node):
         """Whether a node is the one drawn on top at its own centre, so not hidden by what it is in."""
@@ -541,7 +496,7 @@ class TestBioTemplates(unittest.TestCase):
         self.drag((two["x"] + two["width"] - 30, two["y"] + two["height"] - 20), (0, 160))
         wait_until_still(page)
         self.assertGreater(second.bounding_box()["y"] - two["y"], 120)
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         self.assert_moved(two, second.bounding_box(), (0, 0), delta=2)
 
@@ -597,7 +552,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(page.locator(BIO).get_by_text("Bridge", exact=True)).to_be_visible()
         channel, two = bridge.bounding_box(), second.bounding_box()
         assert channel["x"] < one["x"] + one["width"] and channel["x"] + channel["width"] > two["x"], (channel, one, two)
-        undo(page)
+        undo_with_button(page)
         expect(bridge).to_have_count(0)
 
         # Between touching cells it asks; chosen as a bridge and remembered, it is drawn as the joint where they meet.
@@ -611,7 +566,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(page.locator("[data-testid=bio-link]")).to_have_count(1)
 
         # The next is a bridge too, without asking: the choice is now the setting's.
-        undo(page)
+        undo_with_button(page)
         expect(page.locator("[data-testid=bio-link]")).to_have_count(0)
         self.drop_piece("tube", centre(first.bounding_box()))
         expect(page.locator(BIO).get_by_text("Bridge", exact=True)).to_be_visible()
@@ -645,9 +600,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(instances).to_have_count(count)
 
         # Undone, the new module is back; undone again, the cell and its new modules go together.
-        undo(page)
+        undo_with_button(page)
         expect(bound(page, "bioCell")).to_contain_text("Cell")
-        undo(page)
+        undo_with_button(page)
         expect(page.locator(f'{BIO_NODE}[data-id^="pc:"]')).to_have_count(0)
         expect(instances).to_have_count(0)
 
@@ -665,29 +620,14 @@ class TestBioTemplates(unittest.TestCase):
 
         # The preview follows the pointer.
         page.mouse.move(*self.pane_point(0.5, 0.5))
-        for _ in range(20):
-            moved = page.locator("[data-testid=bio-piece-ghost]").first.bounding_box()
-            if moved["x"] > ghost["x"] + 10:
-                break
-            page.wait_for_timeout(50)
-        self.assertGreater(moved["x"], ghost["x"] + 10)
+        page.wait_for_function(
+            "(x) => document.querySelector('[data-testid=bio-piece-ghost]').getBoundingClientRect().x > x",
+            arg=ghost["x"] + 10,
+        )
 
         # Let go of, it is gone.
         page.locator("[data-testid=bio-palette-template][data-template=cell]").click()
         expect(page.locator("[data-testid=bio-piece-preview]")).to_have_count(0)
-
-    def test_a_template_from_the_menu_comes_with_its_modules_as_from_the_build_tab(self):
-        page = self.page
-        self.open_physiology()
-        page.mouse.click(450, 200, button="right")
-        menu = page.locator(".p-contextmenu")
-        menu.get_by_text("Add Template", exact=True).hover()
-        menu.get_by_text("Cell", exact=True).click()
-        # A new module on each site that takes one, named for its site, as a drop from the Build tab adds.
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioCell")).to_contain_text("Cell")
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        expect(empty_piece(page, "cell")).to_have_count(0)
 
     def test_a_template_dropped_on_a_compartment_goes_in_it(self):
         page = self.page
@@ -757,11 +697,7 @@ class TestBioTemplates(unittest.TestCase):
         assert under["y"] > outer["y"] + outer["height"] / 2, (outer, under)
 
         # A fold dropped by the cell's top side dips in from it.
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.8, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.8)
         outer, dip = cell.bounding_box(), fold.bounding_box()
         assert abs(dip["y"] - outer["y"]) < 6 and dip["height"] > 0.2 * outer["height"], (outer, dip)
         inner = organelle.bounding_box()
@@ -778,12 +714,7 @@ class TestBioTemplates(unittest.TestCase):
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         cell = self.drop_cell(self.pane_point(0.5, 0.4), "compartment")
-        outer = cell.bounding_box()
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.6, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.6)
 
         # A fold is no node of its own: clicking its grip selects it, and Delete removes it, as its menu's Remove does.
         grip = page.locator('[data-testid=bio-grip][data-grip="fold"]')
@@ -793,7 +724,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(fold).to_have_count(0)
         expect(cell).to_have_count(1)
         # One step, which one undo takes back.
-        undo(page)
+        undo_with_button(page)
         expect(fold).to_have_count(1)
 
     def test_a_process_zone_in_a_cell_runs_along_the_wider_side_of_its_fold(self):
@@ -801,14 +732,9 @@ class TestBioTemplates(unittest.TestCase):
         self.open_physiology()
         page.locator("[data-testid=library-tab-build]").click()
         cell = self.drop_cell(self.pane_point(0.5, 0.4), "compartment")
-        outer = cell.bounding_box()
 
         # A fold down from the cell's top, a little past its middle.
-        self.drop_piece("fold", (outer["x"] + outer["width"] * 0.6, outer["y"] + 10))
-        fold = page.locator("[data-testid=bio-fold]")
-        expect(fold).to_have_count(1)
-        page.locator(f"{BIO} .vue-flow__controls-fitview").click()
-        wait_until_still(page)
+        fold = self.drop_fold(cell, 0.6)
         outer = cell.bounding_box()
 
         # A process zone dropped in the cell stays in its row at the top, but stops short of the fold, on the wider
@@ -894,7 +820,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(reach).to_have_count(1)
 
         # Its far edge dragged to where there is nothing to dock to, midway to the fold, only sets how far it reaches.
-        page.wait_for_timeout(300)
+        # Once the menu has faded out, as it would take the drag.
+        expect(page.locator(".p-contextmenu")).to_have_count(0)
+        wait_until_still(page)
         before = cleft.bounding_box()
         start = centre(reach.bounding_box())
         inner, wall = organelle.bounding_box(), fold.bounding_box()
@@ -909,10 +837,10 @@ class TestBioTemplates(unittest.TestCase):
         assert abs(after["x"] + after["width"] - to) < 6, (to, after)
 
         # Undone a step at a time: the reach, then the detach.
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         assert abs(cleft.bounding_box()["width"] - before["width"]) < 6, (before, cleft.bounding_box())
-        undo(page)
+        undo_with_button(page)
         expect(reach).to_have_count(0)
 
     def test_an_image_goes_only_on_bare_canvas_and_is_only_drawn(self):
@@ -962,7 +890,7 @@ class TestBioTemplates(unittest.TestCase):
         self.delete_at((after["x"] + after["width"] - 6, after["y"] + after["height"] - 6))
         expect(images).to_have_count(0)
         expect(compartment).to_be_visible()
-        undo(page)
+        undo_with_button(page)
         expect(images.first.locator("img")).to_have_attribute("src", re.compile(r"^data:image/png;base64,"))
 
         # The tile clicked, then a click on bare canvas, places another placeholder.
@@ -1024,29 +952,6 @@ class TestBioTemplates(unittest.TestCase):
         chooser.value.set_files(files=[{"name": "Heart.png", "mimeType": "image/png", "buffer": png_bytes()}])
         expect(image.locator("img")).to_have_attribute("src", re.compile(r"^data:image/png;base64,"))
         expect(image).not_to_have_attribute("data-skin", "heart")
-
-    def test_the_build_palette_places_a_template_and_adds_to_its_cell(self):
-        page = self.page
-        self.open_physiology()
-        pane = page.locator(f"{BIO} .vue-flow__pane")
-        box = pane.bounding_box()
-
-        # A template dragged from the palette, once opened, lands on the view.
-        page.locator("[data-testid=library-tab-build]").click()
-        template = page.locator("[data-testid=bio-palette-template]").filter(has_text="Epithelial cell")
-        template.drag_to(pane, target_position={"x": box["width"] * 0.35, "y": box["height"] * 0.3})
-        cell = piece(page, "cell")
-        expect(cell).to_be_visible()
-        page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
-
-        # A piece clicked, then a click on the cell, adds it there; the piece is let go.
-        zone = palette_piece(page, "zone")
-        zone.click()
-        expect(zone).to_have_attribute("aria-pressed", "true")
-        spot = cell.bounding_box()
-        page.mouse.click(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] * 0.7)
-        expect(piece(page, "zone")).to_be_visible()
-        expect(zone).to_have_attribute("aria-pressed", "false")
 
     def open_physiology_with_template(self, name):
         """Open the app, switch to the physiological view and place a template's pieces from the pane's menu, each
@@ -1113,12 +1018,8 @@ class TestBioTemplates(unittest.TestCase):
         # Narrow enough that the template fills the view.
         page.set_viewport_size({"width": 1000, "height": 900})
         self.open_physiology()
-        page.mouse.click(450, 200, button="right")
-        menu = page.locator(".p-contextmenu")
-        menu.get_by_text("Add Template", exact=True).hover()
-        menu.get_by_text("Epithelial cell", exact=True).click()
+        add_template(page, "Epithelial cell")
         expect(piece(page, "cell")).to_be_visible()
-        expect(menu).to_be_hidden()
         # The context panel is a library panel too, docked right; the library is the one that isn't.
         library = page.locator(".resizable-library-panel:not(.context-panel) .module-aside").bounding_box()
         edge = library["x"] + library["width"]
@@ -1154,32 +1055,6 @@ class TestBioTemplates(unittest.TestCase):
     def cell_inside(self):
         """A screen point on the epithelial cell's inside, clear of its slots, its process zone and its name."""
         return inside_of(self.page, "cell")
-
-    def test_drop_on_a_cells_inside_then_on_its_membrane_replaces_their_modules(self):
-        page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        active = page.locator(".bio-site-prompt--active")
-        cell = piece(page, "cell")
-        inside = cell.get_attribute("data-id")
-
-        # On the cell's inside, not a process card: its new, empty module replaced, unasked.
-        self.drag_over(0, self.cell_inside())
-        expect(active).to_have_class(has_class("bio-site-prompt--cell"))
-        self.drop_module(0, self.cell_inside())
-        expect(page.locator(f'{BIO_NODE}[data-id="{inside}"]')).to_have_count(0)
-        expect(bound(page, "bioCell")).to_have_count(1)
-        expect(bound(page, "bioCard")).to_have_count(0)
-
-        # Just inside the outline, between the apical slot and the corner: the cell's membrane.
-        wall = bound(page, "bioMembrane").get_attribute("data-id")
-        box = bound(page, "bioCell").bounding_box()
-        band = (box["x"] + box["width"] * 0.2, box["y"] + 4)
-        self.drag_over(1, band)
-        expect(active).to_have_class(has_class("bio-site-prompt--membrane"))
-        self.drop_module(1, band)
-        expect(page.locator(f'{BIO_NODE}[data-id="{wall}"]')).to_have_count(0)
-        expect(bound(page, "bioMembrane")).to_have_count(1)
-        expect(bound(page, "bioCell")).to_have_count(1)
 
     def apical_prompts(self, y):
         """The slot prompts on the row at screen height y, left to right: (centre, is spare, has a plus)."""
@@ -1241,101 +1116,63 @@ class TestBioTemplates(unittest.TestCase):
         expect(bound(page, "bioCard")).to_have_count(0)
 
         # One undo takes back the whole replacing drop: the new instance goes, and the first is back.
-        undo(page)
+        undo_with_button(page)
         expect(piece(page, "apical-fluid")).to_have_attribute("data-id", first)
         expect(bound(page, "bioProtein")).to_have_count(1)
 
 
-    def test_dragging_a_cell_with_a_bound_protein_keeps_it_bound(self):
-        page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        protein = bound(page, "bioProtein")
-
-        # Dragged by its inside, clear of what is in it: the cell moves, and the protein and the fluid move with it.
-        box = piece(page, "cell").bounding_box()
-        before, lumen = protein.bounding_box(), region.bounding_box()
-        self.drag(inside_of(page, "cell"), (120, 60))
-        wait_until_still(page)
-        expect(protein).to_have_count(1)
-        moved = piece(page, "cell").bounding_box()
-        offset = self.moved(box, moved)
-        self.assertGreater(offset[0], 50)
-        self.assert_moved(before, protein.bounding_box(), offset, delta=2)
-        self.assert_moved(lumen, region.bounding_box(), offset, delta=2)
-        undo(page)
-        wait_until_still(page)
-        expect(protein).to_have_count(1)
-        self.assertAlmostEqual(protein.bounding_box()["x"], before["x"], delta=2)
-
     def test_a_protein_moved_to_another_facet_joins_that_facets_fluid_instead(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        lumen = piece(page, "apical-fluid").bounding_box()
-        apical_region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
+        protein, _ = self.protein_by_its_lumen()
         blood = piece(page, "basolateral-fluid").bounding_box()
         basolateral_region = self.swap_onto("basolateral-fluid", 2, (blood["x"] + 20, blood["y"] + blood["height"] * 2 / 3))
-        apical, basolateral = apical_region.get_attribute("data-id"), basolateral_region.get_attribute("data-id")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        protein = bound(page, "bioProtein")
-        expect(protein).to_have_count(1)
+        apical, basolateral = piece(page, "apical-fluid").get_attribute("data-id"), basolateral_region.get_attribute("data-id")
         p = protein.get_attribute("data-id")
 
-        def edge(source, target):
-            return page.locator(f'.vue-flow__edge[data-id="{source}--{target}"]')
-
-        def in_diagram(present, absent):
-            page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-            expect(edge(*present)).to_have_count(1)
-            expect(edge(*absent)).to_have_count(0)
-            page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-            expect(protein).to_have_count(1)
+        def in_diagram(joined, apart):
+            self.in_diagram(f"{joined}--{p}", 1, protein)
+            self.in_diagram(f"{apart}--{p}", 0, protein)
 
         # On the apical membrane: joined to the lumen, from outside to in.
-        in_diagram((apical, p), (basolateral, p))
+        in_diagram(apical, basolateral)
 
         # Dragged to the basolateral membrane: the lumen's edge goes and the interstitium's comes, in one step.
         cell = piece(page, "cell").bounding_box()
         start = centre(protein.bounding_box())
         self.drag(start, (cell["x"] + cell["width"] / 2 - start[0], cell["y"] + cell["height"] - start[1]))
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"] + cell["height"], delta=4)
-        in_diagram((basolateral, p), (apical, p))
+        in_diagram(basolateral, apical)
 
         # Selected, it shows only its new neighbour's connection.
         protein.click()
         expect(page.locator(f'{BIO} .vue-flow__edge[data-id="{basolateral}--{p}"]')).to_have_count(1)
         expect(page.locator(f'{BIO} .vue-flow__edge[data-id="{apical}--{p}"]')).to_have_count(0)
 
-        undo(page)
+        # Saving either instance as it stands asks nothing: placing and moving touch no config.
+        for node in (protein, piece(page, "apical-fluid")):
+            node.dispatch_event("dblclick")
+            editor = page.locator(".module-editor-dialog")
+            expect(editor.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
+            editor.get_by_role("button", name="Save", exact=True).click()
+            expect(editor).to_be_hidden()
+            expect(page.get_by_role("dialog", name="Save Module Config")).to_have_count(0)
+            expect(page.get_by_role("dialog", name=re.compile("Parameter Set"))).to_have_count(0)
+
+        undo_with_button(page)
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"], delta=4)
-        in_diagram((apical, p), (basolateral, p))
+        in_diagram(apical, basolateral)
 
     def test_a_protein_dragged_off_its_membrane_leaves_its_fluid_in_one_undo_step(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        expect(bound(page, "bioProtein")).to_have_count(1)
+        protein, edge_id = self.protein_by_its_lumen()
         # Followed by its id: off the cell, a module with no annotations is drawn as a card.
-        protein = page.locator(f'{BIO_NODE}[data-id="{bound(page, "bioProtein").get_attribute("data-id")}"]')
-        joined = page.locator(
-            f'.vue-flow__edge[data-id="{region.get_attribute("data-id")}--{protein.get_attribute("data-id")}"]'
-        )
+        protein = page.locator(f'{BIO_NODE}[data-id="{protein.get_attribute("data-id")}"]')
         # Measured again: the cell and its fluid refit round the protein and its name.
         wait_until_still(page)
         cell, lumen = piece(page, "cell").bounding_box(), piece(page, "apical-fluid").bounding_box()
 
         def in_diagram(count):
-            page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-            expect(joined).to_have_count(count)
-            page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-            expect(protein).to_have_count(1)
+            self.in_diagram(edge_id, count, protein)
 
         in_diagram(1)
 
@@ -1346,7 +1183,7 @@ class TestBioTemplates(unittest.TestCase):
         in_diagram(0)
 
         # One undo puts it back on the membrane, joined again: the edge's handles change in the same step.
-        undo(page)
+        undo_with_button(page)
         self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"], delta=4)
         in_diagram(1)
 
@@ -1375,7 +1212,7 @@ class TestBioTemplates(unittest.TestCase):
         for old, new in zip(before, boxes()):
             self.assert_moved(old, new, offset)
         # One step, which one undo takes back.
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         self.assert_moved(before[1], piece(page, "apical-fluid").bounding_box(), (0, 0))
 
@@ -1428,7 +1265,7 @@ class TestBioTemplates(unittest.TestCase):
         self.assertAlmostEqual(after["apical-fluid"]["width"], before["apical-fluid"]["width"] + offset[0], delta=2)
 
         # One step, which one undo takes back.
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         self.assert_moved(before["b"], piece(page, "b").bounding_box(), (0, 0), delta=1)
 
@@ -1472,9 +1309,9 @@ class TestBioTemplates(unittest.TestCase):
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(1)
         p = protein.get_attribute("data-id")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
         joined = f'.vue-flow__edge[data-id="{cytoplasm}--{p}"], .vue-flow__edge[data-id="{p}--{cytoplasm}"]'
-        expect(page.locator(joined)).to_have_count(1)
+        with self.diagram_shown():
+            expect(page.locator(joined)).to_have_count(1)
 
     def test_a_microdomains_end_dragged_along_its_side_follows_the_pointer_and_leaves_the_cell_its_size(self):
         page = self.page
@@ -1545,17 +1382,9 @@ class TestBioTemplates(unittest.TestCase):
             except PlaywrightTimeoutError:
                 unsettled.append(pointer)
             ends.append((move, pointer, centre(grip.bounding_box())[0], cell.bounding_box()))
-            if SHOTS and len(ends) == 8:
-                self.shot("stretch-drag-mid")
-            if SHOTS and len(ends) > 2 and abs(ends[-1][2] - ends[-2][2]) < 0.5 and abs(ends[-2][2] - ends[-3][2]) > 0.5:
-                self.shot(f"stretch-drag-limit-{'low' if move < 0 else 'high'}")
         page.mouse.up()
         wait_until_still(page)
 
-        if SHOTS:
-            with open(os.path.join(SHOTS, "stretch-drag.txt"), "w") as out:
-                for move, pointer, end, box in ends:
-                    out.write(f"{move:+d} pointer {pointer:7.1f} end {end:7.1f} cell {box['x']:.0f} {box['width']:.0f}\n")
         problems = [f"pointer {pointer:.0f}: the view never settled" for pointer in unsettled]
         # The end follows the pointer from where the drag started, a few pixels on from where it was pressed.
         following = sorted(end - pointer for move, pointer, end, _ in ends if abs(end - pointer) < 20)
@@ -1608,23 +1437,18 @@ class TestBioTemplates(unittest.TestCase):
             return gap
 
         dropped = assert_in_cleft("as dropped")
-        self.shot("cleft-protein-dropped")
         # The SR dragged up beside the fold, and down until it overlaps only the fold's end: the protein stays in the
         # cleft, which is shorter each time.
         for when, dy in (("up", -80), ("down", 160)):
             self.drag(inside_of(page, "sr"), (0, dy))
             wait_until_still(page)
             gap = assert_in_cleft(f"dragged {when}")
-            self.shot(f"cleft-protein-{when}")
         self.assertLess(gap["height"], dropped["height"])
 
     def joined_in_diagram(self, a, b):
         """Whether the diagram has an edge between two instances, either way round; back on Physiology after."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        count = page.locator(f'.vue-flow__edge[data-id="{a}--{b}"], .vue-flow__edge[data-id="{b}--{a}"]').count()
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
+        with self.diagram_shown():
+            count = self.page.locator(f'.vue-flow__edge[data-id="{a}--{b}"], .vue-flow__edge[data-id="{b}--{a}"]').count()
         return count > 0
 
     def test_the_dyadic_cleft_covers_the_stretch_of_the_sr_its_grips_set(self):
@@ -1644,7 +1468,6 @@ class TestBioTemplates(unittest.TestCase):
             x, gy = centre(grip.bounding_box())
             self.assertAlmostEqual(gy, y, delta=3)
             self.assertAlmostEqual(x, gap["x"] + gap["width"] / 2, delta=3)
-        self.shot("cleft-stretch-shipped")
 
         # As shipped, the SR is too short for two stretches: the end grip doesn't move, nor does anything else.
         self.drag(centre(end.bounding_box()), (0, -box["height"] * 0.5))
@@ -1681,7 +1504,6 @@ class TestBioTemplates(unittest.TestCase):
             each for each in (proteins.nth(i).get_attribute("data-id") for i in range(2)) if each != junction
         )
         wait_until_still(page)
-        self.shot("cleft-stretch-shortened")
         self.assertTrue(self.joined_in_diagram(junction, cleft_module))
         self.assertFalse(self.joined_in_diagram(junction, myocyte))
         self.assertTrue(self.joined_in_diagram(free, myocyte))
@@ -1695,7 +1517,6 @@ class TestBioTemplates(unittest.TestCase):
         wait_until_still(page)
         gap = cleft.bounding_box()
         self.assertAlmostEqual(gap["y"] + gap["height"], centre(end.bounding_box())[1], delta=3)
-        self.shot("cleft-stretch-deep-fold")
         self.assertTrue(self.joined_in_diagram(junction, cleft_module))
         self.assertTrue(self.joined_in_diagram(free, myocyte))
 
@@ -1710,8 +1531,6 @@ class TestBioTemplates(unittest.TestCase):
             menu.get_by_text(submenu, exact=True).hover()
         item = menu.get_by_text(label, exact=True)
         expect(item).to_be_visible()
-        # Faded in, for a screenshot.
-        expect(menu).not_to_have_class(re.compile(r"enter-active"))
         return menu, item
 
     def test_a_stretch_of_membrane_switched_off_takes_no_proteins_until_switched_on(self):
@@ -1729,13 +1548,11 @@ class TestBioTemplates(unittest.TestCase):
 
         # The outline's menu names the stretch under the pointer.
         menu, item = self.outline_menu(on_top, 'Take No Proteins on "Membrane (top)"')
-        self.shot("site-switch-menu")
         item.click()
         expect(menu).to_be_hidden()
         expect(top).to_have_count(0)
         expect(names).to_have_count(3)
         wait_until_still(page)
-        self.shot("site-switch-off")
 
         # Dragged over it, a module finds no slot there: no stretch is named.
         label = page.locator("[data-testid=bio-drop-label]")
@@ -1749,19 +1566,19 @@ class TestBioTemplates(unittest.TestCase):
         item.click()
         expect(menu).to_be_hidden()
         expect(top).to_have_count(1)
-        undo(page)
+        undo_with_button(page)
         expect(top).to_have_count(0)
         redo = page.locator("button:has(.pi-refresh)").first
         expect(redo).to_be_enabled()
         redo.click()
         expect(top).to_have_count(1)
-        undo(page)
+        undo_with_button(page)
         expect(top).to_have_count(0)
         # On the stretch itself, its menu switches it back on too.
         menu, item = self.outline_menu(on_top, 'Take Proteins on "Membrane (top)"')
         item.click()
         expect(top).to_have_count(1)
-        undo(page)
+        undo_with_button(page)
         expect(top).to_have_count(0)
 
         # A module dropped there, switched off, isn't a protein on it.
@@ -1809,7 +1626,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(label).to_have_count(0)
         wait_until_still(page)
         self.assertGreater(organelle()["x"], right_of(cell()))
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         self.assert_moved(before, organelle(), (0, 0))
 
@@ -1817,7 +1634,7 @@ class TestBioTemplates(unittest.TestCase):
         self.drag(start, (right_of(cell()) + 60 - before["x"], 0))
         wait_until_still(page)
         self.assertLess(right_of(organelle()), right_of(cell()))
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
 
         # A fluid along a whole side has nowhere to go by a drag alone; lifted, it is detached, to stand on its own.
@@ -1850,7 +1667,7 @@ class TestBioTemplates(unittest.TestCase):
         self.piece_menu("extracellular", "Detach")
         wait_until_still(page)
         expect(piece(page, "extracellular")).to_be_visible()
-        undo(page)
+        undo_with_button(page)
         self.piece_menu("sr", "Move Out of Cardiomyocyte")
         wait_until_still(page)
         self.assertGreater(organelle()["x"], right_of(cell()))
@@ -1863,6 +1680,8 @@ class TestBioTemplates(unittest.TestCase):
         box = piece(page, "cell").bounding_box()
         page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.7)
         expect(empty_piece(page, "zone")).to_have_count(1)
+        # Placed, the piece is let go.
+        expect(palette_piece(page, "zone")).to_have_attribute("aria-pressed", "false")
         page.locator("[data-testid=library-tab-modules]").click()
 
     def zone_corner(self):
@@ -1922,6 +1741,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(label).to_contain_text("(membrane)")
         self.drop_module(1, band)
         expect(bound(page, "bioMembrane")).not_to_have_attribute("data-id", wall)
+        # Replaced, unasked: the new, empty module is gone, and the cell keeps its one membrane.
+        expect(page.locator(f'{BIO_NODE}[data-id="{wall}"]')).to_have_count(0)
+        expect(bound(page, "bioMembrane")).to_have_count(1)
         # Another dropped there would replace it.
         self.drag_over(0, band)
         expect(active).to_have_class(has_class("bio-site-prompt--membrane"))
@@ -1935,47 +1757,26 @@ class TestBioTemplates(unittest.TestCase):
         expect(label).to_contain_text("(intracellular space)")
         self.drop_module(0, inside)
         expect(cell).not_to_have_attribute("data-id", inside_module)
+        expect(page.locator(f'{BIO_NODE}[data-id="{inside_module}"]')).to_have_count(0)
+        expect(bound(page, "bioCell")).to_have_count(1)
         expect(bound(page, "bioCard")).to_have_count(0)
         # Each drop is one step, which puts back the new, empty module it replaced.
-        undo(page)
+        undo_with_button(page)
         expect(cell).to_have_attribute("data-id", inside_module)
         expect(bound(page, "bioMembrane")).not_to_have_attribute("data-id", wall)
-        undo(page)
+        undo_with_button(page)
         expect(bound(page, "bioMembrane")).to_have_attribute("data-id", wall)
-
-    def drop_named(self, name, point):
-        """Drag the library module by its name onto a screen point of the physiological view."""
-        page = self.page
-        card = page.locator(LIBRARY_CARD).filter(has_text=f"{name}:default").first
-        if not card.is_visible():
-            page.locator(".mlc__group-header").filter(has_text=re.compile(re.escape(name), re.IGNORECASE)).first.click()
-        expect(card).to_be_visible()
-        transfer = page.evaluate_handle("() => new DataTransfer()")
-        card.dispatch_event("dragstart", {"dataTransfer": transfer})
-        page.evaluate(DRAG_OVER_AND_DROP_JS, [point[0], point[1], transfer])
-        card.dispatch_event("dragend", {"dataTransfer": transfer})
 
     def test_drag_existing_nodes_into_a_plain_cell(self):
         page = self.page
         # The toy porter, annotated as a transporter, and the toy pool, not annotated.
-        page.goto(BASE_URL)
-        expect(page.locator(".vue-flow__pane").first).to_be_visible(timeout=60000)
-        import_files(page, "CellML File", [toy(name) for name in TOY_MATHS])
-        import_files(page, "Module Annotations", [toy("porter.ttl")])
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        expect(page.locator(f"{BIO} .vue-flow__pane")).to_be_visible()
-        add_template(page, "Cell")
-        menu = page.locator(".p-contextmenu")
+        open_toys_on_template(page, "Cell", sidecars=["porter.ttl"])
         cell = piece(page, "cell")
-        expect(cell).to_be_visible()
-        page.keyboard.press("Escape")
-        expect(menu).to_be_hidden()
-        page.locator(f"{BIO} .vue-flow__controls-zoomout").click()
         box = cell.bounding_box()
 
         # The transporter dropped off the cell lands in the tray, in no membrane yet; dragged onto the cell's top
         # slot it goes in the membrane there.
-        self.drop_named("porter", (box["x"] + box["width"] + 200, box["y"] + 40))
+        drop_named(page, "porter", (box["x"] + box["width"] + 200, box["y"] + 40))
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(1)
         expect(protein.locator("[data-testid=bio-protein]")).to_have_class(has_class("bio-protein--unplaced"))
@@ -2005,7 +1806,7 @@ class TestBioTemplates(unittest.TestCase):
         # A card dragged into the cell's process zone: a process inside it, drawn as its symbol, as one step.
         self.add_zone()
         box = cell.bounding_box()
-        self.drop_named("pool", (box["x"] + box["width"] + 200, box["y"] + 40))
+        drop_named(page, "pool", (box["x"] + box["width"] + 200, box["y"] + 40))
         expect(bound(page, "bioCard")).to_have_count(1)
         card = page.locator(f'{BIO_NODE}[data-id="{bound(page, "bioCard").get_attribute("data-id")}"]')
         before = card.bounding_box()
@@ -2018,7 +1819,7 @@ class TestBioTemplates(unittest.TestCase):
         inside = card.bounding_box()
         self.assertGreater(inside["x"], box["x"])
         self.assertLess(inside["x"] + inside["width"], box["x"] + box["width"])
-        undo(page)
+        undo_with_button(page)
         expect(card).to_have_class(has_class("vue-flow__node-bioCard"))
         wait_until_still(page)
         self.assertAlmostEqual(card.bounding_box()["x"], before["x"], delta=3)
@@ -2055,7 +1856,7 @@ class TestBioTemplates(unittest.TestCase):
         for old, new in zip(before, boxes()):
             self.assert_moved(old, new, offset)
         # One step, which one undo takes back.
-        undo(page)
+        undo_with_button(page)
         wait_until_still(page)
         for old, new in zip(before, boxes()):
             self.assert_moved(old, new, (0, 0))
@@ -2166,9 +1967,9 @@ class TestBioTemplates(unittest.TestCase):
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(count + 1)
         p = protein.last.get_attribute("data-id")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
         joined = page.locator(f'.vue-flow__edge[data-id="{module}--{p}"], .vue-flow__edge[data-id="{p}--{module}"]')
-        expect(joined).to_have_count(1)
+        with self.diagram_shown():
+            expect(joined).to_have_count(1)
 
     def test_draw_a_cell_with_a_skin_and_take_it_away(self):
         page = self.page
@@ -2232,9 +2033,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(page.locator(f'{BIO_NODE}:has([data-site="pieces/metabolism"])')).to_have_count(0)
 
         # Each is one step.
-        undo(page)
+        undo_with_button(page)
         expect(piece(page, "metabolism")).to_have_count(1)
-        undo(page)
+        undo_with_button(page)
         expect(piece(page, "paracellular")).to_have_attribute("data-id", module)
 
     def test_colour_a_compartment_from_its_menu_and_undo(self):
@@ -2252,7 +2053,7 @@ class TestBioTemplates(unittest.TestCase):
         menu.get_by_text("Violet", exact=True).click()
         expect(menu).to_be_hidden()
         expect(region).to_have_class(has_class("bio-region--tone-violet"))
-        undo(page)
+        undo_with_button(page)
         expect(region).to_have_class(has_class("bio-region--tone-teal"))
 
         # A cell's inside is not drawn in its own colour, so offers none.
@@ -2266,12 +2067,8 @@ class TestBioTemplates(unittest.TestCase):
 
     def test_rename_an_instance_from_the_physiology_view(self):
         page = self.page
-        self.open_physiology_with_template("Epithelial cell")
-        cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
-        lumen = piece(page, "apical-fluid").bounding_box()
-        region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
-        protein = bound(page, "bioProtein")
+        protein, _ = self.protein_by_its_lumen()
+        region = piece(page, "apical-fluid")
         taken = protein.locator(".bio-protein__label").inner_text().strip()
         dialog = page.locator("[data-testid=bio-node-rename]")
         field = page.locator("#bio-node-rename-input")
@@ -2290,10 +2087,9 @@ class TestBioTemplates(unittest.TestCase):
         confirm.click()
         expect(dialog).to_have_count(0)
         expect(region).to_contain_text("apical_lumen")
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(".vue-flow__node").filter(has_text="apical_lumen")).to_have_count(1)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
-        undo(page)
+        with self.diagram_shown():
+            expect(page.locator(".vue-flow__node").filter(has_text="apical_lumen")).to_have_count(1)
+        undo_with_button(page)
         expect(region).not_to_contain_text("apical_lumen")
 
     # ---------- new modules from the physiological view -----------
@@ -2319,7 +2115,7 @@ class TestBioTemplates(unittest.TestCase):
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(1)
         self.assertAlmostEqual(centre(protein.bounding_box())[1], piece(page, "cell").bounding_box()["y"], delta=3)
-        undo(page)
+        undo_with_button(page)
         expect(protein).to_have_count(0)
 
         # Not on the lumen: a compartment always has its module, to be replaced by a drop.
@@ -2346,10 +2142,8 @@ class TestBioTemplates(unittest.TestCase):
 
     def in_diagram(self, edge_id, count, kept):
         """Check in the diagram how many of an edge there are, then come back to a kept node."""
-        page = self.page
-        page.locator("[data-testid=view-mode]").get_by_text("Diagram").click()
-        expect(page.locator(f'.vue-flow__edge[data-id="{edge_id}"]')).to_have_count(count)
-        page.locator("[data-testid=view-mode]").get_by_text("Physiology").click()
+        with self.diagram_shown():
+            expect(self.page.locator(f'.vue-flow__edge[data-id="{edge_id}"]')).to_have_count(count)
         expect(kept).to_have_count(1)
 
     def test_delete_a_protein_by_key_and_by_menu_and_undo_each(self):
@@ -2365,7 +2159,7 @@ class TestBioTemplates(unittest.TestCase):
         page.keyboard.press("Delete")
         expect(mine).to_have_count(0)
         self.in_diagram(edge_id, 0, region)
-        undo(page)
+        undo_with_button(page)
         expect(mine).to_have_count(1)
         self.in_diagram(edge_id, 1, mine)
 
@@ -2373,14 +2167,14 @@ class TestBioTemplates(unittest.TestCase):
         mine.click()
         page.keyboard.press("Backspace")
         expect(mine).to_have_count(0)
-        undo(page)
+        undo_with_button(page)
         expect(mine).to_have_count(1)
 
         # Its menu's Delete, too.
         self.menu_at(centre(mine.bounding_box()), "Delete")
         expect(mine).to_have_count(0)
         self.in_diagram(edge_id, 0, region)
-        undo(page)
+        undo_with_button(page)
         expect(mine).to_have_count(1)
         self.in_diagram(edge_id, 1, mine)
 
@@ -2408,7 +2202,7 @@ class TestBioTemplates(unittest.TestCase):
         self.menu_at(centre(protein.bounding_box()), "Delete Selection (2)")
         expect(protein).to_have_count(0)
         expect(region).to_have_count(0)
-        undo(page)
+        undo_with_button(page)
         expect(protein).to_have_count(1)
         expect(region).to_have_count(1)
 
@@ -2424,7 +2218,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(dialog).to_contain_text(name)
         dialog.get_by_role("button", name="Remove", exact=True).click()
         expect(page.locator(f"{BIO_NODE}")).to_have_count(0)
-        undo(page)
+        undo_with_button(page)
         expect(piece(page, "cell")).to_have_count(1)
         expect(protein).to_have_count(1)
 
@@ -2440,7 +2234,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(shown).to_have_count(0)
         expect(protein).to_have_count(1)
         self.in_diagram(edge_id, 0, protein)
-        undo(page)
+        undo_with_button(page)
         self.in_diagram(edge_id, 1, protein)
 
     # ---------- parameter sets and module configs from the physiological view -----------
@@ -2479,28 +2273,9 @@ class TestBioTemplates(unittest.TestCase):
         expect(menu).to_be_hidden()
 
         # One undo takes it back.
-        undo(page)
+        undo_with_button(page)
         menu = self.set_menu(region)
         expect(self.ticked(menu)).to_have_count(0)
-
-    def test_placing_and_moving_leave_the_module_configs_alone(self):
-        page = self.page
-        protein, _ = self.protein_by_its_lumen()
-        # Moved to the basolateral membrane, it is coupled to its new neighbour.
-        cell = piece(page, "cell").bounding_box()
-        start = centre(protein.bounding_box())
-        self.drag(start, (cell["x"] + cell["width"] / 2 - start[0], cell["y"] + cell["height"] - start[1]))
-        self.assertAlmostEqual(centre(protein.bounding_box())[1], cell["y"] + cell["height"], delta=4)
-
-        # Saving either instance as it stands asks nothing: placing and moving touch no config.
-        for node in (protein, piece(page, "apical-fluid")):
-            node.dispatch_event("dblclick")
-            editor = page.locator(".module-editor-dialog")
-            expect(editor.get_by_role("tab", name=re.compile(r"Ports \(")).first).to_be_visible(timeout=30000)
-            editor.get_by_role("button", name="Save", exact=True).click()
-            expect(editor).to_be_hidden()
-            expect(page.get_by_role("dialog", name="Save Module Config")).to_have_count(0)
-            expect(page.get_by_role("dialog", name=re.compile("Parameter Set"))).to_have_count(0)
 
 
 if __name__ == "__main__":

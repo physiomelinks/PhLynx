@@ -29,7 +29,7 @@ defineProps({
 </script>
 
 <style scoped>
-/* Drawn as a template cell's process area is: a faint dashed outline, named in its corner. */
+/* A faint dashed outline, named in its corner. */
 .bio-zone {
   position: relative;
   box-sizing: border-box;

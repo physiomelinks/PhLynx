@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const CELLML = '../../../src/utils/cellml.js'
+const CELLML = '../../../src/utils/cellml/libcellml.js'
 const { createLibCellML } = vi.hoisted(() => ({ createLibCellML: vi.fn() }))
 
 vi.mock('libcellml.js/libcellml.js', () => ({ default: createLibCellML }))

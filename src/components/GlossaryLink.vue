@@ -15,7 +15,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { resolveTerm, getDefinition } from '../router/glossaryIndex'
+import { resolveTerm, getDefinition } from '../utils/glossaryIndex'
 
 const props = defineProps({
   term: { type: String, required: true },

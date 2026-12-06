@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createFakeWorker } from '../../helpers/fakeWorker.js'
+
 const LIBCELLML = { isFake: true }
 
 /** Test operations in place of the real registry, so the client's paths can be driven directly. */
@@ -20,32 +22,7 @@ vi.mock('../../../../src/services/libcellml/operations.js', () => {
   }
 })
 
-/** Answers like workers/libcellmlWorker.js, cloning messages as postMessage does; or fails to start or run. */
-class FakeWorker {
-  static instances = []
-  static failsToStart = false
-  static failsOnMessage = false
-  constructor(url, options) {
-    if (FakeWorker.failsToStart) throw new Error('no workers here')
-    this.url = String(url)
-    this.options = options
-    this.messages = []
-    this.isTerminated = false
-    FakeWorker.instances.push(this)
-  }
-  postMessage(message) {
-    this.messages.push(structuredClone(message))
-    queueMicrotask(async () => {
-      if (FakeWorker.failsOnMessage) return this.onerror(new Event('error'))
-      const { handleRequest } = await import('../../../../src/services/libcellml/protocol.js')
-      const reply = await handleRequest(structuredClone(message), async () => LIBCELLML)
-      this.onmessage({ data: structuredClone(reply) })
-    })
-  }
-  terminate() {
-    this.isTerminated = true
-  }
-}
+const FakeWorker = createFakeWorker(() => LIBCELLML)
 
 describe('runLibCellML', () => {
   let runLibCellML
@@ -53,7 +30,7 @@ describe('runLibCellML', () => {
   /** A fresh client and utils/cellml, with the fake libCellML bound for the main-thread fallback. */
   async function loadClient() {
     vi.resetModules()
-    const { initLibCellML } = await import('../../../../src/utils/cellml.js')
+    const { initLibCellML } = await import('../../../../src/utils/cellml/libcellml.js')
     initLibCellML(LIBCELLML)
     ;({ runLibCellML } = await import('../../../../src/services/libcellml/libcellmlClient.js'))
   }
