@@ -7,6 +7,7 @@ import {
   getLinkedUnitRows,
   inferType,
   initialiserNameOf,
+  isNumericLiteral,
   setLinkedUnits,
   syncInitialiserUnits,
 } from '../../../src/utils/variables'
@@ -170,5 +171,15 @@ describe('variableRowOf', () => {
     expect(variableRowOf(node, 'x')).toBeUndefined()
     expect(variableRowOf(undefined, 'v')).toBeUndefined()
     expect(variableRowOf({ data: {} }, 'v')).toBeUndefined()
+  })
+})
+
+describe('isNumericLiteral', () => {
+  it('accepts a plain decimal number, trimmed', () => {
+    for (const value of ['2', '-0.5', '.5', '1.', '1e-3', '2.5E+4', ' 3 ', 7]) expect(isNumericLiteral(value)).toBe(true)
+  })
+
+  it('rejects more than one decimal point, no digits, or anything else', () => {
+    for (const value of ['1.2.3', '.', '-', '', '1e', 'e5', '1.2e3.4', 'k', null, undefined]) expect(isNumericLiteral(value)).toBe(false)
   })
 })

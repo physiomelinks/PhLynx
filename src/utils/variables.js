@@ -137,8 +137,15 @@ export function inferType(name, { states, assigned, voi, implicit }) {
 export const initialiserNameOf = (name) => `${name}_init`
 
 // ── Values ───────────────────────────────────────────────────────────────────
-const NUMERIC_LITERAL = /^-?[\d.]+([eE][+-]?\d+)?$/
+const NUMERIC_LITERAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
 
+/**
+ * Checks whether a value is a plain decimal number, such as `2`, `-0.5`, `.5`, `1.` or `1e-3`, once trimmed. At most
+ * one decimal point and at least one digit, so `1.2.3` and `.` are not.
+ *
+ * @param {*} value
+ * @returns {boolean}
+ */
 export const isNumericLiteral = (value) => NUMERIC_LITERAL.test(String(value ?? '').trim())
 
 /**
