@@ -344,6 +344,7 @@ import { useSpeciesChips } from '../../composables/useSpeciesChips'
 import { usePieceResize } from '../../composables/usePieceResize'
 import { useTemplateFiles } from '../../composables/useTemplateFiles'
 import { useBioSkins } from '../../composables/useBioSkins'
+import { useBioViewFit } from '../../composables/useBioViewFit'
 import { isImageFileDrag } from '../../services/bioView/images'
 import {
   STRUCTURE_TYPES,
@@ -563,66 +564,15 @@ watch(handlesOf, async (now, before) => {
   await nextTick()
   updateNodeInternals(changed)
 })
-/** Which instances a view was of: a remembered view is only put back over the same ones. */
-const viewKey = () =>
-  main.nodes.value
-    .map((node) => `${node.id}=${node.data?.name ?? ''}`)
-    .sort()
-    .join(' ')
-// An empty view is not remembered, so the next one with something in it is fitted.
-onBeforeUnmount(() => {
-  viewMode.bioViewport = bioNodes.value.length ? { ...viewport.value, key: viewKey() } : null
+const { onNodesInitialized, onPaneReady, chooseView, keepView } = useBioViewFit({
+  nodes: main.nodes,
+  bioNodes,
+  laidOutNodes,
+  flow: { viewport, fitView, setViewport, onMoveStart },
+  viewMode,
+  history,
+  fitViewParams: () => props.fitViewParams,
 })
-
-// vue-flow says nodes are initialised again whenever new ones are measured, as when a template is placed, so
-// the view is set once, or it would jump away from what was just added. It is set when there is first something
-// to show: an empty view, as before a workspace is opened, leaves it to be fitted when one is.
-let isViewSet = false
-// Until the user pans, zooms or drags, the view keeps fitting the layout as it settles: roles and places can arrive
-// after the first nodes are measured, as when sidecars load or annotations are applied. An undo or redo never
-// moves it, so the user sees what changed where they were looking.
-let isViewChosen = false
-onMoveStart(({ event }) => {
-  if (event) isViewChosen = true
-})
-function setView() {
-  if (isViewSet || !bioNodes.value.length) return
-  isViewSet = true
-  const saved = viewMode.bioViewport
-  if (saved?.key === viewKey()) {
-    setViewport(saved)
-    isViewChosen = true
-  } else fitLayout()
-}
-/** Fits the layout, at once, clear of what lies over the view. */
-const fitLayout = () => fitView({ ...props.fitViewParams, duration: 0 })
-/**
- * Where the laid-out pieces reach, so a refit follows only a change in extent, not a selection. The nodes are read
- * where bioNodes draws them, before a selection or a run's frame adds to them, so neither works it out again.
- */
-const extent = computed(() =>
-  laidOutNodes.value
-    .filter((node) => !node.parentNode)
-    .map(
-      (node) => `${Math.round(node.position.x)},${Math.round(node.position.y)},${node.width ?? ''},${node.height ?? ''}`
-    )
-    .join(';')
-)
-watch(extent, async () => {
-  if (!isViewSet || isViewChosen || history.isReplaying) return
-  await nextTick()
-  fitLayout()
-})
-const onNodesInitialized = () => setView()
-const onPaneReady = () => setView()
-// The workspace behind the view was replaced or cleared: fit what comes next.
-watch(
-  () => bioNodes.value.length === 0,
-  (isEmpty) => {
-    if (isEmpty) isViewSet = isViewChosen = false
-  },
-  { flush: 'sync' }
-)
 
 // ── Dragging into a membrane or onto a site of the pieces ──────────────
 const draggingId = ref(null)
@@ -845,7 +795,7 @@ function onNodesChange(changes) {
       if (node) node.selected = change.selected
     } else if (change.type === 'position' && change.position && change.dragging) {
       // Moving anything changes the layout's extent, but the view should stay where the user is working.
-      isViewChosen = true
+      chooseView()
       snapToSlot(change)
     }
   }
@@ -1353,7 +1303,7 @@ function startPieceMove(node, event) {
   const mode = node.type === 'bioGrip' ? `grip:${place.grip}` : (place.drag ?? (liftable ? 'held' : null))
   if (!mode) return false
   // The view stays where the user is working, however the layout's extent changes.
-  isViewChosen = true
+  chooseView()
   pieceMove = newPieceMove({
     nodeId: node.id,
     piece: place.piece,
@@ -1625,7 +1575,7 @@ function startTubeRetarget(node) {
   const end = (start.x - middle.x) * (b.x - a.x) + (start.y - middle.y) * (b.y - a.y) > 0 ? 1 : 0
   // Held where it was: its module is not dropped on a site, as a plain drag of it would be.
   clearDrag()
-  isViewChosen = true
+  chooseView()
   pieceMove = newPieceMove({
     nodeId: node.id,
     piece: tube.id,
@@ -1715,7 +1665,7 @@ const { onPieceResize, resizingNodeId } = usePieceResize({
   sceneOptions,
   pieceRects,
   editPieces,
-  onStart: () => (isViewChosen = true),
+  onStart: chooseView,
 })
 provide('bioPieceResize', onPieceResize)
 
@@ -2223,7 +2173,7 @@ function applyTile(tile, point) {
  */
 function placeTile(tile, point) {
   // As its preview showed: the view stays where it is, not fitted to what is added.
-  isViewSet = isViewChosen = true
+  keepView()
   return applyTile(tile, point)
 }
 
@@ -2626,7 +2576,7 @@ const hasDroppedPictures = (event) => {
  * @param {{x: number, y: number}} point - In flow coordinates.
  */
 async function placePictureFiles(files, point) {
-  isViewSet = isViewChosen = true
+  keepView()
   // One drop, one step, however many pictures it brings.
   history.startBatch()
   try {
