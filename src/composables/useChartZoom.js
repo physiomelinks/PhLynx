@@ -11,7 +11,7 @@ const ZOOM_EVENTS = new Set(['mousedown', 'mouseup', 'dblclick'])
  * @param {{readonly plot: Object|null}} chart - The chart, as useUplotChart keeps it.
  * @param {{zoomKey: string|null, x: {isPhase?: boolean}}} props - The chart's name, and its x-axis.
  * @returns {{noteZoomAlone: (event: MouseEvent) => boolean, passesOn: (type: string) => boolean,
- *   recordZoom: (chart: Object, key: string) => void, keepingZoom: (update: () => void) => void}}
+ *   recordZoom: (plot: Object, key: string) => void, keepingZoom: (update: () => void) => void}}
  *   `noteZoomAlone` listens to presses and double-clicks on the way down; `passesOn` filters the events the chart
  *   passes on; `recordZoom` is the chart's setScale hook; `keepingZoom` runs an update of the chart's values, or of
  *   the chart, and sets the zoom again after it.
@@ -57,13 +57,13 @@ export function useChartZoom(chart, props) {
   /**
    * Notes a zoom the viewer made (dragging across the chart) or undid (double-clicking it).
    *
-   * @param {Object} chart - The uPlot chart.
+   * @param {Object} plot - The uPlot chart.
    * @param {string} key - The scale that changed.
    */
-  function recordZoom(chart, key) {
+  function recordZoom(plot, key) {
     if (key !== 'x' || isUpdatingData || props.x.isPhase) return
-    const { min, max } = chart.scales.x
-    const times = chart.data[0]
+    const { min, max } = plot.scales.x
+    const times = plot.data[0]
     if (min == null || max == null || !times?.length) return
     zoom = min > times[0] || max < times[times.length - 1] ? { min, max } : null
     setChartZoom(props.zoomKey, zoom)

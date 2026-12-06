@@ -2,7 +2,7 @@ import JSZip from 'jszip'
 
 import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
-import { PORT_TYPE_OPTIONS, ZIP_SMALLEST } from '../../utils/constants'
+import { ZIP_SMALLEST } from '../../utils/constants'
 import { isAnnotatedCoupling } from '../../utils/portIdentity'
 import { isEmpty } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'

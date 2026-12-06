@@ -22,12 +22,12 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
    * Draws the reference lines shown, in values: a measurement dashed, the run's solid, across its window or up the chart;
    * a recorded series as points.
    *
-   * @param {Object} chart - The uPlot chart.
+   * @param {Object} plot - The uPlot chart.
    */
-  function drawReferences(chart) {
+  function drawReferences(plot) {
     const shown = props.references.filter((item) => !isHidden(item))
     if (!shown.length) return
-    const { ctx, bbox } = chart
+    const { ctx, bbox } = plot
     const ratio = uPlot.pxRatio
     ctx.save()
     ctx.beginPath()
@@ -39,7 +39,7 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
         ctx.fillStyle = colourOf(item)
         for (const { x, y } of item.points) {
           ctx.beginPath()
-          ctx.arc(chart.valToPos(x, 'x', true), chart.valToPos(y, 'y', true), 3 * ratio, 0, 2 * Math.PI)
+          ctx.arc(plot.valToPos(x, 'x', true), plot.valToPos(y, 'y', true), 3 * ratio, 0, 2 * Math.PI)
           ctx.fill()
         }
         continue
@@ -48,13 +48,13 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
       ctx.setLineDash(item.role === 'obs' ? [6 * ratio, 4 * ratio] : [])
       ctx.beginPath()
       if (item.orientation === 'vertical') {
-        const x = chart.valToPos(item.value, 'x', true)
+        const x = plot.valToPos(item.value, 'x', true)
         ctx.moveTo(x, bbox.top)
         ctx.lineTo(x, bbox.top + bbox.height)
       } else {
-        const y = chart.valToPos(item.value, 'y', true)
-        ctx.moveTo(chart.valToPos(item.from, 'x', true), y)
-        ctx.lineTo(chart.valToPos(item.to, 'x', true), y)
+        const y = plot.valToPos(item.value, 'y', true)
+        ctx.moveTo(plot.valToPos(item.from, 'x', true), y)
+        ctx.lineTo(plot.valToPos(item.to, 'x', true), y)
       }
       ctx.stroke()
     }
@@ -88,12 +88,12 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
   /**
    * Shades every other sub-experiment of a protocol's run behind the lines, so where each starts shows.
    *
-   * @param {Object} chart - The uPlot chart.
+   * @param {Object} plot - The uPlot chart.
    */
-  function drawSegments(chart) {
+  function drawSegments(plot) {
     const segments = props.x.segments ?? []
     if (segments.length < 2) return
-    const { ctx, bbox } = chart
+    const { ctx, bbox } = plot
     ctx.save()
     ctx.beginPath()
     ctx.rect(bbox.left, bbox.top, bbox.width, bbox.height)
@@ -101,8 +101,8 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
     ctx.fillStyle = chrome.value.band
     segments.forEach(({ from, to }, index) => {
       if (index % 2 === 0) return
-      const left = chart.valToPos(from, 'x', true)
-      const right = chart.valToPos(to, 'x', true)
+      const left = plot.valToPos(from, 'x', true)
+      const right = plot.valToPos(to, 'x', true)
       ctx.fillRect(left, bbox.top, right - left, bbox.height)
     })
     ctx.restore()
@@ -111,15 +111,15 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
   /**
    * Dims what lies outside the cursor's window, behind the lines.
    *
-   * @param {Object} chart - The uPlot chart.
+   * @param {Object} plot - The uPlot chart.
    */
-  function drawWindow(chart) {
+  function drawWindow(plot) {
     const { from, to } = props.marker ?? {}
     if (from == null || to == null) return
-    const { ctx, bbox } = chart
+    const { ctx, bbox } = plot
     const right = bbox.left + bbox.width
-    const start = Math.min(right, Math.max(bbox.left, chart.valToPos(from, 'x', true)))
-    const end = Math.min(right, Math.max(bbox.left, chart.valToPos(to, 'x', true)))
+    const start = Math.min(right, Math.max(bbox.left, plot.valToPos(from, 'x', true)))
+    const end = Math.min(right, Math.max(bbox.left, plot.valToPos(to, 'x', true)))
     ctx.save()
     ctx.fillStyle = chrome.value.band
     // Twice over, to tell it from a protocol's bands.
@@ -133,13 +133,13 @@ export function useChartOverlays(chart, props, { isHidden, colourOf, chrome }) {
   /**
    * Draws a line up the chart where the cursor is, over the lines.
    *
-   * @param {Object} chart - The uPlot chart.
+   * @param {Object} plot - The uPlot chart.
    */
-  function drawMarker(chart) {
+  function drawMarker(plot) {
     const value = props.marker?.value
     if (value == null) return
-    const { ctx, bbox } = chart
-    const x = chart.valToPos(value, 'x', true)
+    const { ctx, bbox } = plot
+    const x = plot.valToPos(value, 'x', true)
     if (x < bbox.left || x > bbox.left + bbox.width) return
     ctx.save()
     ctx.strokeStyle = chrome.value.text
