@@ -2,7 +2,7 @@
   <!-- A gap junction between cells apart: drawn as the orange warning of a coupling that can't be exported -->
   <span
     class="bio-badge bio-broken-badge"
-    v-tooltip.top="
+    :title="
       `${name} is broken: its cells are too far apart. A gap junction needs the two cells' membranes to touch, so ` +
       'move them together.'
     "
