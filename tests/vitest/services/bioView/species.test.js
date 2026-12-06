@@ -10,6 +10,7 @@ import {
   speciesFocus,
   speciesNetwork,
 } from '../../../../src/services/bioView/species.js'
+import { NEW_INSTANCE_MODULE_REF } from '../../../../src/utils/constants.js'
 import { loadToyNodes } from '../annotations/toyNodes.js'
 
 const annotated = (variable, property, species, location) => ({
@@ -309,6 +310,61 @@ describe('what a species token plots', () => {
 
   it('plots nothing for a species the compartment doesn’t show', () => {
     expect(focus('note')).toEqual({ entries: [], scope: [] })
+  })
+})
+
+describe('a bath: a placeholder placed outside a membrane protein', () => {
+  // The porter's inside couples to the cell; outside it sits against a placeholder, joined by an edge placement made
+  // that couples nothing, since the placeholder has no ports.
+  function bathNetwork({ bath = { moduleRef: NEW_INSTANCE_MODULE_REF }, inside = true, ...options } = {}) {
+    const nodes = [{ id: 'bath', data: { name: 'bath', ...bath } }, node('cell', 'pool'), node('porter', 'porter')]
+    const roles = { bath: 'region', cell: 'cytosol', porter: 'membraneProtein' }
+    const placed = { id: 'bath--porter', source: 'bath', target: 'porter', data: { placement: 'across', couplings: [] } }
+    const edges = [placed, edge('porter', 'cell', inside ? [['c_Na_i', 'c_Na'], ['v_Na_i', 'v_Na']] : [])]
+    const sidecars = { pool: POOL, porter: PORTER }
+    const sidecarOf = (n) => sidecars[n.data.mathRef] ?? null
+    const network = speciesNetwork({ nodes, edges, roleOf: (id) => roles[id], sidecarOf, ...options })
+    return { network, nodes, sidecarOf }
+  }
+
+  it('ends a path through the protein, from its own flow outside, and shows the species there', () => {
+    const { network } = bathNetwork({ fluxes: true })
+    expect(network.paths).toEqual([
+      { protein: 'porter', species: CHEBI.sodium, label: 'Na⁺', outside: 'bath', inside: 'cell' },
+    ])
+    expect(network.compartments.get('bath')).toEqual([
+      { species: CHEBI.sodium, label: 'Na⁺', bath: true, variable: null, annotation: null, flow: null },
+    ])
+    expect(network.links.find((link) => link.bath)).toMatchObject({
+      protein: 'porter',
+      compartment: 'bath',
+      side: 'outside',
+      proteinAnnotation: { variable: 'v_Na_o' },
+    })
+    // The flow played along the path is still the protein's own.
+    expect(crossingFlow(PORTER, CHEBI.sodium)).toEqual({ variable: 'v_Na_i', inward: 1 })
+  })
+
+  it('shows nothing in a bath with no path through the protein', () => {
+    const { network } = bathNetwork({ inside: false, all: true })
+    expect(network.paths).toEqual([])
+    expect(network.compartments.has('bath')).toBe(false)
+  })
+
+  it('takes no library module for a bath', () => {
+    const library = bathNetwork({ bath: { moduleRef: 'pool:lib', mathRef: 'empty' } }).network
+    expect(library.paths).toEqual([])
+    expect(library.compartments.has('bath')).toBe(false)
+  })
+
+  it('plots the protein’s flow into the bath, and runs only the protein for it', () => {
+    const { network, nodes, sidecarOf } = bathNetwork()
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    const options = { nameOf: (id) => id, sidecarOf: (id) => sidecarOf(byId.get(id)) }
+    expect(speciesFocus(network, { nodeId: 'bath', species: CHEBI.sodium }, options)).toEqual({
+      entries: [{ nodeId: 'porter', variable: 'v_Na_o', label: 'porter · Na⁺ molar flow rate (extracellular region)' }],
+      scope: ['porter'],
+    })
   })
 })
 
