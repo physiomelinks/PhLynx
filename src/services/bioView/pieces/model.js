@@ -35,6 +35,7 @@ import {
   FLUXES,
   IMAGE_REF,
   LIMITS,
+  MODULE_KINDS,
   PIECES_SCHEMA_VERSION,
   PIECE_ID,
   PIECE_KEYS,
@@ -44,38 +45,15 @@ import {
   TONES,
 } from './constants.js'
 import { topologyOf } from './topology.js'
+import { bareTemplateId } from '../localIds.js'
+import { deepFreeze, idRule, isObject, readText, warnUnknown } from '../validation.js'
 
-const LOCAL_PREFIX = 'local:'
-const PIECE_ID_RULE = 'must start with a letter and use only lower-case letters, digits and hyphens (1-32 characters)'
+const PIECE_ID_RULE = idRule('1-32')
 
-const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value)
 const isPieceId = (value) => typeof value === 'string' && PIECE_ID.test(value)
 const isFraction = (value) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 const isNumberIn = (value, { min, max }) =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
-
-/** Warns about, and so drops, every key of `raw` that `known` does not list. */
-function warnUnknown(raw, known, where, warnings) {
-  for (const key of Object.keys(raw))
-    if (!known.includes(key)) warnings.push(`${where}: unknown key "${key}" was ignored.`)
-}
-
-/** Reads a trimmed, bounded text: required, or undefined when left out. */
-function readText(raw, field, max, where, errors, { required = false } = {}) {
-  const value = raw[field]
-  if (value === undefined || value === null || value === '') {
-    if (required) errors.push(`${where}: "${field}" is required.`)
-    return undefined
-  }
-  if (typeof value !== 'string') {
-    errors.push(`${where}: "${field}" must be text.`)
-    return undefined
-  }
-  const text = value.trim()
-  if (!text && required) errors.push(`${where}: "${field}" is required.`)
-  else if (text.length > max) errors.push(`${where}: "${field}" must be at most ${max} characters.`)
-  return text || undefined
-}
 
 /** Reads an optional reference to another piece, by its id. */
 function readRef(raw, field, where, errors) {
@@ -84,9 +62,6 @@ function readRef(raw, field, where, errors) {
   errors.push(`${where}: "${field}" must be a piece's id.`)
   return undefined
 }
-
-/** The pieces that are their module, so always offer its site. */
-const MODULE_KINDS = new Set(['compartment', 'membrane', 'tube'])
 
 /**
  * Copies `site: false`, the only value it may be set to besides true. A compartment, membrane or tube is never
@@ -234,7 +209,7 @@ function readAnnotation(raw, where, errors, warnings) {
  * of the side.
  */
 function readSide(raw, side, membraneLabel, where, errors, warnings) {
-  if (raw === undefined) return [{ id: side, label: `${membraneLabel} (${side})`, from: 0, to: 1 }]
+  if (raw === undefined) return [{ id: side, label: `${membraneLabel} (${side})`, from: 0, to: 1, made: true }]
   if (!Array.isArray(raw) || !raw.length || raw.length > LIMITS.spans) {
     errors.push(`${where}: "sides.${side}" must be a list of 1 to ${LIMITS.spans} spans.`)
     return []
@@ -270,6 +245,11 @@ function readSide(raw, side, membraneLabel, where, errors, warnings) {
       if (entry.group !== undefined) {
         if (isPieceId(entry.group)) span.group = entry.group
         else errors.push(`${at}: "group" ${PIECE_ID_RULE}.`)
+      }
+      // A span named for it, not by a template or the user, which may be joined back up (see mergeFreeSpans).
+      if (entry.made !== undefined) {
+        if (typeof entry.made !== 'boolean') errors.push(`${at}: "made" must be true or false.`)
+        else if (entry.made) span.made = true
       }
       readSite(entry, span, at, errors)
       return span
@@ -480,14 +460,6 @@ function checkReferences(pieces, errors) {
   }
 }
 
-function deepFreeze(value) {
-  if (value && typeof value === 'object') {
-    Object.values(value).forEach(deepFreeze)
-    Object.freeze(value)
-  }
-  return value
-}
-
 /**
  * Validates a list of pieces, filling in what each leaves out: a side's single span, a dock's whole side, a fold's
  * place along its side, a compartment's tone and a tube's flux.
@@ -528,13 +500,34 @@ export function validatePieces(raw) {
 export function writtenPieces(pieces) {
   return JSON.parse(JSON.stringify(pieces)).map((piece) => {
     if (piece.kind !== 'membrane' || !piece.sides) return piece
-    for (const [side, spans] of Object.entries(piece.sides)) {
-      piece.sides[side] = spans.map(({ from, to, ...span }, index) =>
-        index === spans.length - 1 ? span : { ...span, to },
-      )
-    }
+    for (const [side, spans] of Object.entries(piece.sides)) piece.sides[side] = writtenSpans(spans)
     return piece
   })
+}
+
+/**
+ * A side's spans as a template writes them, from a membrane's validated spans: each with its `to` but the last, and
+ * none with its `from`.
+ *
+ * @param {ReadonlyArray<Object>} spans
+ * @returns {Array<Object>} New span objects.
+ */
+export const writtenSpans = (spans) =>
+  spans.map(({ from, to, ...span }, index) => (index === spans.length - 1 ? span : { ...span, to }))
+
+/**
+ * Sets the stretch of its side a raw dock runs along, leaving out an end that is the side's own (0 or 1), as a
+ * template writes a dock.
+ *
+ * @param {Object} dock - Raw, changed in place.
+ * @param {number} from
+ * @param {number} to
+ */
+export function setStretch(dock, from, to) {
+  dock.from = from
+  dock.to = to
+  if (!dock.from) delete dock.from
+  if (dock.to === 1) delete dock.to
 }
 
 /**
@@ -563,13 +556,8 @@ export function validatePiecesTemplate(raw, { allowLocalId = false } = {}) {
     }
   warnUnknown(raw, PIECE_KEYS.assembly, 'Template', warnings)
   if (raw.schemaVersion !== PIECES_SCHEMA_VERSION) errors.push(`"schemaVersion" must be ${PIECES_SCHEMA_VERSION}.`)
-  const bare =
-    allowLocalId && typeof raw.id === 'string' && raw.id.startsWith(LOCAL_PREFIX)
-      ? raw.id.slice(LOCAL_PREFIX.length)
-      : raw.id
-  if (typeof bare !== 'string' || !TEMPLATE_ID.test(bare)) {
-    errors.push('"id" must start with a letter and use only lower-case letters, digits and hyphens (2-48 characters).')
-  }
+  const bare = allowLocalId && typeof raw.id === 'string' ? bareTemplateId(raw.id) : raw.id
+  if (typeof bare !== 'string' || !TEMPLATE_ID.test(bare)) errors.push(`"id" ${idRule('2-48')}.`)
   const template = {
     schemaVersion: PIECES_SCHEMA_VERSION,
     id: raw.id,

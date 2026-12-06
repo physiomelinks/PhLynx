@@ -1,9 +1,7 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ResizableLibraryPanel from '../../../src/components/ResizableLibraryPanel.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 afterEach(() => wrapper?.unmount())
@@ -21,11 +19,11 @@ const tooltipStub = {
 
 /** Mounts the panel with a slot body, overlay by default. */
 function mountPanel(props = {}) {
-  wrapper = mount(ResizableLibraryPanel, {
+  wrapper = mountWithPrime(ResizableLibraryPanel, {
     props: { initialWidth: 280, ...props },
     slots: { default: '<div class="library-slot">Library</div>' },
     attachTo: document.body,
-    global: { plugins: [PrimeVue], directives: { tooltip: tooltipStub, hint: tooltipStub } },
+    global: { directives: { tooltip: tooltipStub, hint: tooltipStub } },
   })
   return wrapper
 }

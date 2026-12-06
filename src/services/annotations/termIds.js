@@ -3,8 +3,9 @@
  * knows its ChEBI and GO terms. Only a check: nothing is changed.
  */
 
-import { GO_LOCATIONS, splitCurie } from './iris.js'
+import { GO_LOCATIONS, ownPlaceTerm, splitCurie } from './iris.js'
 import { displayLabel } from './labels.js'
+import { GO_CELLULAR_COMPONENT, OLS_ONTOLOGIES } from '../ontology/ols.js'
 
 // UniProt's accession format.
 export const ACCESSION_PATTERN = /^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$/
@@ -22,7 +23,7 @@ const ID_FORMATS = {
 }
 
 // The prefixes OLS can look up.
-const OLS_PREFIXES = new Set(['CHEBI', 'GO'])
+const OLS_PREFIXES = new Set(Object.keys(OLS_ONTOLOGIES))
 
 /**
  * Why a term's id doesn't fit its ontology, e.g. "OPB:0006096 doesn’t fit OPB’s ids, such as OPB:00340".
@@ -43,8 +44,7 @@ export function termIdProblem(curie) {
  * @param {string|null} location - 'self', 'self+GO:…' or a CURIE.
  * @returns {string|null}
  */
-const placeTerm = (location) =>
-  !location || location === 'self' ? null : location.startsWith('self+') ? location.slice(5) : location
+const placeTerm = (location) => (!location || location === 'self' ? null : ownPlaceTerm(location) ?? location)
 
 /**
  * The terms a table entry cites: its property, species and places.
@@ -149,7 +149,7 @@ export function sidecarPlaceTerms(sidecar) {
 export async function findMisplacedTerms(terms, lookupNamespace) {
   const curies = [...new Set(terms.map(({ curie }) => curie))]
   const found = await Promise.all(curies.map((curie) => Promise.resolve(curie).then(lookupNamespace).catch(() => null)))
-  const wrong = new Map(curies.map((curie, i) => [curie, found[i]]).filter(([, namespace]) => namespace && namespace !== 'cellular_component'))
+  const wrong = new Map(curies.map((curie, i) => [curie, found[i]]).filter(([, namespace]) => namespace && namespace !== GO_CELLULAR_COMPONENT))
   return terms
     .filter(({ curie }) => wrong.has(curie))
     .map((term) => ({ ...term, problem: `${term.curie} is a GO ${wrong.get(term.curie).replaceAll('_', ' ')}, not a cellular component, so nothing can be located there` }))

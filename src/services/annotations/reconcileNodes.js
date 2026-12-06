@@ -3,12 +3,11 @@
  * couplings of the edges touching them. Pure: the caller writes the results.
  */
 
-import { findPort, isAnnotatedPort } from '../../utils/portIdentity.js'
+import { findPort, isAnnotatedCoupling, isAnnotatedPort } from '../../utils/portIdentity.js'
 import { previewCouplings } from '../../utils/edges.js'
-import { variableNamesOf } from './nodeData.js'
-import { isSidecarPort, reconcileAnnotatedPorts } from './ports.js'
+import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
+import { isSidecarPort, pairInPasses, portVariable, reconcileAnnotatedPorts } from './ports.js'
 
-const isAnnotatedCoupling = ({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)
 
 /**
  * Reconciles the sidecar ports of some nodes and recomputes the couplings of every edge touching them.
@@ -59,21 +58,11 @@ export function reconcileNodePorts({ nodes, edges, nodeIds, sidecarFor, context,
  * @returns {Array<{ before: Object, after: Object }>}
  */
 export function findSidecarPortChanges(before, after) {
-  const variableOf = (port) => port.variables?.[0] ?? port.annotation.variable
   const beforePorts = (before ?? []).filter(isSidecarPort)
-  const unpaired = new Set((after ?? []).filter(isSidecarPort))
-  const pairs = new Map()
-  const pairBy = (isMatch) => {
-    for (const port of beforePorts) {
-      if (pairs.has(port)) continue
-      const match = [...unpaired].find((candidate) => isMatch(port, candidate))
-      if (!match) continue
-      pairs.set(port, match)
-      unpaired.delete(match)
-    }
-  }
-  pairBy((port, candidate) => candidate.annotation.subject === port.annotation.subject)
-  pairBy((port, candidate) => variableOf(candidate) === variableOf(port))
+  const pairs = pairInPasses(beforePorts, (after ?? []).filter(isSidecarPort), [
+    (port, candidate) => candidate.annotation.subject === port.annotation.subject,
+    (port, candidate) => portVariable(candidate) === portVariable(port),
+  ])
   return beforePorts.flatMap((port) => {
     const match = pairs.get(port)
     return match && JSON.stringify(match.annotation) !== JSON.stringify(port.annotation) ? [{ before: port, after: match }] : []
@@ -119,8 +108,7 @@ export function dropStaleAnnotatedPorts(nodes, edges) {
   for (const node of nodes) {
     const known = variableNamesOf(node.data)
     if (!known) continue
-    const isStale = (port) =>
-      isAnnotatedPort(port) && (port.variables ?? []).some((name) => name && !known.includes(name))
+    const isStale = (port) => isAnnotatedPort(port) && hasUnknownVariable(port, known)
     const nodeStale = (node.data.ports ?? []).filter(isStale)
     if (!nodeStale.length) continue
     stale.set(node.id, nodeStale)

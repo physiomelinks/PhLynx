@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { effectScope, nextTick } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,14 +7,13 @@ import { toParamSet, useDefaultParametersStore } from '../../../src/stores/defau
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { buildParametersReport } from '../../../src/utils/parameters/apply.js'
 import { parseParametersJson } from '../../../src/utils/parameters/parse.js'
+import { readParameterResource } from '../helpers/resources.js'
 
-const resourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../resources/parameters')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
-const addConfig = () => useLibraryStore().addConfigFile('NKA_NKA_modules_config.json', JSON.parse(readResource('NKA_NKA_modules_config.json')))
+const addConfig = () => useLibraryStore().addConfigFile('NKA_NKA_modules_config.json', JSON.parse(readParameterResource('NKA_NKA_modules_config.json')))
 
 /** Stores the NKA set unlinked, with a value no NKA variable takes and a `Scale_*`-like global the config types constant. */
 async function addUnlinkedNka() {
-  const file = await parseParametersJson(readResource('NKA_parameters.json'), 'NKA_parameters.json')
+  const file = await parseParametersJson(readParameterResource('NKA_parameters.json'), 'NKA_parameters.json')
   file.values.set('K_99', { value: '1', units: '', data_reference: '', extra: {} })
   file.globals.set('K_6', file.values.get('K_6'))
   file.values.delete('K_6')

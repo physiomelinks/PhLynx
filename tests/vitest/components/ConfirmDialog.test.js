@@ -1,12 +1,11 @@
-// @vitest-environment happy-dom
 import { defineComponent, h } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import ConfirmDialog from '../../../src/components/ConfirmDialog.vue'
+import ConfirmDialog from '../../../src/components/dialogs/ConfirmDialog.vue'
 import { useConfirmDialog } from '../../../src/composables/useConfirmDialog'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 let dialogs
@@ -23,7 +22,7 @@ function mountDialog() {
       return () => h(ConfirmDialog)
     },
   })
-  wrapper = mount(Host, { global: { plugins: [PrimeVue, ConfirmationService] }, attachTo: document.body })
+  wrapper = mountWithPrime(Host, { global: { plugins: [ConfirmationService] }, attachTo: document.body })
 }
 
 /** Asks a three-way question and clicks one of its buttons. */

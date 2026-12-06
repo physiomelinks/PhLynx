@@ -423,6 +423,10 @@
         "site": {
           "description": "Set to false to offer no site on this piece. Pieces offer a site by default.",
           "type": "boolean"
+        },
+        "made": {
+          "description": "True when PhLynx named the span itself, not a template or the user: such spans are joined back up once nothing keeps them apart.",
+          "type": "boolean"
         }
       }
     },

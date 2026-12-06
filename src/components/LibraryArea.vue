@@ -3,16 +3,14 @@
 
     <!-- Sticky search -->
     <div class="mlc__search">
-      <IconField class="w-full">
-        <InputIcon class="pi pi-search" />
-        <InputText
-          v-model="filterText"
-          placeholder="Search Library…"
-          size="small"
-          class="w-full"
-        />
-        <InputIcon v-if="filterText" class="mlc__clear pi pi-times-circle" @click="filterText=''"/>
-      </IconField>
+      <SearchField
+        v-model="filterText"
+        :hint="false"
+        label="Search the library"
+        placeholder="Search Library…"
+        size="small"
+        @clear="filterText = ''"
+      />
     </div>
 
     <!-- Collections -->
@@ -91,7 +89,7 @@
                           severity="info"
                           rounded
                           class="mlc__badge"
-                          :value="`${card.modules?.length} module${card.modules?.length !== 1 ? 's' : ''}`"
+                          :value="plural(card.modules?.length, 'module')"
                         />
                         
                         <Button
@@ -188,15 +186,11 @@
 import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 
 // PrimeVue Imports
-import InputText from 'primevue/inputtext'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
+import SearchField from './SearchField.vue'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
-import { vTooltip } from '../directives/tooltip'
 
-import { useLibraryProxyStore } from '../stores/libraryProxyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useFlowHistoryStore } from '../stores/historyStore.js'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
@@ -207,11 +201,12 @@ import {
   pickedRef,
   preferredModuleIndex,
 } from '../utils/parameters/sets'
-import useDragAndDrop from '../composables/useDnD'
-import ModulePreviewDialog from './ModulePreviewDialog.vue'
+import { useLibraryDrag } from '../composables/useDnD'
+import ModulePreviewDialog from './dialogs/ModulePreviewDialog.vue'
 import { GHOST_MODULE_REF, NEW_MODULE_REF } from '../utils/constants.js'
 import { moduleRefLabel } from '../utils/namespaces'
 import { useNamespaceRename } from '../composables/useNamespaceRename'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   selectable: { type: Boolean, default: false },
@@ -219,12 +214,11 @@ const props = defineProps({
 
 const emit = defineEmits(['select'])
 
-const view = useLibraryProxyStore()
 const store = useLibraryStore()
 const history = useFlowHistoryStore()
 const defaultParameters = useDefaultParametersStore()
 
-const { onDragStart } = useDragAndDrop()
+const { onDragStart } = useLibraryDrag()
 const { renameNamespace } = useNamespaceRename()
 
 const filterText = ref('')
@@ -272,9 +266,9 @@ onUnmounted(() => clearTimeout(filterTimeout))
 
 const filteredCollections = computed(() => {
   const q = appliedFilterText.value.toLowerCase().trim()
-  if (!q) return view.groups
+  if (!q) return store.libraryGroups
 
-  return view.groups
+  return store.libraryGroups
     .map((group) => ({
       ...group,
       cards: group.cards.filter(
@@ -343,8 +337,8 @@ function chosenParameterRef(module) {
   return pickedRef(parameterSets(module), chosen, module.defaultParameterisation) ?? NO_PARAMETER_SET
 }
 
-function deleteModule(card) {
-  const deletedModule = store.availableModules.get(card.moduleRef)
+function deleteModule(module) {
+  const deletedModule = store.availableModules.get(module.moduleRef)
   if (!deletedModule) return
 
   history.executeAndAddCommand({
@@ -435,10 +429,6 @@ function handleSelect(module) {
   border-bottom: 1px solid var(--mlc-border);
   flex-shrink: 0;
   background: var(--mlc-surface);
-}
-
-.mlc__clear:hover {
-  color: var(--p-text-color);
 }
 
 /* ── Scroll container ────────────────────────────────────────────────────────── */

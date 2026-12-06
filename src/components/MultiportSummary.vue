@@ -76,6 +76,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { readStored, writeStored } from '../utils/storage'
 
 const props = defineProps({
   // From multiportSummary (utils/multiport.js).
@@ -88,24 +89,13 @@ const emit = defineEmits(['navigate'])
 
 const COLLAPSED_STORAGE_KEY = 'instanceEditorDialog.multiportSummaryCollapsed'
 
-function readCollapsed() {
-  try {
-    return window.localStorage.getItem(COLLAPSED_STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const collapsed = ref(readCollapsed())
+const collapsed = ref(readStored(COLLAPSED_STORAGE_KEY) === 'true')
 const hasSum = computed(() => props.entries.some((entry) => entry.type === 'Sum'))
 
 function toggle() {
   collapsed.value = !collapsed.value
-  try {
-    window.localStorage.setItem(COLLAPSED_STORAGE_KEY, String(collapsed.value))
-  } catch {
-    // Storage unavailable; the panel just forgets its state.
-  }
+  // Storage unavailable; the panel just forgets its state.
+  writeStored(COLLAPSED_STORAGE_KEY, collapsed.value)
 }
 
 /** A variable times its factor, the factor left out when it is 1. */

@@ -186,6 +186,7 @@ import {
   isWorkspaceThemeId,
   toSubmission,
 } from '../utils/nodeThemes'
+import { downloadJson } from '../utils/save'
 
 const MIXED = Symbol('mixed')
 
@@ -312,13 +313,7 @@ async function deleteActive() {
 
 function exportActive() {
   const theme = toSubmission(themeStore.activeTheme)
-  const blob = new Blob([JSON.stringify(theme, null, 2) + '\n'], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${theme.id}.json`
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
+  downloadJson(`${theme.id}.json`, JSON.stringify(theme, null, 2) + '\n')
 }
 
 async function onImportFile(event) {

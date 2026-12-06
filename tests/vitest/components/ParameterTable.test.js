@@ -1,9 +1,9 @@
-// @vitest-environment happy-dom
 import { reactive } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import Select from 'primevue/select'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const confirm = vi.fn()
 vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm }) }))
@@ -23,7 +23,7 @@ function mountTable(mathReferences, { kValue = '1', extraRows = [], ignoredNotic
     { name: 'x_init', units: 'metre', type: 'constant', value: '2', access: 'no_access' },
     ...extraRows,
   ])
-  wrapper = mount(ParameterTable, {
+  wrapper = mountWithPrime(ParameterTable, {
     props: {
       rows,
       isMissingUnits: () => false,
@@ -33,7 +33,6 @@ function mountTable(mathReferences, { kValue = '1', extraRows = [], ignoredNotic
       ignoredNotices,
       ...props,
     },
-    global: { plugins: [PrimeVue] },
   })
   return rows
 }
@@ -121,7 +120,7 @@ describe('ParameterTable initialiser picker', () => {
       { name: 'b', units: 'metre', type: 'boundary_condition', value: '', access: 'access' },
       { name: 'a', units: 'metre', type: 'variable', access: 'access' },
     ])
-    wrapper = mount(ParameterTable, {
+    wrapper = mountWithPrime(ParameterTable, {
       props: {
         rows,
         isMissingUnits: () => false,
@@ -131,7 +130,6 @@ describe('ParameterTable initialiser picker', () => {
         variableKinds: new Map([['x', 'state'], ['k', 'constant'], ['b', 'constant'], ['a', 'algebraic']]),
         connectionSupplied: new Set(['b']),
       },
-      global: { plugins: [PrimeVue] },
     })
     await flushPromises()
 
@@ -147,7 +145,7 @@ describe('ParameterTable units', () => {
 
   /** Mounts the table in Simple Mode, so the Units cells are editable. */
   function mountUnits(rows) {
-    wrapper = mount(ParameterTable, {
+    wrapper = mountWithPrime(ParameterTable, {
       props: {
         rows,
         isManaged: true,
@@ -156,7 +154,6 @@ describe('ParameterTable units', () => {
         issueFilter: { activeKeys: { value: [] }, toggle: () => {}, isShown: () => true },
         mathReferences: new Set(['x']),
       },
-      global: { plugins: [PrimeVue] },
     })
   }
 

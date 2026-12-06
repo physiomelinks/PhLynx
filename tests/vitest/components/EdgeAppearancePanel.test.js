@@ -1,13 +1,12 @@
-// @vitest-environment happy-dom
 import { computed, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ConnectionAppearanceFields from '../../../src/components/ConnectionAppearanceFields.vue'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const edges = ref([])
 
@@ -34,7 +33,7 @@ const fields = () => wrapper.findComponent(ConnectionAppearanceFields)
  * Mounts the panel and waits for it to render.
  */
 async function mountPanel() {
-  wrapper = mount(EdgeAppearancePanel, { global: { plugins: [PrimeVue], directives: { tooltip: {} } } })
+  wrapper = mountWithPrime(EdgeAppearancePanel, { global: { directives: { tooltip: {} } } })
   await flushPromises()
 }
 

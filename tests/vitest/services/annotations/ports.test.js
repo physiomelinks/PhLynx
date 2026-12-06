@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   multiportTypeFor,
+  pairInPasses,
   portFor,
+  portVariable,
   reconcileAnnotatedPorts,
 } from '../../../../src/services/annotations/ports.js'
 
@@ -136,5 +138,27 @@ describe('reconcileAnnotatedPorts', () => {
     const again = reconcileAnnotatedPorts(ports, sidecar, { mathRef: MATH_REF })
     expect(again).toMatchObject({ added: [], removed: [], changed: [] })
     expect(again.ports[0]).toBe(ports[0])
+  })
+})
+
+describe('pairInPasses', () => {
+  it('pairs by the first rule before the second, each candidate once', () => {
+    const items = [{ id: 1, key: 'a', name: 'x' }, { id: 2, key: 'b', name: 'y' }]
+    const candidates = [{ key: 'z', name: 'y' }, { key: 'b', name: 'x' }, { key: 'q', name: 'x' }]
+    const pairs = pairInPasses(items, candidates, [(item, c) => c.key === item.key, (item, c) => c.name === item.name])
+    expect(pairs.get(items[1])).toBe(candidates[1])
+    expect(pairs.get(items[0])).toBe(candidates[2])
+  })
+
+  it('leaves an item unpaired when no candidate is left that it matches', () => {
+    const pairs = pairInPasses([{ key: 'a' }, { key: 'a' }], [{ key: 'a' }], [(item, c) => c.key === item.key])
+    expect(pairs.size).toBe(1)
+  })
+})
+
+describe('portVariable', () => {
+  it("gives a port's first variable, else its annotation's", () => {
+    expect(portVariable({ variables: ['v', 'w'], annotation: { variable: 'u' } })).toBe('v')
+    expect(portVariable({ variables: [], annotation: { variable: 'u' } })).toBe('u')
   })
 })

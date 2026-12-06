@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
-import { bareTemplateId, freeLocalId } from '../services/bioView/localIds'
+import { bareTemplateId, freeLocalId, sameApartFromId } from '../services/bioView/localIds'
 import { SKIN_SCHEMA_VERSION, isLocalSkinId, validateSkin, validateSkinLibrary } from '../services/bioView/skinLibrary'
 import { setLoadedSkins } from '../services/bioView/skinRegistry'
+import { readJson, writeJson } from '../utils/storage'
 
 /** Where the user's own skin libraries are kept, in localStorage. */
 export const LOCAL_SKINS_KEY = 'phlynx-bio-skins-local'
@@ -17,12 +18,7 @@ export const MY_SKINS = Object.freeze({ id: 'local:my-skins', name: 'My skins' }
 
 /** @returns {Array<Object>} The user's libraries kept on this device; invalid or repeated ones are skipped. */
 function readLocalLibraries() {
-  let stored
-  try {
-    stored = JSON.parse(window.localStorage.getItem(LOCAL_SKINS_KEY) ?? '[]')
-  } catch {
-    return [] // localStorage unavailable (e.g. private browsing) or unreadable
-  }
+  const stored = readJson(LOCAL_SKINS_KEY, [])
   if (!Array.isArray(stored)) return []
   const kept = new Map()
   const skinIds = new Set()
@@ -42,22 +38,14 @@ function readLocalLibraries() {
  * @returns {boolean} Whether they were kept; false when localStorage is full or unavailable.
  */
 function writeLocalLibraries(libraries) {
-  try {
-    window.localStorage.setItem(LOCAL_SKINS_KEY, JSON.stringify(libraries))
-    return true
-  } catch {
-    return false
-  }
+  return writeJson(LOCAL_SKINS_KEY, libraries)
 }
-
-/** Whether two skins are the same apart from their ids. */
-const sameSkin = (a, b) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
 
 /** Whether two libraries are the same apart from their own and their skins' ids. */
 const sameLibrary = (a, b) =>
   a.skins.length === b.skins.length &&
   JSON.stringify({ ...a, id: '', skins: [] }) === JSON.stringify({ ...b, id: '', skins: [] }) &&
-  a.skins.every((skin, i) => sameSkin(skin, b.skins[i]))
+  a.skins.every((skin, i) => sameApartFromId(skin, b.skins[i]))
 
 /** An id for a skin from its file's name: lower-case letters, digits and hyphens, starting with a letter. */
 function idFromName(name) {
@@ -123,7 +111,7 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
       // A workspace's copy of a skin from another device joins the library under the same id.
       const embedded = [...definitions.value.values()].find(
         (definition) =>
-          sameSkin(definition, skin) && !skinIds.includes(definition.id) && !ownSkinIds().includes(definition.id),
+          sameApartFromId(definition, skin) && !skinIds.includes(definition.id) && !ownSkinIds().includes(definition.id),
       )
       skinIds.push(embedded?.id ?? freeLocalId(skin.id, [...taken, ...skinIds]))
     }
@@ -134,7 +122,8 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
     const copy = JSON.parse(JSON.stringify(library))
     copy.id = libraryId
     copy.skins.forEach((skin, i) => (skin.id = skinIds[i]))
-    const { library: local } = validateSkinLibrary(copy, { allowLocalId: true })
+    const { library: local, errors: invalid } = validateSkinLibrary(copy, { allowLocalId: true })
+    if (!local) return { library: null, errors: invalid, warnings }
     localLibraries.value = [...localLibraries.value, local]
     return { library: local, errors, warnings: keep(warnings) }
   }
@@ -157,7 +146,7 @@ export const useSkinLibraryStore = defineStore('skinLibrary', () => {
     const id = freeLocalId(idFromName(label), takenSkinIds())
     const { skin, errors, warnings } = validateSkin({ id, name: label, ...tags, svg: text }, { allowLocalId: true })
     if (!skin) return { skin: null, errors, warnings }
-    const same = skins.value.find((each) => sameSkin(each, skin))
+    const same = skins.value.find((each) => sameApartFromId(each, skin))
     if (same) {
       adoptSkin(same.id)
       return { skin: same, errors, warnings }

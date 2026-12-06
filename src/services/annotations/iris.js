@@ -218,6 +218,42 @@ export const CHEBI = {
   hydrogenphosphate: 'CHEBI:43474',
 }
 
+/** How a location names a place that is part of the instance itself: 'self+' and the place's GO term. */
+const OWN_PLACE_PREFIX = 'self+'
+
+/**
+ * The GO term of a place that is part of the instance itself.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {string|null} The term after 'self+'; null for any other location.
+ */
+export const ownPlaceTerm = (location) =>
+  location?.startsWith(OWN_PLACE_PREFIX) ? location.slice(OWN_PLACE_PREFIX.length) : null
+
+/**
+ * The location of a place that is part of the instance itself.
+ *
+ * @param {string} term - The place's GO term.
+ * @returns {string} 'self+' and the term.
+ */
+export const ownPlaceLocation = (term) => `${OWN_PLACE_PREFIX}${term}`
+
+/**
+ * Whether a location is the instance itself, 'self', or a place of its own, 'self+GO:…'.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {boolean}
+ */
+export const isSelfLocation = (location) => location === 'self' || ownPlaceTerm(location) !== null
+
+/**
+ * A CURIE as the name of a local node, its letters and digits kept and the rest made '_', e.g. 'CHEBI_29101'.
+ *
+ * @param {string} curie
+ * @returns {string}
+ */
+export const curieAsName = (curie) => curie.replace(/[^A-Za-z0-9]/g, '_')
+
 export const GO = {
   cytoplasm: 'GO:0005737',
   extracellularRegion: 'GO:0005576',

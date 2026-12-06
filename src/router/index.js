@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
-import { useGtm } from '../composables/useGtm'
+import { useGA4 } from '../composables/useGA4'
 
 import WorkspaceView from '../views/WorkspaceView.vue'
 import AboutView from '../views/AboutView.vue'
@@ -8,7 +8,7 @@ import SimulationView from '../views/SimulationView.vue'
 import { formatDocsSlug, routeTitle, updateDocumentTitle } from './documentTitle'
 import { ensureWorkspaceMounted } from './workspaceMount'
 
-const { trackPageView } = useGtm()
+const { trackPageView } = useGA4()
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),

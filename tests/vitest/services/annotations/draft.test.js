@@ -4,6 +4,7 @@ import {
   classifyAnnotationRow,
   createAnnotationDraft,
   draftBaseSidecar,
+  draftEditOptions,
   getDraftEntry,
   getDraftKind,
   getDraftSpaceKind,
@@ -171,5 +172,25 @@ describe('an imported sidecar', () => {
     expect(draftBaseSidecar(createAnnotationDraft(), SIDECAR)).toBe(SIDECAR)
     expect(signDraft(draft).imported).toBe('# imported')
     expect(getDraftEntry(draft, draftBaseSidecar(draft, SIDECAR), 'x')).toBeNull()
+  })
+})
+
+describe('draftEditOptions', () => {
+  it("gives the draft's space kind and edits, and its kind only once the draft sets one", () => {
+    const draft = createAnnotationDraft()
+    expect(draftEditOptions(draft)).toEqual({ spaceKind: draft.spaceKind, variables: draft.variables })
+    const kinded = { ...draft, componentKind: 'transporter', transporter: 'uniprot:P13866' }
+    expect(draftEditOptions(kinded)).toMatchObject({ componentKind: 'transporter', transporter: 'uniprot:P13866' })
+    expect(draftEditOptions({ ...draft, componentKind: null })).toEqual({
+      componentKind: null,
+      transporter: undefined,
+      spaceKind: draft.spaceKind,
+      variables: draft.variables,
+    })
+  })
+
+  it('takes the edits to apply when not all the draft\'s', () => {
+    const edits = new Map([['x', null]])
+    expect(draftEditOptions(createAnnotationDraft(), edits).variables).toBe(edits)
   })
 })

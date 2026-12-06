@@ -10,8 +10,8 @@ import {
   speciesFocus,
   speciesNetwork,
 } from '../../../../src/services/bioView/species.js'
-import { NEW_INSTANCE_MODULE_REF } from '../../../../src/utils/constants.js'
-import { loadToyNodes } from '../annotations/toyNodes.js'
+import { NEW_MODULE_REF } from '../../../../src/utils/constants.js'
+import { loadToyNodes } from '../../helpers/toy/toyNodes.js'
 
 const annotated = (variable, property, species, location) => ({
   variable,
@@ -316,7 +316,7 @@ describe('what a species token plots', () => {
 describe('a bath: a placeholder placed outside a membrane protein', () => {
   // The porter's inside couples to the cell; outside it sits against a placeholder, joined by an edge placement made
   // that couples nothing, since the placeholder has no ports.
-  function bathNetwork({ bath = { moduleRef: NEW_INSTANCE_MODULE_REF }, inside = true, ...options } = {}) {
+  function bathNetwork({ bath = { moduleRef: NEW_MODULE_REF }, inside = true, ...options } = {}) {
     const nodes = [{ id: 'bath', data: { name: 'bath', ...bath } }, node('cell', 'pool'), node('porter', 'porter')]
     const roles = { bath: 'region', cell: 'cytosol', porter: 'membraneProtein' }
     const placed = { id: 'bath--porter', source: 'bath', target: 'porter', data: { placement: 'across', couplings: [] } }

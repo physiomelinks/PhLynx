@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,9 +9,9 @@ vi.mock('../../../src/utils/save', () => ({ getFileHandle: vi.fn(async () => ({ 
 vi.mock('../../../src/services/compress', async (importActual) => ({
   buildOpenCorUrl: (await importActual()).buildOpenCorUrl,
   OPENCOR_URL_LIMIT: (await importActual()).OPENCOR_URL_LIMIT,
-  generateOmexArchive: vi.fn(async () => new Blob(['omex'])),
   createOmexDataFragment: vi.fn(async () => 'data:application/zip;base64,UEsF'),
 }))
+vi.mock('../../../src/services/export/omex', () => ({ generateOmexArchive: vi.fn(async () => new Blob(['omex'])) }))
 vi.mock('../../../src/services/libcellml/libcellmlClient', () => import('../helpers/inlineLibcellmlClient.js'))
 vi.mock('../../../src/utils/cellml', () => ({
   extractVoiAndParametersFromModel: vi.fn(() => ({ voi: null, mappedParameters: {} })),
@@ -36,7 +35,8 @@ vi.mock('../../../src/services/moduleFormats', async (importActual) => {
 })
 
 const { useImportExportSend } = await import('../../../src/composables/useImportExportSend.js')
-const { createOmexDataFragment, generateOmexArchive, OPENCOR_URL_LIMIT } = await import('../../../src/services/compress')
+const { createOmexDataFragment, OPENCOR_URL_LIMIT } = await import('../../../src/services/compress')
+const { generateOmexArchive } = await import('../../../src/services/export/omex')
 const { buildModularModelInBackground: buildModularModel } = await import('../../../src/services/libcellml/modelBuilding')
 const { notify } = await import('../../../src/utils/notify')
 const { getFileHandle } = await import('../../../src/utils/save')

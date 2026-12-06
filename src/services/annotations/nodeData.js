@@ -25,6 +25,16 @@ export function variableNamesOf(data) {
 }
 
 /**
+ * Whether a port names a variable its node's math lacks: a stale port, such as a mismatched sidecar gave before
+ * ports were checked.
+ *
+ * @param {Object} port
+ * @param {Array<string>} known - The node's variable names (see variableNamesOf).
+ * @returns {boolean}
+ */
+export const hasUnknownVariable = (port, known) => (port.variables ?? []).some((name) => name && !known.includes(name))
+
+/**
  * Copies node data for a pasted copy, keeping only the skin chosen in its bioView, since its place names nodes
  * the copy is not part of. The location source's other node keys are left off too, so a copy is unplaced.
  *

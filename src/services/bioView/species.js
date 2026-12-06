@@ -12,9 +12,12 @@
 
 import { OPB, isMolarFlow } from '../annotations/iris.js'
 import { displayLabel } from '../annotations/labels.js'
-import { selectionLabel } from './autoPlot.js'
+import { entryKey, selectionLabel } from './autoPlot.js'
 import { isPlaceholder } from './placeholders.js'
 import { sideOf } from './sides.js'
+
+/** The key a species in a compartment has, among those a path or exchange runs to or from. */
+const flowKey = (compartment, species) => `${compartment}|${species}`
 
 /** The properties that say how much of a species a compartment holds, preferred first. */
 const AMOUNTS = [OPB.concentration, OPB.amount]
@@ -73,7 +76,7 @@ export function ownSpecies(sidecar) {
  * @param {'inside'|'outside'} side
  * @returns {Object|null} The annotation.
  */
-export function proteinFlow(sidecar, species, side) {
+function proteinFlow(sidecar, species, side) {
   return (
     sidecar?.variables?.find(
       (annotation) =>
@@ -289,11 +292,11 @@ export function speciesNetwork({
   // Only the species a path or an exchange runs to or from, and the one kept.
   if (fluxes) {
     const flowing = new Set([
-      ...paths.flatMap((path) => [`${path.outside}|${path.species}`, `${path.inside}|${path.species}`]),
-      ...exchanges.map((exchange) => `${exchange.compartment}|${exchange.species}`),
+      ...paths.flatMap((path) => [flowKey(path.outside, path.species), flowKey(path.inside, path.species)]),
+      ...exchanges.map((exchange) => flowKey(exchange.compartment, exchange.species)),
     ])
     for (const [id, entries] of compartments) {
-      const kept = entries.filter(({ species }) => flowing.has(`${id}|${species}`) || isKept(id, species))
+      const kept = entries.filter(({ species }) => flowing.has(flowKey(id, species)) || isKept(id, species))
       if (kept.length) compartments.set(id, kept)
       else compartments.delete(id)
     }
@@ -386,7 +389,7 @@ export function speciesFocus(network, { nodeId, species }, { nameOf, sidecarOf }
       if (flow) entries.push(entry(link.protein, flow))
     }
   }
-  const unique = [...new Map(entries.map((item) => [`${item.nodeId}::${item.variable}`, item])).values()]
+  const unique = [...new Map(entries.map((item) => [entryKey(item.nodeId, item.variable), item])).values()]
   const scope = [...(token.bath ? [] : [nodeId]), ...links.map((link) => link.protein)]
   return { entries: unique, scope: [...new Set(scope)] }
 }

@@ -129,8 +129,12 @@ import {
   renameIdentifier,
 } from 'cellml-text-editor'
 
+import { useColorScheme } from '../composables/useColorScheme'
+import { useDragResize } from '../composables/useDragResize'
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
+import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const katexPromise = import('katex')
 
@@ -237,23 +241,6 @@ let resizeRaf = null
 let applyingExternalText = false
 const cursorLine = ref(1)
 
-// ── Storage helpers ─────────────────────────────────────────────────────────
-function readStored(key) {
-  try {
-    return window.localStorage.getItem(key)
-  } catch (e) {
-    return null // localStorage unavailable (e.g. private browsing)
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    window.localStorage.setItem(key, String(value))
-  } catch (e) {
-    // ignore storage errors
-  }
-}
-
 // ── Font size ───────────────────────────────────────────────────────────────
 const MIN_FONT_SIZE = 10
 const MAX_FONT_SIZE = 20
@@ -288,14 +275,22 @@ const PREVIEW_COLLAPSED_STORAGE_KEY = 'cellml-editor-preview-collapsed'
 function clampPreviewHeight(value) {
   const available = rootRef.value?.clientHeight
   const max = available ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(available * 0.6)) : MAX_PREVIEW_HEIGHT
-  return Math.min(max, Math.max(MIN_PREVIEW_HEIGHT, Math.round(value)))
+  return clamp(Math.round(value), MIN_PREVIEW_HEIGHT, max)
 }
 
 const previewHeight = ref(clampPreviewHeight(Number(readStored(PREVIEW_HEIGHT_STORAGE_KEY)) || DEFAULT_PREVIEW_HEIGHT))
 const previewCollapsed = ref(readStored(PREVIEW_COLLAPSED_STORAGE_KEY) === 'true')
-const draggingPreview = ref(false)
-let dragStartY = 0
-let dragStartHeight = 0
+const {
+  isDragging: draggingPreview,
+  start: startPreviewResize,
+  nudge: nudgePreview,
+  reset: resetPreviewHeightTo,
+} = useDragResize({
+  size: previewHeight,
+  axis: 'y',
+  clamp: clampPreviewHeight,
+  onCommit: (height) => writeStored(PREVIEW_HEIGHT_STORAGE_KEY, height),
+})
 
 const previewStyle = computed(() => (previewCollapsed.value ? {} : { height: `${previewHeight.value}px` }))
 
@@ -305,43 +300,9 @@ function togglePreview() {
   if (!previewCollapsed.value) nextTick(updatePreview)
 }
 
-function onPreviewResizeMove(event) {
-  previewHeight.value = clampPreviewHeight(dragStartHeight + (event.clientY - dragStartY))
-}
+const resetPreviewHeight = () => resetPreviewHeightTo(DEFAULT_PREVIEW_HEIGHT)
 
-function stopPreviewResize() {
-  if (!draggingPreview.value) return
-  draggingPreview.value = false
-  window.removeEventListener('pointermove', onPreviewResizeMove)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function startPreviewResize(event) {
-  draggingPreview.value = true
-  dragStartY = event.clientY
-  dragStartHeight = previewHeight.value
-  event.currentTarget?.setPointerCapture?.(event.pointerId)
-  window.addEventListener('pointermove', onPreviewResizeMove)
-  window.addEventListener('pointerup', stopPreviewResize, { once: true })
-}
-
-function nudgePreview(delta) {
-  previewHeight.value = clampPreviewHeight(previewHeight.value + delta)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function resetPreviewHeight() {
-  previewHeight.value = clampPreviewHeight(DEFAULT_PREVIEW_HEIGHT)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-// ── Dynamic Dark Mode Detection ─────────────────────────────────────────────
-const isDarkMode = ref(false)
-let observer = null
-
-const checkDarkMode = () => {
-  isDarkMode.value = document.documentElement.classList.contains('p-dark')
-}
+const { isDarkMode } = useColorScheme()
 
 let cmView = null
 
@@ -696,10 +657,6 @@ defineExpose({
 })
 
 onMounted(() => {
-  checkDarkMode()
-  observer = new MutationObserver(checkDarkMode)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-
   run('init')
 
   window.addEventListener('keydown', handleKeyDown)
@@ -712,11 +669,9 @@ onMounted(() => {
 onUnmounted(() => {
   if (debouncer) clearTimeout(debouncer)
   clearTimeout(variableClickTimer)
-  if (observer) observer.disconnect()
   if (resizeObserver) resizeObserver.disconnect()
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
   window.removeEventListener('keydown', handleKeyDown)
-  window.removeEventListener('pointermove', onPreviewResizeMove)
 })
 </script>
 
@@ -1059,46 +1014,5 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   overflow-y: auto;
-}
-
-/* ==========================================================================
-   CodeMirror Dark Mode Overrides (Selection, Gutters, Tokens)
-   ========================================================================== */
-
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
-  background-color: #1e1e2e !important;
-  color: #cdd6f4 !important;
-}
-
-:root.p-dark :deep(.cm-focused .cm-selectionBackground),
-:root.p-dark :deep(.cm-selectionBackground),
-:root.dark :deep(.cm-selectionBackground) {
-  background-color: rgba(69, 71, 90, 0.7) !important;
-}
-
-:root.p-dark :deep(.cm-gutters),
-:root.dark :deep(.cm-gutters) {
-  background-color: #181825 !important;
-  color: #6c7086 !important;
-  border-right: 1px solid #313244 !important;
-}
-
-:root.p-dark :deep(.cm-cursor),
-:root.dark :deep(.cm-cursor) {
-  border-left-color: #f5e0dc !important;
-}
-
-/* Syntax Highlighting Token Overrides */
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
-  .tok-keyword, .cm-keyword { color: #f38ba8 !important; font-weight: 600; }
-  .tok-string, .cm-string { color: #a6e3a1 !important; }
-  .tok-number, .cm-number, .tok-atom, .cm-atom { color: #fab387 !important; }
-  .tok-comment, .cm-comment { color: #6c7086 !important; font-style: italic; }
-  .tok-operator, .cm-operator, .tok-punctuation, .cm-punctuation { color: #89dceb !important; }
-  .tok-variableName, .cm-variableName { color: #cdd6f4 !important; }
-  .tok-typeName, .cm-typeName, .tok-className, .cm-className { color: #94e2d5 !important; }
-  .tok-propertyName, .cm-propertyName, .tok-attributeName, .cm-attributeName { color: #89b4fa !important; }
 }
 </style>
