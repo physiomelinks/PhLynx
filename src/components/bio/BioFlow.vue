@@ -347,30 +347,21 @@ import { useBioSkins } from '../../composables/useBioSkins'
 import { useBioViewFit } from '../../composables/useBioViewFit'
 import { usePieceMove } from '../../composables/usePieceMove'
 import { usePieceMenus } from '../../composables/usePieceMenus'
+import { useViewMenus } from '../../composables/useViewMenus'
 import { isImageFileDrag } from '../../services/bioView/images'
 import {
-  STRUCTURE_TYPES,
   dropSites,
   nearestSite,
   replacedOccupant,
   patchBioView,
-  planRelayout,
   planSiteBind,
   planUnbind,
   whole,
 } from '../../services/bioView/drop'
 import { speciesFocus } from '../../services/bioView/species'
 import { driftSpecies } from '../../services/bioView/speciesLayout'
-import {
-  deleteConnection,
-  deleteInstances,
-  deletionLabel,
-  deletionMessage,
-  deletionScope,
-  planDeletion,
-} from '../../services/bioView/deletion'
-import { connectionsMenu } from '../../services/bioView/connections'
-import { checkIcon, primeMenuItems } from '../../services/bioView/menus'
+import { deleteInstances, deletionMessage, planDeletion } from '../../services/bioView/deletion'
+import { checkIcon } from '../../services/bioView/menus'
 import { layoutPieces, pieceSiteRef } from '../../services/bioView/pieces/layout'
 import { topologyOf } from '../../services/bioView/pieces/topology'
 import { stampTemplate } from '../../services/bioView/pieces/stamp'
@@ -1533,83 +1524,35 @@ const { pieceMenu, membraneMenu, choosePictureFor } = usePieceMenus({
 })
 provide('bioImagePick', choosePictureFor)
 
-function onNodeContextMenu({ event, node }) {
-  event.preventDefault()
-  // A piece with no module on it, a zone or a grip, is no diagram node: only the piece's menu.
-  const place = layout.value.get(node.id)
-  if (!main.findNode(node.id)) {
-    const here = newModuleItem(event)
-    const items = pieceMenu(place)
-    menuItems.value = [...here, ...items.slice(here.length ? 0 : 1)]
-    if (!menuItems.value.length) return
-    contextMenu.value.show(event)
-    return
-  }
-  const role = roles.value.get(node.id)
-  // On a structure, a slot or empty site under the pointer can take a new module.
-  const here = STRUCTURE_TYPES.has(node.type) ? newModuleItem(event) : []
-  const items = [
-    ...(here.length ? [...here, { separator: true }] : []),
-    {
-      label: 'Rename…',
-      icon: 'pi pi-pencil',
-      command: () => (renamingNode.value = { id: node.id, name: nameOf(node.id) }),
-    },
-  ]
-  if (role?.skinContext && !isJointNode(node.id)) {
-    items.push({
-      label: 'Skin',
-      icon: 'pi pi-palette',
-      items: moduleSkinMenu(node.id, role),
-    })
-  }
-  // A module drawn as its tube's joint is drawn by the tube's skin.
-  const jointTube = isJointNode(node.id) ? skinnedPieceOfNode(node.id) : null
-  const jointItems = jointTube ? skinMenu(jointTube) : []
-  if (jointItems.length) items.push({ label: 'Skin', icon: 'pi pi-image', items: jointItems })
-  items.push(connectionsMenu(node.id, main.nodes.value, main.edges.value, (edgeId) => emit('open-edge-dialog', edgeId)))
-  items.push(...primeMenuItems(props.parameterSetMenu?.(node.id) ?? [], { 'Apply Parameter Set': 'pi pi-sliders-h' }))
-  // On a piece of the pieces: what can be done to the piece itself.
-  if (place?.piece) items.push(...pieceMenu(place, node.id))
-  // A cell's membrane, which is a piece of its own: its skin, and what its cell's Remove offers.
-  else if (place?.kind === 'membrane') {
-    const point = pointerAt(event)
-    items.push(...membraneMenu(layout.value.get(place.cell), point))
-  }
-  // A tube's module, drawn on it as a card, its joint or its vessel: the tube's own menu too.
-  else if (place?.kind === 'card' && layout.value.get(place.link)?.piece) {
-    items.push(...pieceMenu(layout.value.get(place.link), node.id))
-  }
-  // Bound to a row of a membrane or zone: unbound, it is drawn as its annotations say, beside the pieces. A
-  // compartment's, membrane's or tube's module is that piece, and is never unbound.
-  const bound = role?.site && place?.instance ? sites.value.find((entry) => entry.ref === role.site) : null
-  const site = bound && !isPieceModule(bound) ? bound : null
-  const unbind = () =>
-    takeOut(node.id, planUnbind({ id: node.id, position: trayPosition(), ...planContext() }), 'bio-unbind')
-  if (site && place?.kind === 'protein') {
-    items.push({ label: 'Take Out of Membrane', icon: 'pi pi-sign-out', command: unbind })
-  }
-  if (site) {
-    items.push({ label: `Unbind from "${site.label}"`, icon: 'pi pi-link', command: unbind })
-  }
-  if (main.findNode(node.id)?.data?.bioView?.speciesOrder) {
-    items.push({
-      label: 'Reset Species Order',
-      icon: 'pi pi-sort-alt',
-      command: () => setChoice(node.id, { speciesOrder: undefined }, 'bio-species-order'),
-    })
-  }
-  items.push(
-    { separator: true },
-    {
-      label: deletionLabel(node.id, main.nodes.value),
-      icon: 'pi pi-trash',
-      command: () => deleteWithPieces(deletionScope(node.id, main.nodes.value)),
-    }
-  )
-  menuItems.value = items
-  contextMenu.value.show(event)
-}
+const { onNodeContextMenu, onEdgeContextMenu, onPaneContextMenu } = useViewMenus({
+  menu: { contextMenu, menuItems },
+  view: { layout, roles, sites, pointerAt },
+  diagram: {
+    findNode: main.findNode,
+    findEdge: main.findEdge,
+    nodes: main.nodes,
+    edges: main.edges,
+    history,
+    openEdgeDialog: (edgeId) => emit('open-edge-dialog', edgeId),
+    parameterSetMenu: () => props.parameterSetMenu,
+    disconnectInstances: () => props.disconnectInstances,
+  },
+  skins: { isJointNode, moduleSkinMenu, skinnedPieceOfNode, skinMenu, skinLibraryMenu },
+  pieceMenus: { pieceMenu, membraneMenu },
+  actions: {
+    nameOf,
+    renamingNode,
+    newModuleItem,
+    takeOut,
+    trayPosition,
+    planContext,
+    setChoice,
+    deleteWithPieces,
+    applyPlan,
+    bioViews,
+  },
+  pane: { piecesStore, addTemplateMenu, savePiecesAsTemplate, hasSpecies, speciesMenu },
+})
 
 /**
  * Deletes instances from the workspace, with their edges, as the diagram's Delete does: one undo step.
@@ -1716,63 +1659,6 @@ function deleteSelection() {
     .map((place) => place.piece)
   return deleteWithPieces([...chosen], folds)
 }
-
-/** A shown connection's menu: delete it, as the diagram would. */
-function onEdgeContextMenu({ event, edge }) {
-  event.preventDefault()
-  if (!props.disconnectInstances || !main.findEdge(edge.id)) return
-  const remove = {
-    label: 'Delete Connection',
-    icon: 'pi pi-trash',
-    command: () => deleteConnection(edge.id, { disconnectInstances: props.disconnectInstances, history }),
-  }
-  // A selected tube's connections cross its joint: on the joint, it is the tube's menu, with the connection's too.
-  const joint = jointUnder(event, [edge.source, edge.target])
-  if (joint) {
-    onNodeContextMenu({ event, node: joint })
-    menuItems.value = [...menuItems.value, { separator: true }, remove]
-    return
-  }
-  menuItems.value = [remove]
-  contextMenu.value.show(event)
-}
-
-/** The node of one of some modules drawn as their tube's joint that lies under the pointer, if any. */
-function jointUnder(event, ids) {
-  const under = new Set(
-    document
-      .elementsFromPoint(event.clientX, event.clientY)
-      .map((element) => element.closest?.('.vue-flow__node')?.dataset?.id)
-      .filter(Boolean),
-  )
-  const id = ids.find((each) => under.has(each) && isJointNode(each))
-  return id ? main.findNode(id) : null
-}
-
-function onPaneContextMenu(event) {
-  event.preventDefault()
-  const at = pointerAt(event)
-  menuItems.value = [
-    {
-      label: 'Add Template',
-      icon: 'pi pi-objects-column',
-      items: addTemplateMenu(at),
-    },
-    ...(piecesStore.pieces.length
-      ? [{ label: 'Save Pieces As Template File…', icon: 'pi pi-download', command: savePiecesAsTemplate }]
-      : []),
-    { label: 'Skin Libraries', icon: 'pi pi-palette', items: skinLibraryMenu() },
-    ...(hasSpecies.value ? [{ label: 'Species Mode', icon: 'pi pi-share-alt', items: speciesMenu() }] : []),
-    { separator: true },
-    {
-      label: 'Re-layout Physiology',
-      icon: 'pi pi-th-large',
-      command: () => applyPlan(planRelayout(bioViews()), 'bio-relayout'),
-    },
-  ]
-  contextMenu.value.show(event)
-}
-
 // ── Adding instances ───────────────────────────────────────────────────
 
 /**
