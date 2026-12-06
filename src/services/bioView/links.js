@@ -5,7 +5,7 @@
  * - 'flow': along a conduit, upstream → downstream (no built-in template lays one out yet);
  * - 'exchange': between neighbours with no direction, such as a protein and its membrane.
  * Directed links couple the first module's exit or general ports to the second's entrance or general ports. An
- * exchange couples any pair with a general port at one end, as a circulatory_autogen connection would, and runs the way
+ * exchange couples exit or general ports into general ports only, leaving entrances to directed links, and runs the way
  * round that couples more (see placementLink), so a membrane that gives its potential through an exit port runs to the
  * proteins in it. A single-connection port never joins two links.
  */
@@ -23,7 +23,7 @@ const isDirected = (source, target) => DIRECTED.from.has(source) && DIRECTED.to.
 const ENDS = {
   flow: isDirected,
   across: isDirected,
-  exchange: (source, target) => isDirected(source, target) && (source === 'general_ports' || target === 'general_ports'),
+  exchange: (source, target) => isDirected(source, target) && target === 'general_ports',
 }
 
 /**

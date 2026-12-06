@@ -103,12 +103,14 @@ describe('linkCouplings', () => {
     ])
   })
 
-  it('couples on an exchange only through a general port at one end', () => {
+  it('couples on an exchange only into a general port, leaving entrances to directed links', () => {
     expect(linkCouplings(io('a'), io('b'), 'exchange')).toEqual([])
     const general = (id) => ({ id, ports: [port('general_ports', 'potential', ['V'])] })
     expect(linkCouplings(general('a'), general('b'), 'exchange')).toHaveLength(1)
     const exit = { id: 'm', ports: [port('exit_ports', 'potential', ['V'])] }
     expect(linkCouplings(exit, general('c'), 'exchange')).toHaveLength(1)
+    const entrance = { id: 'n', ports: [port('entrance_ports', 'potential', ['V_in'])] }
+    expect(linkCouplings(general('c'), entrance, 'exchange')).toEqual([])
   })
 
   it('never couples a single-connection outlet a second time', () => {
@@ -146,7 +148,26 @@ describe('placementLink', () => {
   it('runs an exchange the other way round when that couples more: the membrane gives its potential to the channel', () => {
     const made = placementLink(channel, membrane, 'exchange')
     expect([made.from.id, made.to.id]).toEqual(['membrane', 'i_Na'])
-    expect(variables(made)).toEqual(['i_ion>i_Na', 'A_mem>A_mem', 'V>V'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V', 'i_ion>i_Na'])
+  })
+
+  it('leaves a membrane’s entrance for the axon: a channel takes the potential from its exit', () => {
+    // The varicosity's membrane takes its potential in from the axon and gives it on, under one label.
+    const varicosity = {
+      id: 'varicosity',
+      ports: [
+        port('general_ports', 'membrane_area', ['A_mem']),
+        port('entrance_ports', 'membrane_voltage', ['V_in']),
+        port('exit_ports', 'membrane_voltage', ['V']),
+      ],
+    }
+    const calcium = {
+      id: 'i_CaN',
+      ports: [port('general_ports', 'membrane_voltage', ['V']), port('general_ports', 'membrane_area', ['A_mem'])],
+    }
+    const made = placementLink(calcium, varicosity, 'exchange')
+    expect([made.from.id, made.to.id]).toEqual(['varicosity', 'i_CaN'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V'])
   })
 
   it('keeps an exchange the given way on a tie', () => {
@@ -158,7 +179,7 @@ describe('placementLink', () => {
   it('keeps a directed link its own way, though the other couples more', () => {
     const made = placementLink(channel, membrane, 'across')
     expect([made.from.id, made.to.id]).toEqual(['i_Na', 'membrane'])
-    expect(variables(made)).toEqual(['i_Na>i_ion', 'A_mem>A_mem'])
+    expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'i_Na>i_ion'])
   })
 })
 
