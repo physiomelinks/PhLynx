@@ -256,6 +256,7 @@
                 :connection-supplied="connectionSupplied"
                 :ignored-notices="ignoredNotices"
                 :connection-status="connectionStatus"
+                :config-types="configTypes"
                 :math-references="mathReferences"
                 :suggest-units="suggestUnitsFor"
                 :values-only="isMathLocked"
@@ -721,7 +722,7 @@ import { separateParameters } from '../services/math/separateParameters'
 import { getEditorTabFormats, getModuleFormat } from '../services/moduleFormats'
 import { issueItems } from '../services/celldl/issues'
 import { buildElementTable, variableRenames } from '../services/celldl/elementTable'
-import { renamePortVariables, renameRows, renameValues } from '../services/math/reconcileRows'
+import { configuredTypes, renamePortVariables, renameRows, renameValues } from '../services/math/reconcileRows'
 import { liveComponentMathInBackground } from '../services/libcellml/cellmlImport'
 import { sectionLayout } from '../services/celldl/sectionLayout'
 import { analyzeMathXml } from '../services/math/analyzeMath'
@@ -868,6 +869,11 @@ function onEditorComponentName(name) {
 const mathEditorRef = ref(null)
 const parameterTableRef = ref(null)
 
+/** The types the node's module config gives its variables, which its rows keep. */
+const configTypes = computed(() =>
+  configuredTypes(store.availableModules.get(nodes.value.find((node) => node.id === props.id)?.data?.moduleRef))
+)
+
 // The math, its analysis and the parameter rows.
 const session = useMathSession({
   history,
@@ -877,12 +883,14 @@ const session = useMathSession({
   beforeInit: () => signEditorState() === savedEditorState.value,
   onInit: rebaselineEditorState,
   isLocked: () => isMathLocked.value,
+  configTypes: () => configTypes.value,
 })
 const {
   isManaged,
   currentModel,
   currentLayout,
   parameterRows,
+  analysis: mathSessionAnalysis,
   editorDefinitions,
   keptVariables,
   variableKinds,
@@ -1432,9 +1440,10 @@ const connection = computed(() => {
   )
   let resolved
   try {
-    // The store analyses the saved math, while this instance's rows already follow the math as edited.
-    const savedAnalysis = (mathRef) => (mathRef === props.mathRef ? null : (store.getMathAnalysis?.(mathRef) ?? null))
-    resolved = resolveBoundaryValues(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
+    // This instance's math as edited, which its rows follow; the store's analysis of the saved math for the rest.
+    const mathAnalysis = (mathRef) =>
+      mathRef === props.mathRef ? mathSessionAnalysis.value : (store.getMathAnalysis?.(mathRef) ?? null)
+    resolved = resolveBoundaryValues(canvasNodes, canvasEdges, mathAnalysis, storeOptions(store))
   } catch {
     return { status: new Map(), ignored: new Set(), emptySums: new Set() } // a malformed multiport, which export reports
   }
