@@ -507,7 +507,48 @@ export async function editSidecar(
 
   const removed = new Set()
   const added = []
+  const change = { graph, triples, removed, added }
 
+  const kind = editKindTerms(change, { component, self, componentKind, transporter, sidecar })
+  editSelfPlaces(change, { self, kind, componentKind, spaceKind })
+  const module = { self, local, isSide, sideOf, selfIris }
+  editVariables(change, { edits, sidecar, cellml, subjectFile, module, onWarning })
+
+  const isGone = (term) =>
+    term.termType === 'BlankNode' ||
+    (term.value.startsWith(localNamespace) && term.value !== self.value && !isSide(term))
+  const merged = dropOrphanNodes(dedupe(mergeInPlace(triples, removed, added)), references, isGone, (dropped) => {
+    const kept = dropped.filter((t) => !isManagedEntityTriple(graph, t, module) && !isManagedProcessTriple(t))
+    const [{ subject }] = dropped
+    if (kept.length && subject.termType === 'NamedNode') onWarning?.(describeUnused(subject, kept))
+  })
+  const result = settleSides(merged, isSide, sideOf, added)
+  const written = orderModuleFirst(result, component, self, isSide)
+  return writeSidecar(written, subjectFile, sidecarName, readLeadingComments(source))
+}
+
+/**
+ * The triples an edit reads, and what it removes and adds.
+ *
+ * @typedef {Object} SidecarChange
+ * @property {Object} graph - From createGraph.
+ * @property {Array} triples - The sidecar's.
+ * @property {Set} removed - Triples to remove.
+ * @property {Array} added - Triples to add.
+ */
+
+/** Whether two lists of terms are the same CURIEs, in any order. */
+const sameKind = (a, b) => a.map(canonicalCurie).sort().join(' ') === b.map(canonicalCurie).sort().join(' ')
+
+/**
+ * Edits the component's kind terms, and 'local:entity_self''s to match.
+ *
+ * @param {SidecarChange} change
+ * @param {Object} edit
+ * @returns {'compartment'|'membrane'|'transporter'|null} The component's kind after the edit.
+ */
+function editKindTerms(change, { component, self, componentKind, transporter, sidecar }) {
+  const { triples, removed, added } = change
   // The kind terms: the component's, edited, and 'local:entity_self''s to match.
   const kindTriples = (subject) =>
     triples.filter(
@@ -524,13 +565,21 @@ export async function editSidecar(
     kindTerms = [...(kindTerm ? [buildTermNode(kindTerm).value] : []), ...kept.map((t) => t.object.value)]
   }
   const selfKind = kindTriples(self)
-  const sameKind = (a, b) => a.map(canonicalCurie).sort().join(' ') === b.map(canonicalCurie).sort().join(' ')
   if (!sameKind(selfKind.map((t) => t.object.value), kindTerms)) {
     for (const t of selfKind) removed.add(t)
     for (const value of kindTerms) added.push(triple(self, BQBIOL.is, buildTermNode(value)))
   }
-  const kind = componentKind === undefined ? (sidecar.component?.kind ?? null) : componentKind
+  return componentKind === undefined ? (sidecar.component?.kind ?? null) : componentKind
+}
 
+/**
+ * Edits 'local:entity_self''s place and space kind to suit the component's kind.
+ *
+ * @param {SidecarChange} change
+ * @param {Object} edit
+ */
+function editSelfPlaces(change, { self, kind, componentKind, spaceKind }) {
+  const { triples, removed, added } = change
   // 'local:entity_self''s place and space kind: a transporter is in the plasma membrane; a compartment's space kind
   // is the user's.
   const setSelfPlaces = (predicate, curies) => {
@@ -545,8 +594,16 @@ export async function editSidecar(
   if (spaceKind !== undefined || leavesCompartment) {
     setSelfPlaces(BQBIOL.isVersionOf, spaceKind && kind === 'compartment' ? [spaceKind] : [])
   }
-  const module = { self, local, isSide, sideOf, selfIris }
+}
 
+/**
+ * Replaces each edited variable's annotation, moving what else a replaced node held to its successor.
+ *
+ * @param {SidecarChange} change
+ * @param {Object} edit
+ */
+function editVariables(change, { edits, sidecar, cellml, subjectFile, module, onWarning }) {
+  const { graph, triples, removed, added } = change
   const subjectOf = new Map(sidecar.variables.map(({ variable, subject }) => [variable, subject]))
   const ids = new Map([
     ...(cellml ? variableIdsOf(cellml) : []),
@@ -584,18 +641,6 @@ export async function editSidecar(
       else for (const { predicate, object } of node.kept) added.push({ subject: successor, predicate, object })
     }
   }
-
-  const isGone = (term) =>
-    term.termType === 'BlankNode' ||
-    (term.value.startsWith(localNamespace) && term.value !== self.value && !isSide(term))
-  const merged = dropOrphanNodes(dedupe(mergeInPlace(triples, removed, added)), references, isGone, (dropped) => {
-    const kept = dropped.filter((t) => !isManagedEntityTriple(graph, t, module) && !isManagedProcessTriple(t))
-    const [{ subject }] = dropped
-    if (kept.length && subject.termType === 'NamedNode') onWarning?.(describeUnused(subject, kept))
-  })
-  const result = settleSides(merged, isSide, sideOf, added)
-  const written = orderModuleFirst(result, component, self, isSide)
-  return writeSidecar(written, subjectFile, sidecarName, readLeadingComments(source))
 }
 
 /**
