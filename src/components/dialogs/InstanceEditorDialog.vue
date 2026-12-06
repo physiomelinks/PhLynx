@@ -561,7 +561,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, shallowRef, watch, nextTick, toRaw, toRefs } from 'vue'
+import { ref, reactive, computed, shallowRef, watch, nextTick, toRaw, toRef, toRefs } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
 import Button from 'primevue/button'
@@ -610,7 +610,6 @@ import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { useMathSession } from '../../composables/useMathSession'
 import { useAppSettings } from '../../composables/useAppSettings'
 import { useInstanceSave } from '../../composables/useInstanceSave'
-import { useNodeDataHistory } from '../../composables/useNodeDataHistory'
 import { useCouplingContext } from '../../services/annotations/couplingContext'
 import { useCelldlEditorHost } from '../../composables/useCelldlEditorHost'
 import { useEditorCloseGuard } from '../../composables/useEditorCloseGuard'
@@ -620,6 +619,7 @@ import { useSplitPane } from '../../composables/useSplitPane'
 import { useWindowTooNarrow } from '../../composables/useWindowTooNarrow'
 import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
 import { useParameterIssues } from '../../composables/useParameterIssues'
+import { useEditorPlot } from '../../composables/useEditorPlot'
 
 import { variableIdsOf } from '../../services/math/variableIds'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
@@ -643,24 +643,11 @@ import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
 import { spreadConfig } from '../../services/configSpread'
 import { isSoleOwnConfig } from '../../services/configOwnership'
 import { isModuleConfig } from '../../services/moduleConfig'
-import {
-  appendPlot,
-  createSinglePlotConfig,
-  getNodePlotEntries,
-  renamePlotVariables,
-  replacePlotSelections,
-  resolvePlotConfig,
-} from '../../services/simulation/plotSelections'
+import { createSinglePlotConfig, getNodePlotEntries } from '../../services/simulation/plotSelections'
 
-import { isEmpty, isNumericLiteral, syncInitialiserUnits, variableRowOf } from '../../utils/variables'
+import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../../utils/variables'
 import { savedRowShown } from '../../utils/parameterRows'
-import {
-  FLOW_IDS,
-  NEW_MODULE_MATH_REF,
-  PORT_TYPE_OPTIONS,
-  PROTECTED_MATH_REFS,
-  USER_MODULES_FILE,
-} from '../../utils/constants'
+import { NEW_MODULE_MATH_REF, PORT_TYPE_OPTIONS, PROTECTED_MATH_REFS, USER_MODULES_FILE } from '../../utils/constants'
 import {
   diagramSaveRef,
   findInGrouping,
@@ -797,15 +784,6 @@ const chosenParameterRef = ref(null)
 const editablePorts = ref([])
 // The plotted variables' names as the math session renames them, so a save can rename the plots.
 const trackedNames = ref([])
-
-/**
- * Gets the plotted variables' new names by the names they were saved under.
- *
- * @returns {Map<string, string>}
- */
-function trackedRenames() {
-  return new Map(trackedNames.value.map(({ savedName, name }) => [savedName, name]))
-}
 const instanceNameRef = ref(null)
 // Why the last save rejected the instance name; cleared once the name changes.
 const nameError = ref('')
@@ -1255,108 +1233,28 @@ const issueFilter = useIssueFilter({
   availableKeys: computed(() => issueChips.value.map((chip) => chip.key)),
 })
 
-// The Plot tab's own single plot, made afresh on each open and never saved.
-const editorPlotConfig = ref(createSinglePlotConfig())
-const simulationPanelRef = ref(null)
-// Says why a clicked variable wasn't plotted.
-const plotNotice = ref('')
-let plotNoticeTimer = null
+/** The node being edited, as the workspace holds it. */
+const instanceNode = computed(() => nodes.value.find((node) => node.id === props.id) ?? null)
 
-/** How many variables the Plot tab's plot shows. */
-const plottedCount = computed(() => editorPlotConfig.value.selections?.length ?? 0)
-
-/**
- * Gets the names of the instance's variables the Plot tab's plot shows or plots against.
- *
- * @returns {Array<string>}
- */
-function getEditorPlotNames() {
-  const axisNames = (editorPlotConfig.value.groups ?? [])
-    .map((group) => group.xAxis)
-    .filter((xAxis) => xAxis?.nodeId === props.id)
-    .map((xAxis) => xAxis.variableName)
-  return [...getNodePlotEntries(editorPlotConfig.value, props.id).map(({ name }) => name), ...axisNames]
-}
-
-// Variables joining the Plot tab's plot are followed through the math's renames too, so an Apply keeps them.
-watch(getEditorPlotNames, (names) => {
-  const tracked = new Set(trackedNames.value.map(({ savedName }) => savedName))
-  const added = [...new Set(names)].filter((name) => !tracked.has(name))
-  if (added.length) trackedNames.value = [...trackedNames.value, ...added.map((name) => ({ name, savedName: name }))]
+// ── Plot tab ─────────────────────────────────────────────────────────────────
+const {
+  editorPlotConfig,
+  simulationPanelRef,
+  plotNotice,
+  plottedCount,
+  getEditorPlotNames,
+  followSavedNames,
+  clearPlotNotice,
+  plotClickedVariable,
+  sendPlotHint,
+  sendPlotToWorkspace,
+  renamedPlotEntries,
+} = useEditorPlot({
+  instance: { id: instanceId, initialName: toRef(props, 'initialName'), name: editableName, node: instanceNode, rows: parameterRows },
+  view: { activeTab, rightCollapsed },
+  workspace: { nodes, simulationSettingsStore },
+  trackedNames,
 })
-
-/**
- * Gives a plot under the names a save gave the instance's variables, without those it no longer has.
- *
- * @param {Object} plotConfig
- * @returns {Object}
- */
-function followSavedNames(plotConfig) {
-  const renamed = trackedRenames()
-  return resolvePlotConfig(renamePlotVariables(plotConfig, props.id, renamed), nodes.value)
-}
-
-/**
- * Shows a note in the Plot tab's toolbar for a few seconds.
- *
- * @param {string} text
- */
-function showPlotNotice(text) {
-  plotNotice.value = text
-  clearTimeout(plotNoticeTimer)
-  plotNoticeTimer = setTimeout(() => (plotNotice.value = ''), 5000)
-}
-
-/**
- * Plots a variable clicked in the math alone, while the Plot tab shows, running the model when
- * no results of its scope are shown. Runs use the saved instance, so only its variables can be plotted.
- *
- * @param {string} name
- * @param {Object} [options]
- * @param {boolean} [options.isUnsaved] - The variable is a diagram element's that the math doesn't have until saved.
- */
-function plotClickedVariable(name, { isUnsaved = false } = {}) {
-  if (activeTab.value !== 'plot' || rightCollapsed.value) return
-  const node = instanceNode.value
-  const row = variableRowOf(node, name)
-  if (!row) {
-    const isMathVariable = parameterRows.value.some((candidate) => candidate.name === name)
-    if (isUnsaved || isMathVariable) showPlotNotice(`Save to plot ${name}`)
-    return
-  }
-  plotNotice.value = ''
-  editorPlotConfig.value = replacePlotSelections(editorPlotConfig.value, node, row)
-  simulationPanelRef.value?.ensureResults()
-}
-
-const { recordEdit: recordWorkspaceEdit } = useNodeDataHistory(FLOW_IDS.MAIN)
-const sendPlotHint = computed(() => (plottedCount.value ? 'Add this plot to the workspace’s plots' : 'Plot a variable first'))
-
-/**
- * Adds the Plot tab's plot to the workspace's plots, as one undo step, under the names the saved instance gives its
- * variables. Those the workspace already plots stay where they are.
- */
-async function sendPlotToWorkspace() {
-  const before = simulationSettingsStore.plotConfig
-  const { plotConfig, addedCount, skippedCount } = appendPlot(before, followSavedNames(editorPlotConfig.value), editableName.value || props.initialName)
-  if (!addedCount) {
-    showPlotNotice(skippedCount ? 'Already in the workspace’s plots' : 'Nothing to add: save to plot new variables')
-    return
-  }
-  const states = { before: JSON.stringify(before ?? null), after: JSON.stringify(plotConfig) }
-  await recordWorkspaceEdit({
-    type: 'send-editor-plot',
-    nodeIds: [],
-    keys: [],
-    apply: () => simulationSettingsStore.setPlotConfig(plotConfig),
-    library: {
-      isAt: (side) => JSON.stringify(simulationSettingsStore.plotConfig ?? null) === states[side],
-      restore: (side) => simulationSettingsStore.setPlotConfig(JSON.parse(states[side])),
-    },
-  })
-  const skipped = skippedCount ? ` (${skippedCount} already plotted)` : ''
-  showPlotNotice(`Added to the workspace’s plots${skipped}`)
-}
 
 /**
  * Signs what the editor saves besides its math: the instance's name, rows and ports, and the annotation draft.
@@ -1452,8 +1350,6 @@ function otherNodesOn(mathRef) {
 }
 
 // ── Parameter Sets ───────────────────────────────────────────────────────────
-/** The node being edited, as the workspace holds it. */
-const instanceNode = computed(() => nodes.value.find((node) => node.id === props.id) ?? null)
 
 /** The parameter sets imported for the math. */
 const parameterSets = computed(() => defaultParameters.setsFor(props.mathRef))
@@ -1554,8 +1450,7 @@ watch(
   () => props.modelValue,
   async (isOpen) => {
     if (!isOpen) {
-      clearTimeout(plotNoticeTimer)
-      plotNotice.value = ''
+      clearPlotNotice()
       isEditorReady.value = false
       isDialogShown.value = false
       history.clear()
@@ -2258,16 +2153,6 @@ function rejectInstanceName(message) {
 function showTab(tab) {
   activeTab.value = tab
   rightCollapsed.value = false
-}
-
-/**
- * Gets the instance's plotted variables under the names this save gives them, following the math's renames.
- *
- * @returns {Array<{name: string, groupId: string|null}>}
- */
-function renamedPlotEntries() {
-  const renamed = trackedRenames()
-  return getNodePlotEntries(simulationSettingsStore.plotConfig, props.id).map((entry) => ({ ...entry, name: renamed.get(entry.name) ?? entry.name }))
 }
 
 /** Whether a save is under way, which may wait on a conversion and on the user's answers. */
