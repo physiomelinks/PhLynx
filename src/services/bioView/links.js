@@ -4,8 +4,10 @@
  * - 'across': through a membrane, outside → protein → inside;
  * - 'flow': along a conduit, upstream → downstream (no built-in template lays one out yet);
  * - 'exchange': between neighbours with no direction, such as a protein and its membrane.
- * Directed links couple the first module's exit or general ports to the second's entrance or general ports;
- * exchange links couple general ports only. A single-connection port never joins two links.
+ * Directed links couple the first module's exit or general ports to the second's entrance or general ports. An
+ * exchange couples any pair with a general port at one end, as a circulatory_autogen connection would, and runs the way
+ * round that couples more (see placementLink), so a membrane that gives its potential through an exit port runs to the
+ * proteins in it. A single-connection port never joins two links.
  */
 
 import { heldPorts, resolvePortCouplings } from '../../utils/edges.js'
@@ -16,10 +18,12 @@ export const LINK_KINDS = Object.freeze(['flow', 'across', 'exchange'])
 
 /** The port types each end of a link may couple through. */
 const DIRECTED = { from: new Set(['exit_ports', 'general_ports']), to: new Set(['entrance_ports', 'general_ports']) }
+const isDirected = (source, target) => DIRECTED.from.has(source) && DIRECTED.to.has(target)
+/** Whether a link of a kind may couple a source port of one type to a target port of another. */
 const ENDS = {
-  flow: DIRECTED,
-  across: DIRECTED,
-  exchange: { from: new Set(['general_ports']), to: new Set(['general_ports']) },
+  flow: isDirected,
+  across: isDirected,
+  exchange: (source, target) => isDirected(source, target) && (source === 'general_ports' || target === 'general_ports'),
 }
 
 /**
@@ -74,8 +78,26 @@ export function linkCouplings(from, to, kind, edges = []) {
     ...heldPorts(to.id, to.ports ?? [], edges, self),
   ])
   return resolvePortCouplings(from.ports ?? [], to.ports ?? [], sourceIndex, targetIndex, { held }).filter(
-    (coupling) => ends.from.has(coupling.sourcePort.portType) && ends.to.has(coupling.targetPort.portType)
+    (coupling) => ends(coupling.sourcePort.portType, coupling.targetPort.portType)
   )
+}
+
+/**
+ * The edge a link makes: from its `from` node to its `to` node, coupled as the link's kind allows (see
+ * linkCouplings). An exchange has no direction of its own, so it runs the other way round when that couples more: a
+ * membrane gives its potential through an exit port to the proteins in it.
+ *
+ * @param {{id: string, ports?: Array<Object>}} from
+ * @param {{id: string, ports?: Array<Object>}} to
+ * @param {'flow'|'across'|'exchange'} kind
+ * @param {Array<Object>} [edges] - The workspace's edges, before this one.
+ * @returns {{from: Object, to: Object, couplings: Array<Object>}}
+ */
+export function placementLink(from, to, kind, edges = []) {
+  const given = linkCouplings(from, to, kind, edges)
+  if (kind !== 'exchange') return { from, to, couplings: given }
+  const reversed = linkCouplings(to, from, kind, edges)
+  return reversed.length > given.length ? { from: to, to: from, couplings: reversed } : { from, to, couplings: given }
 }
 
 /**
