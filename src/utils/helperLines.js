@@ -104,6 +104,7 @@ export function getHelperLines(change, nodes, distance = 5) {
       if (distanceRightLeft < verticalDistance) {
         result.snapPosition.x = nodeBBounds.left - nodeABounds.width
         result.vertical = nodeBBounds.left
+        result.alignment = 'edge'
         verticalDistance = distanceRightLeft
       }
 
@@ -115,6 +116,7 @@ export function getHelperLines(change, nodes, distance = 5) {
       if (distanceTopTop < horizontalDistance) {
         result.snapPosition.y = nodeBBounds.top
         result.horizontal = nodeBBounds.top
+        result.alignment = 'edge'
         horizontalDistance = distanceTopTop
       }
 
