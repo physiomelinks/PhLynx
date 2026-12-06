@@ -36,11 +36,7 @@
 
       <!-- As the light/dark switch does, its handle shows the mode; the tooltip names it. -->
       <label v-if="hasScopeSwitch" class="toolbar-scope" v-tooltip.bottom="scopeLabel">
-        <ToggleSwitch v-model="isWholeModel" :aria-label="`Simulate the whole model, not ${partName}`">
-          <template #handle="{ checked }">
-            <i :class="['pi', checked ? 'pi-sitemap' : 'pi-box']" class="scope-icon" aria-hidden="true"></i>
-          </template>
-        </ToggleSwitch>
+        <ScopeSwitch v-model="isWholeModel" :aria-label="`Simulate the whole model, not ${partName}`" />
       </label>
 
       <RunModeTabs :can-play="canPlay" :is-running="isRunning" @play="emit('play')" />
@@ -128,11 +124,11 @@
  * the time course, the workspace's protocol or the sweep, any actions the view adds in its default slot, and buttons
  * to track the run, float the results, and open the protocol and the simulation settings.
  */
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
-import ToggleSwitch from 'primevue/toggleswitch'
+import ScopeSwitch from './ScopeSwitch.vue'
 
 import RunIcon from '../icons/RunIcon.vue'
 import RunModeTabs from './RunModeTabs.vue'
@@ -181,12 +177,9 @@ const trackBlockerId = useId()
 // modes never do, as only they show which is on.
 const row = ref(null)
 const hideable = computed(() => ['obsData', props.hasSettings && 'settings', props.hasFloat && 'float', 'track'].filter(Boolean))
-const { hidden } = useOverflowMenu(row, hideable, () => [])
-
 // The menu's items, for the buttons hidden, in the toolbar's order.
-const moreMenu = ref(null)
-const moreItems = computed(() => {
-  const items = {
+const { hidden, moreItems, moreMenu } = useOverflowMenu(row, hideable, {
+  items: () => ({
     track: { label: 'Track this run', icon: 'pi pi-bookmark', disabled: !!trackBlocker.value, command: track },
     float: {
       label: floatingViewer.visible ? 'Close the floating viewer' : 'Float over the canvas',
@@ -195,16 +188,8 @@ const moreItems = computed(() => {
     },
     obsData: { label: 'Edit protocol', icon: 'pi pi-pen-to-square', disabled: props.isRunning, command: openProtocolDialog },
     settings: { label: 'Simulation settings', icon: 'pi pi-cog', disabled: props.isRunning, command: () => openSimSettings('parameters') },
-  }
-  return Object.keys(items).filter((id) => hidden.value.has(id)).map((id) => items[id])
+  }),
 })
-// Its button gone, the menu closes too.
-watch(
-  () => hidden.value.size,
-  (size) => {
-    if (!size) moreMenu.value?.hide()
-  },
-)
 
 const isWholeModel = computed({
   get: () => scopeMode.value === 'model',
@@ -249,10 +234,6 @@ const playHint = computed(() => props.blockedReason ?? (props.isLoading ? 'Loadi
   flex-shrink: 0;
 }
 
-.scope-icon {
-  font-size: 0.7rem;
-}
-
 .toolbar-spacer {
   flex: 1;
 }
@@ -278,15 +259,6 @@ const playHint = computed(() => props.blockedReason ?? (props.isLoading ? 'Loadi
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* A text button as the toolbar's others are; the runner in the primary colour marks it the main action. */

@@ -19,7 +19,7 @@
       <div class="search-suffix-header">
         <span class="search-match-count">
           <template v-if="!isReady">Loading…</template>
-          <template v-else>{{ results.length }} result{{ results.length !== 1 ? 's' : '' }}</template>
+          <template v-else>{{ plural(results.length, 'result') }}</template>
         </span>
       </div>
       <ul v-if="results.length" id="docs-search-matches" ref="listRef" class="search-match-list" role="listbox">
@@ -36,10 +36,7 @@
           {{ result.section.heading }}
           <span class="search-match-vars">
             <template v-if="result.section.anchor">{{ result.section.page }} · </template>
-            <template v-for="(part, i) in result.snippet" :key="i">
-              <mark v-if="part.match" class="docs-search-mark">{{ part.text }}</mark>
-              <template v-else>{{ part.text }}</template>
-            </template>
+            <DocsMarkedText :parts="result.snippet" />
           </span>
         </li>
       </ul>
@@ -66,8 +63,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import SearchField from '../SearchField.vue'
+import DocsMarkedText from './DocsMarkedText.vue'
 import { useDocsSearch } from '../../composables/useDocsSearch'
 import { sectionLocation } from '../../utils/docsSearch'
+import { plural } from '../../utils/text'
 
 const DROPDOWN_LIMIT = 8
 

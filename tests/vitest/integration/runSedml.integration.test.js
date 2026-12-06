@@ -3,6 +3,7 @@ import createLibOpenCOR from '@opencor/libopencor'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { RUN_SEDML_MODEL, buildRunSedml } from '../../../src/services/export/runSedml.js'
+import { generateSedmlData } from '../../../src/services/export/sedml.js'
 import { createSimulationSession } from '../../../src/services/simulation/engine.js'
 
 const SETTINGS = { solver: 'CVODE', relativeTolerance: 1e-7, maxSteps: 500, initialPoint: 0, startingPoint: 0, endingPoint: 1, pointInterval: 0.1 }
@@ -74,10 +75,21 @@ describe('buildRunSedml, run by libOpenCOR', () => {
       groups: [{ id: 'g', name: 'Plot', xAxis: null }],
       traces: [{ name: 'c/x', label: 'c/x', unit: 'dimensionless', groupId: 'g' }],
     })
+    return { described, ...runSedml(cellml, sedml, RUN_SEDML_MODEL) }
+  }
 
+  /**
+   * Runs a SED-ML document in libOpenCOR beside the model it names.
+   *
+   * @param {string} cellml
+   * @param {string} sedml
+   * @param {string} modelName - The model file's name, as the SED-ML gives it.
+   * @returns {{issues: string[], values: number[]}} The issues reading, instancing and running it, and x's values.
+   */
+  function runSedml(cellml, sedml, modelName) {
     const directory = `/run-sedml-${++folder}`
     const encoder = new TextEncoder()
-    const modelFile = new libOpenCOR.File(`${directory}/${RUN_SEDML_MODEL}`)
+    const modelFile = new libOpenCOR.File(`${directory}/${modelName}`)
     modelFile.setContents(encoder.encode(cellml))
     const sedmlFile = new libOpenCOR.File(`${directory}/simulation.sedml`)
     sedmlFile.setContents(encoder.encode(sedml))
@@ -99,7 +111,7 @@ describe('buildRunSedml, run by libOpenCOR', () => {
     task.delete()
     instance.delete()
     document.delete()
-    return { described, issues, values }
+    return { issues, values }
   }
 
   it('runs a time course, with its points as the settings give them', () => {
@@ -132,5 +144,26 @@ describe('buildRunSedml, run by libOpenCOR', () => {
     expect(issues).toEqual([])
     // x² + x = 3.
     expect(values[0]).toBeCloseTo((Math.sqrt(13) - 1) / 2, 4)
+  })
+  describe('the OMEX archive\'s SED-ML (generateSedmlData)', () => {
+    it('runs a time course', () => {
+      const { issues, values } = runSedml(ODE, generateSedmlData(SETTINGS, 'model.cellml'), 'model.cellml')
+      expect(issues).toEqual([])
+      expect(values).toHaveLength(11)
+      expect(values.at(-1)).toBeCloseTo(Math.exp(-1), 4)
+    })
+
+    it('solves a model without ODEs once', () => {
+      const sedml = generateSedmlData(SETTINGS, 'model.cellml', { isSteadyState: true })
+      const { issues, values } = runSedml(ALGEBRAIC, sedml, 'model.cellml')
+      expect(issues).toEqual([])
+      expect(values[0]).toBeCloseTo(4)
+    })
+
+    it("runs a model whose file name has an apostrophe", () => {
+      const { issues, values } = runSedml(ODE, generateSedmlData(SETTINGS, "the cell's model.cellml"), "the cell's model.cellml")
+      expect(issues).toEqual([])
+      expect(values).toHaveLength(11)
+    })
   })
 })

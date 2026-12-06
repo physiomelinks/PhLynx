@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
+import { NO_SKIN, contextOfModule } from '../../../../src/services/bioView/skinContext.js'
 import {
-  NO_SKIN,
   allowsNoSkin,
   getSkin,
   resolveSkin,

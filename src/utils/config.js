@@ -1,13 +1,8 @@
 import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
-import { extractVariablesFromMath } from './cellml'
+import { extractVariablesFromMath } from './cellml/components'
 import { configMultiport, multiplyFactor, parseMultiport, readMultiport, variableTypes } from './multiport'
-import { moduleRefOf, namespaceOfModuleRef } from './namespaces'
-
-export function parseMathRef(mathRef) {
-  const [componentFile, componentName] = mathRef.split(':')
-  return { componentFile, componentName }
-}
+import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 
 /**
  * Splits a module ref into its type, subtype and, for a module in a namespace, the namespace.
@@ -35,7 +30,7 @@ export function uniqueModuleRef(moduleRef, mathRef, getModule) {
   const isFree = (ref) => !getModule(ref) || getModule(ref).mathRef === mathRef
   if (isFree(moduleRef)) return moduleRef
 
-  const { componentName } = parseMathRef(mathRef)
+  const componentName = splitMathRef(mathRef)?.component
   const namespace = namespaceOfModuleRef(moduleRef)
   let ref = moduleRefOf(componentName, 'default', namespace)
   for (let i = 2; !isFree(ref); i++) ref = moduleRefOf(componentName, `default_${i}`, namespace)

@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
+/** The species species mode can show, as speciesScope names them, with the label both menus give each. */
+export const SPECIES_SCOPES = Object.freeze([
+  { scope: 'coupled', label: 'Coupled Species' },
+  { scope: 'fluxes', label: 'Species with Fluxes' },
+  { scope: 'all', label: 'All Annotated Species' },
+])
+
 /**
  * Which view of the workspace the canvas shows: the module diagram, or the physiological view drawn
  * from the same instances. Never saved: a workspace always opens as a diagram.

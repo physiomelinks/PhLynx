@@ -12,19 +12,33 @@
  * refs split on it, nor '/' in a namespace.
  */
 import { normalisePath } from '../services/import/cellmlImports'
+import { uniqueName } from './identifiers'
 
 /** The namespace of what has none, when one is chosen. */
 export const NO_NAMESPACE = ''
 
 /**
- * Makes a name safe to use as a namespace: no ':' (refs split on it) and no '/' (a namespace is
- * one path segment).
+ * Makes a name safe to use as a namespace: no ':' (refs split on it), no '/' (a namespace is
+ * one path segment), and none of the characters a CellML export can't write (see cellmlFileNameProblem).
  *
  * @param {string} name
  * @returns {string}
  */
 export function sanitiseNamespace(name) {
-  return String(name ?? '').replace(/[:/\\]/g, '_').trim()
+  return String(name ?? '').replace(/[:/\\&<"]/g, '_').trim()
+}
+
+/**
+ * Why a CellML file can't be imported under a key, if it can't: a CellML export imports from each file by its name,
+ * and libCellML can't write a name holding '&', '<' or '"' there.
+ *
+ * @param {string} key - The file's library key or path.
+ * @returns {string|null} The problem, or null when there is none.
+ */
+export function cellmlFileNameProblem(key) {
+  const name = baseNameOf(key)
+  if (!/[&<"]/.test(name)) return null
+  return `${name} can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
 }
 
 /**
@@ -96,6 +110,30 @@ export function moduleRefOf(moduleType, moduleSubtype, namespace = null) {
 }
 
 /**
+ * Builds a math ref: the file a component is in, and its name.
+ *
+ * @param {string} file - The file's library key.
+ * @param {string} component
+ * @returns {string} `file:component`.
+ */
+export function mathRefOf(file, component) {
+  return `${file}:${component}`
+}
+
+/**
+ * Splits a math ref into its file and component, at the last ':'. A file key never holds ':' (see fileKeyOf), nor
+ * does a CellML component name, so a ref PhLynx makes has only the one.
+ *
+ * @param {string} mathRef - `file:component`.
+ * @returns {{ file: string, component: string }|null} Null when either part is missing.
+ */
+export function splitMathRef(mathRef) {
+  const index = typeof mathRef === 'string' ? mathRef.lastIndexOf(':') : -1
+  if (index <= 0 || index === mathRef.length - 1) return null
+  return { file: mathRef.slice(0, index), component: mathRef.slice(index + 1) }
+}
+
+/**
  * The namespace a module ref is qualified by.
  *
  * @param {string} moduleRef
@@ -104,18 +142,6 @@ export function moduleRefOf(moduleType, moduleSubtype, namespace = null) {
 export function namespaceOfModuleRef(moduleRef) {
   const parts = moduleRef?.split(':') ?? []
   return parts.length > 2 ? parts.slice(2).join(':') : null
-}
-
-/**
- * The namespace of a file key, mathRef (`file:component`) or module ref.
- *
- * @param {string} key
- * @returns {string|null}
- */
-export function namespaceOfKey(key) {
-  if (!key) return null
-  if (key.includes('/')) return namespaceOfFileKey(key)
-  return namespaceOfModuleRef(key)
 }
 
 /**
@@ -280,8 +306,8 @@ export function flatFileNames(fileKeys, { reserved = [] } = {}) {
   const claim = (key, name) => {
     const dot = name.lastIndexOf('.')
     const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, '']
-    let flat = name
-    for (let n = 2; taken.has(flat.toLowerCase()); n++) flat = `${stem}_${n}${extension}`
+    const isTaken = (candidate) => taken.has(`${candidate}${extension}`.toLowerCase())
+    const flat = `${uniqueName(stem, isTaken, { start: 2 })}${extension}`
     taken.add(flat.toLowerCase())
     names.set(key, flat)
   }
