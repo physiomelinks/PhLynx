@@ -379,6 +379,150 @@ function ensureUnitImported(ctx, unitsName, usedBy) {
 }
 
 /**
+ * Adds a component for each node, from its math, and a parameter for each value its rows set, importing the units
+ * they use. Throws if a row it needs has no value.
+ *
+ * @param {object} ctx - generateFlattenedModel's shared state.
+ * @param {Array} nodes - The workspace nodes.
+ * @param {object} boundaryValues - From resolveBoundaryValues.
+ * @param {object} globalParameterComponent - The component that holds global constants.
+ * @param {object} parameterComponent - The component that holds instance parameters.
+ * @returns {Array} Each component's VoI, for addEnvironmentComponent.
+ */
+function addInstances(ctx, nodes, boundaryValues, globalParameterComponent, parameterComponent) {
+  const { model, parser, libraryStore, nodeComponentMap, exportedIds, instanceSources } = ctx
+  // A value something else supplies is dropped (see resolveBoundaryValues).
+  const isIgnored = (nodeId, v) => !!boundaryValues.ignored.get(nodeId)?.has(v.name)
+  // A supplied boundary condition is set like a constant.
+  const isSetAsConstant = (nodeId, v) =>
+    (v.type === 'constant' && !isIgnored(nodeId, v)) ||
+    (v.type === 'boundary_condition' && !!boundaryValues.supplied.get(nodeId)?.has(v.name))
+
+  // Count how many nodes use each constant variable name
+  const constantNameRefCount = new Map()
+  for (const node of nodes) {
+    for (const v of node.data.variables ?? []) {
+      if (isSetAsConstant(node.id, v) && !isEmpty(v.value)) {
+        constantNameRefCount.set(v.name, (constantNameRefCount.get(v.name) ?? 0) + 1)
+      }
+    }
+  }
+
+  // Values live only in the parameter rows, so one left blank leaves its variable uninitialised.
+  const missingValues = []
+
+  // Each component's VoI, connected to the environment's once the model has an ODE.
+  const voiVariables = []
+
+  // ---------------------------------
+  // Process Nodes (Create Components)
+  // ---------------------------------
+  for (const node of nodes) {
+    const mathRef = node.data?.mathRef
+    if (!mathRef) throw new Error(`Node '${node.data?.name ?? node.id}' has no mathRef.`)
+
+    const modelString = libraryStore.availableMath.get(mathRef)
+    if (!modelString) throw new Error(`Missing math definition for '${mathRef}'`)
+
+    // A state a connection drives loses its own equation and initial value, in this instance only.
+    const drivenStates = boundaryValues.driven.get(node.id)
+    const instanceString = drivenStates ? dropDrivenStates(modelString, drivenStates.keys()) : modelString
+    instanceSources?.set(node.id, { mathRef, name: node.data.name, xml: instanceString })
+    // Ids, such as bg2cellml writes, would repeat in each instance of the same math. Annotated variables get
+    // one, so the exported annotations can point at them.
+    const annotated = libraryStore.getParsedModuleAnnotations?.(mathRef)?.variables?.map(({ variable }) => variable)
+    const ids = prefixIdAttributes(instanceString, node.data.name, annotated)
+    const modelFromInstance = parser.parseModel(ids.xml)
+
+    const originalComponent = modelFromInstance.componentByIndex(0)
+    originalComponent.setName(node.data.name)
+    // An annotation's '<./model.cellml#name>' names the instance's component.
+    originalComponent.setId(node.data.name)
+    exportedIds?.set(node.id, { componentId: node.data.name, variableIds: ids.variableIds })
+
+    model.addComponent(originalComponent)
+
+    modelFromInstance.delete()
+
+    nodeComponentMap.set(node.id, originalComponent)
+
+    // The VoI is what the math integrates over, not a name; a value set in the parameter rows makes it a parameter.
+    const analysis = libraryStore.getMathAnalysis?.(mathRef) ?? analyzeMathXml(modelString)
+    const voiNames = findVoiNames(analysis)
+    for (const v of node.data.variables ?? []) {
+      if (v.type === 'global_constant' || isSetAsConstant(node.id, v)) voiNames.delete(v.name)
+    }
+    voiVariables.push({ component: originalComponent, voiNames, hasOde: analysis?.voi?.length > 0 })
+
+    // Add Units found in MathML.
+    const mathUnits = extractUnitsFromMath(originalComponent.math())
+    for (const unitsName of mathUnits) {
+      ensureUnitImported(ctx, unitsName, `${node.data.name}'s math`)
+    }
+
+    // Add Units found in Variables.
+    for (let i = 0; i < originalComponent.variableCount(); i++) {
+      const variable = originalComponent.variableByIndex(i)
+
+      const units = variable.units()
+      const unitsName = units.name()
+
+      const nodeVariable = node.data.variables.find((v) => v.name === variable.name())
+      if (nodeVariable && isIgnored(node.id, nodeVariable)) {
+        const value =
+          nodeVariable.type === 'global_constant' ? libraryStore.getGlobalConstant(variable.name())?.value : nodeVariable.value
+        // A connected boundary condition's value is a fallback, and an empty Sum warns below.
+        const isEmptySum = !!boundaryValues.emptySums.get(node.id)?.has(nodeVariable.name)
+        // A driven state's unused initial value says so in the Parameters tab.
+        const isDrivenInitial = [...(drivenStates?.values() ?? [])].some(({ initialiser }) => initialiser === nodeVariable.name)
+        if (nodeVariable.type !== 'boundary_condition' && !isEmptySum && !isDrivenInitial) {
+          console.warn(`"${node.data.name}" variable "${variable.name()}" is set by a connection; ignoring its parameter value ${value}.`)
+        }
+      } else if (nodeVariable) {
+        if (nodeVariable.type === 'global_constant') {
+          const v = libraryStore.getGlobalConstant(variable.name())
+          if (!isEmpty(v?.value)) {
+            if (v.units !== unitsName) ensureUnitImported(ctx, v.units, `global constant ${variable.name()}`)
+            addVariableToParameterComponent(model, variable, globalParameterComponent, {
+              ...v,
+              name: variable.name(),
+            })
+          } else {
+            missingValues.push(`${node.data.name}.${variable.name()}`)
+          }
+        } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
+          missingValues.push(`${node.data.name}.${variable.name()}`)
+        } else if (isSetAsConstant(node.id, nodeVariable)) {
+          if (!isEmpty(nodeVariable.value)) {
+            const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
+            if (nodeVariable.units !== unitsName) {
+              ensureUnitImported(ctx, nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
+            }
+            addVariableToParameterComponent(model, variable, parameterComponent, {
+              ...nodeVariable,
+              name: isShared ? `${node.data.name}_${nodeVariable.name}` : nodeVariable.name,
+            })
+          } else {
+            missingValues.push(`${node.data.name}.${variable.name()}`)
+          }
+        }
+      }
+
+      ensureUnitImported(ctx, unitsName, `${node.data.name}.${variable.name()}`)
+
+      variable.delete()
+      units.delete()
+    }
+  }
+
+  if (missingValues.length) {
+    throw new Error(`Missing parameter values: ${listWithMore(missingValues, 10)}.`)
+  }
+
+  return voiVariables
+}
+
+/**
  * Builds a single flattened CellML model from the workspace graph.
  *
  * @param {Array} nodes - VueFlow nodes. Each node.data must include:
@@ -432,7 +576,18 @@ export function generateFlattenedModel(
   const unresolvedUnits = new Map() // Key: unitsName,      Value: Set of what uses them
   let mulComp = null // generated_multiplications, kept until Pass 2 sums the outputs it holds
 
-  const ctx = { model, parser, importer, libraryStore, unitsLibraryCache, unitsImportSourceMap, unresolvedUnits }
+  const ctx = {
+    model,
+    parser,
+    importer,
+    libraryStore,
+    nodeComponentMap,
+    unitsLibraryCache,
+    unitsImportSourceMap,
+    unresolvedUnits,
+    exportedIds,
+    instanceSources,
+  }
 
   try {
     // Added before the instances, so it can't take a name one of them has.
@@ -455,133 +610,8 @@ export function generateFlattenedModel(
     if (boundaryValues.overdetermined.length) {
       throw new Error(boundaryValues.overdetermined.map(({ message }) => message).join(' '))
     }
-    // A value something else supplies is dropped (see resolveBoundaryValues).
-    const isIgnored = (nodeId, v) => !!boundaryValues.ignored.get(nodeId)?.has(v.name)
-    // A supplied boundary condition is set like a constant.
-    const isSetAsConstant = (nodeId, v) =>
-      (v.type === 'constant' && !isIgnored(nodeId, v)) ||
-      (v.type === 'boundary_condition' && !!boundaryValues.supplied.get(nodeId)?.has(v.name))
 
-    // Count how many nodes use each constant variable name
-    const constantNameRefCount = new Map()
-    for (const node of nodes) {
-      for (const v of node.data.variables ?? []) {
-        if (isSetAsConstant(node.id, v) && !isEmpty(v.value)) {
-          constantNameRefCount.set(v.name, (constantNameRefCount.get(v.name) ?? 0) + 1)
-        }
-      }
-    }
-
-    // Values live only in the parameter rows, so one left blank leaves its variable uninitialised.
-    const missingValues = []
-
-    // Each component's VoI, connected to the environment's once the model has an ODE.
-    const voiVariables = []
-
-    // ---------------------------------
-    // Process Nodes (Create Components)
-    // ---------------------------------
-    for (const node of nodes) {
-      const mathRef = node.data?.mathRef
-      if (!mathRef) throw new Error(`Node '${node.data?.name ?? node.id}' has no mathRef.`)
-
-      const modelString = libraryStore.availableMath.get(mathRef)
-      if (!modelString) throw new Error(`Missing math definition for '${mathRef}'`)
-
-      // A state a connection drives loses its own equation and initial value, in this instance only.
-      const drivenStates = boundaryValues.driven.get(node.id)
-      const instanceString = drivenStates ? dropDrivenStates(modelString, drivenStates.keys()) : modelString
-      instanceSources?.set(node.id, { mathRef, name: node.data.name, xml: instanceString })
-      // Ids, such as bg2cellml writes, would repeat in each instance of the same math. Annotated variables get
-      // one, so the exported annotations can point at them.
-      const annotated = libraryStore.getParsedModuleAnnotations?.(mathRef)?.variables?.map(({ variable }) => variable)
-      const ids = prefixIdAttributes(instanceString, node.data.name, annotated)
-      const modelFromInstance = parser.parseModel(ids.xml)
-
-      const originalComponent = modelFromInstance.componentByIndex(0)
-      originalComponent.setName(node.data.name)
-      // An annotation's '<./model.cellml#name>' names the instance's component.
-      originalComponent.setId(node.data.name)
-      exportedIds?.set(node.id, { componentId: node.data.name, variableIds: ids.variableIds })
-
-      model.addComponent(originalComponent)
-
-      modelFromInstance.delete()
-
-      nodeComponentMap.set(node.id, originalComponent)
-
-      // The VoI is what the math integrates over, not a name; a value set in the parameter rows makes it a parameter.
-      const analysis = libraryStore.getMathAnalysis?.(mathRef) ?? analyzeMathXml(modelString)
-      const voiNames = findVoiNames(analysis)
-      for (const v of node.data.variables ?? []) {
-        if (v.type === 'global_constant' || isSetAsConstant(node.id, v)) voiNames.delete(v.name)
-      }
-      voiVariables.push({ component: originalComponent, voiNames, hasOde: analysis?.voi?.length > 0 })
-
-      // Add Units found in MathML.
-      const mathUnits = extractUnitsFromMath(originalComponent.math())
-      for (const unitsName of mathUnits) {
-        ensureUnitImported(ctx, unitsName, `${node.data.name}'s math`)
-      }
-
-      // Add Units found in Variables.
-      for (let i = 0; i < originalComponent.variableCount(); i++) {
-        const variable = originalComponent.variableByIndex(i)
-
-        const units = variable.units()
-        const unitsName = units.name()
-
-        const nodeVariable = node.data.variables.find((v) => v.name === variable.name())
-        if (nodeVariable && isIgnored(node.id, nodeVariable)) {
-          const value =
-            nodeVariable.type === 'global_constant' ? libraryStore.getGlobalConstant(variable.name())?.value : nodeVariable.value
-          // A connected boundary condition's value is a fallback, and an empty Sum warns below.
-          const isEmptySum = !!boundaryValues.emptySums.get(node.id)?.has(nodeVariable.name)
-          // A driven state's unused initial value says so in the Parameters tab.
-          const isDrivenInitial = [...(drivenStates?.values() ?? [])].some(({ initialiser }) => initialiser === nodeVariable.name)
-          if (nodeVariable.type !== 'boundary_condition' && !isEmptySum && !isDrivenInitial) {
-            console.warn(`"${node.data.name}" variable "${variable.name()}" is set by a connection; ignoring its parameter value ${value}.`)
-          }
-        } else if (nodeVariable) {
-          if (nodeVariable.type === 'global_constant') {
-            const v = libraryStore.getGlobalConstant(variable.name())
-            if (!isEmpty(v?.value)) {
-              if (v.units !== unitsName) ensureUnitImported(ctx, v.units, `global constant ${variable.name()}`)
-              addVariableToParameterComponent(model, variable, globalParameterComponent, {
-                ...v,
-                name: variable.name(),
-              })
-            } else {
-              missingValues.push(`${node.data.name}.${variable.name()}`)
-            }
-          } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
-            missingValues.push(`${node.data.name}.${variable.name()}`)
-          } else if (isSetAsConstant(node.id, nodeVariable)) {
-            if (!isEmpty(nodeVariable.value)) {
-              const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
-              if (nodeVariable.units !== unitsName) {
-                ensureUnitImported(ctx, nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
-              }
-              addVariableToParameterComponent(model, variable, parameterComponent, {
-                ...nodeVariable,
-                name: isShared ? `${node.data.name}_${nodeVariable.name}` : nodeVariable.name,
-              })
-            } else {
-              missingValues.push(`${node.data.name}.${variable.name()}`)
-            }
-          }
-        }
-
-        ensureUnitImported(ctx, unitsName, `${node.data.name}.${variable.name()}`)
-
-        variable.delete()
-        units.delete()
-      }
-    }
-
-    if (missingValues.length) {
-      throw new Error(`Missing parameter values: ${listWithMore(missingValues, 10)}.`)
-    }
+    const voiVariables = addInstances(ctx, nodes, boundaryValues, globalParameterComponent, parameterComponent)
 
     for (const module of inspectionModules) {
       ensureUnitImported(ctx, module.units, `inspection module ${module.name}`)
