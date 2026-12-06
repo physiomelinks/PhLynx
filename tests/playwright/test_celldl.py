@@ -454,13 +454,13 @@ def wait_for_final_value_change(page, name, before):
 class TestCelldl(unittest.TestCase):
 
     def setUp(self):
+        # Cleanups, not tearDown, as they run after tearDown, last first: a browser a test opens and registers closes
+        # before Playwright stops.
         self.playwright = sync_playwright().start()
+        self.addCleanup(self.playwright.stop)
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
+        self.addCleanup(self.browser.close)
         self.page = self.open_app_in(self.browser)
-
-    def tearDown(self):
-        self.browser.close()
-        self.playwright.stop()
 
     def open_app_in(self, browser):
         """Opens an empty workspace in a browser, isolated so it can simulate."""
