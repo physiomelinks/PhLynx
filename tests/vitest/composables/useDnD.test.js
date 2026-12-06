@@ -461,6 +461,12 @@ describe('useLibraryDrag and useInstanceDrop', () => {
       useInstanceDrop(new Set(), FLOW_IDS.MACRO)
       expect(flow.flowIds.at(-1)).toBe(FLOW_IDS.MACRO)
     })
+
+    it('asks only for the flow it drops on, so the macro builder takes no layout frame from the workspace', () => {
+      flow.flowIds.length = 0
+      useInstanceDrop(new Set(), FLOW_IDS.MACRO)
+      expect(flow.flowIds).toEqual([FLOW_IDS.MACRO])
+    })
   })
 
   describe('side-car ports', () => {

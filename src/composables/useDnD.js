@@ -108,9 +108,6 @@ export function useLibraryDrag() {
 export function useInstanceDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
   const { draggedType } = state
 
-  // A dropped node joins the layout frame of the workspace's nodes, whichever flow it is dropped on. Asked for
-  // first, as the last flow useVueFlow is given becomes the component's own.
-  const { getNodes: getWorkspaceNodes } = useVueFlow(FLOW_IDS.MAIN)
   const { addNodes, getNodes, onNodesInitialized, screenToFlowCoordinate, updateNode } = useVueFlow(flowId)
   const store = useLibraryStore()
   const defaultParameters = useDefaultParametersStore()
@@ -214,7 +211,8 @@ export function useInstanceDrop(pendingHistoryNodes, flowId = FLOW_IDS.MAIN) {
           y: node.position.y - node.dimensions.height / 2,
         }
 
-        const existingNode = getWorkspaceNodes.value.find((n) => n.data?.layoutFrame)
+        // A dropped node joins the layout frame of a node already laid out in the flow it is dropped on.
+        const existingNode = getNodes.value.find((n) => n.data?.layoutFrame)
         const frameData = existingNode
           ? attachNewNodeToFrame(centredPosition, existingNode.data)
           : null
