@@ -126,6 +126,25 @@ describe('ContextSidebar global constant parameters', () => {
     ]
   })
 
+  it('clears only the search box whose clear button is clicked', async () => {
+    await mountOnParams()
+    wrapper.vm.globalConstantSearch = 'g'
+    wrapper.vm.parameterSearch = 'k'
+    await flushPromises()
+    const searchBox = (label) => wrapper.findAllComponents({ name: 'SearchField' }).find((box) => box.props('label') === label)
+
+    searchBox('Search parameters').vm.$emit('clear')
+    expect(wrapper.vm.parameterSearch).toBe('')
+    expect(wrapper.vm.globalConstantSearch).toBe('g')
+
+    wrapper.vm.parameterSearch = 'k'
+    wrapper.vm.activeTabId = 'global'
+    await flushPromises()
+    searchBox('Search constants').vm.$emit('clear')
+    expect(wrapper.vm.globalConstantSearch).toBe('')
+    expect(wrapper.vm.parameterSearch).toBe('k')
+  })
+
   it('updates the shared value when edited, and undo puts it back', async () => {
     const libraryStore = useLibraryStore()
     await mountOnParams()

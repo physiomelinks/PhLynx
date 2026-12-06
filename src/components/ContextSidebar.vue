@@ -52,7 +52,7 @@
                 label="Search constants"
                 placeholder="Search constants..."
                 size="small"
-                @clear="clearSearch"
+                @clear="globalConstantSearch = ''"
               />
             </div>
 
@@ -113,7 +113,7 @@
                   label="Search parameters"
                   placeholder="Search parameters..."
                   size="small"
-                  @clear="clearSearch"
+                  @clear="parameterSearch = ''"
                 />
               </div>
 
@@ -320,11 +320,6 @@ const isCollapsed = ref(true)
 function filterByNameOrUnits(rows, term) {
   if (!term) return rows
   return rows.filter((row) => row.name.toLowerCase().includes(term) || (row.units || '').toLowerCase().includes(term))
-}
-
-function clearSearch() {
-  globalConstantSearch.value = ''
-  parameterSearch.value = ''
 }
 
 // ── Vertical tab navigation ──────────────────────────────────────────────
