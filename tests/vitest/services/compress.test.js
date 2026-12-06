@@ -234,7 +234,7 @@ describe('generateOmexArchive', () => {
       'document.sedml',
       'flow-snapshot.json',
       'manifest.xml',
-      'params_for_id.csv',
+      'params_for_id.json',
       'simulation.json',
       'test-model.cellml',
     ])
@@ -314,9 +314,9 @@ describe('generateOmexArchive', () => {
       },
     ])
 
-    const paramsForIdCsv = await archive.file('params_for_id.csv').async('string')
-    expect(paramsForIdCsv).toContain('membrane,gNa,const,0.1,10,')
-    expect(manifestXml).toContain('<content location="params_for_id.csv" format="text/csv"/>')
+    const paramsForId = JSON.parse(await archive.file('params_for_id.json').async('string'))
+    expect(paramsForId).toEqual({ version: 1, params: [{ targets: ['membrane/gNa'], min: 0.1, max: 10 }] })
+    expect(manifestXml).toContain('<content location="params_for_id.json" format="application/json"/>')
   })
 
   describe('units files', () => {
@@ -339,6 +339,22 @@ describe('generateOmexArchive', () => {
       expect(manifestXml).toContain(`<content location="units/units.cellml" format="${CELLML}"/>`)
       expect(manifestXml).toContain(`<content location="units/generated_units.cellml" format="${CELLML}"/>`)
       expect(manifestXml.match(/master="true"/g)).toHaveLength(1)
+    })
+
+    it('replaces an imported params_for_id CSV with the JSON libcuflynx 0.8 reads', async () => {
+      omexStore.preservedExtras = [{ location: 'model_params_for_id.csv', format: 'text/csv', payload: 'stale' }]
+      const selections = [{ nodeName: 'membrane', parameterName: 'gNa', type: 'constant', min: 0.1, max: 10, label: 'g_{Na}' }]
+      const archive = await readArchive(
+        await generateOmexArchive({ blob: new Blob(['<model/>']) }, '{}', { parameterScanConfig: { selections } }, { cellmlFileName: 'model.cellml', extractedData: {} })
+      )
+      const manifestXml = await archive.file('manifest.xml').async('string')
+
+      expect(archive.file('model_params_for_id.csv')).toBeNull()
+      expect(manifestXml).not.toContain('model_params_for_id.csv')
+      expect(manifestXml).toContain('<content location="model_params_for_id.json" format="application/json"/>')
+      expect(JSON.parse(await archive.file('model_params_for_id.json').async('string')).params).toEqual([
+        { targets: ['membrane/gNa'], min: 0.1, max: 10, name_for_plotting: 'g_{Na}' },
+      ])
     })
 
     it('writes a units file once, over a preserved extra at its location', async () => {

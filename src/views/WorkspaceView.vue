@@ -1768,22 +1768,23 @@ async function processImportedOmexArchive(archivePayload, result, fileName) {
 
   const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
   if (paramsForIdExtra) {
+    const { location, payload } = paramsForIdExtra.entry
+    const title = location.split('/').at(-1)
     try {
-      const rows = parseParamsForId(paramsForIdExtra.entry.payload)
-      const { selections, warnings } = resolveParamsForIdRows(rows, nodes.value, libraryStore.getGlobalConstant)
+      const parsed = parseParamsForId(payload, location)
+      const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant)
+      const { selections } = resolved
       if (selections.length) {
         let scanConfig = simulationSettingsStore.parameterScanConfig
         for (const selection of selections) scanConfig = putSlider(scanConfig, selection)
         simulationSettingsStore.setParameterScanConfig(scanConfig)
       }
+      const warnings = [...parsed.warnings, ...resolved.warnings]
       if (warnings.length) {
-        notify.warning({
-          title: 'params_for_id.csv',
-          message: `${selections.length} slider(s) imported. ${warnings.join(' ')}`,
-        })
+        notify.warning({ title, message: `${selections.length} slider(s) imported. ${warnings.join(' ')}` })
       }
     } catch (error) {
-      notify.warning({ title: 'params_for_id.csv', message: error.message })
+      notify.warning({ title, message: error.message })
     }
   }
 
