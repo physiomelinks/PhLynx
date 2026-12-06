@@ -56,13 +56,13 @@ import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import Checkbox from 'primevue/checkbox'
 
-import { useGA4 } from '../composables/useGA4'
-import LibraryArea from './LibraryArea.vue'
-import { moduleRefLabel } from '../utils/namespaces'
-import { replacementData } from '../services/moduleReplacement'
-import { useLibraryStore } from '../stores/libraryStore'
-import { useDefaultParametersStore } from '../stores/defaultParametersStore'
-import { seedRefFor, seedVariables } from '../utils/parameters/seed'
+import { useGA4 } from '../../composables/useGA4'
+import LibraryArea from '../LibraryArea.vue'
+import { moduleRefLabel } from '../../utils/namespaces'
+import { replacementData } from '../../services/moduleReplacement'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
+import { seedRefFor, seedVariables } from '../../utils/parameters/seed'
 
 const visible = defineModel({ type: Boolean, default: false })
 

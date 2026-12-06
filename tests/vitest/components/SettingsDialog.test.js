@@ -4,7 +4,7 @@ import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import SettingsDialog from '../../../src/components/SettingsDialog.vue'
+import SettingsDialog from '../../../src/components/dialogs/SettingsDialog.vue'
 import { vHint, vTooltip } from '../../../src/directives/tooltip'
 import { useAppSettings } from '../../../src/composables/useAppSettings'
 import { SETTING_SECTIONS, defaultAppSettings } from '../../../src/utils/appSettings'

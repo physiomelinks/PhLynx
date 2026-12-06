@@ -6,7 +6,7 @@ const choose = vi.fn()
 const confirm = vi.fn()
 vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm, choose }) }))
 
-import EdgeConnectionDialog from '../../../src/components/EdgeConnectionDialog.vue'
+import EdgeConnectionDialog from '../../../src/components/dialogs/EdgeConnectionDialog.vue'
 import ModuleConfigSaveDialog from '../../../src/components/dialogs/ModuleConfigSaveDialog.vue'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { resolvePortCouplings } from '../../../src/utils/edges.js'

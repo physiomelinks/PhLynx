@@ -93,8 +93,8 @@ import TabPanel from 'primevue/tabpanel'
 import TabPanels from 'primevue/tabpanels'
 import Tabs from 'primevue/tabs'
 import Tag from 'primevue/tag'
-import MultiportChip from './MultiportChip.vue'
-import { moduleRefLabel } from '../utils/namespaces'
+import MultiportChip from '../MultiportChip.vue'
+import { moduleRefLabel } from '../../utils/namespaces'
 
 const visible = defineModel({ type: Boolean, default: false })
 

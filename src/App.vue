@@ -76,7 +76,7 @@ import { updateDocumentTitle } from './router/documentTitle'
 import { useNotices } from './composables/useNotices'
 import { useSessionMetadataStore } from './stores/sessionMetadataStore'
 
-import ConfirmDialog from './components/ConfirmDialog.vue'
+import ConfirmDialog from './components/dialogs/ConfirmDialog.vue'
 import BugIcon from './components/icons/BugIcon.vue'
 import ThemeToggle from './components/ThemeToggle.vue'
 import WhatsNewCard from './components/WhatsNewCard.vue'

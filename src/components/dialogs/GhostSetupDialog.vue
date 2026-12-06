@@ -46,8 +46,8 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
-import { FLOW_IDS, GHOST_NODE_TYPE } from '../utils/constants'
-import { notify } from '../utils/notify'
+import { FLOW_IDS, GHOST_NODE_TYPE } from '../../utils/constants'
+import { notify } from '../../utils/notify'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'

@@ -37,7 +37,7 @@ const convertCelldl = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/services/celldl/convert.js', () => ({ convertCelldl, knownUnitsFor: () => [], knownUnitsForModule: () => [] }))
 vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
-const { default: InstanceEditorDialog } = await import('../../../src/components/InstanceEditorDialog.vue')
+const { default: InstanceEditorDialog } = await import('../../../src/components/dialogs/InstanceEditorDialog.vue')
 const { default: ComponentSaveAsDialog } = await import('../../../src/components/dialogs/ComponentSaveAsDialog.vue')
 const { default: ModuleConfigSaveDialog } = await import('../../../src/components/dialogs/ModuleConfigSaveDialog.vue')
 const { buildInstance } = await import('../../../src/services/import/buildWorkflow.js')

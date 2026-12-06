@@ -44,7 +44,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
   }
 })
 
-const { default: MacroBuilderDialog } = await import('../../../src/components/MacroBuilderDialog.vue')
+const { default: MacroBuilderDialog } = await import('../../../src/components/dialogs/MacroBuilderDialog.vue')
 
 const Passthrough = defineComponent({
   setup(_, { slots }) {

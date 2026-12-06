@@ -33,8 +33,8 @@ import InputGroup from 'primevue/inputgroup'
 import InputGroupAddon from 'primevue/inputgroupaddon'
 import InputText from 'primevue/inputtext'
 
-import { notify } from '../utils/notify'
-import { useGA4 } from '../composables/useGA4'
+import { notify } from '../../utils/notify'
+import { useGA4 } from '../../composables/useGA4'
 
 const visible = defineModel({ type: Boolean, default: false })
 

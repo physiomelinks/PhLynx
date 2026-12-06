@@ -202,7 +202,7 @@ import {
   preferredModuleIndex,
 } from '../utils/parameters/sets'
 import { useLibraryDrag } from '../composables/useDnD'
-import ModulePreviewDialog from './ModulePreviewDialog.vue'
+import ModulePreviewDialog from './dialogs/ModulePreviewDialog.vue'
 import { GHOST_MODULE_REF, NEW_MODULE_REF } from '../utils/constants.js'
 import { moduleRefLabel } from '../utils/namespaces'
 import { useNamespaceRename } from '../composables/useNamespaceRename'

@@ -579,52 +579,52 @@ import TabPanel from 'primevue/tabpanel'
 import TabPanels from 'primevue/tabpanels'
 import Tabs from 'primevue/tabs'
 
-import CellMLTextEditor from './CellMLTextEditor.vue'
-import MathWorkbenchEditor from './MathWorkbenchEditor.vue'
-import ParameterTable from './ParameterTable.vue'
-import SimulationPanel from './simulation/SimulationPanel.vue'
-import SanitisedInput from './SanitisedInput.vue'
-import FileLabel from './FileLabel.vue'
-import MultiportKey from './MultiportKey.vue'
-import MultiportSummary from './MultiportSummary.vue'
-import PortVariableSelect from './PortVariableSelect.vue'
-import AnnotationTab from './annotations/AnnotationTab.vue'
-import AnnotationChips from './AnnotationChips.vue'
-import PortVariableChips from './PortVariableChips.vue'
-import ComponentSaveAsDialog from './dialogs/ComponentSaveAsDialog.vue'
-import ModuleConfigSaveDialog from './dialogs/ModuleConfigSaveDialog.vue'
-import ParameterSetSaveDialog from './dialogs/ParameterSetSaveDialog.vue'
-import CelldlPane from './celldl/CelldlPane.vue'
-import CelldlParametersTab from './celldl/CelldlParametersTab.vue'
-import MultiportIcon from './icons/MultiportIcon.vue'
-import BasicportIcon from './icons/BasicportIcon.vue'
-import ResizeWarningOverlay from './ResizeWarningOverlay.vue'
+import CellMLTextEditor from '../CellMLTextEditor.vue'
+import MathWorkbenchEditor from '../MathWorkbenchEditor.vue'
+import ParameterTable from '../ParameterTable.vue'
+import SimulationPanel from '../simulation/SimulationPanel.vue'
+import SanitisedInput from '../SanitisedInput.vue'
+import FileLabel from '../FileLabel.vue'
+import MultiportKey from '../MultiportKey.vue'
+import MultiportSummary from '../MultiportSummary.vue'
+import PortVariableSelect from '../PortVariableSelect.vue'
+import AnnotationTab from '../annotations/AnnotationTab.vue'
+import AnnotationChips from '../AnnotationChips.vue'
+import PortVariableChips from '../PortVariableChips.vue'
+import ComponentSaveAsDialog from './ComponentSaveAsDialog.vue'
+import ModuleConfigSaveDialog from './ModuleConfigSaveDialog.vue'
+import ParameterSetSaveDialog from './ParameterSetSaveDialog.vue'
+import CelldlPane from '../celldl/CelldlPane.vue'
+import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
+import MultiportIcon from '../icons/MultiportIcon.vue'
+import BasicportIcon from '../icons/BasicportIcon.vue'
+import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
 
-import { useLibraryStore } from '../stores/libraryStore'
-import { useDefaultParametersStore } from '../stores/defaultParametersStore'
-import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
-import { useIssueFilter } from '../composables/useIssueFilter'
-import { createHistory } from '../stores/historyStore'
-import { useGA4 } from '../composables/useGA4'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { useMathSession } from '../composables/useMathSession'
-import { useAppSettings } from '../composables/useAppSettings'
-import { useInstanceSave } from '../composables/useInstanceSave'
-import { useNodeDataHistory } from '../composables/useNodeDataHistory'
-import { useCouplingContext } from '../services/annotations/couplingContext'
-import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
-import { useEditorCloseGuard } from '../composables/useEditorCloseGuard'
-import { useModuleConfigPrompt } from '../composables/useModuleConfigPrompt'
-import { usePromptState } from '../composables/usePromptState'
-import { useSplitPane } from '../composables/useSplitPane'
-import { useWindowTooNarrow } from '../composables/useWindowTooNarrow'
-import { useLiveCelldlConvert } from '../composables/useLiveCelldlConvert'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
+import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { useIssueFilter } from '../../composables/useIssueFilter'
+import { createHistory } from '../../stores/historyStore'
+import { useGA4 } from '../../composables/useGA4'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { useMathSession } from '../../composables/useMathSession'
+import { useAppSettings } from '../../composables/useAppSettings'
+import { useInstanceSave } from '../../composables/useInstanceSave'
+import { useNodeDataHistory } from '../../composables/useNodeDataHistory'
+import { useCouplingContext } from '../../services/annotations/couplingContext'
+import { useCelldlEditorHost } from '../../composables/useCelldlEditorHost'
+import { useEditorCloseGuard } from '../../composables/useEditorCloseGuard'
+import { useModuleConfigPrompt } from '../../composables/useModuleConfigPrompt'
+import { usePromptState } from '../../composables/usePromptState'
+import { useSplitPane } from '../../composables/useSplitPane'
+import { useWindowTooNarrow } from '../../composables/useWindowTooNarrow'
+import { useLiveCelldlConvert } from '../../composables/useLiveCelldlConvert'
 
-import { isInitialisable } from '../services/math/variableKinds'
-import { variableIdsOf } from '../services/math/variableIds'
-import { isSidecarPort, reconcileAnnotatedPorts } from '../services/annotations/ports'
-import { fromAnnotationTitle } from '../services/annotations/display'
-import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../services/annotations/heldConstant'
+import { isInitialisable } from '../../services/math/variableKinds'
+import { variableIdsOf } from '../../services/math/variableIds'
+import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
+import { fromAnnotationTitle } from '../../services/annotations/display'
+import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
   applyAnnotationDraft,
   classifyAnnotationRow,
@@ -636,14 +636,14 @@ import {
   hasDraftEdits,
   renameDraftVariables,
   signDraft,
-} from '../services/annotations/draft'
-import { hasPrefix } from '../services/annotations/iris'
-import { editSidecar, renameSidecar } from '../services/annotations/sidecarEdit'
-import { resolveBoundaryValuesOrNull, storeOptions } from '../services/export/boundaryValues'
-import { confirmPortEditDrives } from '../services/drivenStoreQuestions'
-import { spreadConfig } from '../services/configSpread'
-import { isSoleOwnConfig } from '../services/configOwnership'
-import { isModuleConfig } from '../services/moduleConfig'
+} from '../../services/annotations/draft'
+import { hasPrefix } from '../../services/annotations/iris'
+import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
+import { resolveBoundaryValuesOrNull, storeOptions } from '../../services/export/boundaryValues'
+import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
+import { spreadConfig } from '../../services/configSpread'
+import { isSoleOwnConfig } from '../../services/configOwnership'
+import { isModuleConfig } from '../../services/moduleConfig'
 import {
   appendPlot,
   createSinglePlotConfig,
@@ -651,49 +651,49 @@ import {
   renamePlotVariables,
   replacePlotSelections,
   resolvePlotConfig,
-} from '../services/simulation/plotSelections'
+} from '../../services/simulation/plotSelections'
 
-import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../utils/variables'
+import { isEmpty, isNumericLiteral, syncInitialiserUnits } from '../../utils/variables'
 import {
   describeConnection,
   getUnknownUnitsNotice,
   isUnconnected,
   isValueMissing,
   savedRowShown,
-} from '../utils/parameterRows'
+} from '../../utils/parameterRows'
 import {
   FLOW_IDS,
   NEW_MODULE_MATH_REF,
   PORT_TYPE_OPTIONS,
   PROTECTED_MATH_REFS,
   USER_MODULES_FILE,
-} from '../utils/constants'
+} from '../../utils/constants'
 import {
   diagramSaveRef,
   findInGrouping,
   groupingUnitsAfterSave,
   isSameName,
   newComponentGrouping,
-} from '../services/userModules'
-import { cleanName, sanitiseName } from '../utils/identifiers'
-import { detachReactivity } from '../utils/reactivity'
-import { waitUntilStable, nextPaint } from '../utils/layout'
-import { notify } from '../utils/notify'
-import { renameLayoutComponent, renameModelComponent } from '../utils/cellmlDom'
+} from '../../services/userModules'
+import { cleanName, sanitiseName } from '../../utils/identifiers'
+import { detachReactivity } from '../../utils/reactivity'
+import { waitUntilStable, nextPaint } from '../../utils/layout'
+import { notify } from '../../utils/notify'
+import { renameLayoutComponent, renameModelComponent } from '../../utils/cellmlDom'
 import {
   areModelsEquivalentInBackground,
   getModelComponentNamesInBackground,
   prepareSavedMathInBackground,
-} from '../services/libcellml/modelQueries'
-import { areUnitsModelsEquivalent, mergeUnitDefinitions } from '../utils/units'
-import { separateParameters } from '../services/math/separateParameters'
-import { getEditorTabFormats, getModuleFormat } from '../services/moduleFormats'
-import { issueItems } from '../services/celldl/issues'
-import { buildElementTable, variableRenames } from '../services/celldl/elementTable'
-import { renamePortVariables, renameRows, renameValues } from '../services/math/reconcileRows'
-import { liveComponentMathInBackground } from '../services/libcellml/cellmlImport'
-import { sectionLayout } from '../services/celldl/sectionLayout'
-import { analyzeMathXml } from '../services/math/analyzeMath'
+} from '../../services/libcellml/modelQueries'
+import { areUnitsModelsEquivalent, mergeUnitDefinitions } from '../../utils/units'
+import { separateParameters } from '../../services/math/separateParameters'
+import { getEditorTabFormats, getModuleFormat } from '../../services/moduleFormats'
+import { issueItems } from '../../services/celldl/issues'
+import { buildElementTable, variableRenames } from '../../services/celldl/elementTable'
+import { renamePortVariables, renameRows, renameValues } from '../../services/math/reconcileRows'
+import { liveComponentMathInBackground } from '../../services/libcellml/cellmlImport'
+import { sectionLayout } from '../../services/celldl/sectionLayout'
+import { analyzeMathXml } from '../../services/math/analyzeMath'
 import {
   declaredUnits,
   findUnitRescales,
@@ -702,18 +702,18 @@ import {
   rescaleRows,
   rescaleValues,
   withInitialiserRescales,
-} from '../services/math/unitRescale'
-import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../utils/portIdentity'
-import { previewCouplings } from '../utils/edges'
+} from '../../services/math/unitRescale'
+import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../../utils/portIdentity'
+import { previewCouplings } from '../../utils/edges'
 import {
   isMultiport,
   multiplyVariables,
   multiportSummary,
   setMultiport,
   variableFactor,
-} from '../utils/multiport'
-import { suggestUnits } from '../utils/unitExpression'
-import { planSetApply, planSharedSetUpdate, setApplyConfirmation } from '../utils/parameters/apply'
+} from '../../utils/multiport'
+import { suggestUnits } from '../../utils/unitExpression'
+import { planSetApply, planSharedSetUpdate, setApplyConfirmation } from '../../utils/parameters/apply'
 import {
   changedSetEntries,
   hasSetEntries,
@@ -721,10 +721,10 @@ import {
   isOwnInstanceSet,
   isSharedSet,
   otherSetUsers,
-} from '../utils/parameters/instanceSet'
-import { parameterSetOptions, pickedRef } from '../utils/parameters/sets'
-import { plural } from '../utils/text'
-import { readStored, writeStored } from '../utils/storage'
+} from '../../utils/parameters/instanceSet'
+import { parameterSetOptions, pickedRef } from '../../utils/parameters/sets'
+import { plural } from '../../utils/text'
+import { readStored, writeStored } from '../../utils/storage'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -2529,7 +2529,7 @@ async function stageDiagram({ newName = null, isWarned = false } = {}) {
         name = renamed
       }
       isConverting.value = true
-      const { mintDocumentUri } = await import('../services/celldl/documentUri.js')
+      const { mintDocumentUri } = await import('../../services/celldl/documentUri.js')
       documentUri = (overwriteRef && store.getMathSource(overwriteRef)?.documentUri) || mintDocumentUri(`${file}:${name}`)
       // A diagram naming its model under its own absolute IRI is read under that, so it's renamed to the new one.
       if (stored?.documentUri && document?.includes(stored.documentUri)) {
@@ -2537,7 +2537,7 @@ async function stageDiagram({ newName = null, isWarned = false } = {}) {
         isEditorDocument = false
       }
     }
-    const { convertCelldl, knownUnitsForModule } = await import('../services/celldl/convert.js')
+    const { convertCelldl, knownUnitsForModule } = await import('../../services/celldl/convert.js')
     result = await convertCelldl(document, {
       documentUri,
       componentName: name,

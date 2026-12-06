@@ -49,7 +49,7 @@ vi.mock('../../../src/utils/cellml', async (importActual) => ({
   }),
 }))
 
-const { default: ImportDialog } = await import('../../../src/components/ImportDialog.vue')
+const { default: ImportDialog } = await import('../../../src/components/dialogs/ImportDialog.vue')
 const { getImportConfig } = await import('../../../src/utils/import')
 const { IMPORT_KEYS } = await import('../../../src/utils/constants')
 

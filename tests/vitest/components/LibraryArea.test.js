@@ -9,7 +9,7 @@ const onDragStart = vi.fn()
 vi.mock('../../../src/composables/useDnD', () => ({ useLibraryDrag: () => ({ onDragStart }) }))
 
 const { default: LibraryArea } = await import('../../../src/components/LibraryArea.vue')
-const { default: ModulePreviewDialog } = await import('../../../src/components/ModulePreviewDialog.vue')
+const { default: ModulePreviewDialog } = await import('../../../src/components/dialogs/ModulePreviewDialog.vue')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
 const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
 const { NO_PARAMETER_SET } = await import('../../../src/utils/parameters/sets.js')

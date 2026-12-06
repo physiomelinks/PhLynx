@@ -96,23 +96,23 @@ import Dialog from 'primevue/dialog'
 import InputNumber from 'primevue/inputnumber'
 import Menubar from 'primevue/menubar'
 
-import AddHandleBottom from './icons/AddHandles/AddHandleBottom.vue'
-import AddHandleLeft from './icons/AddHandles/AddHandleLeft.vue'
-import AddHandleRight from './icons/AddHandles/AddHandleRight.vue'
-import AddHandleTop from './icons/AddHandles/AddHandleTop.vue'
+import AddHandleBottom from '../icons/AddHandles/AddHandleBottom.vue'
+import AddHandleLeft from '../icons/AddHandles/AddHandleLeft.vue'
+import AddHandleRight from '../icons/AddHandles/AddHandleRight.vue'
+import AddHandleTop from '../icons/AddHandles/AddHandleTop.vue'
 
-import WorkbenchArea from './WorkbenchArea.vue'
-import LibraryArea from './LibraryArea.vue'
-import ResizableLibraryPanel from './ResizableLibraryPanel.vue'
-import InstanceNode from './InstanceNode.vue'
-import GhostNode from './GhostNode.vue'
-import AppIcon from './AppIcon.vue'
+import WorkbenchArea from '../WorkbenchArea.vue'
+import LibraryArea from '../LibraryArea.vue'
+import ResizableLibraryPanel from '../ResizableLibraryPanel.vue'
+import InstanceNode from '../InstanceNode.vue'
+import GhostNode from '../GhostNode.vue'
+import AppIcon from '../AppIcon.vue'
 import GhostSetupDialog from './GhostSetupDialog.vue'
-import { useLibraryStore } from '../stores/libraryStore'
-import { useGA4 } from '../composables/useGA4'
-import { useInstanceDrop } from '../composables/useDnD'
-import { useHandleManagement } from '../composables/useHandleManagement'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useGA4 } from '../../composables/useGA4'
+import { useInstanceDrop } from '../../composables/useDnD'
+import { useHandleManagement } from '../../composables/useHandleManagement'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import {
   edgeLineOptions,
   FLOW_IDS,
@@ -121,11 +121,11 @@ import {
   GHOST_NODE_TYPE,
   MACRO_BUILDER_ARROW,
   markerEnd,
-} from '../utils/constants'
-import { detachReactivity } from '../utils/reactivity'
-import { waitUntilStable } from '../utils/layout'
-import { getHandleUidFromHandleId } from '../utils/handles'
-import { useClearWorkspace } from '../composables/useClearWorkspace.js'
+} from '../../utils/constants'
+import { detachReactivity } from '../../utils/reactivity'
+import { waitUntilStable } from '../../utils/layout'
+import { getHandleUidFromHandleId } from '../../utils/handles'
+import { useClearWorkspace } from '../../composables/useClearWorkspace.js'
 
 const { addEdges, removeEdges, edges,  onEdgeChange,
   findNode, nodes, onNodeChange, removeNodes,

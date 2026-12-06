@@ -5,7 +5,7 @@ import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 
-const SaveDialog = (await import('../../../src/components/SaveDialog.vue')).default
+const SaveDialog = (await import('../../../src/components/dialogs/SaveDialog.vue')).default
 
 const DialogStub = {
   props: ['visible'],

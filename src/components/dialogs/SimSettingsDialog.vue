@@ -249,13 +249,13 @@ import TabPanel from 'primevue/tabpanel'
 import TabPanels from 'primevue/tabpanels'
 import Tabs from 'primevue/tabs'
 
-import PlotListEditor from './simulation/PlotListEditor.vue'
-import SliderDefinitionsEditor from './simulation/SliderDefinitionsEditor.vue'
-import SweepEditor from './simulation/SweepEditor.vue'
-import ScientificNumberInput from './ScientificNumberInput.vue'
-import AddFromSearch from './simulation/AddFromSearch.vue'
-import { useDraftCloseGuard } from '../composables/useDraftCloseGuard'
-import { plotVariable, resolveGroups } from '../services/simulation/plotSelections'
+import PlotListEditor from '../simulation/PlotListEditor.vue'
+import SliderDefinitionsEditor from '../simulation/SliderDefinitionsEditor.vue'
+import SweepEditor from '../simulation/SweepEditor.vue'
+import ScientificNumberInput from '../ScientificNumberInput.vue'
+import AddFromSearch from '../simulation/AddFromSearch.vue'
+import { useDraftCloseGuard } from '../../composables/useDraftCloseGuard'
+import { plotVariable, resolveGroups } from '../../services/simulation/plotSelections'
 import {
   MAX_SOLVER_STEPS,
   SOLVER_OPTIONS as solverOptions,
@@ -263,11 +263,11 @@ import {
   findSolverSettingsProblem,
   findTimeCourseProblem,
   isFixedStep,
-} from '../services/simulation/sedParameters'
-import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../services/simulation/variableIndex'
-import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
-import { useLibraryStore } from '../stores/libraryStore'
-import { cloneSimulationSettings, useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+} from '../../services/simulation/sedParameters'
+import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../../services/simulation/variableIndex'
+import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 
 const visible = defineModel({ type: Boolean, default: false })
 

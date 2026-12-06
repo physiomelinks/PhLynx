@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addPredictionItem, createPredictionItem, ensureProtocol } from '@physiomelinks/protocol-kit'
 import { isSettable, searchVariables } from '@physiomelinks/protocol-kit/editor'
 
-import ProtocolDialog from '../../../src/components/ProtocolDialog.vue'
+import ProtocolDialog from '../../../src/components/dialogs/ProtocolDialog.vue'
 import { SERIES_COLOURS } from '../../../src/services/simulation/seriesSlots.js'
 import { buildVariableIndex, searchVariableIndex } from '../../../src/services/simulation/variableIndex.js'
 import { defaultAppSettings } from '../../../src/utils/appSettings.js'

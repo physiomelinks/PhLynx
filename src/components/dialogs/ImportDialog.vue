@@ -233,14 +233,14 @@ import Dialog from 'primevue/dialog'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import Tag from 'primevue/tag'
-import FileLabel from './FileLabel.vue'
+import FileLabel from '../FileLabel.vue'
 
-import { useLibraryStore } from '../stores/libraryStore'
-import { useGA4 } from '../composables/useGA4'
-import { useFolderImport } from '../composables/useFolderImport'
-import { notify } from '../utils/notify'
-import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../utils/constants'
-import { createDynamicFields, checkResourcesAreLoaded, filesFromDataTransfer, getImportConfig } from '../utils/import'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useGA4 } from '../../composables/useGA4'
+import { useFolderImport } from '../../composables/useFolderImport'
+import { notify } from '../../utils/notify'
+import { IMPORT_KEYS, MAX_VISIBLE_TAGS } from '../../utils/constants'
+import { createDynamicFields, checkResourcesAreLoaded, filesFromDataTransfer, getImportConfig } from '../../utils/import'
 import {
   buildBatchSummary,
   fileKeyOfEntry,
@@ -248,10 +248,10 @@ import {
   planBatchEntries,
   providesMissingModule,
   requiredCellMLFilenames,
-} from '../utils/importBatch'
-import { normaliseConfig } from '../utils/config'
-import { splitMathRef } from '../utils/namespaces'
-import { createMapSource } from '../services/import/cellmlImports'
+} from '../../utils/importBatch'
+import { normaliseConfig } from '../../utils/config'
+import { splitMathRef } from '../../utils/namespaces'
+import { createMapSource } from '../../services/import/cellmlImports'
 import {
   NO_NAMESPACE,
   baseNameOf,
@@ -261,10 +261,10 @@ import {
   namespaceOfFileKey,
   pickTargetNamespace,
   resolveComponentFile,
-} from '../utils/namespaces'
-import { chooseTargetNamespace, configNamespace, planNamespaceImport } from '../services/import/namespaceImport'
-import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { plural } from '../utils/text'
+} from '../../utils/namespaces'
+import { chooseTargetNamespace, configNamespace, planNamespaceImport } from '../../services/import/namespaceImport'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   modelValue: Boolean,

@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import ConfirmDialog from '../../../src/components/ConfirmDialog.vue'
+import ConfirmDialog from '../../../src/components/dialogs/ConfirmDialog.vue'
 import { useConfirmDialog } from '../../../src/composables/useConfirmDialog'
 import { mountWithPrime } from '../helpers/mounting.js'
 

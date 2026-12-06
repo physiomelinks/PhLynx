@@ -167,14 +167,14 @@ import Checkbox from 'primevue/checkbox'
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 
-import { useAppSettings } from '../composables/useAppSettings'
-import { SETTING_SECTIONS } from '../utils/appSettings'
-import AppIcon from './AppIcon.vue'
-import AddHandleLeft from './icons/AddHandles/AddHandleLeft.vue'
-import DustpanBrush from './icons/DustpanBrush.vue'
-import ExportIcon from './icons/ExportIcon.vue'
-import ImportIcon from './icons/ImportIcon.vue'
-import SimulationSettingsIcon from './icons/SimulationSettingsIcon.vue'
+import { useAppSettings } from '../../composables/useAppSettings'
+import { SETTING_SECTIONS } from '../../utils/appSettings'
+import AppIcon from '../AppIcon.vue'
+import AddHandleLeft from '../icons/AddHandles/AddHandleLeft.vue'
+import DustpanBrush from '../icons/DustpanBrush.vue'
+import ExportIcon from '../icons/ExportIcon.vue'
+import ImportIcon from '../icons/ImportIcon.vue'
+import SimulationSettingsIcon from '../icons/SimulationSettingsIcon.vue'
 
 /** The icon of the toolbar button each checklist setting shows: a PrimeIcons class or an icon component. */
 const SETTING_ICONS = {
