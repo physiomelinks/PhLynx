@@ -112,7 +112,6 @@ function handleConfirm() {
     category: 'ModuleReplacement',
     action: 'confirm',
     label: `Module: ${moduleRefLabel(selectedModule.value.moduleRef)}`,
-    file_type: 'json',
   })
 
   emit('confirm', data)

@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { mountWithPrime } from '../helpers/mounting.js'
 
-vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
+const trackEvent = vi.hoisted(() => vi.fn())
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent }) }))
 
 const SaveDialog = (await import('../../../src/components/dialogs/SaveDialog.vue')).default
 
@@ -43,6 +44,18 @@ describe('SaveDialog', () => {
     await button('Save').trigger('click')
     expect(wrapper.emitted('confirm')).toEqual([['Mine']])
     expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it.each([
+    ['.json', 'json'],
+    ['.omex', 'omex'],
+  ])('records the file type of its %s suffix', async (suffix, fileType) => {
+    trackEvent.mockClear()
+    mountDialog({ modelValue: true, suffix })
+    await nextTick()
+    await wrapper.find('input').setValue('Mine')
+    await button('Save').trigger('click')
+    expect(trackEvent).toHaveBeenCalledWith('save_dialog_action', expect.objectContaining({ label: `Filename: Mine${suffix}`, file_type: fileType }))
   })
 
   it.each([

@@ -340,7 +340,6 @@ function generateMacro() {
     category: 'MacroBuilder',
     action: 'generate_macro',
     label: `Nodes: ${nodes.value.length}`,
-    file_type: 'json',
   })
   emit('generate', macroData)
   closeDialog()

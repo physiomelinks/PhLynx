@@ -76,7 +76,7 @@ function handleConfirm() {
     category: 'SaveDialog',
     action: 'confirm',
     label: `Filename: ${fileName.value}${props.suffix}`,
-    file_type: 'json',
+    file_type: props.suffix.replace(/^\./, ''),
   })
   emit('confirm', fileName.value)
   closeDialog()
