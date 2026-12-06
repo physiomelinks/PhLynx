@@ -2102,8 +2102,11 @@ async function handleSave(options) {
   }
 }
 
+/** What a save step returns to stop the save, having told the user why or been cancelled. */
+const STOP = Symbol('stop')
+
 /**
- * Saves the instance (see handleSave).
+ * Saves the instance (see handleSave): each step below returns what the later ones need, or STOP.
  *
  * @param {{keepOpen?: boolean}|Event} [options]
  */
@@ -2112,38 +2115,88 @@ async function saveInstance(options) {
   // Commit any rename and editor change still in flight before reading state.
   await flushEdits()
 
-  // 1. Validate Instance Name
+  if (validateInstanceName() === STOP) return
+  const finalPorts = validatePorts()
+  if (finalPorts === STOP) return
+  if (validateRowNames() === STOP) return
+  if ((await confirmEditorErrors()) === STOP) return
+
+  const diagram = await stageDiagramMath()
+  if (diagram === STOP) return
+  settleRowValues(diagram)
+
+  const math = await resolveSavedMath(diagram)
+  if (math === STOP) return
+  const annotated = await buildSavedAnnotations(math)
+  if (annotated === STOP) return
+
+  const module = await resolveModuleSave(math, finalPorts, diagram.renames)
+  if (module === STOP) return
+
+  // 5. A port change that couples a CellDL store to what another instance computes asks, once for every instance an
+  // update gives the ports.
+  const spreadTo = module.config?.action === 'update' ? (module.found?.followers ?? []) : []
+  const drivenCouplings = await confirmPortDrives(module.savedPorts, spreadTo)
+  if (!drivenCouplings) return
+
+  // 6. Changed values on a parameter set others share ask whether to update it or make the instance its own.
+  const parameterSet = await resolveParameterSet(math.newMathRef)
+  if (parameterSet === false) return
+
+  trackEvent('editor_action', {
+    category: 'Editor',
+    action: 'save_unified_module',
+    label: editableName.value,
+  })
+
+  const save = buildSave({ diagram, math, annotated, module, drivenCouplings, parameterSet, keepOpen })
+  if (!(await confirmDroppedCouplings(save))) return
+  finishSave(save, { staged: diagram.staged, annotationWarnings: annotated.annotationWarnings, keepOpen })
+}
+
+/**
+ * 1. Checks the instance name, sanitising it, and the component name typed.
+ *
+ * @returns {typeof STOP|undefined}
+ */
+function validateInstanceName() {
   if (!editableName.value || !editableName.value.trim()) {
     rejectInstanceName('Instance name cannot be empty.')
-    return
+    return STOP
   }
 
   const sanitised = sanitiseName(editableName.value)
 
   if (!sanitised) {
     rejectInstanceName('Instance name is invalid.')
-    return
+    return STOP
   }
   editableName.value = sanitised
 
   const nameExists = props.existingNames.some((n) => n === editableName.value && n !== props.initialName)
   if (nameExists) {
     rejectInstanceName('An instance with this name already exists.')
-    return
+    return STOP
   }
 
   if ((isManaged.value || isDiagramRenamable.value) && !cleanName(editableComponentName.value)) {
     notify.error({ message: 'Component name is invalid.' })
-    return
+    return STOP
   }
+}
 
-  // 2. Validate Ports
+/**
+ * 2. Checks the ports, flagging an incomplete one or one missing its Multiply factor.
+ *
+ * @returns {Array<Object>|typeof STOP} The ports to save: those not left blank.
+ */
+function validatePorts() {
   const incompletePorts = editablePorts.value.filter(isIncompletePort)
   if (incompletePorts.length) {
     flaggedPorts.value = new Set(incompletePorts)
     notify.error({ message: describeIncompletePorts(incompletePorts) })
     showTab('ports')
-    return
+    return STOP
   }
   const finalPorts = editablePorts.value.filter((p) => !isBlankPort(p))
   const invalidFactor = finalPorts.find(isMissingFactor)
@@ -2151,13 +2204,19 @@ async function saveInstance(options) {
     flaggedPorts.value = new Set([invalidFactor])
     notify.error({ message: `Port "${portDisplayName(invalidFactor)}" has Multiply selected but missing scale factor.` })
     showTab('ports')
-    return
+    return STOP
   }
+  return finalPorts
+}
 
-  // 2b. Validate no two parameter rows share a name. This can only happen via a renamed
-  // initialiser colliding with another row - block it here since a saved duplicate would
-  // silently break every name-keyed lookup downstream (buildVariableDeclarations, the initialiser
-  // picker options, port variable selection, ...).
+/**
+ * 2b. Checks that no two parameter rows share a name. This can only happen via a renamed initialiser colliding with
+ * another row - block it here since a saved duplicate would silently break every name-keyed lookup downstream
+ * (buildVariableDeclarations, the initialiser picker options, port variable selection, ...).
+ *
+ * @returns {typeof STOP|undefined}
+ */
+function validateRowNames() {
   const nameCounts = new Map()
   parameterRows.value.forEach((row) => {
     const cleaned = cleanName(row.name)
@@ -2168,9 +2227,16 @@ async function saveInstance(options) {
   if (duplicateName) {
     notify.error({ message: `Two variables are both named "${duplicateName}". Rename one before saving.` })
     showTab('parameters')
-    return
+    return STOP
   }
+}
 
+/**
+ * Asks before saving the last valid math over an editor with errors.
+ *
+ * @returns {Promise<typeof STOP|undefined>}
+ */
+async function confirmEditorErrors() {
   const textErrors = getEditorErrors()
   if (textErrors.length > 0) {
     const proceed = await confirm({
@@ -2181,12 +2247,21 @@ async function saveInstance(options) {
       acceptLabel: 'Proceed',
       rejectLabel: 'Cancel',
     })
-    if (!proceed) return
+    if (!proceed) return STOP
   }
+}
 
+/**
+ * Stages an edited diagram (stageDiagram), whose regenerated math replaces the session's once its unit rescales are
+ * confirmed, with this instance's rows renamed and rescaled to follow it.
+ *
+ * @returns {Promise<{staged: Object|null, isRegenerated: boolean, target: Object|null, previousDefaults: Map,
+ *   renames: Map, unitRescales: Array}|typeof STOP>}
+ */
+async function stageDiagramMath() {
   // An edited diagram gives the math, and values for variables new to the module.
   const staged = await stageDiagram()
-  if (staged === false) return
+  if (staged === false) return STOP
   // A diagram giving new math, not one whose diagram alone changed.
   const isRegenerated = !!staged?.math
   // Its math replaces the session's only once the save goes ahead, so a cancelled save keeps the stored math.
@@ -2200,7 +2275,7 @@ async function saveInstance(options) {
     // Variables the edit renamed keep this instance's values under their new names.
     renames = variableRenames(savedElements(), staged.source.elements ?? null)
     const rescales = await confirmUnitRescales(staged, renames, previousDefaults)
-    if (!rescales) return
+    if (!rescales) return STOP
     unitRescales = rescales
     previousDefaults = rescaleValues(previousDefaults, rescales, renames)
     // A diagram saved under its module's name overwrites it, as asked while staging. The template's, a renamed one's, or
@@ -2214,6 +2289,15 @@ async function saveInstance(options) {
     rescaleInstanceValues(rescales, renames)
     session.applyGeneratedModel(staged.math, { previousDefaults: renameValues(previousDefaults, renames) })
   }
+  return { staged, isRegenerated, target, previousDefaults, renames, unitRescales }
+}
+
+/**
+ * Settles the rows' values and units before the math is compared.
+ *
+ * @param {{isRegenerated: boolean}} diagram - stageDiagramMath's.
+ */
+function settleRowValues({ isRegenerated }) {
   if (isCelldlModule.value) applyCelldlValues({ isStaged: isRegenerated })
 
   // Values typed into the text belong in the rows, so an edit to values alone leaves the math unchanged.
@@ -2222,9 +2306,17 @@ async function saveInstance(options) {
   // Give each state and its initialiser the same units. In Advanced Mode the text owns units, so only
   // blank initialisers are filled (see syncInitialiserUnits).
   syncInitialiserUnits(parameterRows.value, { overwrite: isManaged.value })
+}
 
-  // 3. Check the math's new reference. A diagram's math is saved with its values, the math's defaults, even when
-  // only they changed. Template math keeps no annotations, so they also need a new component.
+/**
+ * 3. Checks the math's new reference. A diagram's math is saved with its values, the math's defaults, even when
+ * only they changed. Template math keeps no annotations, so they also need a new component.
+ *
+ * @param {{isRegenerated: boolean, renames: Map, target: Object|null}} diagram - stageDiagramMath's.
+ * @returns {Promise<{isAnnotationChanged: boolean, isMathChanged: boolean, draft: Object, idsChanged: boolean,
+ *   newMathRef: string, mathToSave: string|undefined, layoutToSave: Object|null}|typeof STOP>}
+ */
+async function resolveSavedMath({ isRegenerated, renames, target }) {
   const isAnnotationChanged = hasDraftEdits(annotationDraft.value)
   const isMathChanged =
     isRegenerated || (await session.checkDirty()) || (isAnnotationChanged && PROTECTED_MATH_REFS.has(props.mathRef))
@@ -2247,14 +2339,23 @@ async function saveInstance(options) {
   if (target && savedMath !== null) target = { ...target, math: savedMath }
   if (isMathChanged && !target) {
     target = await resolveMathTarget(savedMath ?? currentModel.value, currentLayout.value)
-    if (!target) return
+    if (!target) return STOP
   }
   // Only ids changed: the math is written under its own reference, as the same math (see isNewModuleSave).
   if (idsChanged) target = { mathRef: props.mathRef, math: savedMath, layout: currentLayout.value }
   const newMathRef = target?.mathRef ?? props.mathRef
   const mathToSave = target?.math
   const layoutToSave = target ? target.layout : currentLayout.value
+  return { isAnnotationChanged, isMathChanged, draft, idsChanged, newMathRef, mathToSave, layoutToSave }
+}
 
+/**
+ * Builds the sidecar the save writes, when the Annotations tab has edits.
+ *
+ * @param {Object} math - resolveSavedMath's.
+ * @returns {Promise<{annotations: {text: string}|undefined, annotationWarnings: Array<string>}|typeof STOP>}
+ */
+async function buildSavedAnnotations({ isAnnotationChanged, isMathChanged, idsChanged, mathToSave, newMathRef, draft }) {
   let annotations
   const annotationWarnings = []
   if (isAnnotationChanged) {
@@ -2265,38 +2366,44 @@ async function saveInstance(options) {
     } catch (err) {
       notify.error({ message: `Could not save the annotations: ${err.message}` })
       showTab('annotations')
-      return
+      return STOP
     }
   }
+  return { annotations, annotationWarnings }
+}
 
+/**
+ * 4. Checks the ports and variable kinds against the module.
+ *
+ * @param {Object} math - resolveSavedMath's.
+ * @param {Array<Object>} finalPorts - validatePorts'.
+ * @param {Map<string, string>} renames - The variables a diagram edit renamed.
+ * @returns {Promise<{updateAll: boolean, savedPorts: Array, found: Object|null, config: Object|null}|typeof STOP>}
+ */
+async function resolveModuleSave({ newMathRef, isMathChanged, mathToSave }, finalPorts, renames) {
   const updateAll = applyToAll.value || siblingCount.value === 0
   const savedPorts = renamePortVariables(finalPorts, renames)
 
-  // 4. Check the ports and variable kinds against the module
   const moduleSave = { mathRef: newMathRef, math: isMathChanged ? mathToSave : null, updateAll }
   const found = moduleFollowers(moduleSave)
   const config = await resolveModuleConfig(found, { ...moduleSave, ports: savedPorts })
-  if (config === false) return
+  if (config === false) return STOP
+  return { updateAll, savedPorts, found, config }
+}
 
-  // 5. A port change that couples a CellDL store to what another instance computes asks, once for every instance an
-  // update gives the ports.
-  const spreadTo = config?.action === 'update' ? (found?.followers ?? []) : []
-  const drivenCouplings = await confirmPortDrives(savedPorts, spreadTo)
-  if (!drivenCouplings) return
-
-  // 6. Changed values on a parameter set others share ask whether to update it or make the instance its own.
-  const parameterSet = await resolveParameterSet(newMathRef)
-  if (parameterSet === false) return
-
-  trackEvent('editor_action', {
-    category: 'Editor',
-    action: 'save_unified_module',
-    label: editableName.value,
-  })
-
+/**
+ * Builds the `confirm` payload from the steps' results.
+ *
+ * @returns {Object}
+ */
+function buildSave({ diagram, math, annotated, module, drivenCouplings, parameterSet, keepOpen }) {
+  const { staged, isRegenerated, previousDefaults, renames, unitRescales } = diagram
+  const { isMathChanged, idsChanged, newMathRef, mathToSave, layoutToSave } = math
+  const { annotations } = annotated
+  const { updateAll, savedPorts, config } = module
   const wasGlobal = new Set(props.variables.filter((row) => row.type === 'global_constant').map((row) => row.name))
 
-  const save = detachReactivity({
+  return detachReactivity({
     id: props.id,
     name: editableName.value,
     mathRef: newMathRef,
@@ -2341,7 +2448,15 @@ async function saveInstance(options) {
     config,
     keepOpen,
   })
-  if (!(await confirmDroppedCouplings(save))) return
+}
+
+/**
+ * Hands the save to the workspace, then closes the editor, or keeps it open to reload on the saved instance.
+ *
+ * @param {Object} save - buildSave's.
+ * @param {{staged: Object|null, annotationWarnings: Array<string>, keepOpen: boolean}} options
+ */
+function finishSave(save, { staged, annotationWarnings, keepOpen }) {
   emit('confirm', save)
   if (annotationWarnings.length) {
     notify.warning({ title: 'Annotations', message: annotationWarnings.join('\n') })
