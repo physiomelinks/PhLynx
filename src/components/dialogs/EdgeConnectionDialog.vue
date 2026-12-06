@@ -259,7 +259,7 @@ import { useModuleConfigPrompt } from '../../composables/useModuleConfigPrompt'
 import { usePromptState } from '../../composables/usePromptState'
 import { useCouplingContext } from '../../services/annotations/couplingContext'
 import { usePortDrag } from '../../composables/usePortDrag'
-import { useConnectionAutoscroll } from '../../composables/useConnectionAutoscroll'
+import { GHOST_ID, useConnectionAutoscroll } from '../../composables/useConnectionAutoscroll'
 import { plural } from '../../utils/text'
 
 const props = defineProps({
@@ -279,9 +279,6 @@ const SIDE_CONFIG = {
   source: { prefix: 'src', x: CANVAS_PAD_X, nodeType: 'sourcePort' },
   target: { prefix: 'tgt', x: CANVAS_PAD_X + NODE_W + MID_GAP_PX, nodeType: 'targetPort' },
 }
-
-/** The node ids of each side's ghost row, which adds a port when a connection is dropped on it. */
-const GHOST_ID = { source: `ghost-${SIDE_CONFIG.source.prefix}`, target: `ghost-${SIDE_CONFIG.target.prefix}` }
 
 /**
  * Gets the canvas node id of a side's port row.

@@ -3,6 +3,9 @@ import { ref, onUnmounted } from 'vue'
 import { CONNECT_AUTOSCROLL_SPEED, CONNECT_AUTOSCROLL_ZONE } from '../utils/constants'
 import { dispatchSyntheticMove, edgeAutoscrollStep } from '../utils/autoscroll'
 
+/** The node ids of the connection editor's ghost rows, one per side, which add a port when a connection is dropped on them. */
+export const GHOST_ID = Object.freeze({ source: 'ghost-src', target: 'ghost-tgt' })
+
 export function useConnectionAutoscroll(canvasEl) {
   const draggingFrom = ref(null)
   let connectScrollRaf = null
@@ -75,10 +78,10 @@ export function useConnectionAutoscroll(canvasEl) {
   }
 
   function onConnectStart({ nodeId, handleId, handleType }) {
-    const isGhost = nodeId === 'ghost-src' || nodeId === 'ghost-tgt'
+    const isGhost = nodeId === GHOST_ID.source || nodeId === GHOST_ID.target
     const uid  = isGhost ? nodeId : nodeId?.replace('src-', '').replace('tgt-', '')
-    const side = nodeId === 'ghost-src' ? 'source'
-               : nodeId === 'ghost-tgt' ? 'target'
+    const side = nodeId === GHOST_ID.source ? 'source'
+               : nodeId === GHOST_ID.target ? 'target'
                : handleType === 'source' ? 'source' : 'target'
 
     beginDrag(uid, side)
