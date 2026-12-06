@@ -8,7 +8,8 @@ import { useVueFlow } from '@vue-flow/core'
 
 import { useSimulation } from './useSimulation'
 import { workspaceSave } from './useUnsavedChanges'
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
+import { formatValue } from '../services/simulation/chartStyle'
 import { READOUTS } from '../services/simulation/sweepReadouts'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
@@ -22,7 +23,7 @@ import { FLOW_IDS } from '../utils/constants'
  *   instance an instance editor runs on its own, or none for the canvas selection; and whether the view only runs the
  *   whole model, as the simulation page, with no canvas to select from, does.
  * @returns {Object} The run state, `play`, `stop`, `keepCurrent`, `scopeMode`, `playScopeNodeIds` (what play
- *   simulates) and `statusLine`; `isOtherRun` says an instance editor shows another scope's results.
+ *   simulates) and `statusLine`; `isOutdated` also says an instance editor shows another scope's results.
  */
 export function useSimulationRunner({ instanceId = null, isWholeModelOnly = false } = {}) {
   const { nodes, edges, getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
@@ -35,7 +36,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A run has been asked for, so its scope's instances, plotted variables and sliders can be shown.
   const hasScope = computed(() => store.status !== 'idle')
   const isLoading = computed(() => libopencor.status === 'loading')
-  const isSimulatorMissing = computed(() => ['unavailable', 'error'].includes(libopencor.status))
+  const isSimulatorMissing = computed(() => isSimulatorDown())
   const viewMode = useViewModeStore()
   // A species token clicked in the physiological view stands for its compartment and the proteins coupled to it.
   const selectedNodeIds = computed(() =>
@@ -62,7 +63,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   const stoppedAt = computed(() => {
     const voi = store.results?.voi
     if (!voi?.values.length) return 'the start'
-    const format = (point, unit) => `${point.toPrecision(4)} ${unit}`.trim()
+    const format = (point, unit) => `${formatValue(point)} ${unit}`.trim()
     const family = store.results.family
     if (isSweep.value && family?.curves?.length) {
       // The last curve reached, as far as it got.
@@ -79,7 +80,9 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A solve that starts before the plots do, to let the model settle, says so; a sweep plots against its parameter.
   const settleNote = computed(() => {
     const { initialPoint, startingPoint } = simulationSettingsStore.simulationSettings
-    return !isSteadyState.value && !isSweep.value && initialPoint < startingPoint ? ` from ${initialPoint} s, plotted from ${startingPoint} s` : ''
+    if (isSteadyState.value || isSweep.value || !(initialPoint < startingPoint)) return ''
+    const unit = store.results?.voi?.unit ? ` ${store.results.voi.unit}` : ''
+    return ` from ${initialPoint}${unit}, plotted from ${startingPoint}${unit}`
   })
   const sweepNote = computed(() => {
     const values = store.results?.voi?.values

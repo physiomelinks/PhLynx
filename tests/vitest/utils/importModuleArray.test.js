@@ -1,18 +1,17 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
 import { moduleArrayJson } from '../../../src/services/export/ca.js'
 import { IMPORT_KEYS } from '../../../src/utils/constants.js'
-import { getImportConfig, parseInstanceArrayJson } from '../../../src/utils/import.js'
+import { getImportConfig, parseInstanceArrayFile } from '../../../src/utils/import.js'
 
 const jsonFile = (value, name = 'heart_module_array.json') =>
   new File([typeof value === 'string' ? value : JSON.stringify(value)], name)
 const record = (name, extra = {}) => ({ name, module_type: 'arterial_simple', module_subtype: 'vp', ...extra })
-const parseRows = async (value) => (await parseInstanceArrayJson(jsonFile(value))).data
+const parseRows = async (value) => (await parseInstanceArrayFile(jsonFile(value))).data
 const hierarchical = (found, name) =>
   `PhLynx doesn't currently support hierarchical model structures (found ${found} on instance '${name}').`
 
-describe('parseInstanceArrayJson', () => {
+describe('parseInstanceArrayFile, for a JSON file', () => {
   it('joins array, string and null instance lists as the CSV parser gives them', async () => {
     const rows = await parseRows([
       record('a', { inp_instances: ['b', ' c '], out_instances: 'd  e' }),
@@ -31,7 +30,7 @@ describe('parseInstanceArrayJson', () => {
 
   it('returns readiness when given a library store', async () => {
     const store = { availableModules: new Map(), availableMath: new Map() }
-    const { completionStatus } = await parseInstanceArrayJson(jsonFile([record('a')]), store)
+    const { completionStatus } = await parseInstanceArrayFile(jsonFile([record('a')]), store)
     expect(completionStatus.missingResources.modules.has('arterial_simple:vp')).toBe(true)
   })
 
@@ -47,7 +46,7 @@ describe('parseInstanceArrayJson', () => {
       `This module array doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: record 2 (b_) name is "b_", not an instance name`,
     ],
   ])('refuses %s', async (_, value, message) => {
-    const error = await parseInstanceArrayJson(jsonFile(value)).catch((e) => e)
+    const error = await parseInstanceArrayFile(jsonFile(value)).catch((e) => e)
     expect(error.message).toMatch(message)
     expect(error.unrelated).toBeFalsy()
   })
@@ -57,7 +56,7 @@ describe('parseInstanceArrayJson', () => {
     ['a config', [{ name: 'x', component_file: 'a.cellml', module_type: 'x', module_subtype: 'y' }]],
     ['records without names', [{ module_type: 'x' }]],
   ])('marks %s unrelated', async (_, value) => {
-    await expect(parseInstanceArrayJson(jsonFile(value))).rejects.toMatchObject({ unrelated: true })
+    await expect(parseInstanceArrayFile(jsonFile(value))).rejects.toMatchObject({ unrelated: true })
   })
 
   it('reads the export as the CSV parser reads the equivalent CSV', async () => {

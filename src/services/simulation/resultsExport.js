@@ -1,6 +1,7 @@
 /**
  * Turns the plotted results into files: a CSV of every plotted series, and one PNG of every chart.
  */
+import { FONT_STACK } from './chartStyle'
 
 /**
  * Gets the columns of the plotted results: the variable of integration, then each plotted series once,
@@ -100,7 +101,7 @@ function layOutLegend(context, legend, width) {
  * @param {{background: string, text: string, font?: string}} theme
  * @returns {HTMLCanvasElement}
  */
-export function composeChartsImage(charts, { background, text, font = 'system-ui, -apple-system, "Segoe UI", sans-serif' }) {
+export function composeChartsImage(charts, { background, text, font = FONT_STACK }) {
   // The charts' canvases are drawn at the screen's pixel ratio; the image keeps it.
   const ratio = Math.max(1, ...charts.map((chart) => chart.canvas.width / (chart.canvas.clientWidth || chart.canvas.width)))
   const widths = charts.map((chart) => chart.canvas.width / ratio)

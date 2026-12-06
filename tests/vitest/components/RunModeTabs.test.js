@@ -1,7 +1,4 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import RunModeTabs from '../../../src/components/simulation/RunModeTabs.vue'
@@ -9,6 +6,7 @@ import { useOmexStore } from '../../../src/stores/omexStore.js'
 import { useProtocolStore } from '../../../src/stores/protocolStore.js'
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
+import { mountWithPrime, recordingTooltip } from '../helpers/mounting.js'
 
 const SWEEP = { key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', from: 1, to: 3, points: 3 }
 const PROTOCOL = {
@@ -16,13 +14,7 @@ const PROTOCOL = {
   data_items: [],
 }
 
-// Keeps each tooltip's text on its element, for the tests to read.
-const tooltip = {
-  mounted: (el, binding) => (el.dataset.tooltip = binding.value),
-  updated: (el, binding) => (el.dataset.tooltip = binding.value),
-}
-
-const mountTabs = (props = {}) => mount(RunModeTabs, { props, global: { plugins: [PrimeVue], directives: { tooltip } } })
+const mountTabs = (props = {}) => mountWithPrime(RunModeTabs, { props, global: { directives: { tooltip: recordingTooltip } } })
 const tab = (wrapper, mode) => wrapper.find(`[data-testid="sim-${mode}-mode"]`)
 
 /** Gives the workspace an obs_data file holding a protocol. */

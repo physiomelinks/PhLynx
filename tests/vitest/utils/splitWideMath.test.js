@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { splitWideMath } from '../../../src/utils/cellml.js'
+import { splitWideMath } from '../../../src/utils/cellmlDom.js'
 import { CELLML_NS, MATHML_NS } from '../../../src/utils/constants.js'
 
 const term = (i) => `<apply><times/><cn cellml:units="dimensionless">${i}</cn><ci>x${i}</ci></apply>`

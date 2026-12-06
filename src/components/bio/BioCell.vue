@@ -11,7 +11,7 @@
     data-testid="bio-cell"
     :data-site="data.site ?? undefined"
   >
-    <svg class="bio-cell__art" :width="width" :height="height" :viewBox="`0 0 ${width} ${height}`" overflow="visible">
+    <svg class="bio-cell__art" :width="data.width" :height="data.height" :viewBox="`0 0 ${data.width} ${data.height}`" overflow="visible">
       <path class="bio-cell__cytosol" :d="leaflet(-HEAD_OFFSET)" />
       <!-- Its skin: artwork of the user's, within its outline, under everything else in it -->
       <template v-if="skin">
@@ -21,8 +21,8 @@
           :href="skin.href"
           x="0"
           y="0"
-          :width="width"
-          :height="height"
+          :width="data.width"
+          :height="data.height"
           :preserveAspectRatio="skin.aspect"
           :opacity="skin.opacity"
           :clip-path="`url(#${skinClipId})`"
@@ -41,7 +41,8 @@
       <path
         v-for="fold in folds"
         :key="`lumen-${fold.facetId}`"
-        :class="['bio-cell__lumen', fold.tone && `bio-cell__lumen--${fold.tone}`]"
+        :class="['bio-cell__lumen', fold.tone && ['bio-cell__lumen--toned', `bio-cell__lumen--${fold.tone}`]]"
+        :style="fold.tone && { '--bio-tone': toneColour(fold.tone) }"
         :d="lumenPath(fold)"
         data-testid="bio-fold"
       />
@@ -50,13 +51,14 @@
       <path
         v-for="neck in necks"
         :key="`neck-${neck.edge}`"
-        :class="['bio-cell__lumen', neck.tone && `bio-cell__lumen--${neck.tone}`]"
+        :class="['bio-cell__lumen', neck.tone && ['bio-cell__lumen--toned', `bio-cell__lumen--${neck.tone}`]]"
+        :style="neck.tone && { '--bio-tone': toneColour(neck.tone) }"
         :d="notchPath(box, neck)"
         data-testid="bio-neck"
       />
       <!-- The membrane, drawn by its skin (a lipid bilayer unless chosen otherwise) -->
       <g class="bio-cell__bilayer" data-testid="bio-bilayer">
-        <BioMembraneLine :skin="data.membraneSkin" :width="width" :height="height" :folds="pockets" />
+        <BioMembraneLine :skin="data.membraneSkin" :width="data.width" :height="data.height" :folds="pockets" />
       </g>
       <!-- Selected with its membrane a node of its own: a ring just inside the bilayer, which is the membrane's -->
       <path
@@ -102,15 +104,14 @@ import BioHandles from './BioHandles.vue'
 import BioPieceName from './BioPieceName.vue'
 import BioPieceResize from './BioPieceResize.vue'
 import { HEAD_OFFSET, foldPoint, leafletPath, notchPath } from '../../services/bioView/geometry'
-import { tintColour } from '../../services/bioView/speciesLayout'
+import { tintColour } from '../../services/bioView/speciesScales'
+import { toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
   /** Its node id, for renaming it. */
   id: { type: String, default: null },
   data: { type: Object, required: true },
   selected: { type: Boolean, default: false },
-  width: { type: Number, required: true },
-  height: { type: Number, required: true },
 })
 
 
@@ -173,9 +174,9 @@ const necks = computed(() => props.data.necks ?? [])
 const pockets = computed(() => [...folds.value, ...necks.value])
 
 /** The cell's outline grown by an offset, outward when positive; it dips in round each fold and a neck's pockets. */
-const leaflet = (offset) => leafletPath(props.width, props.height, offset, pockets.value)
+const leaflet = (offset) => leafletPath(props.data.width, props.data.height, offset, pockets.value)
 
-const box = computed(() => ({ x: 0, y: 0, width: props.width, height: props.height }))
+const box = computed(() => ({ x: 0, y: 0, width: props.data.width, height: props.data.height }))
 
 /** A fold's lumen: from its mouth down between its walls and round its end. */
 function lumenPath({ edge, at, half, depth }) {
@@ -201,9 +202,6 @@ function foldNameStyle({ edge, at, depth }) {
   position: relative;
   width: 100%;
   height: 100%;
-  --bilayer-head: var(--p-amber-700);
-  --bilayer-tail: var(--p-amber-600);
-  --bilayer-core: color-mix(in srgb, var(--p-amber-200) 70%, var(--p-content-background));
 }
 
 .bio-cell__art {
@@ -217,32 +215,13 @@ function foldNameStyle({ edge, at, depth }) {
   stroke: none;
 }
 
-.bio-cell__lumen--sky {
-  fill: color-mix(in srgb, var(--p-sky-200) 40%, var(--p-content-background));
+.bio-cell__lumen--toned {
+  fill: color-mix(in srgb, var(--bio-tone) 40%, var(--p-content-background));
 }
 
-.bio-cell__lumen--rose {
-  fill: color-mix(in srgb, var(--p-rose-200) 40%, var(--p-content-background));
-}
-
+/* Teal is mixed a little stronger, as its compartment is (see BioRegion). */
 .bio-cell__lumen--teal {
-  fill: color-mix(in srgb, var(--p-teal-200) 45%, var(--p-content-background));
-}
-
-.bio-cell__lumen--amber {
-  fill: color-mix(in srgb, var(--p-amber-200) 40%, var(--p-content-background));
-}
-
-.bio-cell__lumen--violet {
-  fill: color-mix(in srgb, var(--p-violet-200) 40%, var(--p-content-background));
-}
-
-.bio-cell__lumen--lime {
-  fill: color-mix(in srgb, var(--p-lime-200) 40%, var(--p-content-background));
-}
-
-.bio-cell__lumen--slate {
-  fill: color-mix(in srgb, var(--p-slate-200) 40%, var(--p-content-background));
+  fill: color-mix(in srgb, var(--bio-tone) 45%, var(--p-content-background));
 }
 
 .bio-cell__tint {
@@ -256,7 +235,7 @@ function foldNameStyle({ edge, at, depth }) {
 }
 
 .bio-cell__cytosol {
-  fill: color-mix(in srgb, var(--p-amber-200) 45%, var(--p-content-background));
+  fill: var(--bio-cytosol);
 }
 
 

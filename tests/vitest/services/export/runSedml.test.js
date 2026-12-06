@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
 import { RUN_SEDML_MODEL, buildRunSedml } from '../../../../src/services/export/runSedml.js'

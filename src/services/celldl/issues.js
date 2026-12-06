@@ -1,3 +1,12 @@
+/**
+ * An error of the converter's issue shape, for a failure the converter gives no issue for.
+ *
+ * @param {string} message
+ * @param {string} stage - Where it failed, such as 'build' or 'diagram'.
+ * @returns {{ message: string, severity: 'error', stage: string }}
+ */
+export const errorIssue = (message, stage) => ({ message, severity: 'error', stage })
+
 /** Issues listed in a message before the rest are counted. */
 const MAX_LISTED_ISSUES = 5
 

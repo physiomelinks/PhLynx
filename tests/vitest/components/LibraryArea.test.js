@@ -1,15 +1,15 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mountWithPrime } from '../helpers/mounting.js'
+
 const onDragStart = vi.fn()
-vi.mock('../../../src/composables/useDnD', () => ({ default: () => ({ onDragStart }) }))
+vi.mock('../../../src/composables/useDnD', () => ({ useLibraryDrag: () => ({ onDragStart }) }))
 
 const { default: LibraryArea } = await import('../../../src/components/LibraryArea.vue')
-const { default: ModulePreviewDialog } = await import('../../../src/components/ModulePreviewDialog.vue')
+const { default: ModulePreviewDialog } = await import('../../../src/components/dialogs/ModulePreviewDialog.vue')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
 const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
 const { NO_PARAMETER_SET } = await import('../../../src/utils/parameters/sets.js')
@@ -44,8 +44,8 @@ async function mountLibrary({ sets = ['lumen', 'enterocyte'], mathOnlyFirst = fa
   const parameters = useDefaultParametersStore()
   for (const ref of sets) parameters.addSet(paramSet(ref, [['C', param(ref === 'lumen' ? '140' : '15')]]), { mathRef: MATH_REF })
 
-  wrapper = mount(LibraryArea, {
-    global: { plugins: [PrimeVue, ConfirmationService], stubs: { ModulePreviewDialog: true }, directives: { tooltip: {}, hint: {} } },
+  wrapper = mountWithPrime(LibraryArea, {
+    global: { plugins: [ConfirmationService], stubs: { ModulePreviewDialog: true }, directives: { tooltip: {}, hint: {} } },
   })
   await wrapper.find('.mlc__group-header').trigger('click')
   await flushPromises()
@@ -219,8 +219,8 @@ describe('LibraryArea namespaces', () => {
       library.availableMath.set(mathRef, '<model/>')
       library.addModule({ moduleRef: `membrane:membrane:${namespace}`, mathRef, ports: [], variables: [] })
     }
-    wrapper = mount(LibraryArea, {
-      global: { plugins: [PrimeVue, ConfirmationService], stubs: { ModulePreviewDialog: true }, directives: { tooltip: {}, hint: {} } },
+    wrapper = mountWithPrime(LibraryArea, {
+      global: { plugins: [ConfirmationService], stubs: { ModulePreviewDialog: true }, directives: { tooltip: {}, hint: {} } },
     })
     return wrapper
   }

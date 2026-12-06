@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -8,7 +7,9 @@ import { analyzeMathXml } from '../../../../src/services/math/analyzeMath.js'
 import { stripIds } from '../../../../src/services/math/variableIds.js'
 import { reconcileRows } from '../../../../src/services/math/reconcileRows.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
-import { generateFlattenedModel, getLibCellML, loadParametersFromCellML, loggerMessages } from '../../../../src/utils/cellml.js'
+import { generateFlattenedModel, loggerMessages } from '../../../../src/utils/cellml.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
+import { loadParametersFromCellML } from '../../../../src/utils/cellml/parameters.js'
 import { resolvePortCouplings } from '../../../../src/utils/edges.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
@@ -214,6 +215,11 @@ describe('buildModularModel', () => {
     const parsed = await parseSidecar(sidecars[0].text, { mathRef: 'tank.cellml:tank', cellml: files[0].text })
     expect(parsed.unresolved).toEqual([])
     expect(parsed.variables.map(({ variable }) => variable)).toEqual(['q'])
+  })
+
+  it('writes no sidecars for modules without annotations', async () => {
+    const plain = [buildNode('s', 'source.cellml:source', { values: { k_v: '1' } })]
+    expect(await buildModularModel(plain, [], store, [], { check: false })).toMatchObject({ sidecars: [], warnings: [] })
   })
 
   it('writes the files of one namespace by their names alone, sidecars included', async () => {

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { computed, nextTick, ref, shallowRef } from 'vue'
-import PrimeVue from 'primevue/config'
 import Tooltip from 'primevue/tooltip'
 
 /** Stands in for the live conversion, which the tests set the state of. */
@@ -11,6 +10,7 @@ vi.mock('../../../src/composables/useLiveCelldlConvert.js', () => ({ useLiveCell
 import CelldlPane from '../../../src/components/celldl/CelldlPane.vue'
 import { useCelldlEditorHost } from '../../../src/composables/useCelldlEditorHost.js'
 import { useAppSettings } from '../../../src/composables/useAppSettings.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const ROWS = [{ name: 'v_1' }, { name: 'q_C' }]
 
@@ -45,7 +45,7 @@ describe('CelldlPane', () => {
   })
 
   const mountPane = (props = {}) => {
-    wrapper = mount(CelldlPane, { props: { rows: ROWS, ...props }, global: { plugins: [PrimeVue], directives: { tooltip: Tooltip, hint: Tooltip } } })
+    wrapper = mountWithPrime(CelldlPane, { props: { rows: ROWS, ...props }, global: { directives: { tooltip: Tooltip, hint: Tooltip } } })
     return useCelldlEditorHost()
   }
 
@@ -109,7 +109,7 @@ describe('CelldlPane live conversion', () => {
   })
 
   const mountPane = (props = {}) => {
-    wrapper = mount(CelldlPane, { props: { rows: ROWS, ...props }, global: { plugins: [PrimeVue], directives: { tooltip: Tooltip, hint: Tooltip } } })
+    wrapper = mountWithPrime(CelldlPane, { props: { rows: ROWS, ...props }, global: { directives: { tooltip: Tooltip, hint: Tooltip } } })
   }
   const status = () => wrapper.find('.celldl-live-status')
 
@@ -221,7 +221,7 @@ describe('CelldlPane issue list', () => {
   }
 
   async function openList(issues = ISSUES) {
-    wrapper = mount(CelldlPane, { props: { rows: ROWS }, global: { plugins: [PrimeVue], directives: { tooltip: Tooltip, hint: Tooltip } }, attachTo: document.body })
+    wrapper = mountWithPrime(CelldlPane, { props: { rows: ROWS }, global: { directives: { tooltip: Tooltip, hint: Tooltip } }, attachTo: document.body })
     live.latest.value = converted('cheap', issues)
     await nextTick()
     await wrapper.find('.celldl-live-issues').trigger('click')
@@ -255,7 +255,7 @@ describe('CelldlPane issue list', () => {
   })
 
   it('shows no list for a diagram that converts cleanly', async () => {
-    wrapper = mount(CelldlPane, { props: { rows: ROWS }, global: { plugins: [PrimeVue], directives: { tooltip: Tooltip, hint: Tooltip } } })
+    wrapper = mountWithPrime(CelldlPane, { props: { rows: ROWS }, global: { directives: { tooltip: Tooltip, hint: Tooltip } } })
     live.latest.value = converted('cheap')
     await nextTick()
     expect(wrapper.find('.celldl-live-issues').exists()).toBe(false)
@@ -302,7 +302,7 @@ describe('CelldlPane Reorganise', () => {
   })
 
   const mountPane = () => {
-    wrapper = mount(CelldlPane, { props: { rows: ROWS }, global: { plugins: [PrimeVue], directives: { tooltip: Tooltip, hint: Tooltip } } })
+    wrapper = mountWithPrime(CelldlPane, { props: { rows: ROWS }, global: { directives: { tooltip: Tooltip, hint: Tooltip } } })
   }
   const select = () => wrapper.findComponent({ name: 'Select' })
   const button = () => wrapper.get('.celldl-reorganise-button')

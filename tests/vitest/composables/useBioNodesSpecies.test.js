@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { CHEBI, GO, OPB } from '../../../src/services/annotations/iris.js'
-import { mappingKey } from '../../../src/services/simulation/variableMapping.js'
+import { variableKey } from '../../../src/utils/variableKeys.js'
 
 const annotated = (variable, property, species, location) => ({ variable, property, species: [species], location })
 const sidecars = {
@@ -137,7 +137,7 @@ describe('species mode in the physiological view', () => {
       voi: { name: 't', unit: 's', values: Float64Array.from([0, 1]) },
       variables: new Map([['porter/v_Na_i', { values: Float64Array.from([0, -3]) }]]),
     }
-    run.mapping = new Map([[mappingKey('porter', 'v_Na_i'), 'porter/v_Na_i']])
+    run.mapping = new Map([[variableKey('porter', 'v_Na_i'), 'porter/v_Na_i']])
     const { species } = useBioNodes(nodes, edges, { speciesMode: ref({ all: false }) })
     expect(species.value.paths[0].direction).toBe('out')
   })
@@ -147,7 +147,7 @@ describe('species mode in the physiological view', () => {
       voi: { name: 't', unit: 's', values: Float64Array.from([0, 1, 2, 3]) },
       variables: new Map([['porter/v_Na_i', { values: Float64Array.from([4, 1, 0, -16]) }]]),
     }
-    run.mapping = new Map([[mappingKey('porter', 'v_Na_i'), 'porter/v_Na_i']])
+    run.mapping = new Map([[variableKey('porter', 'v_Na_i'), 'porter/v_Na_i']])
     const voiCursor = ref(null)
     const { species } = useBioNodes(nodes, edges, { speciesMode: ref({ all: false }), voiCursor })
     const shown = () => [species.value.paths[0].direction, species.value.paths[0].width]
@@ -179,7 +179,7 @@ describe('species mode in the physiological view', () => {
       voi: { name: 't', unit: 's', values: Float64Array.from([0, 1]) },
       variables: new Map([['works/v_Na_i', { values: Float64Array.from([2, -1]) }]]),
     }
-    run.mapping = new Map([[mappingKey('works', 'v_Na_i'), 'works/v_Na_i']])
+    run.mapping = new Map([[variableKey('works', 'v_Na_i'), 'works/v_Na_i']])
     const voiCursor = ref(null)
     const { species } = useBioNodes(inside, coupled, { speciesMode: ref({ all: false }), voiCursor })
     expect(species.value.paths.map(({ protein, direction }) => [protein, direction])).toEqual([['works', 'in']])
@@ -207,8 +207,8 @@ describe('a focused species’ concentration tint', () => {
       ]),
     }
     run.mapping = new Map([
-      [mappingKey('lumen', 'c_Na'), 'lumen/c_Na'],
-      [mappingKey('cell', 'c_Na'), 'cell/c_Na'],
+      [variableKey('lumen', 'c_Na'), 'lumen/c_Na'],
+      [variableKey('cell', 'c_Na'), 'cell/c_Na'],
     ])
   }
   const focusOn = (nodeId) => ref({ nodeId, species: CHEBI.sodium })
@@ -264,8 +264,8 @@ describe('a focused species’ tint where it is held as an amount', () => {
       ]),
     }
     run.mapping = new Map([
-      [mappingKey('lumen', lumenVariable), `lumen/${lumenVariable}`],
-      [mappingKey('cell', 'q_Na'), 'cell/q_Na'],
+      [variableKey('lumen', lumenVariable), `lumen/${lumenVariable}`],
+      [variableKey('cell', 'q_Na'), 'cell/q_Na'],
     ])
     return ref([node('cell', 'store', { site: 'pieces/cell' }), node('lumen', lumenModule, { site: 'pieces/apical-fluid' })])
   }

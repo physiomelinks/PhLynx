@@ -259,22 +259,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@dagrejs/dagre@npm:^3.1.3":
-  version: 3.1.3
-  resolution: "@dagrejs/dagre@npm:3.1.3"
-  dependencies:
-    "@dagrejs/graphlib": "npm:4.0.6"
-  checksum: 10c0/d3f458df6492d810e6b40124a2d04da0dd5f4c7e4ebc24a6f8c695c23b8a0a610c242a118033622f82305eb6684cba0e66e74a268b9d5203168bb9ed0c42f3c2
-  languageName: node
-  linkType: hard
-
-"@dagrejs/graphlib@npm:4.0.6":
-  version: 4.0.6
-  resolution: "@dagrejs/graphlib@npm:4.0.6"
-  checksum: 10c0/b08acb367f3f855635006e6f67a7b63eff6d796efbdd7d132ac61c144717b856ffe8bd7098790763e059c66d8af9d5621e783d8f90054c2f2083d4ca50e4f12f
-  languageName: node
-  linkType: hard
-
 "@electron-internal/extract-zip@npm:^1.0.1":
   version: 1.0.8
   resolution: "@electron-internal/extract-zip@npm:1.0.8"
@@ -3185,13 +3169,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"elkjs@npm:^0.12.1":
-  version: 0.12.1
-  resolution: "elkjs@npm:0.12.1"
-  checksum: 10c0/bc9779f8460ae190cb598573489632d9d75de3c99f389c9cc85ab6a345a3597ed4d6b0bcd0c8fee60c51574ae0b95e020687c149932e3f15b2350bac9c14df73
-  languageName: node
-  linkType: hard
-
 "emoji-regex@npm:^10.3.0":
   version: 10.6.0
   resolution: "emoji-regex@npm:10.6.0"
@@ -5293,7 +5270,6 @@ __metadata:
     "@celldl/editor": "https://github.com/physiomelinks/CellDLEditorComponent/releases/download/phlynx-v0.20261007.0-phlynx.20/celldl-editor-0.20261007.0-phlynx.20.tgz"
     "@codemirror/language": "npm:^6.13.1"
     "@codemirror/theme-one-dark": "npm:^6.1.3"
-    "@dagrejs/dagre": "npm:^3.1.3"
     "@hsorby/changelog": "patch:@hsorby/changelog@npm%3A3.0.3#~/.yarn/patches/@hsorby-changelog-npm-3.0.3-fa30fc0b80.patch"
     "@lezer/highlight": "npm:^1.2.5"
     "@lezer/lr": "npm:^1.4.12"
@@ -5321,7 +5297,6 @@ __metadata:
     cytoscape-fcose: "npm:^2.2.0"
     electron: "npm:^45.3.3"
     electron-builder: "npm:^26.18.0"
-    elkjs: "npm:^0.12.1"
     github-markdown-css: "npm:^5.9.0"
     happy-dom: "npm:^21.0.4"
     html-to-image: "npm:^1.11.13"
