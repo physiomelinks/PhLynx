@@ -4,6 +4,7 @@ import { IMPORT_KEYS, IMPORT_LABELS, RELEVANT_EXTENSIONS, TTL_FILE_TYPES } from 
 import { isCellMLInBackground } from '../services/libcellml/cellmlImport'
 import { csvToParameterFile, parseParametersJson } from './parameters/parse'
 import { readSidecarComponent } from '../services/annotations/sidecarFiles'
+import { KIND_TERMS_TEXT } from '../services/annotations/sidecar'
 import { findModule } from './namespaces'
 
 /** Columns an instance array CSV must have. */
@@ -489,7 +490,7 @@ const parseSidecarFile = async (file) => {
   } catch (error) {
     throw new Error(`Invalid Turtle: ${error.message}`)
   }
-  if (!component) throw new Error('No single annotated component (uniprot, GO:0005886 or SBO:0000290) found.')
+  if (!component) throw new Error(`No single annotated component (${KIND_TERMS_TEXT}) found.`)
   return { text, mathRef: component.mathRef }
 }
 
