@@ -336,6 +336,13 @@ describe('reconcileRows (module config types)', () => {
     expect(byName(reconcileRows(reads, computed, { configTypes })).q.type).toBe('boundary_condition')
   })
 
+  it('takes no types from a module a CellML import made, flagged or named so', () => {
+    const placeholders = { variables: [{ name: 'k', type: 'variable' }] }
+    expect(configuredTypes({ ...placeholders, typesInferred: true }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:cellml_import_ro2f5kgsz' }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:default' }).get('k')).toBe('variable')
+  })
+
   it('keeps a type chosen in the table over the configured one', () => {
     const rows = [...module.variables.filter(({ name }) => name !== 'R'), { name: 'R', type: 'boundary_condition' }]
     expect(byName(reconcileRows(math, rows, { portVariables: ['R'], configTypes })).R.type).toBe('boundary_condition')

@@ -108,14 +108,15 @@ export function getPortVariables(ports = []) {
 
 /**
  * The types a module config gives its variables, by name. A module PhLynx made from a CellML model's connections
- * (`typesInferred`) has placeholder types, so it gives none.
+ * has placeholder types, so it gives none: it is marked `typesInferred`, and its subtype is `cellml_import_…` (see
+ * parseCellMLConnections), which also marks those in workspaces saved without the flag.
  *
- * @param {{variables?: Array<{name: string, type?: string}>, typesInferred?: boolean}|null|undefined} module - A
- *   library module.
+ * @param {{moduleRef?: string, variables?: Array<{name: string, type?: string}>, typesInferred?: boolean}|null|undefined}
+ *   module - A library module.
  * @returns {Map<string, string>}
  */
 export function configuredTypes(module) {
-  if (module?.typesInferred) return new Map()
+  if (module?.typesInferred || /:cellml_import_/.test(module?.moduleRef ?? '')) return new Map()
   return new Map((module?.variables ?? []).filter((variable) => variable.type).map((variable) => [variable.name, variable.type]))
 }
 
