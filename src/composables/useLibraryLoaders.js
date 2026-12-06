@@ -268,7 +268,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     const globalValues = new Map()
     const skippedParameters = []
     // Convert nodeData to nodes format expected by the workspace.
-    const nodes = flowSnapshot.nodeData.map((snapshotNode) => {
+    const snapshotNodes = flowSnapshot.nodeData.map((snapshotNode) => {
       let node = snapshotNode
       // Update variables with parameter data if available.
       if (parameterData[node.data.name]) {
@@ -319,7 +319,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
 
     historyStore.startBatch()
     try {
-      const newNodes = nodes.map((node) => {
+      const newNodes = snapshotNodes.map((node) => {
         nodeNameToIdMap.set(node.data.name, node.id)
         const allHandles = normaliseHandleSlots([
           ...node.data.handles,
