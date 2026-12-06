@@ -4,6 +4,8 @@ import {
   READOUT_WIDTH_PX,
   formatValue,
   labelChart,
+  measureLabel,
+  padRight,
   placeReadout,
   showsUnit,
   unitSuffix,
@@ -38,6 +40,15 @@ describe('placeReadout', () => {
   it('flips it left of the cursor near the right edge, never past the chart’s left', () => {
     expect(placeReadout(chart, 300)).toEqual({ left: 340 - 12 - READOUT_WIDTH_PX, top: 16 })
     expect(placeReadout({ ...chart, root: { clientWidth: 100 } }, 0)).toEqual({ left: 0, top: 16 })
+  })
+})
+
+describe('padRight', () => {
+  it('pads by half the last x label, and at least 12 pixels', () => {
+    const label = '0.123456789 s'
+    expect(padRight({ axes: [{ _values: ['0', label] }] })).toBe(Math.max(12, Math.ceil(measureLabel(label) / 2) + 2))
+    expect(padRight({ axes: [{ _values: ['0', '1'] }] })).toBe(12)
+    expect(padRight({ axes: [] })).toBe(12)
   })
 })
 

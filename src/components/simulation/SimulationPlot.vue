@@ -125,7 +125,7 @@ import {
   formatTicks,
   formatValue,
   labelChart,
-  measureLabel,
+  padRight,
   sizeValueAxis,
 } from '../../services/simulation/chartStyle'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
@@ -165,14 +165,6 @@ const props = defineProps({
 })
 // seek: a value of the variable of integration the viewer moved the cursor to, dragging across the chart with alt held.
 const emit = defineEmits(['seek'])
-
-/**
- * Pads the chart's right side by half its last x label, which is centred on the right edge, so it isn't cut off.
- *
- * @param {Object} chart
- * @returns {number} Pixels.
- */
-const padRight = (chart) => Math.max(12, Math.ceil(measureLabel(chart.axes[0]?._values?.at(-1) ?? '') / 2) + 2)
 
 // Charts against the same time axis, whose cursors move together, line up: each takes its group's widest gutters.
 const alignmentId = Symbol('chart')

@@ -54,6 +54,14 @@ export function measureLabel(text) {
 export const sizeValueAxis = (_, values) => Math.max(32, Math.ceil(Math.max(0, ...(values ?? []).map(measureLabel))) + AXIS_CHROME_PX)
 
 /**
+ * Pads a chart's right side by half its last x label, which is centred on the right edge, so it isn't cut off.
+ *
+ * @param {Object} chart
+ * @returns {number} Pixels.
+ */
+export const padRight = (chart) => Math.max(12, Math.ceil(measureLabel(chart.axes[0]?._values?.at(-1) ?? '') / 2) + 2)
+
+/**
  * Formats a value as PhLynx shows every simulated value: to 5 significant figures, without trailing zeros.
  *
  * @param {number|null|undefined} value

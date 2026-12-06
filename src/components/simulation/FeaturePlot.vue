@@ -36,7 +36,7 @@ import {
   formatTicks,
   formatValue,
   labelChart,
-  measureLabel,
+  padRight,
   placeReadout,
   showsUnit,
   sizeValueAxis,
@@ -233,7 +233,7 @@ function buildOptions(width) {
     cursor: { y: false, points: { size: 9 } },
     hooks: { setCursor: [updateReadout], draw: [drawWhiskers] },
     legend: { show: false },
-    padding: [8, ({ axes }) => Math.max(12, Math.ceil(measureLabel(axes[0]?._values?.at(-1) ?? '') / 2) + 2), 0, 0],
+    padding: [8, padRight, 0, 0],
     axes: [
       { ...xAxis, label: xTitle.value, labelSize: 18, size: 30 },
       { ...axis, values: formatTicks, size: sizeValueAxis, ...(props.yLabel && { label: props.yLabel, labelSize: 18 }) },
