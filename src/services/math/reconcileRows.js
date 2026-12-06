@@ -8,8 +8,10 @@
  * - `boundary_condition`: another module supplies it through a port.
  * - `constant` / `global_constant`: the parameter pane supplies it. The default for a new row.
  * A port doesn't settle which of these a row is, since the connected module may compute it or take
- * it as its own boundary condition, so a stored type is always kept. Ports only re-type a stale
- * `variable` the math doesn't compute: in a port it becomes a boundary condition, else a constant.
+ * it as its own boundary condition, so a stored type is always kept. A row the module config lists
+ * keeps its configured type, as CA does, unless its math computes it (then `variable`: the maths wins).
+ * Ports only re-type a stale `variable` of a row the config doesn't list (user-authored math): in a
+ * port it becomes a boundary condition, else a constant.
  */
 import { ACCESS, NO_ACCESS } from '../../utils/constants'
 import {
@@ -60,17 +62,34 @@ function getRoles(analysis, rows, defaults = new Map()) {
 }
 
 /**
+ * Lists what a math computes itself: its states, assigned variables, VoI and what a DAE solves implicitly.
+ *
+ * @param {import('./analyzeMath').MathAnalysis} analysis
+ * @param {Array} rows - The instance's rows, giving units and the values and types set.
+ * @returns {Set<string>}
+ */
+export function findComputedNames(analysis, rows) {
+  const { states, assigned, voi, implicit } = getRoles({ declared: [], stateVariables: [], assigned: [], ...analysis }, rows)
+  return new Set([...states, ...assigned, ...voi, ...implicit])
+}
+
+/**
  * Resolves a row's type from what the math computes, what the ports carry and the stored type.
  *
  * @param {string} name
  * @param {{states: Set, assigned: Set, voi: Set, implicit: Set}} roles
  * @param {Object|undefined} previousRow
  * @param {Set<string>|null} portVariables - Names the instance's ports carry; null keeps a stored `variable`.
+ * @param {string} [configType] - The type the module config gives it, if it lists it.
  * @returns {string} The row type.
  */
-function resolveRowType(name, roles, previousRow, portVariables) {
+function resolveRowType(name, roles, previousRow, portVariables, configType) {
   if (inferType(name, roles) === 'variable') return 'variable'
   const storedType = previousRow?.type
+  if (configType) {
+    // A `variable` the maths stopped computing goes back to its configured type; any other stored type was chosen.
+    return !storedType || (storedType === 'variable' && configType !== 'variable') ? configType : storedType
+  }
   if (!storedType) return 'constant'
   if (storedType !== 'variable' || !portVariables) return storedType
   return portVariables.has(name) ? 'boundary_condition' : 'constant'
@@ -88,19 +107,47 @@ export function getPortVariables(ports = []) {
 }
 
 /**
+ * The types a module config gives its variables, by name. A module PhLynx made from a CellML model's connections
+ * (`typesInferred`) has placeholder types, so it gives none.
+ *
+ * @param {{variables?: Array<{name: string, type?: string}>, typesInferred?: boolean}|null|undefined} module - A
+ *   library module.
+ * @returns {Map<string, string>}
+ */
+export function configuredTypes(module) {
+  if (module?.typesInferred) return new Map()
+  return new Map((module?.variables ?? []).filter((variable) => variable.type).map((variable) => [variable.name, variable.type]))
+}
+
+/**
+ * Lists the rows the math computes though their module config gives them a value type (constant, boundary
+ * condition or global constant): they are `variable` here, and an export gives the instance a config of its own.
+ *
+ * @param {Array} rows
+ * @param {Map<string, string>} configTypes - From configuredTypes.
+ * @returns {Array<{name: string, configType: string}>}
+ */
+export function findConfigTypeClashes(rows, configTypes) {
+  return (rows ?? [])
+    .filter((row) => row.type === 'variable' && configTypes.has(row.name) && configTypes.get(row.name) !== 'variable')
+    .map((row) => ({ name: row.name, configType: configTypes.get(row.name) }))
+}
+
+/**
  * Re-types rows after the ports change, without rebuilding them. States keep their type.
  *
  * @param {Array} rows - Mutated in place.
  * @param {import('./analyzeMath').MathAnalysis|null} analysis
  * @param {Set<string>} portVariables - Names the instance's ports carry.
+ * @param {Map<string, string>} [configTypes] - From configuredTypes: rows the config lists keep its types.
  * @returns {Array} The same `rows`.
  */
-export function applyPortTypes(rows, analysis, portVariables) {
+export function applyPortTypes(rows, analysis, portVariables, configTypes = new Map()) {
   if (!analysis) return rows
   const roles = getRoles(analysis, rows)
   for (const row of rows) {
     if (row.stateRole === 'state') continue
-    const type = resolveRowType(row.name, roles, row, portVariables)
+    const type = resolveRowType(row.name, roles, row, portVariables, configTypes.get(row.name))
     if (type !== row.type) row.type = type
   }
   return rows
@@ -153,6 +200,7 @@ function findInitialiserPairings(analysis, previousRows, stateNames) {
  * @property {{states: Set, assigned: Set, voi: Set, implicit: Set}} roles
  * @property {Set<string>|null} portVariables - Names the instance's ports carry; null if unknown.
  * @property {Map<string, string>} defaults - Values taken out of the math, for rows with none yet.
+ * @property {Map<string, string>} configTypes - The module config's types (see configuredTypes).
  */
 
 /**
@@ -164,14 +212,14 @@ function findInitialiserPairings(analysis, previousRows, stateNames) {
  * @param {RowContext} context
  * @returns {Object} A new row.
  */
-function buildSimpleModeRow(name, declaration, previousRow, { roles, portVariables, defaults }) {
+function buildSimpleModeRow(name, declaration, previousRow, { roles, portVariables, defaults, configTypes }) {
   const seededValue = declaration && isNumericLiteral(declaration.initialValue) ? declaration.initialValue.trim() : ''
   return {
     name,
     units: previousRow?.units || declaration?.units || '',
     access: previousRow?.access ?? (declaration ? accessFromInterface(declaration.interface) : ACCESS),
     value: previousRow?.value ?? defaults.get(name) ?? seededValue,
-    type: resolveRowType(name, roles, previousRow, portVariables),
+    type: resolveRowType(name, roles, previousRow, portVariables, configTypes.get(name)),
     data_reference: previousRow?.data_reference ?? null,
   }
 }
@@ -185,7 +233,7 @@ function buildSimpleModeRow(name, declaration, previousRow, { roles, portVariabl
  * @param {RowContext} context
  * @returns {Object} A new row, with `textInit` when the text sets an initial value.
  */
-function buildAdvancedModeRow(name, declaration, previousRow, { roles, portVariables, defaults }) {
+function buildAdvancedModeRow(name, declaration, previousRow, { roles, portVariables, defaults, configTypes }) {
   const hasInitialValue = !!declaration.initialValue
   const defaultAccess = roles.voi.has(name) ? accessFromInterface(declaration.interface) : ACCESS
   return {
@@ -194,7 +242,7 @@ function buildAdvancedModeRow(name, declaration, previousRow, { roles, portVaria
     access: previousRow?.access ?? defaultAccess,
     value: previousRow?.value ?? defaults.get(name) ?? (declaration.initialValue || ''),
     // A missing initial value doesn't make it a variable: the value is set outside the math.
-    type: resolveRowType(name, roles, previousRow, portVariables),
+    type: resolveRowType(name, roles, previousRow, portVariables, configTypes.get(name)),
     data_reference: previousRow?.data_reference ?? null,
     ...(hasInitialValue ? { textInit: declaration.initialValue } : {}),
   }
@@ -261,16 +309,26 @@ function resolveStateInitialisers(rows, stateNames) {
  * @param {Map<string, string>} [options.defaults] - Values for rows that have none yet: a new instance's
  *   math defaults (libraryStore.getMathDefaults), or values typed into the text. A value someone cleared
  *   stays blank.
+ * @param {Map<string, string>} [options.configTypes] - The module config's types (see configuredTypes).
  * @returns {Array} New row objects.
  */
-export function reconcileRows(analysis, previousRows = [], { mode = SIMPLE_MODE, portVariables = null, defaults = new Map() } = {}) {
+export function reconcileRows(
+  analysis,
+  previousRows = [],
+  { mode = SIMPLE_MODE, portVariables = null, defaults = new Map(), configTypes = new Map() } = {}
+) {
   if (!analysis) return previousRows
 
   const previousByName = new Map(previousRows.map((row) => [row.name, row]))
   const declaredByName = new Map(analysis.declared.map((variable) => [variable.name, variable]))
   const stateNames = new Set(analysis.stateVariables)
   const initialiserOf = findInitialiserPairings(analysis, previousRows, stateNames)
-  const context = { roles: getRoles(analysis, previousRows, defaults), portVariables: portVariables ? new Set(portVariables) : null, defaults }
+  const context = {
+    roles: getRoles(analysis, previousRows, defaults),
+    portVariables: portVariables ? new Set(portVariables) : null,
+    defaults,
+    configTypes,
+  }
 
   const rows = []
   const listedNames = new Set()

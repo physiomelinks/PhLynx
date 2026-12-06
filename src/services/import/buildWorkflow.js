@@ -2,13 +2,13 @@ import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handle
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
 import { resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
-import { getPortVariables, reconcileRows } from '../math/reconcileRows'
+import { configuredTypes, getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isBlank } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
 
 /**
- * Builds an instance's variables from its math analysis, keeping the module's configured values
+ * Builds an instance's variables from its math analysis, keeping the module's configured values and types
  * and filling the rest from the values taken out of its math.
  *
  * @param {Object} moduleData
@@ -25,6 +25,7 @@ function resolveInstanceVariables(moduleData, mathAnalysis, mathDefaults) {
     return reconcileRows(mathAnalysis, templateRows, {
       portVariables: getPortVariables(moduleData.ports),
       defaults: mathDefaults,
+      configTypes: configuredTypes(moduleData),
     })
   }
   return templateRows.map((variable) => ({

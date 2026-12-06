@@ -337,6 +337,8 @@ export function parseCellMLConnections(cellmlContent, componentFile) {
       name: compName,
       variables,
       ports,
+      // No author chose these types, so instances type their rows from the math and ports (see configuredTypes).
+      typesInferred: true,
     })
   }
 

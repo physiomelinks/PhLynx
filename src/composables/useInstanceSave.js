@@ -18,6 +18,7 @@ import { renameSidecar } from '../services/annotations/sidecarEdit'
 import { analyzeMathXml } from '../services/math/analyzeMath'
 import { carryRenames } from '../services/math/carryRenames'
 import {
+  configuredTypes,
   fillBlankValues,
   getPortVariables,
   keepDefaults,
@@ -136,6 +137,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     const rows = reconcileRows(analysis, node.data.variables ?? [], {
       portVariables: getPortVariables(node.data.ports),
       defaults,
+      configTypes: configuredTypes(libraryStore.availableModules.get(node.data.moduleRef)),
     })
     node.data.variables = isLocked ? fillBlankValues(rows, defaults) : rows
   }
