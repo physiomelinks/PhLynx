@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { BUILT_IN_EDGE_APPEARANCE } from '../../../src/utils/constants.js'
+import { isMultiport } from '../../../src/utils/multiport.js'
 import {
   carryDrivesState,
   checkAndClaimCouplings,
@@ -8,6 +9,7 @@ import {
   edgeEndIds,
   edgeOrdinals,
   incidentEdgeIds,
+  isSingleConnection,
   previewCouplings,
   pruneAppearance,
   resolveEdgeAppearance,
@@ -338,5 +340,23 @@ describe('incidentEdgeIds and edgeEndIds', () => {
 
   it('finds the nodes at the ends of the edges, each once', () => {
     expect(edgeEndIds(edges, ['e1', 'e2'])).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('isSingleConnection', () => {
+  const port = (multiportType) => ({ multiportType, variables: ['v'] })
+
+  it('reads None in any case, a missing or false value, and an unknown word as one connection', () => {
+    for (const value of ['None', 'none', 'NONE', 'False', 'foo', undefined, null, false]) expect(isSingleConnection(port(value))).toBe(true)
+  })
+
+  it('reads True, Sum, Multiply, true and any list as several', () => {
+    for (const value of ['True', 'sum', 'Multiply', true, ['True'], ['None', 'None']]) expect(isSingleConnection(port(value))).toBe(false)
+  })
+
+  it('always answers the opposite of isMultiport', () => {
+    for (const value of ['None', 'none', 'False', 'foo', undefined, 'True', 'Sum', ['sum', 'True']]) {
+      expect(isSingleConnection(port(value))).toBe(!isMultiport(port(value)))
+    }
   })
 })

@@ -43,6 +43,7 @@ import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, 
 import { canKeepCoupling } from './ports'
 import { nextSequentialId } from './identifiers'
 import { isSame } from './misc'
+import { isMultiport } from './multiport'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
 const ANNOTATION_MEANING = ['property', 'species', 'location', 'role']
@@ -96,20 +97,12 @@ export function edgeEndIds(edges, edgeIds) {
 }
 
 /**
- * Returns true when a portLabel entry is single-connection (non-multiport).
- *
- * config.js reads a config's multi_port into multiportType ('None' when absent), so:
- *   'None'               → single-connection (Python None serialised as string)
- *   null / undefined / false → single-connection (absent or falsy)
- *   any other truthy value   → multiport (unrestricted)
- *
- * isMultiport (utils/multiport.js) answers the same question by parsing the value, so the two disagree on a string
- * other than exactly 'None' that parseMultiport doesn't read as a multiport: 'none' in another case, or an unknown
- * word, is single-connection there and multiport here. They agree on every value a config's normalisation writes.
+ * Returns true when a port takes one connection: whatever isMultiport (utils/multiport.js) doesn't read as a
+ * multiport, so the two always agree. 'None', a missing or false value, and 'none' or an unknown word in any case are
+ * single-connection; 'True', 'Sum', 'Multiply' and any list are not.
  */
 export function isSingleConnection(port) {
-  const mp = port.multiportType
-  return !mp || mp === 'None'
+  return !isMultiport(port)
 }
 
 /**
