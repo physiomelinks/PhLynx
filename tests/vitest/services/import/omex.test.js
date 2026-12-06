@@ -67,7 +67,8 @@ describe('Import OMEX', () => {
         cellml: '3compartment_flat.cellml',
         simulationJson: null,
         sedml: null,
-        moduleConfig: null,
+        moduleConfigs: [],
+        study: null,
         flowSnapshot: null,
       },
       otherCellmls: [],
@@ -203,6 +204,12 @@ describe('classifyJsonEntry', () => {
     expect(classifyJsonEntry([null])).toBe(null)
     expect(classifyJsonEntry('text')).toBe(null)
     expect(classifyJsonEntry(null)).toBe(null)
+  })
+
+  it('tells a CUFLynx study manifest by its study name and model', () => {
+    expect(classifyJsonEntry({ study_name: 'demo', model: 'demo.cellml' })).toBe('study')
+    expect(classifyJsonEntry({ study_name: 'demo' })).toBe(null)
+    expect(classifyJsonEntry({ study_name: 'demo', model: 3 })).toBe(null)
   })
 
   it('recognises the snapshot in an archive exported at the current version', async () => {

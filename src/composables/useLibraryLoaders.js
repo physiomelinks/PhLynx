@@ -12,7 +12,12 @@ import { NUM_GHOST_HANDLES_LEFT_RIGHT, NUM_GHOST_HANDLES_TOP_BOT } from '../util
 import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
 import { notify } from '../utils/notify'
 import { buildParametersReport } from '../utils/parameters/apply'
-import { applyParameterValues, applyParametersToNodes, skippedParametersMessage } from '../utils/parameters/applyValues'
+import {
+  applyParameterValues,
+  applyParametersToNodes,
+  globalParameters,
+  skippedParametersMessage,
+} from '../utils/parameters/applyValues'
 import { stripExtension } from '../utils/save'
 import { plural } from '../utils/text'
 
@@ -160,12 +165,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         if (variablesById.has(node.id)) node.data.variables = variablesById.get(node.id)
       }
 
-      const globalConstants = Array.from(content)
-        .filter((entry) => variableCatalogue.has(entry.variable_name.trimEnd()))
-        .map((entry) => ({
-          ...entry,
-          name: entry.variable_name.trimEnd(),
-        }))
+      const globalConstants = globalParameters(Array.from(content), variableCatalogue)
 
       globalConstants.forEach((p) => {
         libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)

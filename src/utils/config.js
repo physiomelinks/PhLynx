@@ -1,7 +1,7 @@
 import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
 import { extractVariablesFromMath } from './cellml/components'
-import { parseMultiport } from './multiport'
+import { multiplyFactor, parseMultiport, variableTypes } from './multiport'
 import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 
 /**
@@ -123,12 +123,10 @@ export function restorePorts(ports) {
       variables: toRaw(p.variables) || [],
     }
 
-    const multiPortValue = unparseMultiport(p.multiportType)
-    
-    if (multiPortValue !== undefined) {
-      portEntry.multi_port = multiPortValue
-      if (p.multiplyFactor != null && hasMultiply(multiPortValue)) portEntry.multiply_factor = toRaw(p.multiplyFactor)
-    }
+    const multiPortValue = unparseMultiport(p.multiportType, p.variables)
+    if (multiPortValue !== undefined) portEntry.multi_port = multiPortValue
+    const factor = exportedMultiplyFactor(p)
+    if (factor !== undefined) portEntry.multiply_factor = factor
     if (p.onlyOnePort) portEntry.only_one_port = true
 
     config[p.portType].push(portEntry)
@@ -159,9 +157,30 @@ export function restoreVariables(variables = []) {
 
 const isTrue = (value) => value === true || value === 'True'
 
-const hasMultiply = (value) => [value].flat().some((entry) => typeof entry === 'string' && entry.toLowerCase() === 'multiply')
+/**
+ * A port's `multiply_factor` as circulatory_autogen reads it: one number when the port has one factor for its
+ * Multiply variables, else a list aligned with the variables, null for the others. Undefined for a port with no
+ * Multiply variable, as CA refuses a factor there.
+ */
+function exportedMultiplyFactor(port) {
+  let types
+  try {
+    types = variableTypes(port)
+  } catch {
+    return undefined
+  }
+  const factors = types.map((type, i) => (type === 'Multiply' ? multiplyFactor(port, i) : null))
+  const used = factors.filter((_, i) => types[i] === 'Multiply')
+  if (!used.length) return undefined
+  return !Array.isArray(port.multiplyFactor) && new Set(used).size === 1 ? used[0] : factors
+}
 
-function unparseMultiport(value) {
+/**
+ * A port's `multi_port`. A whole-port Sum or Multiply over several variables is written as a list, one entry
+ * per variable, as CA takes the whole-port form for one variable only.
+ */
+function unparseMultiport(value, variables = []) {
   if (value === "None") return undefined
+  if ((value === 'Sum' || value === 'Multiply') && variables.length > 1) return variables.map(() => value.toLowerCase())
   return value
 }

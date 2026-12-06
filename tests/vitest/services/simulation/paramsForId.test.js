@@ -47,6 +47,8 @@ describe('params_for_id', () => {
   it('recognises a params_for_id filename', () => {
     expect(looksLikeParamsForIdLocation('3compartment_params_for_id.csv')).toBe(true)
     expect(looksLikeParamsForIdLocation('3compartment_obs_data.json')).toBe(false)
+    // A CUFLynx study's calibration step file, for the step's model.
+    expect(looksLikeParamsForIdLocation('workflow/inputs/kir/krapivinsky1998_params_for_id.json')).toBe(false)
   })
 
   it('finds the params_for_id extra among an archive’s extras', () => {

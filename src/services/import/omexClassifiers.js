@@ -52,16 +52,20 @@ const isPhlynxFlowSnapshot = (parsed) =>
   parsed.id === 'phlynx-flow-snapshot' &&
   isAtLeastVersion(parsed.version, '1.0.0')
 
+/** A CUFLynx study manifest (`<study>_cuflynx_study.json`): an object naming the study and its model. */
+const isCuflynxStudy = (parsed) => typeof parsed.study_name === 'string' && typeof parsed.model === 'string'
+
 /**
  * Tells what a JSON entry of an OMEX archive is, from its parsed value.
  *
  * @param {*} parsed - The entry's JSON, parsed.
- * @returns {'flowSnapshot'|'simulationJson'|'moduleConfig'|null} Null for any other JSON.
+ * @returns {'flowSnapshot'|'simulationJson'|'moduleConfig'|'study'|null} Null for any other JSON.
  */
 export function classifyJsonEntry(parsed) {
   if (!parsed || typeof parsed !== 'object') return null
   if (isPhlynxFlowSnapshot(parsed)) return 'flowSnapshot'
   if (isSimulationJson(parsed)) return 'simulationJson'
   if (isModuleConfig(parsed)) return 'moduleConfig'
+  if (isCuflynxStudy(parsed)) return 'study'
   return null
 }

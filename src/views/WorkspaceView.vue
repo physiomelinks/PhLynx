@@ -1124,8 +1124,8 @@ const {
 
 const { processImportedOmexArchive } = useOmexImport({
   libraryReady: builtInLibraryReady,
-  stores: { libraryStore, simulationSettingsStore, omexStore },
-  loaders: { loadCellMLData, loadFlowSnapshot, loadFromCellML },
+  stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
+  loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
   diagram: {
     nodes,
     updateNodeData,

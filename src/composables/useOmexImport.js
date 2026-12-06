@@ -9,6 +9,7 @@ import { nextTick } from 'vue'
 import { drivenSummary } from '../services/annotations/edgeCouplings'
 import { readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
+import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
 import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { extractSimDataFromSedml } from '../services/import/sedml'
@@ -26,17 +27,18 @@ import { notify } from '../utils/notify'
  *
  * @param {Object} options
  * @param {Promise<void>} options.libraryReady - Settles once the built-in library has loaded.
- * @param {Object} options.stores - `libraryStore`, `simulationSettingsStore` and `omexStore`.
- * @param {Object} options.loaders - `loadCellMLData` and `loadFlowSnapshot` (from useLibraryLoaders), and
- *   `loadFromCellML`.
+ * @param {Object} options.stores - `libraryStore`, `simulationSettingsStore`, `omexStore` and
+ *   `defaultParametersStore`.
+ * @param {Object} options.loaders - `loadCellMLData`, `loadParametersData` and `loadFlowSnapshot` (from
+ *   useLibraryLoaders), `loadFromCellML`, and `loadFromInstanceArray`.
  * @param {Object} options.diagram - The workspace diagram: `nodes` (a ref), `updateNodeData`, `fitView`,
  *   `fitViewParams` (a ref), `rebuildNodeEdgeIndex`, `recomputeMissingCouplings` and `snapshotFlowState`.
  * @param {Object} options.driving - From useAnnotationDrivenEdges: `prepareDriving` and `driveEdgesNow`.
  * @returns {{processImportedOmexArchive: Function}}
  */
 export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loaders, diagram, driving }) {
-  const { libraryStore, simulationSettingsStore, omexStore } = stores
-  const { loadCellMLData, loadFlowSnapshot, loadFromCellML } = loaders
+  const { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore } = stores
+  const { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray } = loaders
   const {
     nodes,
     updateNodeData,
@@ -104,8 +106,30 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
           libraryStore.assignGlobalConstant(name, value, units, data_reference)
         }
       }
+    } else if (result.files?.study) {
+      // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
+      // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
+      const study = await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
+      await registerStudyLibrary(study, {
+        loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
+        libraryStore,
+        defaultParameters: defaultParametersStore,
+      })
+      await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
+      if (study.parameters) {
+        // The study's globals win over those the parameterisations seeded, without asking.
+        for (const [name, { value, units, data_reference }] of study.parameters.globals) {
+          libraryStore.assignGlobalConstant(name, value, units, data_reference, true)
+        }
+        const applied = await loadParametersData({ ...study.parameters, globals: new Map() }, study.parametersName, {
+          notify: false,
+          record: false,
+        })
+        study.warnings.push(...(applied.warnings ?? []))
+      }
+      if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
     } else {
-      // Without a flow snapshot, the workspace is built from the CellML file alone. An archive's module configuration
+      // Without a flow snapshot or a study, the workspace is built from the CellML file alone. An archive's module configuration
       // could place the modules better, but it is not used yet.
       const refusal = cellmlFileNameProblem(result.files.cellml)
       if (refusal) throw new Error(refusal)

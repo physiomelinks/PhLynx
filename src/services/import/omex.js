@@ -1,6 +1,7 @@
 import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { classifyJsonEntry } from './omexClassifiers'
+import { folderOf, studyModelLocation } from './omexStudy'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
@@ -186,7 +187,8 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
     sedml: null,
     simulationJson: null,
     flowSnapshot: null,
-    moduleConfig: null,
+    moduleConfigs: [],
+    study: null,
     annotations: { sidecars: [] },
   }
   // Each entry's manifest format, so a file kept as an extra keeps it.
@@ -227,10 +229,12 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
 
     if (jsonMimeTypeRegex.test(format) || format === 'http://purl.org/NET/mediatypes/application/json') {
       const kind = classifyJsonEntry(await readJsonEntry(fileObject))
-      if (kind === 'moduleConfig' && foundFiles.moduleConfig) {
-        throw new Error('Invalid OMEX file: multiple module configuration files found in the archive')
+      if (kind === 'moduleConfig') {
+        foundFiles.moduleConfigs.push(location)
+        continue
       }
-      if (kind) {
+      // Only the first study manifest is read; any other is kept as an extra.
+      if (kind && !(kind === 'study' && foundFiles.study)) {
         foundFiles[kind] = location
         continue
       }
@@ -253,10 +257,16 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
 
   const sedmlFile = foundFiles.sedml && archive.file(foundFiles.sedml)
   const modelSources = sedmlFile ? readSedmlModelSources(await sedmlFile.async('string'), foundFiles.sedml) : []
+  // A CUFLynx study names its model in its manifest.
+  if (foundFiles.study) {
+    modelSources.push(studyModelLocation(JSON.parse(await archive.file(foundFiles.study).async('string')), foundFiles.study))
+  }
   const cellmlLocation = validateCellmlEntries(foundFiles.cellmls, modelSources)
   // An older export's flattened copy and the modules the model imports components from carry the model's math, not
   // units files.
   const moduleLocations = readComponentImports(await archive.file(cellmlLocation).async('string'), cellmlLocation)
+
+  const moduleFolders = new Set(foundFiles.moduleConfigs.map(folderOf))
 
   updateProgress('Importing OMEX file... (100/100)')
 
@@ -266,12 +276,15 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
       simulationJson: foundFiles.simulationJson,
       sedml: foundFiles.sedml,
       flowSnapshot: foundFiles.flowSnapshot,
-      moduleConfig: foundFiles.moduleConfig,
+      moduleConfigs: foundFiles.moduleConfigs,
+      study: foundFiles.study,
     },
-    // Not files, so the archive's other files aren't kept as extras: their units go to the library.
+    // Not files, so the archive's other files aren't kept as extras: their units go to the library. A study's module
+    // library CellML goes there with its configs instead.
     otherCellmls: foundFiles.cellmls
       .map(({ location }) => location)
-      .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location)),
+      .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location))
+      .filter((location) => !(foundFiles.study && moduleFolders.has(folderOf(location)))),
     extras: foundFiles.extras,
     annotations: foundFiles.annotations,
     formats,
@@ -289,7 +302,7 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
 export async function readArchiveEntries(archive, result) {
   const formats = new Map((result.extras || []).map((entry) => [entry.location, entry.format]))
   for (const [location, format] of Object.entries(result.formats || {})) if (!formats.has(location)) formats.set(location, format)
-  const locations = new Set([...Object.values(result.files || {}).filter(Boolean), ...(result.extras || []).map((entry) => entry.location)])
+  const locations = new Set([...Object.values(result.files || {}).flat().filter(Boolean), ...(result.extras || []).map((entry) => entry.location)])
 
   const entries = []
   for (const location of locations) {
