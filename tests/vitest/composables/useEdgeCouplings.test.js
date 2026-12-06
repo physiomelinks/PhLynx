@@ -191,14 +191,19 @@ describe('useEdgeCouplings with annotated ports', () => {
   })
 
   describe('beside manual ports, which annotated ports hide on the canvas', () => {
-    it('lists the manual ports too, and connects them by label', () => {
+    it('lists the manual ports too, couples them only when chosen, and keeps the choice', () => {
       const state = openToy({
         sourcePorts: [port('flow', ['q']), toy.port('porter_in', 'c_A_i')],
         targetPorts: [port('flow', ['q_in']), toy.port('cell', 'c_A')],
       })
-      expect(coupled(state)).toEqual([['q', 'q_in']])
+      expect(coupled(state)).toEqual([])
       expect(state.visibleSrcPorts.value.map((p) => p.variables[0])).toEqual(['q', 'c_A_i'])
       expect(state.visibleTgtPorts.value.map((p) => p.variables[0])).toEqual(['q_in', 'c_A'])
+
+      const [flowSrc, flowTgt] = [uidOf(state.localSrcPorts, 'q'), uidOf(state.localTgtPorts, 'q_in')]
+      state.localCouplings.value = state.connectPorts(flowSrc, flowTgt, [])
+      state.deriveCouplings()
+      expect(coupled(state)).toEqual([['q', 'q_in']])
     })
 
     it('keeps and lists a stored coupling through a hidden manual port', () => {

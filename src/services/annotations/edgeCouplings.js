@@ -1,6 +1,7 @@
 /**
  * Edges between placed nodes with annotated ports also couple through them: the matcher's couplings are added to
- * the edge's label couplings, except where a label coupling already joins the same variables. Manual couplings an
+ * the couplings the edge already has (by label, chosen by hand or read from a module array), except where one of
+ * those already joins the same variables. Manual couplings an
  * older workspace kept aside in data.manualCouplings come back. Pure: the caller writes the results.
  */
 

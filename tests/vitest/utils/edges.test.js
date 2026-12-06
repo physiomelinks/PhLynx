@@ -164,27 +164,15 @@ describe('annotated ports', () => {
     expect(resolvePortCouplings([sodium, glucose], [owner])).toEqual([])
   })
 
-  it('keep their couplings through a preview while both ports remain, beside the label couplings', () => {
+  it('keep their couplings through a preview while both ports remain, and hide the manual ports from matching', () => {
     const label = [port('p', 'exit_ports', ['x']), port('p', 'entrance_ports', ['y'])]
     const nodes = [node('s', [sodium, glucose, label[0]]), node('c', [owner, label[1]])]
     const edges = [edge('e', 's', 'c', [{ sourcePort: { ...sodium }, targetPort: { ...owner } }])]
 
     expect(previewCouplings('s', nodes[0].data.ports, nodes, edges).get('e')).toEqual([
-      { sourcePort: label[0], targetPort: label[1] },
       { sourcePort: sodium, targetPort: owner },
     ])
-    expect(previewCouplings('s', [glucose, label[0]], nodes, edges).get('e')).toEqual([
-      { sourcePort: label[0], targetPort: label[1] },
-    ])
-  })
-
-  it('drop an annotated coupling a label coupling already makes, joining the same variables', () => {
-    const label = [port('Na', 'general_ports', ['v_Na_i']), port('Na', 'general_ports', ['v_Na'])]
-    const nodes = [node('s', [sodium, label[0]]), node('c', [owner, label[1]])]
-    const edges = [edge('e', 's', 'c', [{ sourcePort: { ...sodium }, targetPort: { ...owner } }])]
-    expect(previewCouplings('s', nodes[0].data.ports, nodes, edges).get('e')).toEqual([
-      { sourcePort: label[0], targetPort: label[1] },
-    ])
+    expect(previewCouplings('s', [glucose, label[0]], nodes, edges).get('e')).toEqual([])
   })
 
   it('keep a stored coupling through a hidden manual port, so it still generates', () => {
@@ -203,12 +191,24 @@ describe('annotated ports', () => {
     expect(previewCouplings('s', [sodium], nodes, edges).get('e')).toEqual([{ sourcePort: sodium, targetPort: owner }])
   })
 
-  it('leave label ports matching by label beside them', () => {
+  it('drop an annotated coupling joining the variables a chosen manual coupling already joins', () => {
+    const label = [port('p', 'exit_ports', ['v_Na_i']), port('p', 'entrance_ports', ['v_Na'])]
+    const nodes = [node('s', [sodium, label[0]]), node('c', [owner, label[1]])]
+    const stored = [
+      { sourcePort: { ...label[0] }, targetPort: { ...label[1] } },
+      { sourcePort: { ...sodium }, targetPort: { ...owner } },
+    ]
+    const edges = [edge('e', 's', 'c', stored)]
+    expect(previewCouplings('s', nodes[0].data.ports, nodes, edges).get('e')).toEqual([
+      { sourcePort: label[0], targetPort: label[1] },
+    ])
+  })
+
+  it('match labels only where neither node has annotated ports', () => {
     const label = [port('p', 'exit_ports', ['x']), port('p', 'entrance_ports', ['y'])]
-    const coupled = [{ sourcePort: label[0], targetPort: label[1] }]
-    expect(resolvePortCouplings([label[0]], [label[1]])).toEqual(coupled)
-    expect(resolvePortCouplings([sodium, label[0]], [label[1]])).toEqual(coupled)
-    expect(resolvePortCouplings([label[0]], [owner, label[1]])).toEqual(coupled)
+    expect(resolvePortCouplings([label[0]], [label[1]])).toEqual([{ sourcePort: label[0], targetPort: label[1] }])
+    expect(resolvePortCouplings([sodium, label[0]], [label[1]])).toEqual([])
+    expect(resolvePortCouplings([label[0]], [owner, label[1]])).toEqual([])
   })
 
   it('keep a coupling after the port’s variable changes', () => {

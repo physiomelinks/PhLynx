@@ -47,7 +47,10 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   const srcByUid = (uid) => portLookup.value.get(uid)?.port
   const tgtByUid = (uid) => portLookup.value.get(uid)?.port
 
-  /** Whether a port is a manual one its side's annotated ports hide on the canvas; it still couples by label. */
+  /**
+   * Whether a port is a manual one its side's annotated ports hide on the canvas. It couples only where it is chosen
+   * here or a module array names it, never by label alone.
+   */
   const isHidden = (port) => {
     const side = portLookup.value.get(port?._uid)?.side
     return !!side && isHiddenPort(port, side === 'source' ? localSrcPorts.value : localTgtPorts.value)
@@ -69,7 +72,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   const connectedSrcUids = computed(() => new Set(localCouplings.value.map(c => c.srcUid)))
   const connectedTgtUids = computed(() => new Set(localCouplings.value.map(c => c.tgtUid)))
 
-  /** The ports a side lists: all of them, as label ports couple beside annotated ones. */
+  /** The ports a side lists: all of them, so a hidden manual port can be chosen beside the annotated ones. */
   const visibleSrcPorts = computed(() => localSrcPorts.value)
   const visibleTgtPorts = computed(() => localTgtPorts.value)
 
@@ -142,8 +145,10 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   /**
    * Sets the edge's couplings to those its ports give (see resolvePortCouplings), the same as save and export
    * apply: the single-connection slots its couplings here name are kept, and those other edges hold are passed by.
-   * Couplings with an annotated port are kept while they still fit (see canKeep), as labels can't recreate them,
-   * unless a label coupling joins the same variables (see withoutLabelDuplicates). Call it after any change to the ports or the couplings.
+   * Couplings with an annotated port, or through a hidden manual port (chosen by hand or from a module array), are
+   * kept while they still fit (see canKeep), as labels can't recreate them; an annotated one only where no label
+   * coupling joins the same variables (see withoutLabelDuplicates). Call it after any change to the ports or the
+   * couplings.
    */
   function deriveCouplings() {
     const { sourceIndex = 0, targetIndex = 0 } = props.ordinals ?? {}
@@ -157,11 +162,11 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
       stored,
       held,
     })
-    const kept = stored.filter(
-      ({ sourcePort, targetPort }) =>
-        (isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)) && canKeep(sourcePort, targetPort)
-    )
-    localCouplings.value = [...resolved, ...withoutLabelDuplicates(kept, resolved)].map(({ sourcePort, targetPort }) => ({
+    const kept = stored.filter(({ sourcePort, targetPort }) => canKeep(sourcePort, targetPort))
+    const annotated = kept.filter(({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort))
+    const hidden = kept.filter(({ sourcePort, targetPort }) => isHidden(sourcePort) || isHidden(targetPort))
+    const label = [...resolved, ...hidden.filter((coupling) => !annotated.includes(coupling))]
+    localCouplings.value = [...label, ...withoutLabelDuplicates(annotated, label)].map(({ sourcePort, targetPort }) => ({
       srcUid: sourcePort._uid,
       tgtUid: targetPort._uid,
     }))

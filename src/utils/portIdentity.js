@@ -14,8 +14,9 @@
 export const isAnnotatedPort = (port) => typeof port?.annotation?.subject === 'string' && !!port.annotation.subject
 
 /**
- * The ports a node shows: its annotated ports when it has any, else all of them. Its manual ports stay in its
- * data, hidden from view, and still couple by label (see withoutLabelDuplicates).
+ * The ports a node shows and couples by label: its annotated ports when it has any, which choose the couplings that
+ * apply, else all of them. Its manual ports stay in its data, hidden on the canvas: they couple only where an edge's
+ * couplings name them, chosen in the edge dialog or read from a module array.
  *
  * @param {Array<Object>} ports - A node's ports.
  * @returns {Array<Object>}
@@ -37,7 +38,7 @@ export const isHiddenPort = (port, ports) => !isAnnotatedPort(port) && (ports ??
 
 /**
  * Annotated couplings an edge adds to its label couplings: those that don't join the same variables as one of the
- * label couplings already does, so a module keeps its module-array couplings and CA export keeps them.
+ * label couplings already does, so a coupling chosen by hand or read from a module array isn't exported twice.
  *
  * @param {Array<Object>} annotated - Couplings through annotated ports.
  * @param {Array<Object>} couplings - The edge's other couplings; only the label ones count.

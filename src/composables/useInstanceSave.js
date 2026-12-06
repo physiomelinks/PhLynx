@@ -12,6 +12,7 @@ import {
 } from '../utils/parameters/instanceSet'
 import { planSharedSetUpdate } from '../utils/parameters/apply'
 import { countDroppedCouplings, findSidecarPortChanges, reconcileNodePorts } from '../services/annotations/reconcileNodes'
+import { placesOf } from '../services/annotations/couple'
 import { parseSidecar } from '../services/annotations/sidecar'
 import { renameSidecar } from '../services/annotations/sidecarEdit'
 import { analyzeMathXml } from '../services/math/analyzeMath'
@@ -204,7 +205,8 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     })
     const context = buildSaveContext(sidecarFor, nodes.value)
     // A placement edge the drop left empty, as a new module's are, couples once the module has ports to couple.
-    const filled = fillPlacementCouplings({ nodes: nodes.value, edges: edges.value, nodeIds })
+    const isAnnotated = (node) => !!libraryStore.getModuleAnnotations(node.data?.mathRef) && placesOf(node, context).length > 0
+    const filled = fillPlacementCouplings({ nodes: nodes.value, edges: edges.value, nodeIds, isAnnotated })
     edges.value.forEach((edge) => {
       if (filled.has(edge.id)) edge.data = { ...edge.data, couplings: filled.get(edge.id) }
     })

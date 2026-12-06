@@ -39,7 +39,7 @@
  */
 
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS } from './constants'
-import { findPort, isAnnotatedPort, portDisplayName, portIdentity, withoutLabelDuplicates } from './portIdentity'
+import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portIdentity, withoutLabelDuplicates } from './portIdentity'
 import { canKeepCoupling } from './ports'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
@@ -120,8 +120,9 @@ export function isSingleConnection(port) {
  * This is the one rule for every coupling: edge creation, import, the instance
  * editor's save, and the edge dialog, so the dialog shows what export applies.
  *
- * Annotated ports are skipped: they couple by annotation, never by label. A node's
- * manual ports couple by label whether or not it has annotated ports.
+ * Annotated ports are skipped: they couple by annotation, never by label. A node
+ * with annotated ports matches none of its manual ones, which they hide (see
+ * activePorts).
  *
  * @param {Array}  sourcePorts node.data.ports of the source node
  * @param {Array}  targetPorts  node.data.ports of the target node
@@ -142,7 +143,7 @@ export function resolvePortCouplings(
   const couplings = []
 
   // Group source ports by (portType, label) — preserving config order
-  const sourceGroups = groupByTypeAndLabel(sourcePorts, SOURCE_COMPATIBLE_TYPES)
+  const sourceGroups = groupByTypeAndLabel(activePorts(sourcePorts), SOURCE_COMPATIBLE_TYPES)
 
   for (const [groupKey, srcSlots] of sourceGroups) {
     const [srcPortType, label] = groupKey.split('\x00')
@@ -150,7 +151,7 @@ export function resolvePortCouplings(
     const validTargetTypes = TARGET_COMPATIBLE_TYPES[srcPortType]
 
     // Group matching target ports by (portType, label)
-    const targetGroups = groupByTypeAndLabel(targetPorts, validTargetTypes)
+    const targetGroups = groupByTypeAndLabel(activePorts(targetPorts), validTargetTypes)
 
     for (const [tgtGroupKey, tgtSlots] of targetGroups) {
       const [, tgtLabel] = tgtGroupKey.split('\x00')
@@ -309,8 +310,12 @@ export function previewCouplings(nodeId, ports, nodes, edges, { context, portCha
     const stored = edge.data?.couplings ?? []
     const resolved = resolvePortCouplings(sourcePorts, targetPorts, sourceIndex, targetIndex, { stored, held })
     const kept = stored.flatMap(({ sourcePort, targetPort, ...rest }) => {
-      // Label couplings are resolved again above.
-      if (!isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)) return []
+      if (!isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)) {
+        const source = findPort(sourcePorts, sourcePort)
+        const target = findPort(targetPorts, targetPort)
+        const isHidden = isHiddenPort(source, sourcePorts) || isHiddenPort(target, targetPorts)
+        return isHidden && source && target ? [{ ...rest, sourcePort: source, targetPort: target }] : []
+      }
       const source = findCurrentPort(edge.source, sourcePorts, sourcePort)
       const target = findCurrentPort(edge.target, targetPorts, targetPort)
       if (!source || !target) return []
@@ -320,7 +325,10 @@ export function previewCouplings(nodeId, ports, nodes, edges, { context, portCha
       if (context && isChanged && !canKeepCoupling(source, sourceNode, target, targetNode, context)) return []
       return [{ ...rest, sourcePort: source, targetPort: target }]
     })
-    couplings.set(edge.id, carryDrivesState(stored, [...resolved, ...withoutLabelDuplicates(kept, resolved)]))
+    const isLabel = ({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort)
+    const label = [...resolved, ...kept.filter(isLabel)]
+    const annotated = withoutLabelDuplicates(kept.filter((coupling) => !isLabel(coupling)), label)
+    couplings.set(edge.id, carryDrivesState(stored, [...label, ...annotated]))
   }
   return couplings
 }

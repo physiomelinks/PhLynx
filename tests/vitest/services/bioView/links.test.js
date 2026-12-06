@@ -395,17 +395,10 @@ describe('fillPlacementCouplings', () => {
     expect(fillPlacementCouplings({ nodes, edges, nodeIds: ['b'] }).size).toBe(0)
   })
 
-  it('couples the label ports of nodes that also have annotated ports', () => {
-    const annotated = (end) => ({
-      ...end,
-      ports: [...end.ports, { portType: 'general_ports', label: '', variables: ['c'], annotation: { subject: `${end.id}#c` } }],
-    })
-    const nodes = [node(annotated(io('a'))), node(annotated(io('b')))]
+  it('leaves edges between two annotated nodes to the annotation matcher', () => {
+    const nodes = [node(io('a')), node(io('b'))]
     const edges = [edge('a', 'b', { couplings: [], placement: 'across' })]
-    const filled = fillPlacementCouplings({ nodes, edges, nodeIds: ['b'] })
-    expect(summary([{ ...edges[0], kind: 'across', data: { couplings: filled.get('a--b') } }])).toEqual([
-      'a → b across: v>v_in',
-    ])
+    expect(fillPlacementCouplings({ nodes, edges, nodeIds: ['b'], isAnnotated: () => true }).size).toBe(0)
   })
 
   it('never couples a single-connection outlet twice across the edges it fills', () => {
