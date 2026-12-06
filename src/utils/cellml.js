@@ -550,7 +550,7 @@ function addCouplings(ctx, nodes, edges, boundaryValues) {
   for (const edge of edges) {
     // Edges only carry source/target node ids plus resolved coupling data
     // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
-    // edge.targetNode. Resolve components directly from the map built above.
+    // edge.targetNode. Resolve components directly from the map addInstances builds.
     const sourceComp = nodeComponentMap.get(edge.source)
     const targetComp = nodeComponentMap.get(edge.target)
 
