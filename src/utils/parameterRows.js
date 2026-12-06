@@ -2,10 +2,10 @@
 import { PARAMETER_TYPE_OPTIONS, VALUE_REQUIRED_TYPES } from './constants'
 import { cleanName } from './identifiers'
 import { resolveUnits, sameDimensions } from './units'
-import { isBlank } from './variables'
+import { isEmpty } from './variables'
 
 export function isValueMissing(row) {
-  return !row.textInit && VALUE_REQUIRED_TYPES.has(row.type) && isBlank(row.value)
+  return !row.textInit && VALUE_REQUIRED_TYPES.has(row.type) && isEmpty(row.value)
 }
 
 /**

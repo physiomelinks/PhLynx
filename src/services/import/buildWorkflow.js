@@ -3,7 +3,7 @@ import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../ut
 import { edgeIdBetween, resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { getPortVariables, reconcileRows } from '../math/reconcileRows'
-import { isBlank } from '../../utils/variables'
+import { isEmpty } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
 import { listWithMore, plural } from '../../utils/text'
@@ -20,7 +20,7 @@ import { listWithMore, plural } from '../../utils/text'
 function resolveInstanceVariables(moduleData, mathAnalysis, mathDefaults) {
   // A module's blank value means none was configured, so the math's default should fill it.
   const templateRows = (moduleData.variables ?? []).map((variable) =>
-    isBlank(variable.value) ? { ...variable, value: null } : variable
+    isEmpty(variable.value) ? { ...variable, value: null } : variable
   )
   if (mathAnalysis) {
     return reconcileRows(mathAnalysis, templateRows, {

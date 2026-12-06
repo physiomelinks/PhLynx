@@ -7,6 +7,7 @@ import {
   getLinkedUnitRows,
   inferType,
   initialiserNameOf,
+  isEmpty,
   isNumericLiteral,
   setLinkedUnits,
   syncInitialiserUnits,
@@ -171,6 +172,16 @@ describe('variableRowOf', () => {
     expect(variableRowOf(node, 'x')).toBeUndefined()
     expect(variableRowOf(undefined, 'v')).toBeUndefined()
     expect(variableRowOf({ data: {} }, 'v')).toBeUndefined()
+  })
+})
+
+describe('isEmpty', () => {
+  it('counts undefined, null, and a string of nothing or only spaces as no value', () => {
+    for (const value of [undefined, null, '', '   ', '\t\n']) expect(isEmpty(value)).toBe(true)
+  })
+
+  it('counts anything else as a value, zero and false included', () => {
+    for (const value of ['0', ' 1 ', 0, false, 'x']) expect(isEmpty(value)).toBe(false)
   })
 })
 

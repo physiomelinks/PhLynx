@@ -202,7 +202,7 @@ import Tag from 'primevue/tag'
 
 import SanitisedInput from './SanitisedInput.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { hasValueCell, initialiserNameOf, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
+import { hasValueCell, initialiserNameOf, isEmpty, setLinkedUnits, valuePlaceholder } from '../utils/variables'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
 import {
   describeConnection,
@@ -429,7 +429,7 @@ async function onInitialiserPick(stateRow, selectedValue) {
   if (selectedValue === previousName) return
 
   const orphanedRow = wouldOrphanInitialiser(previousName) ? props.rows.find((row) => row.name === previousName) : null
-  if (orphanedRow && !isBlank(orphanedRow.value)) {
+  if (orphanedRow && !isEmpty(orphanedRow.value)) {
     const proceed = await confirm({
       header: 'Switch initialiser?',
       message: `"${previousName}" only sets ${stateRow.name}'s initial value. Proceeding removes "${previousName}" and its value (${orphanedRow.value}) from the parameter table.`,

@@ -4,7 +4,7 @@ import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
 import { PORT_TYPE_OPTIONS, ZIP_SMALLEST } from '../../utils/constants'
 import { isAnnotatedCoupling } from '../../utils/portIdentity'
-import { isBlank } from '../../utils/variables'
+import { isEmpty } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
 import { configSignature, librarySignatures, moduleConfigEntry } from '../moduleConfig'
 import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValues'
@@ -159,7 +159,7 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  */
 function toParam(value, units, dataReference, extra = {}) {
   return {
-    value: isBlank(value) ? null : String(value).trim(),
+    value: isEmpty(value) ? null : String(value).trim(),
     units: units || '',
     data_reference: dataReference || 'phlynx',
     extra,

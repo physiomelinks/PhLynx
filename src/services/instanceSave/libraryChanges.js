@@ -18,7 +18,7 @@ import {
   otherSetUsers,
 } from '../../utils/parameters/instanceSet'
 import { detachReactivity } from '../../utils/reactivity'
-import { isBlank } from '../../utils/variables'
+import { isEmpty } from '../../utils/variables'
 
 /**
  * What a change reads, as useInstanceSave gives it.
@@ -331,7 +331,7 @@ export function prepareParameterDefaults(context, save) {
   const tag = save.parameterisation ?? node.data.parameterisation
   // The editor shows a global constant's shared value, which the node's row leaves blank.
   const rowsBefore = (node.data.variables ?? []).map((row) =>
-    row.type === 'global_constant' && isBlank(row.value)
+    row.type === 'global_constant' && isEmpty(row.value)
       ? { ...row, value: libraryStore.getGlobalConstant(row.name)?.value }
       : row,
   )

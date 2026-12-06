@@ -8,7 +8,7 @@ import {
 } from '../utils/constants'
 import { normalisePorts, normaliseVariables, uniqueModuleRef } from '../utils/config'
 import { buildGhostHandles, findMostCentralGhostHandle } from '../utils/handles'
-import { isBlank, isNumericLiteral } from '../utils/variables'
+import { isEmpty, isNumericLiteral } from '../utils/variables'
 import { analyzeMathXml } from './math/analyzeMath'
 import { getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
@@ -432,7 +432,7 @@ export function separateNodeParameters(nodes, mathEntries) {
     const { values, initialisers } = separated
     const previousRows = node.data.variables ?? []
     const rows = previousRows.map((row) =>
-      isBlank(row.value) && values.has(row.name) ? { ...row, value: values.get(row.name) } : row
+      isEmpty(row.value) && values.has(row.name) ? { ...row, value: values.get(row.name) } : row
     )
     const variables = reconcileRows(analyzeMathXml(separated.math), rows, {
       portVariables: getPortVariables(node.data.ports),
@@ -633,7 +633,7 @@ function migrate1_0_0To1_1_0(doc) {
   const globalConstants = new Map(store.globalConstants ?? [])
   for (const [name, entry] of globalValues) {
     const stored = globalConstants.get(name)
-    if (isBlank(stored?.value)) globalConstants.set(name, stored ? { ...stored, value: entry.value } : entry)
+    if (isEmpty(stored?.value)) globalConstants.set(name, stored ? { ...stored, value: entry.value } : entry)
   }
   return {
     ...doc,

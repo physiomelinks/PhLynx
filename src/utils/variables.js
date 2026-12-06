@@ -25,15 +25,14 @@ export function valuePlaceholder(variableType) {
 }
 
 /**
- * Checks whether a value is missing: undefined, null or ''. Whitespace counts as a value, unlike isBlank. The CellML
- * build (utils/cellml.js) and scoped models read values this way, so a row holding only spaces is written out, while
- * the parameter table calls the same row missing. Pick isBlank for what a user sees as no value.
+ * Checks whether a value is missing: undefined, null, or a string that is empty once trimmed, so a row holding only
+ * spaces has no value, in the parameter table, the CellML build and the exports alike.
  *
  * @param {*} val
  * @returns {boolean}
  */
 export function isEmpty(val) {
-  return val === undefined || val === null || val === ''
+  return val === undefined || val === null || (typeof val === 'string' && val.trim() === '')
 }
 
 export function extractGlobalConstants(parameterArray) {
@@ -147,16 +146,6 @@ const NUMERIC_LITERAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/
  * @returns {boolean}
  */
 export const isNumericLiteral = (value) => NUMERIC_LITERAL.test(String(value ?? '').trim())
-
-/**
- * Checks whether a value is empty once trimmed, so whitespace alone counts as no value, unlike isEmpty. The
- * parameter table (parameterRows), instance sets and the CA export read values this way; see isEmpty for the CellML
- * build, which doesn't.
- *
- * @param {*} value
- * @returns {boolean}
- */
-export const isBlank = (value) => String(value ?? '').trim() === ''
 
 /**
  * Builds the declarations Simple Mode writes into the model from the table rows. They carry no

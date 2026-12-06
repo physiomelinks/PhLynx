@@ -17,7 +17,7 @@
  */
 import { AFFINE_UNIT_CONVERSIONS, VALUE_REQUIRED_TYPES } from '../../utils/constants'
 import { cleanName } from '../../utils/identifiers'
-import { isBlank, isNumericLiteral } from '../../utils/variables'
+import { isEmpty, isNumericLiteral } from '../../utils/variables'
 import { variableTypes } from '../../utils/multiport'
 import { portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
@@ -279,7 +279,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     const [nodeId, name] = key.split('::')
     return `${nodeNames.get(nodeId) ?? nodeId}.${name}`
   }
-  const hasValue = ({ row }) => row.type === 'global_constant' || !isBlank(row.value)
+  const hasValue = ({ row }) => row.type === 'global_constant' || !isEmpty(row.value)
   const ignoreValues = (members) =>
     members.filter((member) => VALUE_TYPES.has(member.row.type) && hasValue(member)).forEach((member) => addTo(ignored, member))
   const setStatus = ({ nodeId, row }, state, from = []) => {

@@ -5,7 +5,7 @@
  * @typedef {import('./parse').Param} Param
  * @typedef {import('../../stores/defaultParametersStore').ParamSet} ParamSet
  */
-import { hasValueCell, isBlank } from '../variables'
+import { hasValueCell, isEmpty } from '../variables'
 import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
 /** A set's `source.kind` when an instance made it. */
@@ -40,7 +40,7 @@ export function setEntriesFromVariables(variables) {
   const values = new Map()
   for (const row of variables ?? []) {
     if (!hasValueCell(row.type)) continue
-    const value = isBlank(row.value) ? null : String(row.value).trim()
+    const value = isEmpty(row.value) ? null : String(row.value).trim()
     const param = { value, units: row.units ?? '', data_reference: row.data_reference ?? '', extra: {} }
     ;(row.type === GLOBAL_CONSTANT_TYPE ? globals : values).set(row.name.trim(), param)
   }
@@ -71,7 +71,7 @@ export const isSharedSet = (set, nodeId, otherUsers = []) =>
   !!set && (!isOwnInstanceSet(set, nodeId) || otherUsers.length > 0)
 
 /** A value as compared, blank and null alike. */
-const comparableValue = (value) => (isBlank(value) ? '' : String(value).trim())
+const comparableValue = (value) => (isEmpty(value) ? '' : String(value).trim())
 
 /**
  * Gives the values a save changes that its set doesn't already hold: rows whose value differs from the node's before
