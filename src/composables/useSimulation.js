@@ -247,36 +247,7 @@ export function useSimulation() {
     const settings = { ...simulationSettingsStore.simulationSettings }
     const isSweepRun = store.isSweeping
     const signature = signRun(scope, overrides)
-
-    /**
-     * Gets the sweep a kept model runs: none outside sweep mode.
-     *
-     * @param {Object} source - The kept model (see mapResults).
-     * @returns {{component: string, variable: string, values: number[]}|null}
-     * @throws {SimulationError} When the sweep can't run.
-     */
-    const sweepFor = (source) => {
-      if (!isSweepRun) return null
-      const problem = findSweepProblem(settings.sweep)
-      if (problem) throw new SimulationError(problem)
-      // A boundary condition a connection in the scope supplies would sweep what supplies it instead.
-      const { status } = resolveBoundaryValues(scope.nodes, scope.internalEdges, null, unitOptions(libraryStore))
-      const boundaryProblem = findBoundarySweepProblem(settings.sweep, { nodes: scope.nodes, status })
-      if (boundaryProblem) throw new SimulationError(boundaryProblem)
-      const found = { nodes: scope.nodes, mapping: source.mapping, variables: source.variables }
-      const target = resolveSweepTarget({ sweep: settings.sweep, ...found })
-      if (target.problem) throw new SimulationError(target.problem)
-      const { family } = settings.sweep
-      const familyTarget = family && resolveSweepTarget({ sweep: family, role: 'varied across curves', ...found })
-      if (familyTarget?.problem) throw new SimulationError(familyTarget.problem)
-      return {
-        ...target,
-        values: sweepValues(settings.sweep),
-        // A model without ODEs has no time course to read.
-        ...(!source.isSteadyState && { readout: sweepReadout(settings.sweep) }),
-        ...(familyTarget && { family: { ...familyTarget, values: familyValues(family) } }),
-      }
-    }
+    const sweepRun = { isSweepRun, settings, scope }
 
     // Reusing the kept model, if its scope and everything it was flattened from are unchanged.
     const kept = session?.scopeKey === JSON.stringify(nodeIds) && session.structure === structure ? session : null
@@ -337,43 +308,21 @@ export function useSimulation() {
       let mapped = null
       isCurrentRunKept = !!changes
       if (changes) {
-        currentRun = simulator.startSimulation({ key: kept.key, settings, changes, sweep: sweepFor(kept), onProgress })
-        try {
-          results = await currentRun.promise
-        } catch (error) {
-          // The worker lost the model (it restarted, say), or the run failed: map what there is as before.
-          if (error.code === 'no-session') session = null
-          throw error
-        }
+        results = await rerunKept(simulator, kept, { settings, changes, sweep: sweepFor(kept, sweepRun), onProgress })
         mapped = kept
       } else {
         const cellml = await flattenScope(scope, overrides)
         if (token !== runToken) return
         built = newSessionRecord(nodeIds, structure, cellml, overrides)
         session = null
-        if (isSweepRun) {
-          // A sweep needs only the model's variables, to find the swept parameter in it, before it runs. Until it
-          // starts there is no run to stop, so Stop abandons it.
-          results = await simulator.describeModel({ cellml, key: built.key })
-        } else {
-          currentRun = simulator.startSimulation({ cellml, key: built.key, settings, onProgress })
-          results = await currentRun.promise
-        }
+        results = await startFresh(simulator, built, { settings, isSweepRun, onProgress })
       }
       if (token !== runToken) return
 
       if (!mapped) {
-        mapped = await mapResults(built, scope, results)
-        if (token !== runToken) return
-        // A run stopped early may not have read its model, so only a finished one is kept.
-        if (!results.isStopped) session = mapped
-        // A sweep needs the swept parameter's name in the model, known only once the model is mapped.
-        const sweep = !results.isStopped && sweepFor(mapped)
-        if (sweep) {
-          currentRun = simulator.startSimulation({ key: mapped.key, settings, sweep, onProgress })
-          results = await currentRun.promise
-          if (token !== runToken) return
-        }
+        const done = await mapThenSweep(simulator, built, results, { token, sweepRun, onProgress })
+        if (!done) return
+        ;({ results, mapped } = done)
       }
       if (results.isSweep) results = labelSweepResults(results, settings.sweep)
       store.finishRun({ results, mapping: mapped.mapping, signature, inspectionOutputs: mapped.inspectionOutputs, inputs: { settings, overrides } })
@@ -387,6 +336,96 @@ export function useSimulation() {
     } finally {
       if (token === runToken) currentRun = null
     }
+  }
+
+  /**
+   * Gets the sweep a kept model runs: none outside sweep mode.
+   *
+   * @param {Object} source - The kept model (see mapResults).
+   * @param {{isSweepRun: boolean, settings: Object, scope: ReturnType<typeof resolveScope>}} sweepRun - The run's mode,
+   *   settings and scope, as it started.
+   * @returns {{component: string, variable: string, values: number[]}|null}
+   * @throws {SimulationError} When the sweep can't run.
+   */
+  function sweepFor(source, { isSweepRun, settings, scope }) {
+    if (!isSweepRun) return null
+    const problem = findSweepProblem(settings.sweep)
+    if (problem) throw new SimulationError(problem)
+    // A boundary condition a connection in the scope supplies would sweep what supplies it instead.
+    const { status } = resolveBoundaryValues(scope.nodes, scope.internalEdges, null, unitOptions(libraryStore))
+    const boundaryProblem = findBoundarySweepProblem(settings.sweep, { nodes: scope.nodes, status })
+    if (boundaryProblem) throw new SimulationError(boundaryProblem)
+    const found = { nodes: scope.nodes, mapping: source.mapping, variables: source.variables }
+    const target = resolveSweepTarget({ sweep: settings.sweep, ...found })
+    if (target.problem) throw new SimulationError(target.problem)
+    const { family } = settings.sweep
+    const familyTarget = family && resolveSweepTarget({ sweep: family, role: 'varied across curves', ...found })
+    if (familyTarget?.problem) throw new SimulationError(familyTarget.problem)
+    return {
+      ...target,
+      values: sweepValues(settings.sweep),
+      // A model without ODEs has no time course to read.
+      ...(!source.isSteadyState && { readout: sweepReadout(settings.sweep) }),
+      ...(familyTarget && { family: { ...familyTarget, values: familyValues(family) } }),
+    }
+  }
+
+  /**
+   * Reruns the model the simulator keeps with the slider values changed since it was flattened.
+   *
+   * @param {Object} simulator
+   * @param {Object} kept - The kept model.
+   * @param {{settings: Object, changes: Object, sweep: Object|null, onProgress: Function}} options
+   * @returns {Promise<Object>} The results.
+   */
+  async function rerunKept(simulator, kept, { settings, changes, sweep, onProgress }) {
+    currentRun = simulator.startSimulation({ key: kept.key, settings, changes, sweep, onProgress })
+    try {
+      return await currentRun.promise
+    } catch (error) {
+      // The worker lost the model (it restarted, say), or the run failed: map what there is as before.
+      if (error.code === 'no-session') session = null
+      throw error
+    }
+  }
+
+  /**
+   * Has the simulator read a freshly flattened model and run it. A sweep needs only the model's variables, to find the
+   * swept parameter in it, before it runs. Until it starts there is no run to stop, so Stop abandons it.
+   *
+   * @param {Object} simulator
+   * @param {Object} built - The model's record (see newSessionRecord).
+   * @param {{settings: Object, isSweepRun: boolean, onProgress: Function}} options
+   * @returns {Promise<Object>} The results, or in sweep mode the model's description.
+   */
+  async function startFresh(simulator, built, { settings, isSweepRun, onProgress }) {
+    if (isSweepRun) return simulator.describeModel({ cellml: built.cellml, key: built.key })
+    currentRun = simulator.startSimulation({ cellml: built.cellml, key: built.key, settings, onProgress })
+    return currentRun.promise
+  }
+
+  /**
+   * Maps a fresh model's results back to the nodes and keeps the model, then in sweep mode runs the sweep on it.
+   *
+   * @param {Object} simulator
+   * @param {Object} built - The model's record (see newSessionRecord).
+   * @param {Object} results - From startFresh.
+   * @param {{token: number, sweepRun: Object, onProgress: Function}} options - sweepRun as for sweepFor.
+   * @returns {Promise<{results: Object, mapped: Object}|null>} null when a later run took over.
+   */
+  async function mapThenSweep(simulator, built, results, { token, sweepRun, onProgress }) {
+    const mapped = await mapResults(built, sweepRun.scope, results)
+    if (token !== runToken) return null
+    // A run stopped early may not have read its model, so only a finished one is kept.
+    if (!results.isStopped) session = mapped
+    // A sweep needs the swept parameter's name in the model, known only once the model is mapped.
+    const sweep = !results.isStopped && sweepFor(mapped, sweepRun)
+    if (sweep) {
+      currentRun = simulator.startSimulation({ key: mapped.key, settings: sweepRun.settings, sweep, onProgress })
+      results = await currentRun.promise
+      if (token !== runToken) return null
+    }
+    return { results, mapped }
   }
 
   /**
