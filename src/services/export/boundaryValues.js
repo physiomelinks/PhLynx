@@ -376,7 +376,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
           setStatus(member, 'connected', from)
           if (!driven.has(member.nodeId)) driven.set(member.nodeId, new Map())
           driven.get(member.nodeId).set(member.row.name, { initialiser: member.row.initialiser ?? null, from })
-        } else if (member.row.type === 'variable') shareWithOthers(member)
+        } else if (member.row.type === 'variable' && solvesItself(member)) shareWithOthers(member)
         else if (computedFrom.has(member.key)) setStatus(member, 'connected', [...computedFrom.get(member.key)].map(labelOf))
         // An empty sum is set to 0, which emptySums reports.
         else if (!computed.has(member.key)) setStatus(member, 'connected', othersOf(member, suppliers))

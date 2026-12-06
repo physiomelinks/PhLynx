@@ -514,6 +514,8 @@ describe('resolveBoundaryValues', () => {
       const toSource = resolveBoundaryValues([cap, source], [edge('src', 'cap', port(['v']), port(['v_blood_intake']))], getMathAnalysis)
       expect(toSource.unset).toEqual([])
       expect(toSource.overdetermined).toEqual([])
+      expect(toSource.status.get('cap').get('v_blood_intake')).toEqual({ state: 'connected', from: ['src.v'] })
+      expect(toSource.status.get('src').get('v')).toEqual({ state: 'shares', from: ['cap.v_blood_intake'] })
     })
 
     it('reports nothing without the math, or for math it cannot analyse', () => {

@@ -638,6 +638,7 @@ export function useMathSession({
     currentModel,
     currentLayout,
     parameterRows,
+    analysis,
     editorDefinitions,
     keptVariables,
     variableKinds,

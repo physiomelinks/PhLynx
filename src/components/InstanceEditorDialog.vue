@@ -890,6 +890,7 @@ const {
   currentModel,
   currentLayout,
   parameterRows,
+  analysis: mathSessionAnalysis,
   editorDefinitions,
   keptVariables,
   variableKinds,
@@ -1439,9 +1440,10 @@ const connection = computed(() => {
   )
   let resolved
   try {
-    // The store analyses the saved math, while this instance's rows already follow the math as edited.
-    const savedAnalysis = (mathRef) => (mathRef === props.mathRef ? null : (store.getMathAnalysis?.(mathRef) ?? null))
-    resolved = resolveBoundaryValues(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
+    // This instance's math as edited, which its rows follow; the store's analysis of the saved math for the rest.
+    const mathAnalysis = (mathRef) =>
+      mathRef === props.mathRef ? mathSessionAnalysis.value : (store.getMathAnalysis?.(mathRef) ?? null)
+    resolved = resolveBoundaryValues(canvasNodes, canvasEdges, mathAnalysis, storeOptions(store))
   } catch {
     return { status: new Map(), ignored: new Set(), emptySums: new Set() } // a malformed multiport, which export reports
   }
