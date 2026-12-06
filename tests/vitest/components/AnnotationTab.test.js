@@ -245,6 +245,21 @@ describe('AnnotationTab', () => {
       expect(wrapper.find('[data-test="protein-label"]').text()).toBe('Sodium/potassium pump')
     })
 
+    it('reads a transport’s flows and takes its process term once it is valid', async () => {
+      // The transporter's flow, through a leak with no protein.
+      await mountTab({}, TRANSPORTER.replace(/uniprot:P13866 /g, 'go:0022840 '))
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('transport')
+      const term = () => wrapper.find('[data-test="process-term"]')
+      expect(term().element.value).toBe('GO:0022840')
+      expect(rowOf('x').find('[data-test="process"]').attributes('aria-label')).toMatch(/, via decay$/)
+
+      await term().setValue('not a term')
+      expect(term().classes()).toContain('p-invalid')
+      expect(wrapper.props('draft').componentKind).toBeUndefined()
+      await term().setValue('sbo:0000185')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transport', transporter: 'SBO:0000185' })
+    })
+
     it('offers reviewed UniProt entries for the transporter and takes the chosen accession', async () => {
       vi.useFakeTimers()
       const searchProteins = vi.fn(async () => [

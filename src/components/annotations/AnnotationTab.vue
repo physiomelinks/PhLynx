@@ -657,12 +657,15 @@ const LOCATION_OPTIONS = {
     { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
   ],
 }
+// A transport with no protein crosses the membrane as a transporter does.
+LOCATION_OPTIONS.transport = LOCATION_OPTIONS.transporter
 
 // What the module's own place is called, by its kind.
 const SELF_NAMES = {
   compartment: 'this compartment',
   membrane: 'this membrane',
   transporter: 'this transporter',
+  transport: 'this transport',
   none: 'this module',
 }
 
