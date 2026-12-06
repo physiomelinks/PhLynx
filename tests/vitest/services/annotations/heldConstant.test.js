@@ -5,7 +5,7 @@ import {
   holdAtZero,
   isHeldAtZero,
 } from '../../../../src/services/annotations/heldConstant.js'
-import { loadToy } from './toyModel.js'
+import { loadToy } from '../../helpers/toy/toyModel.js'
 
 describe('holding summed flows at 0', () => {
   let toy

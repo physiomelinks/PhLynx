@@ -1,40 +1,35 @@
-import { ref } from 'vue'
 import { newConfigRef } from '../services/configOwnership'
 import { portEditConfig } from '../services/moduleConfig'
 import { useLibraryStore } from '../stores/libraryStore'
+import { usePromptState } from './usePromptState'
 
 /**
  * Asks, for ports edited outside the instance editor, whether each instance's module is overwritten or the instance
  * moves to a new config of its own, named after it (see configOwnership). Show ModuleConfigSaveDialog bound to
  * `configPrompt`, resolving with resolveConfigPrompt.
  *
- * @returns {Object} configPrompt, resolveConfigPrompt and resolvePortEdits.
+ * @returns {Object} configPrompt, resolveConfigPrompt, promptModuleConfig and resolvePortEdits.
  */
 export function useModuleConfigPrompt() {
   const libraryStore = useLibraryStore()
-  const configPrompt = ref({ visible: false, moduleRef: '', otherCount: 0, canUpdate: true, newRef: '' })
-  let resolver = null
+  const {
+    state: configPrompt,
+    ask,
+    resolve: resolveConfigPrompt,
+  } = usePromptState({ moduleRef: '', matchRef: '', otherCount: 0, canUpdate: true, newRef: '' })
 
   /**
    * Shows the prompt.
    *
-   * @param {{moduleRef: string, otherCount: number, canUpdate: boolean}} prompt
+   * @param {{moduleRef: string, matchRef?: string, otherCount: number, canUpdate: boolean}} prompt - `matchRef` is
+   *   the module the instance no longer matches, when not `moduleRef` (math saved as a new component).
    * @param {string} name - The instance's name, which the new config takes.
-   * @param {Set<string>} taken - Module refs earlier choices in the edit took.
+   * @param {Set<string>} [taken] - Module refs earlier choices in the edit took.
    * @returns {Promise<Object|null>} The chosen config, or null if cancelled.
    */
-  function promptModuleConfig({ moduleRef, otherCount, canUpdate }, name, taken) {
-    resolveConfigPrompt(null)
+  function promptModuleConfig({ moduleRef, matchRef = '', otherCount, canUpdate }, name, taken = new Set()) {
     const newRef = newConfigRef(moduleRef, name, (ref) => ref === moduleRef || taken.has(ref) || libraryStore.availableModules.has(ref))
-    configPrompt.value = { visible: true, moduleRef, otherCount, canUpdate, newRef }
-    return new Promise((resolve) => {
-      resolver = resolve
-    })
-  }
-
-  function resolveConfigPrompt(config) {
-    resolver?.(config)
-    resolver = null
+    return ask({ moduleRef, matchRef, otherCount, canUpdate, newRef })
   }
 
   /**
@@ -68,5 +63,5 @@ export function useModuleConfigPrompt() {
     return configs
   }
 
-  return { configPrompt, resolveConfigPrompt, resolvePortEdits }
+  return { configPrompt, resolveConfigPrompt, promptModuleConfig, resolvePortEdits }
 }

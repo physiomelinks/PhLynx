@@ -5,6 +5,8 @@
 
 import { layoutPieces } from './layout.js'
 import { validatePieces } from './model.js'
+import { freeId } from './constants.js'
+import { boxOf } from '../rects.js'
 
 /** The references a piece makes to other pieces, rewritten when ids change. */
 function renamed(piece, idOf) {
@@ -17,19 +19,6 @@ function renamed(piece, idOf) {
   if (copy.compartment) copy.compartment = idOf(copy.compartment)
   if (copy.docks) copy.docks = copy.docks.map((dock) => ({ ...dock, on: idOf(dock.on) }))
   return copy
-}
-
-/**
- * An id free among `taken`: the id itself, else it with the first number after it that is free. Ids stay within 32
- * characters.
- */
-export function freeId(id, taken) {
-  if (!taken.has(id)) return id
-  for (let n = 2; ; n++) {
-    const suffix = `-${n}`
-    const candidate = `${id.slice(0, 32 - suffix.length).replace(/-+$/, '')}${suffix}`
-    if (!taken.has(candidate)) return candidate
-  }
 }
 
 /**
@@ -59,9 +48,9 @@ export function stampTemplate(pieces, template, at, { into = null } = {}) {
     const placed = template.pieces
       .filter((piece) => !piece.parent && rects.has(piece.id))
       .map((piece) => rects.get(piece.id))
-    return placed.length
-      ? { x: Math.min(...placed.map((r) => r.x)), y: Math.min(...placed.map((r) => r.y)) }
-      : { x: 0, y: 0 }
+    if (!placed.length) return { x: 0, y: 0 }
+    const { x, y } = boxOf(placed)
+    return { x, y }
   })()
   const idOf = (id) => ids.get(id) ?? id
   // Frames are from the corner of what they stand in: dropped in a compartment, its corner.

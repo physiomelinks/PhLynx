@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import JSZip from 'jszip'
 import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'

@@ -12,9 +12,9 @@ import {
   roleOf,
 } from '../../../../src/services/annotations/match.js'
 import { sameLocation } from '../../../../src/services/annotations/locate.js'
-import { placementsOf } from '../../../../src/services/bioView/placement.js'
-import { TOY_MODULES, loadToy } from './toyModel.js'
-import { TOY_PLACEMENTS, TOY_TEMPLATES, TOY_TEMPLATE_INSTANCE } from './toyNodes.js'
+import { placementsOf } from '../../helpers/placement.js'
+import { TOY_MODULES, loadToy } from '../../helpers/toy/toyModel.js'
+import { TOY_PLACEMENTS, TOY_TEMPLATES, TOY_TEMPLATE_INSTANCE } from '../../helpers/toy/toyNodes.js'
 
 /** A located quantity, as matching sees one. */
 function quantity({ instance, property = OPB.concentration, species = [CHEBI.sodium], location = 'self', ...rest }) {

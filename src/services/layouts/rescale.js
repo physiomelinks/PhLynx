@@ -17,7 +17,7 @@ export async function runRescaleLayout(nodes, aspectRatio = RESCALE_ASPECT_RATIO
 
         // Scale x and y independently due to typical wide aspect ratio
         const xCentre = (xMax + xMin) / 2
-        const yCentre = (yMax - yMin) / 2
+        const yCentre = (yMax + yMin) / 2
 
         const xRange = xMax - xMin || 1
         const yRange = yMax - yMin || 1
@@ -55,17 +55,4 @@ export async function runRescaleLayout(nodes, aspectRatio = RESCALE_ASPECT_RATIO
         console.error('Rescale Layout Failed:', err)
         return false
     }
-}
-
-export function invertRescaleLayout(nodes) {
-    nodes.forEach(node => {
-        const frame = node.data?.layoutFrame
-        const ref = node.data?.layoutRef
-        if (!frame || !ref) return
-
-        node.position = {
-            x: ref.refX,
-            y: ref.refY
-        }
-    })
 }

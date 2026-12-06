@@ -12,6 +12,7 @@
  * @property {Array<Object>} [rows] - A `<variable>_<instance>` CSV's rows, as `applyParametersToNodes` takes them.
  * @property {string[]} warnings
  */
+import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
 /** The JSON schema version read. */
 export const PARAMETERS_SCHEMA_VERSION = 1
@@ -19,14 +20,13 @@ export const PARAMETERS_SCHEMA_VERSION = 1
 /** Keys a JSON file reserves, so no variable may take them. */
 const RESERVED_NAMES = new Set(['global', 'value', 'schema_version'])
 
+/** What a file writes for a parameter it leaves to be filled. */
+export const EMPTY_VALUE = 'EMPTY_MUST_BE_FILLED'
 /** Values that mean the file leaves a parameter to be filled. */
-const EMPTY_VALUES = new Set(['', 'EMPTY_MUST_BE_FILLED'])
+const EMPTY_VALUES = new Set(['', EMPTY_VALUE])
 
 /** The columns every parameters CSV has; the rest are kept as extras. */
 const CSV_COLUMNS = new Set(['variable_name', 'units', 'value', 'data_reference'])
-
-/** The config type of a parameter shared by every module. */
-const GLOBAL_TYPE = 'global_constant'
 
 /**
  * Gives a file's parameter ref: its stem minus `_parameters`, with no `:` as `:` splits store keys.
@@ -60,7 +60,7 @@ const isGroup = (value) => isObject(value) && !isLeaf(value) && Object.values(va
  * @param {*} value
  * @returns {string|null}
  */
-function valueText(value) {
+function fileValueText(value) {
   if (value === null || value === undefined) return null
   const text = String(value).trim()
   return EMPTY_VALUES.has(text) ? null : text
@@ -80,7 +80,7 @@ function toParam(entry, skip = CSV_COLUMNS) {
     extra[key] = typeof field === 'object' ? JSON.stringify(field) : String(field)
   }
   return {
-    value: valueText(entry.value),
+    value: fileValueText(entry.value),
     units: String(entry.units ?? '').trim(),
     data_reference: String(entry.data_reference ?? '').trim(),
     extra,
@@ -237,7 +237,7 @@ export function csvToModuleFile(rows, ref) {
   const file = emptyFile('module', ref)
   for (const row of rows) {
     const name = row.variable_name.trim()
-    const target = row.kind?.trim() === GLOBAL_TYPE ? file.globals : file.values
+    const target = row.kind?.trim() === GLOBAL_CONSTANT_TYPE ? file.globals : file.values
     const param = toParam(row)
     const previous = target.get(name)
     if (previous && previous.value !== param.value) file.warnings.push(`\`${name}\` is listed twice; the last value is kept`)
@@ -285,7 +285,7 @@ export function reconcileWithConfig(set, module) {
     if (variable.units && param.units && variable.units.trim() !== param.units) {
       warnings.push(`\`${name}\` units ${param.units} ≠ config ${variable.units.trim()}`)
     }
-    const isGlobal = variable.type === GLOBAL_TYPE
+    const isGlobal = variable.type === GLOBAL_CONSTANT_TYPE
     if (listedGlobal && !isGlobal) {
       warnings.push(`\`${name}\` is listed under global but ${module.mathRef} types it ${variable.type}, so it is applied as one`)
     }

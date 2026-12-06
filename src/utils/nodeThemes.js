@@ -1,4 +1,5 @@
 import plainTheme from '../assets/node-themes/plain.json'
+import { uniqueName } from './identifiers'
 
 /**
  * Node colour themes.
@@ -329,8 +330,10 @@ export function deriveTheme(base, { name, takenIds = [] } = {}) {
   const newName = (name || `${base.name} (copy)`).slice(0, THEME_LIMITS.name)
   const stem = slugify(newName) || 'theme'
   const taken = new Set(takenIds)
-  let id = `${LOCAL_THEME_PREFIX}${stem}`
-  for (let n = 2; taken.has(id); n++) id = `${LOCAL_THEME_PREFIX}${stem}-${n}`
+  const id = `${LOCAL_THEME_PREFIX}${uniqueName(stem, (name) => taken.has(`${LOCAL_THEME_PREFIX}${name}`), {
+    start: 2,
+    format: (base, n) => `${base}-${n}`,
+  })}`
 
   const theme = {
     schemaVersion: THEME_SCHEMA_VERSION,

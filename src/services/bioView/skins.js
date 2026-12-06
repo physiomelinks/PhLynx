@@ -4,6 +4,8 @@
  * elements, so nothing in it can run or reach outside the drawing.
  */
 
+import { parseXml, serializeXml } from '../../utils/xmlDom'
+
 /** The most an area skin's SVG may hold. */
 export const SKIN_LIMITS = Object.freeze({ bytes: 256 * 1024 })
 
@@ -46,12 +48,12 @@ export function sanitiseSkin(text, dom = {}) {
   if (new TextEncoder().encode(text).length > SKIN_LIMITS.bytes) {
     return { svg: null, errors: [`A skin must be at most ${SKIN_LIMITS.bytes / 1024} KB.`] }
   }
-  const parse = dom.parse ?? ((source) => new DOMParser().parseFromString(source, 'image/svg+xml'))
-  const serialise = dom.serialise ?? ((node) => new XMLSerializer().serializeToString(node))
+  const parse = dom.parse ?? ((source) => parseXml(source, 'image/svg+xml'))
+  const serialise = dom.serialise ?? serializeXml
   let root
   try {
     const document = parse(text)
-    root = document.documentElement
+    root = document?.documentElement ?? null
     if (document.querySelector?.('parsererror')) root = null
   } catch {
     root = null

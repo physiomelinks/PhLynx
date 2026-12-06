@@ -4,8 +4,15 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
-import { extractOmexArchive, importOmexFile, readComponentImports, readSedmlModelSources, validateCellmlEntries } from '../../../../src/services/import/omex.js'
-import { isSimulationJsonFile, isPhlynxFlowSnapshotFile } from '../../../../src/services/import/omexClassifiers.js'
+import {
+  extractOmexArchive,
+  importOmexFile,
+  readComponentImports,
+  readSedmlModelSources,
+  registerArchiveUnits,
+  validateCellmlEntries,
+} from '../../../../src/services/import/omex.js'
+import { classifyJsonEntry } from '../../../../src/services/import/omexClassifiers.js'
 import { PHLYNX_PROJECT_VERSION } from '../../../../src/utils/constants.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -174,17 +181,35 @@ describe('CellML master selection', () => {
   })
 })
 
-describe('isPhlynxFlowSnapshotFile', () => {
-  const snapshotFile = (fields) => ({
-    async: async () => JSON.stringify({ id: 'phlynx-flow-snapshot', nodeData: [], edges: [], ...fields }),
+describe('classifyJsonEntry', () => {
+  const snapshot = (fields) => ({ id: 'phlynx-flow-snapshot', nodeData: [], edges: [], ...fields })
+
+  it.each(['1.0.0', '1.1.0', '1.10.0', '2.0.0', '1', '1.0', '01.0.0', '1.0.0.5'])('accepts version %s', async (version) => {
+    expect(classifyJsonEntry(snapshot({ version }))).toBe('flowSnapshot')
   })
 
-  it.each(['1.0.0', '1.1.0', '1.10.0', '2.0.0'])('accepts version %s', async (version) => {
-    expect(await isPhlynxFlowSnapshotFile(snapshotFile({ version }))).toBe(true)
+  it.each([undefined, '', '0.9.0', 'legacy', '1.1.0-beta', '0.9.9.9', 'v1.0.0', '1.'])('rejects version %s', async (version) => {
+    expect(classifyJsonEntry(snapshot({ version }))).toBe(null)
   })
 
-  it.each([undefined, '', '0.9.0', 'legacy', '1.1.0-beta'])('rejects version %s', async (version) => {
-    expect(await isPhlynxFlowSnapshotFile(snapshotFile({ version }))).toBe(false)
+  it('tells simulation JSON and a module config file, and nothing else', () => {
+    const simulation = { input: [], parameters: [], output: { data: [], plots: [] } }
+    const config = { entrance_ports: [], exit_ports: [], general_ports: [], module_subtype: '', module_type: '' }
+    const moduleConfig = [{ ...config, module_format: 'cellml', component_file: 'a.cellml', component_type: 'a' }]
+    expect(classifyJsonEntry(simulation)).toBe('simulationJson')
+    expect(classifyJsonEntry(moduleConfig)).toBe('moduleConfig')
+    expect(classifyJsonEntry({ ...simulation, output: null })).toBe(null)
+    expect(classifyJsonEntry([config])).toBe(null)
+    expect(classifyJsonEntry([])).toBe(null)
+    expect(classifyJsonEntry([null])).toBe(null)
+    expect(classifyJsonEntry('text')).toBe(null)
+    expect(classifyJsonEntry(null)).toBe(null)
+  })
+
+  it('tells a CUFLynx study manifest by its study name and model', () => {
+    expect(classifyJsonEntry({ study_name: 'demo', model: 'demo.cellml' })).toBe('study')
+    expect(classifyJsonEntry({ study_name: 'demo' })).toBe(null)
+    expect(classifyJsonEntry({ study_name: 'demo', model: 3 })).toBe(null)
   })
 
   it('recognises the snapshot in an archive exported at the current version', async () => {
@@ -211,3 +236,19 @@ describe('isPhlynxFlowSnapshotFile', () => {
     expect(files.flowSnapshot).toBe('phlynx_flow.json')
   })
 })
+
+describe('registerArchiveUnits', () => {
+  it('leaves out a units file whose name a CellML export could not write, saying why', async () => {
+    const store = { addUnitsFile: vi.fn() }
+    const archive = { file: () => ({ async: async () => '<model/>' }) }
+
+    const { added, refused } = await registerArchiveUnits(archive, ['units/R&D.cellml'], store)
+
+    expect(added).toEqual([])
+    expect(refused).toEqual([
+      `R&D.cellml can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`,
+    ])
+    expect(store.addUnitsFile).not.toHaveBeenCalled()
+  })
+})
+

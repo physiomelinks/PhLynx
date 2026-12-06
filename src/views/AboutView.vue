@@ -123,6 +123,8 @@ import Tab from 'primevue/tab'
 import TabPanels from 'primevue/tabpanels'
 import TabPanel from 'primevue/tabpanel'
 import Divider from 'primevue/divider'
+import { appVersionLabel } from '../utils/appVersion'
+import { formatDateTime } from '../utils/text'
 
 const TABS = ['overview', 'changelog', 'notices']
 
@@ -146,17 +148,14 @@ watch(activeTab, (tab) => {
   router.replace({ query: tab === TABS[0] ? {} : { tab } })
 })
 
-const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ + __BUILD_STATE_MARKER__ : 'Dev'
+const appVersion = appVersionLabel()
 const commitHash = typeof __COMMIT_HASH__ !== 'undefined' ? __COMMIT_HASH__ : 'N/A'
 const branch = typeof __BRANCH__ !== 'undefined' ? __BRANCH__ : 'N/A'
 const buildDate = typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : new Date().toISOString()
 
 const formattedDate = computed(() => {
   if (buildDate === 'N/A') return 'Unknown'
-  return new Date(buildDate).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
+  return formatDateTime(buildDate)
 })
 
 const commitUrl = computed(() => `https://github.com/physiomelinks/phlynx/commit/${commitHash}`)

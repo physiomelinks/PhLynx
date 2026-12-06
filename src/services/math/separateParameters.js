@@ -4,7 +4,7 @@
  * Pure (no Vue, no DOM), so it is safe in a worker.
  */
 import { analyzeMathXml } from './analyzeMath'
-import { VARIABLE_INTERFACE, isNumericLiteral } from '../../utils/variables'
+import { VARIABLE_INTERFACE, initialiserNameOf, isNumericLiteral } from '../../utils/variables'
 import { getUniqueName } from '../../utils/identifiers'
 
 // A whole <variable> element: CellML variables are always empty, so either form is the full element.
@@ -75,7 +75,7 @@ export function separateParameters(xml) {
     // A state already linked to its initialiser keeps the link.
     if (initialValue && !isNumericLiteral(initialValue)) return element
 
-    const initialiserName = getUniqueName(`${name}_init`, takenNames)
+    const initialiserName = getUniqueName(initialiserNameOf(name), takenNames)
     takenNames.add(initialiserName)
     initialisers.add(initialiserName)
     if (initialValue) values.set(initialiserName, initialValue)
