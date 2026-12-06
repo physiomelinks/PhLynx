@@ -1,11 +1,13 @@
 import { ref } from 'vue'
 
+import { readStored, writeStored } from '../utils/storage'
+
 const STORAGE_KEY = 'phlynx-color-scheme'
 
 function getInitialDarkMode() {
   if (typeof window === 'undefined') return false
 
-  const stored = window.localStorage.getItem(STORAGE_KEY)
+  const stored = readStored(STORAGE_KEY)
   if (stored !== null) return stored === 'dark'
 
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
@@ -22,7 +24,7 @@ applyDarkMode(isDarkMode.value)
 function setDarkMode(value) {
   isDarkMode.value = value
   applyDarkMode(value)
-  window.localStorage.setItem(STORAGE_KEY, value ? 'dark' : 'light')
+  writeStored(STORAGE_KEY, value ? 'dark' : 'light')
 }
 
 function toggleDarkMode() {

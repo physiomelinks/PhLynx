@@ -1,9 +1,6 @@
 <template>
   <figure class="feature-plot">
-    <figcaption class="plot-head">
-      <span class="plot-title">{{ title }}</span>
-      <span class="plot-unit">{{ unit }}</span>
-    </figcaption>
+    <PlotHead :title="title" :unit="unit" />
     <ul v-if="keyed.length > 1" class="plot-key">
       <li v-for="item in keyed" :key="item.key">
         <span class="plot-key-swatch" :class="swatchClass(item)" :style="swatchStyle(item)" aria-hidden="true"></span>{{ item.label }}
@@ -11,14 +8,9 @@
     </ul>
     <div class="plot-area">
       <div ref="chartEl" class="plot-chart"></div>
-      <div v-if="readout" class="plot-readout" :style="{ left: `${readout.left}px`, top: `${readout.top}px` }" aria-hidden="true">
-        <div class="plot-readout-x">{{ readout.x }}</div>
-        <div v-for="row in readout.rows" :key="row.key" class="plot-readout-row">
-          <span class="plot-key-swatch" :class="swatchClass(row)" :style="swatchStyle(row)"></span>
-          <span v-if="row.label" class="plot-readout-label">{{ row.label }}</span>
-          <span class="plot-readout-value">{{ row.value }}</span>
-        </div>
-      </div>
+      <PlotReadout v-if="readout" :left="readout.left" :top="readout.top" :heading="readout.x" :rows="readout.rows">
+        <template #swatch="{ row }"><span class="plot-key-swatch" :class="swatchClass(row)" :style="swatchStyle(row)"></span></template>
+      </PlotReadout>
     </div>
   </figure>
 </template>
@@ -29,12 +21,26 @@
  * protocol input, and any measured values as rings with their std as whiskers (see
  * services/simulation/predictionPlotCharts.js).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
+import PlotHead from './PlotHead.vue'
+import PlotReadout from './PlotReadout.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
-import { AXIS_FONT, CHROME, formatTicks, formatValue, measureLabel, sizeValueAxis } from '../../services/simulation/chartStyle'
+import { useUplotChart } from '../../composables/useUplotChart'
+import {
+  AXIS_FONT,
+  CHROME,
+  FONT_STACK,
+  formatTicks,
+  formatValue,
+  labelChart,
+  padRight,
+  placeReadout,
+  showsUnit,
+  sizeValueAxis,
+} from '../../services/simulation/chartStyle'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 
 const props = defineProps({
@@ -49,19 +55,17 @@ const props = defineProps({
   height: { type: Number, default: 220 },
 })
 
-// The readout's width, about, to keep it inside the chart.
-const READOUT_WIDTH_PX = 150
 // A point's size, and a measured one's ring, which its whiskers stop short of.
 const POINT_SIZE_PX = 8
 const WHISKER_CAP_PX = 4
-const AXIS_LABEL_FONT = '600 11px system-ui, -apple-system, "Segoe UI", sans-serif'
+const AXIS_LABEL_FONT = `600 11px ${FONT_STACK}`
 
 const chartEl = ref(null)
 const { isDarkMode } = useColorScheme()
 const readout = ref(null)
 
 const keyed = computed(() => props.series.filter((item) => item.isInKey))
-const xTitle = computed(() => (props.x.unit && props.x.unit !== 'dimensionless' ? `${props.x.label} (${props.x.unit})` : props.x.label))
+const xTitle = computed(() => (showsUnit(props.x.unit) ? `${props.x.label} (${props.x.unit})` : props.x.label))
 
 /**
  * Gets a series' colour: its slot's, or the chart's own for a line of none.
@@ -127,12 +131,8 @@ function updateReadout(chart) {
     readout.value = null
     return
   }
-  const over = chart.over
-  const x = over.offsetLeft + left
-  const fitsRight = x + 12 + READOUT_WIDTH_PX <= chart.root.clientWidth
   readout.value = {
-    left: fitsRight ? x + 12 : Math.max(0, x - 12 - READOUT_WIDTH_PX),
-    top: over.offsetTop + 6,
+    ...placeReadout(chart, left),
     x: nameX(chart.data[0][idx]),
     rows: rows.map((item) => ({
       key: item.key,
@@ -202,8 +202,7 @@ function drawWhiskers(chart) {
   ctx.restore()
 }
 
-let plot = null
-let resizeObserver = null
+const chart = useUplotChart(chartEl, { draw, height: () => props.height })
 
 const ariaLabel = computed(() => `Prediction plot of ${props.title}${props.unit ? `, in ${props.unit}` : ''}, against ${xTitle.value}`)
 
@@ -234,7 +233,7 @@ function buildOptions(width) {
     cursor: { y: false, points: { size: 9 } },
     hooks: { setCursor: [updateReadout], draw: [drawWhiskers] },
     legend: { show: false },
-    padding: [8, ({ axes }) => Math.max(12, Math.ceil(measureLabel(axes[0]?._values?.at(-1) ?? '') / 2) + 2), 0, 0],
+    padding: [8, padRight, 0, 0],
     axes: [
       { ...xAxis, label: xTitle.value, labelSize: 18, size: 30 },
       { ...axis, values: formatTicks, size: sizeValueAxis, ...(props.yLabel && { label: props.yLabel, labelSize: 18 }) },
@@ -261,33 +260,14 @@ const buildData = () => [props.x.values, ...props.series.map((item) => item.valu
 
 /** Draws the chart afresh, as a change of series or theme needs. */
 function draw() {
-  plot?.destroy()
-  if (!chartEl.value) return
-  plot = new uPlot(buildOptions(chartEl.value.clientWidth || 300), buildData(), chartEl.value)
-  const drawing = plot.root.querySelector('.u-wrap')
-  drawing?.setAttribute('role', 'img')
-  drawing?.setAttribute('aria-label', ariaLabel.value)
+  const plot = chart.create(buildOptions, buildData)
+  if (plot) labelChart(plot, ariaLabel.value)
 }
-
-onMounted(() => {
-  draw()
-  resizeObserver = new ResizeObserver(([entry]) => {
-    const width = Math.floor(entry.contentRect.width)
-    if (plot && width > 0 && width !== plot.width) plot.setSize({ width, height: props.height })
-  })
-  resizeObserver.observe(chartEl.value)
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-  plot?.destroy()
-  plot = null
-})
 
 watch(() => [props.series, props.x, isDarkMode.value, props.yLabel], draw)
 watch(
   () => props.height,
-  (height) => plot?.setSize({ width: plot.width, height })
+  (height) => chart.plot?.setSize({ width: chart.plot.width, height })
 )
 
 defineExpose({
@@ -297,9 +277,9 @@ defineExpose({
    * @returns {{title: string, canvas: HTMLCanvasElement, legend: Array<{label: string, colour: string}>}|null}
    */
   snapshot() {
-    if (!plot) return null
+    if (!chart.plot) return null
     const title = props.unit ? `${props.title} (${props.unit})` : props.title
-    return { title, canvas: plot.ctx.canvas, legend: keyed.value.map((item) => ({ label: item.label, colour: colourOf(item) })) }
+    return { title, canvas: chart.plot.ctx.canvas, legend: keyed.value.map((item) => ({ label: item.label, colour: colourOf(item) })) }
   },
 })
 </script>
@@ -310,30 +290,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.plot-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.plot-title {
-  min-width: 0;
-  overflow: clip;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--dlg-fs-small, 0.8125rem);
-  font-weight: 600;
-  color: var(--p-text-color);
-}
-
-.plot-unit {
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  color: var(--p-text-muted-color);
 }
 
 .plot-key {
@@ -380,43 +336,5 @@ defineExpose({
 .plot-chart {
   width: 100%;
   min-width: 0;
-}
-
-.plot-readout {
-  position: absolute;
-  z-index: 1;
-  min-width: 6rem;
-  max-width: 150px;
-  padding: 4px 8px;
-  border: 1px solid var(--p-content-border-color);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--p-content-background) 92%, transparent);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--p-text-color) 12%, transparent);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-.plot-readout-x {
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--p-text-color);
-}
-
-.plot-readout-label {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--p-text-muted-color);
-}
-
-.plot-readout-value {
-  margin-left: auto;
-  font-weight: 600;
 }
 </style>

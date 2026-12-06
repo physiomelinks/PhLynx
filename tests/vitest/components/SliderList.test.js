@@ -1,9 +1,8 @@
-// @vitest-environment happy-dom
 import { reactive } from 'vue'
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const history = vi.hoisted(() => ({ updateNodeData: vi.fn(), recordEdit: vi.fn((edit) => edit.apply()) }))
 vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({ updateNodeData: history.updateNodeData }) }))
@@ -30,7 +29,7 @@ function mountList() {
   useSimulationSettingsStore().setParameterScanConfig({
     selections: [{ key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', min: 0, default: 1, max: 2 }],
   })
-  wrapper = mount(SliderList, { props: { nodes: reactive(nodes) }, global: { plugins: [PrimeVue] } })
+  wrapper = mountWithPrime(SliderList, { props: { nodes: reactive(nodes) } })
 }
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
@@ -174,7 +173,7 @@ describe('SliderList sweep button', () => {
         { key: 'b::g', nodeId: 'b', nodeName: 'b', parameterName: 'g', type: 'constant', min: 2, default: 4, max: 6 },
       ],
     })
-    wrapper = mount(SliderList, { props: { nodes: reactive(twoNodes) }, global: { plugins: [PrimeVue] } })
+    wrapper = mountWithPrime(SliderList, { props: { nodes: reactive(twoNodes) } })
     await wrapper.find('[data-testid="slider-sweep-k"]').trigger('click')
 
     await wrapper.find('[data-testid="slider-sweep-g"]').trigger('click')

@@ -1,19 +1,15 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 
 import { GO } from '../../../../src/services/annotations/iris.js'
-import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
-import { goLocationsOf, resolveBioRole } from '../../../../src/services/bioView/roles.js'
+import { resolveBioRole } from '../../../../src/services/bioView/roles.js'
 import { contextOfModule } from '../../../../src/services/bioView/skinContext.js'
-import { NO_SKIN, resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
+import { NO_SKIN } from '../../../../src/services/bioView/skinContext.js'
+import { resolveSkin } from '../../../../src/services/bioView/skinRegistry.js'
+import { toySidecar } from '../../helpers/toy/toyModel.js'
 
 /** The skin a module with a role and terms is drawn with, chosen or not. */
 const skinOf = (role, terms, chosen) => resolveSkin(contextOfModule(role, terms), chosen)?.id ?? null
 
-const TOY = resolve(__dirname, '../../fixtures/annotations/toy')
-const readToy = (name) => readFileSync(resolve(TOY, name), 'utf8')
-const toySidecar = (name) => parseSidecar(readToy(`${name}.ttl`), { mathRef: `${name}.cellml:${name}`, cellml: readToy(`${name}.cellml`) })
 
 describe('physiological roles', () => {
   it('takes its site’s role on a piece, else a role the location source worked out, else the sidecar’s', async () => {
@@ -40,6 +36,23 @@ describe('physiological roles', () => {
     expect(resolveBioRole({ bioView: { role: 'region' } })).toMatchObject({ role: 'none', source: 'none' })
   })
 
+  it('leaves site out when a node is bound to none', () => {
+    expect(resolveBioRole({ name: 'p', bioView: { role: 'region' } })).not.toHaveProperty('site')
+    for (const site of ['', 42, null, { instance: 'pieces' }]) {
+      expect(resolveBioRole({ name: 'p', bioView: { role: 'region', site } })).not.toHaveProperty('site')
+    }
+  })
+
+  it('keeps the sidecar’s role on a site no piece offers', async () => {
+    const sidecar = await toySidecar('porter')
+    const bound = { name: 'porter', bioView: { site: 'pieces/cell.basolateral' } }
+    expect(resolveBioRole(bound, { sidecar })).toMatchObject({
+      role: 'membraneProtein',
+      source: 'sidecar',
+      site: 'pieces/cell.basolateral',
+    })
+  })
+
   it('reads the role from the module’s sidecar', async () => {
     const roleOf = async (name) => resolveBioRole({ name }, { sidecar: await toySidecar(name) })
     expect(await roleOf('porter')).toMatchObject({ role: 'membraneProtein', skin: 'symporter', source: 'sidecar' })
@@ -52,7 +65,6 @@ describe('physiological roles', () => {
     expect(resolveBioRole({}, { sidecar: sidecar(GO.cytoplasm, GO.extracellularRegion) }).role).toBe('membraneProtein')
     expect(resolveBioRole({}, { sidecar: sidecar(GO.cytoplasm, `self+${GO.cytoplasm}`) }).role).toBe('cytosolic')
     expect(resolveBioRole({}, { sidecar: sidecar('self') }).role).toBe('none')
-    expect(goLocationsOf(sidecar('self', `self+${GO.plasmaMembrane}`, GO.cytoplasm))).toEqual(new Set([GO.plasmaMembrane, GO.cytoplasm]))
   })
 
   it('draws a module with the skin chosen for it, ignoring one that doesn’t fit', async () => {

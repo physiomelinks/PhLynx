@@ -1,5 +1,5 @@
 import { getPortVariables } from './math/reconcileRows'
-import { buildInstance } from './import/buildWorkflow'
+import { instanceDataFor } from './import/buildWorkflow'
 import { detachReactivity } from '../utils/reactivity'
 
 /**
@@ -38,7 +38,7 @@ export function retainedPorts(oldPorts, newPorts, variableNames) {
 export function replacementData(oldPorts, module, { retain = false, analysis = null, defaults = new Map() } = {}) {
   const fresh = detachReactivity(module)
   const newPorts = fresh.ports ?? []
-  const drop = (ports) => buildInstance(null, '', null, { ...fresh, ports }, [], null, analysis, defaults).data
+  const drop = (ports) => instanceDataFor({ ...fresh, ports }, analysis, defaults)
   const dropped = drop(newPorts)
   const kept = retain ? retainedPorts(detachReactivity(oldPorts ?? []).map(({ _uid, ...port }) => port), newPorts, new Set(dropped.variables.map((row) => row.name))) : []
   const ports = [...newPorts, ...kept]

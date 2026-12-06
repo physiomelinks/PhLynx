@@ -6,7 +6,7 @@
  * The diagram's structure (an element's type, species and location) is edited in the diagram;
  * its values are this instance's, and the diagram's own values are only their defaults.
  */
-import { isEmpty } from '../../utils/variables.js'
+import { initialiserNameOf, isEmpty } from '../../utils/variables.js'
 
 /** The species and location the CellDL editor gives a new element. */
 export const DEFAULT_SPECIES = 'i'
@@ -152,7 +152,7 @@ export function isSameValue(value, other) {
 function initialValueRow(name, rowsByName) {
   const state = rowsByName.get(name)
   if (state?.initialiser && rowsByName.has(state.initialiser)) return rowsByName.get(state.initialiser)
-  return rowsByName.get(`${name}_init`) ?? state
+  return rowsByName.get(initialiserNameOf(name)) ?? state
 }
 
 /**
@@ -190,7 +190,7 @@ export function elementValues(element, entry, rowsByName) {
     const quantity = variablesOf(entry, 'quantity')[0]
     if (quantity || !entry?.primary) {
       const row = quantity ? initialValueRow(quantity.name, rowsByName) : null
-      cells.push(cellFor('value', 'initial', row?.name ?? (quantity ? `${quantity.name}_init` : null), row, element.value))
+      cells.push(cellFor('value', 'initial', row?.name ?? (quantity ? initialiserNameOf(quantity.name) : null), row, element.value))
     } else {
       // A source has no quantity: its value is its fixed potential or flow, its primary variable.
       const row = rowsByName.get(entry.primary) ?? null
@@ -340,7 +340,7 @@ export function buildElementTable({
     values.forEach((cell) => supplied.has(cell.name) && (cell.supplied = true))
     ;(entry?.variables ?? []).forEach((variable) => usedNames.add(variable.name))
     const quantity = variablesOf(entry, 'quantity')[0]
-    if (quantity) usedNames.add(rowsByName.get(quantity.name)?.initialiser ?? `${quantity.name}_init`)
+    if (quantity) usedNames.add(rowsByName.get(quantity.name)?.initialiser ?? initialiserNameOf(quantity.name))
     const clash = clashes.get(element.id)
     rowsById.set(element.id, {
       id: element.id,
@@ -472,13 +472,13 @@ export function variableRenames(previous, next) {
       const name = renamedVariable(variable.name, before.symbol, entry.symbol)
       if (!name || name === variable.name || roles.get(name) !== variable.role) continue
       renames.set(variable.name, name)
-      if (variable.role === 'quantity') renames.set(`${variable.name}_init`, `${name}_init`)
+      if (variable.role === 'quantity') renames.set(initialiserNameOf(variable.name), initialiserNameOf(name))
     }
   }
   const previousNames = new Set(
     Object.values(previous).flatMap((entry) =>
       (entry.variables ?? []).flatMap((variable) =>
-        variable.role === 'quantity' ? [variable.name, `${variable.name}_init`] : [variable.name]
+        variable.role === 'quantity' ? [variable.name, initialiserNameOf(variable.name)] : [variable.name]
       )
     )
   )

@@ -169,11 +169,16 @@ function onHexInput(value) {
   setColour(text.startsWith('#') ? text : `#${text}`)
 }
 
+/** Remembers the colour to put back on Cancel and marks the picker open. */
+function beginPicking() {
+  original = props.modelValue
+  applied = false
+  isOpen.value = true
+}
+
 function toggle(event) {
   if (!isOpen.value) {
-    original = props.modelValue
-    applied = false
-    isOpen.value = true
+    beginPicking()
   } else if (!applied) {
     revert()
     isOpen.value = false
@@ -184,9 +189,7 @@ function toggle(event) {
 /** Opens the picker from code, anchored to the chip; does nothing when it is already open. */
 function open() {
   if (isOpen.value || !chip.value) return
-  original = props.modelValue
-  applied = false
-  isOpen.value = true
+  beginPicking()
   popover.value?.show({ currentTarget: chip.value }, chip.value)
 }
 

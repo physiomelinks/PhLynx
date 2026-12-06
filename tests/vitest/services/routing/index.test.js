@@ -2,7 +2,7 @@ import { Position } from '@vue-flow/core'
 import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it } from 'vitest'
 
-import { routeEdgesAroundModules } from '../../../../src/composables/useEdgeRouteEditing.js'
+import { routeEdgesAroundModules } from '../../../../src/services/routing/edgeRoutes.js'
 import { getRouter, nodeObstacles, registerRouter, routeRequests } from '../../../../src/services/routing/index.js'
 import { useFlowHistoryStore } from '../../../../src/stores/historyStore.js'
 

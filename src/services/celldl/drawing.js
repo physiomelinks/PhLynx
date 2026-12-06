@@ -2,6 +2,10 @@
  * Checks a CellDL document has what the CellDL editor needs to open it, beyond the BG-RDF bg2cellml reads.
  */
 
+import { joinWithAnd } from '../../utils/text'
+import { parseXml } from '../../utils/xmlDom'
+import { errorIssue } from './issues.js'
+
 /**
  * Finds the elements a CellDL document doesn't draw: those without an SVG element of their id, or whose group
  * is empty. The CellDL editor can't open such a document, though bg2cellml, which reads only its metadata,
@@ -12,9 +16,9 @@
  * @returns {string[]} Those it doesn't draw, in the order given.
  */
 export function undrawnElements(document, ids) {
-  const svg = new DOMParser().parseFromString(document, 'image/svg+xml')
+  const svg = parseXml(document, 'image/svg+xml')
   return ids.filter((id) => {
-    const element = svg.getElementById(id)
+    const element = svg?.getElementById(id)
     if (!element) return true
     // The editor centres an element on its group's first child.
     const isGroup = element.localName === 'g'
@@ -29,10 +33,5 @@ export function undrawnElements(document, ids) {
  * @returns {{ message: string, severity: 'error', stage: 'diagram' }}
  */
 export function undrawnError(ids) {
-  const listed = ids.length > 1 ? `${ids.slice(0, -1).join(', ')} and ${ids.at(-1)}` : ids[0]
-  return {
-    message: `The diagram has no drawing of ${listed}, so the CellDL editor can't open it`,
-    severity: 'error',
-    stage: 'diagram',
-  }
+  return errorIssue(`The diagram has no drawing of ${joinWithAnd(ids)}, so the CellDL editor can't open it`, 'diagram')
 }

@@ -1,9 +1,9 @@
-// @vitest-environment happy-dom
 import { ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const notify = vi.hoisted(() => {
   const fn = vi.fn(() => ({ close: vi.fn() }))
@@ -14,7 +14,7 @@ const notify = vi.hoisted(() => {
   return fn
 })
 vi.mock('../../../src/utils/notify', () => ({ notify }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: vi.fn() }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: vi.fn() }) }))
 const choose = vi.hoisted(() => vi.fn(async () => 'accept'))
 // Accepts what each question offers first: a folder's own namespace, the first of several.
 const prompt = vi.hoisted(() => vi.fn(async ({ value }) => value))
@@ -49,7 +49,7 @@ vi.mock('../../../src/utils/cellml', async (importActual) => ({
   }),
 }))
 
-const { default: ImportDialog } = await import('../../../src/components/ImportDialog.vue')
+const { default: ImportDialog } = await import('../../../src/components/dialogs/ImportDialog.vue')
 const { getImportConfig } = await import('../../../src/utils/import')
 const { IMPORT_KEYS } = await import('../../../src/utils/constants')
 
@@ -102,10 +102,9 @@ const dropEvent = (...entries) => ({ dataTransfer: { items: entries.map((e) => (
 
 let wrapper
 function mountDialog(importKey = IMPORT_KEYS.INSTANCE_ARRAY) {
-  wrapper = mount(ImportDialog, {
+  wrapper = mountWithPrime(ImportDialog, {
     props: { modelValue: true, config: getImportConfig(importKey) },
     global: {
-      plugins: [PrimeVue],
       stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } },
     },
   })
@@ -196,6 +195,49 @@ describe('ImportDialog instance-array folder drop', () => {
     expect(fileNames(IMPORT_KEYS.INSTANCE_ARRAY)).toEqual(['b/modules-b.csv'])
     expect(wrapper.vm.stagedFiles.configFiles.map((f) => f.filename)).toEqual(['b/config.json'])
     expect(wrapper.vm.stagedFiles.mathFiles.map((f) => f.filename)).toEqual(['b/heart.cellml'])
+  })
+
+  it('refuses a CellML file whose name a CellML export could not write, saying why', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', { ...FOLDER_FILES, 'R&D.cellml': '<model name="rd"/>' })))
+
+    expect(wrapper.vm.stagedFiles.mathFiles.map((f) => f.filename)).toEqual(['model/heart.cellml'])
+    const notAdded = toasts().find((toast) => toast.title === 'Some Files Not Added')
+    expect(notAdded.message).toContain('R&amp;D.cellml can&#39;t be imported')
+  })
+
+  it('stays locked through the import until the parent says it is done, then closes', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+    const { useLibraryStore } = await import('../../../src/stores/libraryStore')
+    vi.spyOn(useLibraryStore(), 'addMathFile').mockImplementation(() => {})
+
+    await wrapper.vm.handleConfirm()
+    await flushPromises()
+
+    const [[payload, updateProgress, done]] = wrapper.emitted('confirm')
+    expect(payload).toBeInstanceOf(Map)
+    expect(typeof updateProgress).toBe('function')
+    expect(wrapper.vm.isBusy).toBe(true)
+    done()
+    expect(wrapper.vm.isBusy).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+  })
+
+  it('unlocks and says why when staging the files for import throws', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+    const { useLibraryStore } = await import('../../../src/stores/libraryStore')
+    vi.spyOn(useLibraryStore(), 'addMathFile').mockImplementation(() => {
+      throw new Error('bad math')
+    })
+
+    await wrapper.vm.handleConfirm()
+    await flushPromises()
+
+    expect(wrapper.vm.isBusy).toBe(false)
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    expect(toasts()).toContainEqual(expect.objectContaining({ type: 'error', title: 'Import Failed', message: 'bad math' }))
   })
 
   it('locks the dialog while a drop is being read', async () => {
@@ -321,6 +363,33 @@ describe('ImportDialog repeat drops', () => {
     const [summary] = toasts()
     expect(summary).toMatchObject({ type: 'success', title: 'Ready to Import' })
     expect(summary.message).toContain('Ignored: manifest.xml, settings.json — not a recognised import file')
+  })
+})
+
+describe('ImportDialog field readiness', () => {
+  it('shows no field as ready before the instance array says what it needs', async () => {
+    mountDialog()
+    await drop(dropEvent(fileEntry('config.json', CONFIG_JSON), fileEntry('heart.cellml', HEART_CELLML)))
+
+    expect(fileNames(IMPORT_KEYS.MODULE_CONFIG)).toEqual(['config.json'])
+    expect(fileNames(IMPORT_KEYS.CELLML_FILE)).toEqual(['heart.cellml'])
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(false)
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.CELLML_FILE)).toBe(false)
+  })
+
+  it('shows the fields ready once the instance array needs nothing more', async () => {
+    mountDialog()
+    await drop(dropEvent(folderEntry('model', FOLDER_FILES)))
+
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(true)
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.CELLML_FILE)).toBe(true)
+  })
+
+  it('shows a field ready in a dialog for one kind of file', async () => {
+    mountDialog(IMPORT_KEYS.MODULE_CONFIG)
+    await drop(dropEvent(fileEntry('config.json', CONFIG_JSON)))
+
+    expect(wrapper.vm.isFieldReady(IMPORT_KEYS.MODULE_CONFIG)).toBe(true)
   })
 })
 

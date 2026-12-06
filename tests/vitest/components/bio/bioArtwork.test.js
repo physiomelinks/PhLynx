@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -149,7 +148,7 @@ describe('physiological view artwork', () => {
 
   it('shows only a cell’s inside selected when its membrane is a node of its own', () => {
     const cell = (membrane) =>
-      mount(BioCell, { props: { data: { name: 'c', membrane }, selected: true, width: 300, height: 200 } })
+      mount(BioCell, { props: { data: { name: 'c', membrane, width: 300, height: 200 }, selected: true } })
     expect(cell('wall').find('[data-testid=bio-cell]').classes()).not.toContain('bio-cell--own-membrane')
     expect(cell('wall').find('[data-testid=bio-cell-selection]').exists()).toBe(true)
     expect(cell(null).find('[data-testid=bio-cell]').classes()).toContain('bio-cell--own-membrane')
@@ -165,7 +164,7 @@ describe('physiological view artwork', () => {
   })
 
   it('draws a cell’s membrane as a bilayer: two rows of head groups either side of its outline', () => {
-    const cell = mount(BioCell, { props: { data: { name: 'c' }, width: 300, height: 200 } })
+    const cell = mount(BioCell, { props: { data: { name: 'c', width: 300, height: 200 } } })
     // One lipid, repeated along each straight side: a head group just outside the outline, one just inside.
     const pattern = cell.find('pattern')
     const across = (head) => Number(head.attributes('cy')) + Number(pattern.attributes('y'))

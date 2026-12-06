@@ -22,7 +22,8 @@ import { useOmexStore } from '../stores/omexStore'
 import { useProtocolStore } from '../stores/protocolStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 
-import { buildOpenCorUrl, generateOmexArchive, createOmexDataFragment } from '../services/compress'
+import { buildOpenCorUrl, createOmexDataFragment } from '../services/compress'
+import { generateOmexArchive } from '../services/export/omex'
 import { findCaExportBlocker, generateExportZip } from '../services/export/ca'
 import { zipModularModel } from '../services/export/modularCellml'
 import { buildModularModelInBackground } from '../services/libcellml/modelBuilding'
@@ -34,6 +35,20 @@ import { extractVoiAndParametersFromModelInBackground } from '../services/libcel
 import { getFileHandle } from '../utils/save'
 import { getImportConfig } from '../utils/import'
 import { getModuleFormat } from '../services/moduleFormats'
+
+/**
+ * The mode a split button runs: the option chosen last, or the first while none is. An option is enabled unless it
+ * says `disabled`.
+ *
+ * @param {import('vue').Ref<Array<Object>>} options
+ * @param {import('vue').Ref<string>} key - The chosen option's key.
+ * @returns {{ mode: import('vue').ComputedRef<Object|null>, isDisabled: import('vue').ComputedRef<boolean> }}
+ */
+function useModeMenu(options, key) {
+  const mode = computed(() => options.value.find((option) => option.key === key.value) ?? options.value[0] ?? null)
+  const isDisabled = computed(() => !mode.value || !!mode.value.disabled)
+  return { mode, isDisabled }
+}
 
 export function useImportExportSend({
   nodes,
@@ -66,13 +81,11 @@ export function useImportExportSend({
       key: IMPORT_KEYS.INSTANCE_ARRAY,
       label: 'Instance Array',
       icon: 'pi pi-th-large',
-      disabled: false,
     },
     {
       key: IMPORT_KEYS.CELLML_FILE,
       label: 'CellML File',
       icon: CellMLIcon,
-      disabled: false,
     },
     // Only in builds that can convert CellDL.
     ...(getModuleFormat('celldl').isAvailable
@@ -81,7 +94,6 @@ export function useImportExportSend({
             key: IMPORT_KEYS.CELLDL_FILE,
             label: 'CellDL Diagram',
             icon: 'pi pi-sitemap',
-            disabled: false,
           },
         ]
       : []),
@@ -89,31 +101,25 @@ export function useImportExportSend({
       key: IMPORT_KEYS.MODULE_CONFIG,
       label: 'Module Config',
       icon: 'pi pi-wrench',
-      disabled: false,
     },
     {
       key: IMPORT_KEYS.PARAMETER,
       label: 'Parameters',
       icon: 'pi pi-sliders-h',
-      disabled: false,
     },
     {
       key: IMPORT_KEYS.TURTLE,
       label: 'Module Annotations',
       icon: 'pi pi-tags',
-      disabled: false,
     },
     {
       key: IMPORT_KEYS.OMEX,
       label: 'COMBINE Archive',
       icon: CombineIcon,
-      disabled: false,
     },
   ])
 
-  const currentImportMode = computed(
-    () => importOptions.value.find((option) => option.key === currentImportKey.value) ?? importOptions.value[0] ?? null
-  )
+  const { mode: currentImportMode, isDisabled: currentImportDisabled } = useModeMenu(importOptions, currentImportKey)
 
   /** Resolves the selected nodes into a scope, to export on their own. */
   const resolveSelectionScope = () => resolveScope(selectedNodeIds.value, nodes.value, edges.value, inspectionModuleStore.modules)
@@ -225,7 +231,6 @@ export function useImportExportSend({
       key: EXPORT_KEYS.CELLML,
       label: 'CellML',
       icon: CellMLIcon,
-      disabled: false,
       suffix: '.zip',
       fileTypes: ZIP_FILE_TYPES,
       message: 'Generating the CellML model and its modules.',
@@ -236,7 +241,6 @@ export function useImportExportSend({
       key: EXPORT_KEYS.CA,
       label: 'Circulatory Autogen',
       icon: 'pi pi-box',
-      disabled: false,
       suffix: '.zip',
       fileTypes: ZIP_FILE_TYPES,
       message: 'Generating and zipping CA files.',
@@ -251,7 +255,6 @@ export function useImportExportSend({
       key: EXPORT_KEYS.OMEX,
       label: 'OpenCOR',
       icon: OpenCORIcon,
-      disabled: false,
       suffix: '.omex',
       fileTypes: OMEX_FILE_TYPES,
       message: 'Generating OMEX archive for Web OpenCOR.',
@@ -278,29 +281,13 @@ export function useImportExportSend({
       key: EXPORT_KEYS.CUFLYNX,
       label: 'CUFLynx',
       icon: CUFLynxIcon,
-      disabled: false,
       suffix: '.omex',
       fileTypes: OMEX_FILE_TYPES,
       message: 'Generating OMEX archive for CUFLynx.',
       action: generateOmexArchiveAction,
       successMessage: () => 'CUFLynx export OMEX generated.',
-      // Temporarily disabled until CUFLynx can register the protocol handler.
-      // successMessage: async (blob, finalName) => {
-      //   const dataUri = await createOmexDataFragment(blob)
-      //   return h('div', null, [
-      //     'OMEX archive generated for CUFLynx. Open this model directly in ',
-      //     h(
-      //       'a',
-      //       {
-      //         href: `cuflynx://api?import=omex#${dataUri}`,
-      //         rel: 'noopener noreferrer',
-      //         style: { color: 'var(--p-primary-color)', fontWeight: 'bold' },
-      //         target: '_blank',
-      //       },
-      //       'CUFLynx'
-      //     ),
-      //   ])
-      // },
+      // A link that opens the archive in CUFLynx (`cuflynx://api?import=omex#<data URI>`) waits until CUFLynx can
+      // register the protocol handler.
     },
     {
       key: EXPORT_KEYS.CELLML_SELECTION,
@@ -318,16 +305,13 @@ export function useImportExportSend({
     selectionOmexOption(EXPORT_KEYS.OMEX_SELECTION),
   ])
 
-  const currentExportMode = computed(
-    () => exportOptions.value.find((option) => option.key === currentExportKey.value) ?? exportOptions.value[0] ?? null
-  )
+  const { mode: currentExportMode, isDisabled: currentExportDisabled } = useModeMenu(exportOptions, currentExportKey)
 
   const sendOptions = computed(() => [
     {
       key: SEND_KEYS.OPENCOR,
       label: 'OpenCOR',
       icon: OpenCORIcon,
-      disabled: false,
       suffix: '.omex',
       fileTypes: OMEX_FILE_TYPES,
       message: 'Generating OMEX archive for Web OpenCOR.',
@@ -336,15 +320,13 @@ export function useImportExportSend({
     selectionOmexOption(SEND_KEYS.OPENCOR_SELECTION),
   ])
 
-  const currentSendMode = computed(
-    () => sendOptions.value.find((option) => option.key === currentSendKey.value) ?? sendOptions.value[0] ?? null
-  )
+  const { mode: currentSendMode, isDisabled: currentSendDisabled } = useModeMenu(sendOptions, currentSendKey)
 
   const importMenuItems = computed(() =>
     importOptions.value.map((opt) => ({
       label: opt.label,
       icon: opt.icon,
-      disabled: opt.disabled,
+      disabled: !!opt.disabled,
       command: () => performImport(opt),
     }))
   )
@@ -392,12 +374,6 @@ export function useImportExportSend({
     if (currentExportMode.value?.isSelection) currentExportKey.value = wholeModelExportKey
     if (currentSendMode.value?.isSelection) currentSendKey.value = wholeModelSendKey
   })
-
-  const currentExportDisabled = computed(() => !currentExportMode.value || currentExportMode.value.disabled)
-
-  const currentImportDisabled = computed(() => !currentImportMode.value || currentImportMode.value.disabled)
-
-  const currentSendDisabled = computed(() => !currentSendMode.value || currentSendMode.value.disabled)
 
   const triggerCurrentImport = () => {
     performImport(currentImportMode.value)

@@ -28,7 +28,7 @@ import App from './App.vue'
 import { waitForIsolationReload } from './utils/isolation'
 import { applyAccentColour, createThemePreset } from './utils/themePreset'
 import { libopencor, loadLibOpenCOR } from './services/simulation/libopencorLoader'
-import { initAnalytics } from './composables/useGtm'
+import { initAnalytics } from './composables/useGA4'
 import { useAppSettings } from './composables/useAppSettings'
 
 // The first visit reloads once to install the isolation service worker; starting the app before that

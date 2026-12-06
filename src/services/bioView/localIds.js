@@ -22,6 +22,9 @@ export const bareTemplateId = (id) =>
 export const isLocalTemplateId = (id) =>
   typeof id === 'string' && id.startsWith(LOCAL_TEMPLATE_PREFIX) && TEMPLATE_ID.test(bareTemplateId(id))
 
+/** Whether two templates, or two skins, are the same apart from their ids: as a library holds them, by value. */
+export const sameApartFromId = (a, b) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
+
 /**
  * Picks an id for a template joining the user's library: `local:` and its own id, with a number added when that is
  * taken.

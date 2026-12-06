@@ -1,6 +1,6 @@
 import { computed, nextTick, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
-import { patchBioView } from '../services/bioView/drop'
+import { patchBioView, writeBioView } from '../services/bioView/drop'
 import { validatePieces } from '../services/bioView/pieces/model'
 import { compartmentsFor, piecesOwed } from '../services/bioView/pieces/pairing'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
@@ -68,12 +68,7 @@ export function usePiecePairing() {
     }
     const restore = ({ pieces, views }) => {
       piecesStore.restoreSnapshot(pieces)
-      for (const [id, bioView] of views) {
-        const node = main.findNode(id)
-        if (!node) continue
-        const { bioView: _, ...rest } = node.data
-        main.updateNodeData(id, bioView === undefined ? rest : { ...rest, bioView }, { replace: true })
-      }
+      for (const [id, bioView] of views) writeBioView(main, id, bioView)
     }
     restore(after)
     // Added as a pending command, so it joins the step of what made the node: the batch open, or the add waiting

@@ -1,13 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
-import {
-  installUnloadGuard,
-  isUnloadGuarded,
-  registerWorkspaceSaver,
-  useUnsavedChanges,
-  workspaceSave,
-} from '../../../src/composables/useUnsavedChanges.js'
+import { registerWorkspaceSaver, useUnsavedChanges, workspaceSave } from '../../../src/composables/useUnsavedChanges.js'
+import { installUnloadGuard, isUnloadGuarded } from '../../../src/utils/unloadGuard.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 
 const step = () => ({ type: 'add', undo: () => {}, redo: () => {} })

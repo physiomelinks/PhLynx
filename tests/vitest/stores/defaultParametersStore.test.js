@@ -1,17 +1,13 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { keyOf, splitKey, toParamSet, useDefaultParametersStore } from '../../../src/stores/defaultParametersStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { parseParametersJson } from '../../../src/utils/parameters/parse.js'
+import { readParameterResource } from '../helpers/resources.js'
 
-const resourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../resources/parameters')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
-const addConfig = (name) => useLibraryStore().addConfigFile(name, JSON.parse(readResource(name)))
-const readSet = async (name) => toParamSet(await parseParametersJson(readResource(name), name), name, '2026-11-08T00:00:00.000Z')
+const addConfig = (name) => useLibraryStore().addConfigFile(name, JSON.parse(readParameterResource(name)))
+const readSet = async (name) => toParamSet(await parseParametersJson(readParameterResource(name), name), name, '2026-11-08T00:00:00.000Z')
 
 const NKA = 'NKA.cellml:NKA'
 const COMPARTMENT = 'compartment.cellml:compartment'

@@ -14,9 +14,10 @@ import { locationSource } from '../services/annotations/locationSources'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useViewModeStore } from '../stores/viewModeStore'
+import { emptyPlotConfig } from '../services/simulation/plotSelections'
 
 /** A plot config with nothing on it, so the charts never fall back to the workspace's plots. */
-const EMPTY_CONFIG = Object.freeze({ groups: [], selections: [] })
+const EMPTY_CONFIG = Object.freeze(emptyPlotConfig())
 
 /**
  * Follows the canvas selection, or the species token clicked, while the physiological view is shown and auto-plot

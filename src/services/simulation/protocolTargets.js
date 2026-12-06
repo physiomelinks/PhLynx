@@ -3,10 +3,9 @@
  */
 import { resolveParameterName } from '@physiomelinks/protocol-kit'
 
-import { mappingKey } from './variableMapping'
+import { splitReportedName, variableKey } from '../../utils/variableKeys'
+import { CHANGEABLE_KINDS } from './parameterChanges'
 
-// The kinds of variable libOpenCOR can change between runs.
-const CHANGEABLE_KINDS = new Set(['state', 'constant'])
 
 /**
  * Finds the variable a protocol's parameter names, whatever its kind: a node's row, when it's named
@@ -21,10 +20,9 @@ const CHANGEABLE_KINDS = new Set(['state', 'constant'])
  * @returns {string|null} Its reported name, or null when the model has none.
  */
 export function findProtocolTarget(parameter, { nodes, mapping, variables }) {
-  const separator = parameter.indexOf('/')
-  const [instanceName, variableName] = [parameter.slice(0, separator), parameter.slice(separator + 1)]
-  const node = separator > 0 ? nodes.find((candidate) => candidate.data?.name === instanceName) : null
-  return (node && mapping.get(mappingKey(node.id, variableName))) ?? resolveParameterName(parameter, (name) => variables.has(name))
+  const { component: instanceName, variable: variableName } = splitReportedName(parameter)
+  const node = parameter.indexOf('/') > 0 ? nodes.find((candidate) => candidate.data?.name === instanceName) : null
+  return (node && mapping.get(variableKey(node.id, variableName))) ?? resolveParameterName(parameter, (name) => variables.has(name))
 }
 
 /**
