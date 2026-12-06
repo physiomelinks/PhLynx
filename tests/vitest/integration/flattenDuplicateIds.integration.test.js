@@ -1,11 +1,11 @@
-// @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
-import { generateFlattenedModel, prefixIdAttributes } from '../../../src/utils/cellml.js'
+import { generateFlattenedModel } from '../../../src/utils/cellml.js'
+import { prefixIdAttributes } from '../../../src/utils/cellmlDom.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 const MATH_REF = 'file:decay'

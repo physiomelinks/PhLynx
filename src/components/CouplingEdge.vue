@@ -48,13 +48,14 @@
       :style="{ transform: `translate(${handle.x}px, ${handle.y}px) scale(${1 / viewport.zoom}) translate(-50%, -50%)` }"
       :data-testid="`edge-route-handle-${handle.index}`"
       @pointerdown="startDrag($event, handle)"
+      @dblclick.stop="openConnections?.(id)"
       @contextmenu.prevent
     ></div>
   </EdgeLabelRenderer>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, inject } from 'vue'
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
 import { ARROW_SIZES, EDGE_WIDTHS } from '../utils/constants'
@@ -85,6 +86,9 @@ const props = defineProps({
 const SELECTED_EXTRA_WIDTH = 2
 
 const { findNode, viewport } = useVueFlow()
+// A double-click on the edge opens its connections. The first click selects it, bringing up a handle where the second
+// lands; the handle is drawn above the edge, so its dblclick never reaches the edge, and it opens them itself.
+const openConnections = inject('openEdgeConnections', null)
 const { route: draftRoute, handles, startDrag } = useEdgeRouteEditing(props)
 const { edgeDragOffsets } = useEdgeDragOffsets()
 

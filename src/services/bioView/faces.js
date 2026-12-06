@@ -6,6 +6,7 @@
  */
 
 import { Position } from '@vue-flow/core'
+import { OUTWARD } from './rects.js'
 import { sideOf } from './sides.js'
 import { getHandleId } from '../../utils/handles.js'
 
@@ -40,13 +41,6 @@ export function handleFace(nodeId, handle, edges, sidecar) {
   if (!votes.size) return null
   const [[best, count], next] = [...votes].sort((a, b) => b[1] - a[1])
   return next && next[1] === count ? null : best
-}
-
-const OUTWARD = {
-  [Position.Top]: { x: 0, y: -1 },
-  [Position.Bottom]: { x: 0, y: 1 },
-  [Position.Left]: { x: -1, y: 0 },
-  [Position.Right]: { x: 1, y: 0 },
 }
 
 /**

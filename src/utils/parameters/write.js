@@ -4,10 +4,7 @@
  *
  * @typedef {import('./parse').Param} Param
  */
-import { PARAMETERS_SCHEMA_VERSION } from './parse'
-
-/** What a value still to be filled is written as. */
-const EMPTY_VALUE = 'EMPTY_MUST_BE_FILLED'
+import { EMPTY_VALUE, PARAMETERS_SCHEMA_VERSION } from './parse'
 
 /** A JSON number, which a value is written as when its text is one, so `1e-07` stays `1e-07`. */
 const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/

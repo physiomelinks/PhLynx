@@ -57,6 +57,7 @@
         ref="suggestionsRef"
         v-overlay-z-index="floating"
         class="sanitised-input__suggestions"
+        data-testid="sanitised-input-suggestions"
         :class="{
           'sanitised-input__suggestions--floating': floating,
           'sanitised-input__suggestions--detailed': hasDetails,

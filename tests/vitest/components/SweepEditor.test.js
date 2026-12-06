@@ -1,10 +1,10 @@
-// @vitest-environment happy-dom
 import { ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import Menu from 'primevue/menu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime, recordingTooltip } from '../helpers/mounting.js'
 
 const edges = ref([])
 vi.mock('@vue-flow/core', async (importOriginal) => ({
@@ -18,11 +18,6 @@ const { useSimulationSettingsStore } = await import('../../../src/stores/simulat
 const { default: VariablePathPicker } = await import('../../../src/components/simulation/VariablePathPicker.vue')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
 
-// Keeps a tooltip's text where a test can read it.
-const tooltip = {
-  mounted: (el, binding) => (el.dataset.tooltip = binding.value),
-  updated: (el, binding) => (el.dataset.tooltip = binding.value),
-}
 const ODE_MATH = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m"><component name="m">
   <variable name="t" units="second"/><variable name="x" units="dimensionless" initial_value="1"/>
   <math xmlns="http://www.w3.org/1998/Math/MathML"><apply><eq/><apply><diff/><bvar><ci>t</ci></bvar><ci>x</ci></apply><cn>1</cn></apply></math>
@@ -58,9 +53,9 @@ afterEach(() => wrapper?.unmount())
  * @param {Object|null} sweep
  */
 function mountEditor(sweep = null, props = {}) {
-  wrapper = mount(SweepEditor, {
+  wrapper = mountWithPrime(SweepEditor, {
     props: { nodes, sweep, 'onUpdate:sweep': (next) => wrapper.setProps({ sweep: next }), ...props },
-    global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } },
+    global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } },
   })
 }
 
@@ -238,9 +233,9 @@ describe('SweepEditor', () => {
 
     /** Mounts the editor on a channel with g and Ko. */
     function mountWithKo(sweep) {
-      wrapper = mount(SweepEditor, {
+      wrapper = mountWithPrime(SweepEditor, {
         props: { nodes: twoParameters, sweep, 'onUpdate:sweep': (next) => wrapper.setProps({ sweep: next }) },
-        global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } },
+        global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } },
       })
     }
 

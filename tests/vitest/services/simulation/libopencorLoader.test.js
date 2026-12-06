@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { libopencor, loadLibOpenCOR, resetLibOpenCORLoader, whenLibOpenCORReady } from '../../../../src/services/simulation/libopencorLoader.js'
+import { isSimulatorDown, libopencor, loadLibOpenCOR, resetLibOpenCORLoader, whenLibOpenCORReady } from '../../../../src/services/simulation/libopencorLoader.js'
 import { SimulationError } from '../../../../src/services/simulation/engine.js'
 
 const ISOLATED = { crossOriginIsolated: true }
@@ -174,5 +174,18 @@ describe('loadLibOpenCOR', () => {
       await expect(run.promise).rejects.toThrow('out of memory')
       expect(libopencor).toMatchObject({ status: 'error', reason: 'out of memory' })
     })
+  })
+})
+
+describe('isSimulatorDown', () => {
+  afterEach(() => {
+    libopencor.status = 'idle'
+  })
+
+  it('is down only when the simulator can\'t load here or failed to', () => {
+    for (const [status, isDown] of [['idle', false], ['loading', false], ['ready', false], ['unavailable', true], ['error', true]]) {
+      libopencor.status = status
+      expect(isSimulatorDown()).toBe(isDown)
+    }
   })
 })

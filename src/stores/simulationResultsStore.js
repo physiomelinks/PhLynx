@@ -1,9 +1,17 @@
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref, shallowRef } from 'vue'
+import { computed, markRaw, ref, shallowRef, watch } from 'vue'
 
 import { MAX_TRACKED_RUNS, nextRunNumber, runAxisKind } from '../services/simulation/trackedRuns'
 import { computeRunDataItemFeatures, computeRunFeatures } from '../services/simulation/protocolFeatures'
 import { useProtocolStore } from './protocolStore'
+import { useSimulationSettingsStore } from './simulationSettingsStore'
+
+/**
+ * A run report with nothing in it.
+ *
+ * @returns {{errors: Array, warnings: Array, notes: Array}}
+ */
+const emptyReport = () => ({ errors: [], warnings: [], notes: [] })
 
 /**
  * Gives one experiment of a protocol run's results as a run's results.
@@ -22,13 +30,14 @@ export function selectExperiment({ experiments, issues, elapsedMs, isStopped }, 
  */
 export const useSimulationResultsStore = defineStore('simulationResults', () => {
   const protocolStore = useProtocolStore()
+  const settingsStore = useSimulationSettingsStore()
   /** 'idle', 'blocked' (the pre-flight found errors), 'running', 'done', 'stopped' or 'error'. */
   const status = ref('idle')
   const progress = ref(0)
   /** The node ids the run covered, or null for the whole model. */
   const scopeNodeIds = ref(null)
   /** The pre-flight report, worded: `{ errors, warnings, notes }`. */
-  const report = ref({ errors: [], warnings: [], notes: [] })
+  const report = ref(emptyReport())
   const error = ref(null)
   const results = shallowRef(null)
   /** A protocol run's results, every experiment's: `{ experiments, issues, elapsedMs, isStopped }`, or null. */
@@ -56,8 +65,21 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
   // Colour slots of the plotted series by key, kept for the run so a series keeps its colour when the tab is
   // reopened. Not reactive: the charts read and update it as they are drawn.
   let seriesSlots = markRaw(new Map())
+  // The same slots for the plot list's swatches, which redraw when they change; the charts never read these.
+  const shownSeriesSlots = shallowRef(seriesSlots)
   const getSeriesSlots = () => seriesSlots
-  const setSeriesSlots = (slots) => (seriesSlots = markRaw(slots))
+
+  /**
+   * Keeps the slots the charts last drew with, and shows them when they differ from those shown.
+   *
+   * @param {Map<string, number>} slots
+   */
+  function setSeriesSlots(slots) {
+    seriesSlots = markRaw(slots)
+    const shown = shownSeriesSlots.value
+    const isSame = shown.size === slots.size && [...slots].every(([key, slot]) => shown.get(key) === slot)
+    if (!isSame) shownSeriesSlots.value = seriesSlots
+  }
   /** What the shown results were computed with: `{ settings, overrides }`, for tracking them. */
   const runInputs = shallowRef(null)
   /**
@@ -84,30 +106,63 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     sliderValues.value = next
   }
 
-  /**
-   * Records a run starting. A rerun of the same scope keeps showing the previous results until it finishes.
-   *
-   * @param {string[]|null} nodeIds
-   */
   // Whether play runs the canvas selection or the whole model; the session's choice, never saved.
   const scopeMode = ref('model')
   // Whether play runs the sweep (see services/simulation/sweep.js) rather than one run; the session's choice, never
   // saved, as the protocol's is (protocolStore.isProtocolMode). Only one of them is on at once.
   const isSweepMode = ref(false)
+  // Play runs the sweep: in sweep mode, with a sweep set, and the protocol off.
+  const isSweeping = computed(() => !protocolStore.isActive && isSweepMode.value && !!settingsStore.simulationSettings.sweep)
+  // With the sweep removed, by whatever means, play runs once again, and a later sweep starts off.
+  watch(
+    () => settingsStore.simulationSettings.sweep,
+    (sweep) => {
+      if (!sweep) isSweepMode.value = false
+    }
+  )
 
+  /**
+   * Switches play to one mode, turning the others off.
+   *
+   * @param {'run'|'protocol'|'sweep'} mode
+   */
+  function setRunMode(mode) {
+    protocolStore.isProtocolMode = mode === 'protocol'
+    isSweepMode.value = mode === 'sweep'
+  }
+
+  /**
+   * Sets the sweep, or removes it with null. Set from a slider, which asks to sweep it now, play switches to it.
+   *
+   * @param {Object|null} sweep
+   * @param {{isRunNext?: boolean}} [options] - Whether play switches to the sweep.
+   */
+  function setSweep(sweep, { isRunNext = false } = {}) {
+    settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep })
+    if (sweep && isRunNext) setRunMode('sweep')
+  }
+
+  /** Removes the sweep, which leaves sweep mode. */
+  const clearSweep = () => setSweep(null)
+
+  /**
+   * Records a run starting. A rerun of the same scope keeps showing the previous results until it finishes.
+   *
+   * @param {string[]|null} nodeIds
+   */
   function startRun(nodeIds) {
     const isSameScope = JSON.stringify(nodeIds) === JSON.stringify(scopeNodeIds.value)
     status.value = 'running'
     progress.value = 0
     scopeNodeIds.value = nodeIds
-    report.value = { errors: [], warnings: [], notes: [] }
+    report.value = emptyReport()
     error.value = null
     signature.value = null
     if (!isSameScope) {
       results.value = null
       protocolResults.value = null
       mapping.value = null
-      seriesSlots = markRaw(new Map())
+      setSeriesSlots(new Map())
       inspectionOutputs.value = []
       runInputs.value = null
       // Another scope plots other variables: the tracked runs have nothing to compare.
@@ -258,14 +313,14 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     status.value = 'idle'
     progress.value = 0
     scopeNodeIds.value = null
-    report.value = { errors: [], warnings: [], notes: [] }
+    report.value = emptyReport()
     error.value = null
     results.value = null
     protocolResults.value = null
     featureOperands.value = markRaw(new Map())
     mapping.value = null
     signature.value = null
-    seriesSlots = markRaw(new Map())
+    setSeriesSlots(new Map())
     sliderValues.value = new Map()
     inspectionOutputs.value = []
     scopeMode.value = 'model'
@@ -292,15 +347,19 @@ export const useSimulationResultsStore = defineStore('simulationResults', () => 
     signature,
     getSeriesSlots,
     setSeriesSlots,
+    shownSeriesSlots,
     sliderValues,
     setSliderValue,
     scopeMode,
     isSweepMode,
+    isSweeping,
+    setRunMode,
+    setSweep,
+    clearSweep,
     runInputs,
     trackedRuns,
     isLiveRunVisible,
     trackBlocker,
-    canTrackRun,
     trackRun,
     removeTrackedRun,
     removeAllTrackedRuns,

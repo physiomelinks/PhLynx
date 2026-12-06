@@ -4,13 +4,17 @@
  *
  * @typedef {import('../../stores/defaultParametersStore').ParamSet} ParamSet
  */
-import { applyParameterValues } from '../parameters'
+import { applyParameterValues } from './applyValues'
 import { NO_PARAMETER_SET } from './sets'
+import { GLOBAL_CONSTANT_TYPE } from '../constants'
 
-const GLOBAL_TYPE = 'global_constant'
-
-/** A Param as `applyParameterValues` takes it, or undefined while it needs a value. */
-const valueOf = (param) => (param && param.value !== null ? param : undefined)
+/**
+ * Gives a Param as `applyParameterValues` takes it, or undefined while it needs a value.
+ *
+ * @param {import('./parse').Param|undefined} param
+ * @returns {{value: string, data_reference: string}|undefined}
+ */
+export const paramWithValue = (param) => (param && param.value !== null ? param : undefined)
 
 /**
  * Gives the ref an instance is seeded with: the one chosen, else its module's default; none when "None" was chosen.
@@ -34,9 +38,9 @@ export const seedRefFor = (module, chosenRef) =>
 export function seedVariables(variables, set) {
   const types = new Map(variables.map((row) => [row.name.trim(), row.type]))
   const valueFor = (name) => {
-    const global = valueOf(set.globals.get(name))
-    const value = valueOf(set.values.get(name))
-    return types.get(name) === GLOBAL_TYPE ? (global ?? value) : (value ?? global)
+    const global = paramWithValue(set.globals.get(name))
+    const value = paramWithValue(set.values.get(name))
+    return types.get(name) === GLOBAL_CONSTANT_TYPE ? (global ?? value) : (value ?? global)
   }
   return applyParameterValues(variables, valueFor).variables
 }

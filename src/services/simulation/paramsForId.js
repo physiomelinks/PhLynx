@@ -13,6 +13,8 @@
 import Papa from 'papaparse'
 
 import { createSliderDefinition, isSlidableRow } from './parameterSliders'
+import { findGlobalConstantNode } from '../../utils/nodes'
+import { variableRowOf } from '../../utils/variables'
 
 export const PARAMS_FOR_ID_FORMAT = 'application/json'
 export const PARAMS_FOR_ID_COLUMNS = ['vessel_name', 'param_name', 'param_type', 'min', 'max', 'name_for_plotting']
@@ -183,9 +185,9 @@ export function resolveParamsForIdRows(rows, nodes, getGlobalConstant) {
   for (const row of rows) {
     const isGlobal = row.vesselName.toLowerCase() === GLOBAL_VESSEL_NAME
     const node = isGlobal
-      ? (nodes ?? []).find((candidate) => (candidate.data?.variables ?? []).some((v) => v.name === row.paramName && v.type === 'global_constant'))
+      ? findGlobalConstantNode(nodes ?? [], row.paramName)
       : (nodes ?? []).find((candidate) => candidate.data?.name === row.vesselName)
-    const variable = node?.data?.variables?.find((candidate) => candidate.name === row.paramName)
+    const variable = variableRowOf(node, row.paramName)
 
     if (!node || !variable) {
       warnings.push(`${row.vesselName}/${row.paramName}: not found in this workspace.`)

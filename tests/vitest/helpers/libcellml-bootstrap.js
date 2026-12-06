@@ -2,7 +2,7 @@ import path from 'node:path'
 
 import createLibCellML from 'libcellml.js'
 
-import { initLibCellML } from '../../../src/utils/cellml.js'
+import { initLibCellML } from '../../../src/utils/cellml/libcellml.js'
 
 let bootstrapPromise = null
 const wasmPath = path.resolve(process.cwd(), 'node_modules/libcellml.js/libcellml.wasm')

@@ -11,15 +11,13 @@ import {
   termIdProblems,
 } from '../services/annotations/termIds'
 import { lookupGoNamespace, lookupTerm } from '../services/ontology/ols'
-import { escapeHtml } from '../utils/importBatch'
 import { notify } from '../utils/notify'
 import { FLOW_IDS } from '../utils/constants'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
 import { useConfirmDialog } from './useConfirmDialog'
 import { useNodeDataHistory } from './useNodeDataHistory'
 
-// Notifications show their message as HTML, and these lines quote file names.
-const lines = (texts) => texts.map(escapeHtml).join('<br>')
+const lines = (texts) => texts.join('\n')
 
 /**
  * Imports module side-car files into the library, as one undo step.

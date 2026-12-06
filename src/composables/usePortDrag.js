@@ -1,5 +1,6 @@
 import { ref, onUnmounted } from 'vue'
 import { ROW_H, AUTOSCROLL_SPEED, AUTOSCROLL_ZONE } from '../utils/constants'
+import { edgeAutoscrollStep } from '../utils/autoscroll'
 
 /**
  * Dragging port rows to reorder them in the edge dialog.
@@ -16,10 +17,8 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = 
     uid: null,
     side: null,
     originIndex: -1,
-    fromIndex: -1,
     overIndex: -1,
     startContentY: 0,
-    startScrollTop: 0,
     clientY: 0,
   })
 
@@ -45,17 +44,7 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = 
       const el = canvasEl.value
       if (!state?.active || !el) { autoScrollRef = null; return }
 
-      const vy = viewportY(state.clientY)
-      const canvasH = el.clientHeight
-      const maxScroll = el.scrollHeight - el.clientHeight
-
-      if (vy < AUTOSCROLL_ZONE && el.scrollTop > 0) {
-        const speed = AUTOSCROLL_SPEED * (1 - Math.max(0, vy) / AUTOSCROLL_ZONE)
-        el.scrollTop = Math.max(0, el.scrollTop - speed)
-      } else if (vy > canvasH - AUTOSCROLL_ZONE && el.scrollTop < maxScroll) {
-        const speed = AUTOSCROLL_SPEED * (1 - (canvasH - vy) / AUTOSCROLL_ZONE)
-        el.scrollTop = Math.min(maxScroll, el.scrollTop + speed)
-      }
+      edgeAutoscrollStep(el, viewportY(state.clientY), AUTOSCROLL_ZONE, AUTOSCROLL_SPEED)
 
       updateDragState(state)
       autoScrollRef = requestAnimationFrame(tick)
@@ -106,10 +95,8 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = 
       uid,
       side,
       originIndex: index,
-      fromIndex: index,
       overIndex: index,
       startContentY: contentY(event.clientY),
-      startScrollTop: canvasEl.value?.scrollTop ?? 0,
       clientY: event.clientY,
     }
     dragOffsetY.value = 0

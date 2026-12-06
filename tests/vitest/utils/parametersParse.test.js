@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { normaliseConfig } from '../../../src/utils/config.js'
@@ -11,16 +8,15 @@ import {
   parseParametersJson,
   reconcileWithConfig,
 } from '../../../src/utils/parameters/parse.js'
+import { readParameterResource } from '../helpers/resources.js'
 
-const resourceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../resources/parameters')
-const readResource = (name) => readFileSync(path.join(resourceDir, name), 'utf8')
-const configOf = (name) => normaliseConfig(JSON.parse(readResource(name))[0])
+const configOf = (name) => normaliseConfig(JSON.parse(readParameterResource(name))[0])
 const leaf = (value, units = 'mM') => ({ value, units, data_reference: 'paper' })
 const json = (object) => JSON.stringify({ schema_version: 1, ...object })
 
 describe('parseParametersJson', () => {
   it('reads a module file with its globals, keeping number text and extra keys', async () => {
-    const file = await parseParametersJson(readResource('NKA_parameters.json'), 'parameters/NKA_parameters.json')
+    const file = await parseParametersJson(readParameterResource('NKA_parameters.json'), 'parameters/NKA_parameters.json')
 
     expect(file).toMatchObject({ kind: 'module', ref: 'NKA', warnings: [] })
     expect([...file.globals.keys()]).toEqual(['F', 'RTF', 'RT'])
@@ -36,14 +32,14 @@ describe('parseParametersJson', () => {
   })
 
   it('reads a file with no globals', async () => {
-    const file = await parseParametersJson(readResource('lumen_parameters.json'), 'lumen_parameters.json')
+    const file = await parseParametersJson(readParameterResource('lumen_parameters.json'), 'lumen_parameters.json')
     expect(file).toMatchObject({ kind: 'module', ref: 'lumen' })
     expect(file.globals.size).toBe(0)
     expect(file.values.get('pH').value).toBe('7.4')
   })
 
   it('takes a File, naming the ref after it', async () => {
-    const file = await parseParametersJson(new File([readResource('Membrane_parameters.json')], 'Membrane_parameters.json'))
+    const file = await parseParametersJson(new File([readParameterResource('Membrane_parameters.json')], 'Membrane_parameters.json'))
     expect(file.ref).toBe('Membrane')
     expect(file.values.get('scale').value).toBe('1e-12')
   })
@@ -71,7 +67,7 @@ describe('parseParametersJson', () => {
   })
 
   it('sorts a config array and an object of no entries as unrelated', async () => {
-    await expect(parseParametersJson(readResource('NKA_NKA_modules_config.json'), 'c.json')).rejects.toMatchObject({ unrelated: true })
+    await expect(parseParametersJson(readParameterResource('NKA_NKA_modules_config.json'), 'c.json')).rejects.toMatchObject({ unrelated: true })
     await expect(parseParametersJson('{"protocol_info": {"pre_times": [0]}}', 'obs.json')).rejects.toMatchObject({ unrelated: true })
   })
 
@@ -142,7 +138,7 @@ describe('reconcileWithConfig', () => {
   })
 
   it('moves a value the config types global to the globals, and passes a matching file cleanly', async () => {
-    const file = await parseParametersJson(readResource('Membrane_parameters.json'), 'Membrane_parameters.json')
+    const file = await parseParametersJson(readParameterResource('Membrane_parameters.json'), 'Membrane_parameters.json')
     expect(reconcileWithConfig(file, configOf('membrane_Membrane_modules_config.json')).warnings).toEqual([])
 
     const csv = csvToParameterFile([{ variable_name: 'RT', units: 'J_per_mol', value: '2560', data_reference: '', sourced: 'no' }], 'NKA.csv')

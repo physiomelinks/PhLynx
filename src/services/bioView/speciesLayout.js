@@ -11,10 +11,22 @@
  */
 
 import { facePoint } from './faces.js'
-import { SYMBOL_HEIGHT, SYMBOL_WIDTH, HEAD_OFFSET, foldPoint, proteinLabelWidth } from './geometry.js'
+import { HEAD_OFFSET, foldPoint } from './geometry.js'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, CELL_RADIUS } from './metrics.js'
 import { DEFAULT_ARROW_ROOM } from './skinLibrary.js'
 import { processSize } from './layout.js'
-import { CELL_RADIUS, FACET_BAND } from './metrics.js'
+import {
+  CELL_INSET,
+  CLEARANCE,
+  cellNameBox,
+  facetLabelBoxes,
+  nestedIn,
+  processBoxes,
+  proteinBoxes,
+  regionNameAt,
+  regionNameBox,
+} from './nameLayout.js'
+import { OUTWARD, between, box, grownBy, inwardFrom, isAcross, middleOf, overlapArea } from './rects.js'
 
 /** A token's height, and the space between two in a row. */
 export const TOKEN = { height: 22, gap: 8 }
@@ -26,144 +38,6 @@ const BEND = 40
 const WIDTH = { min: 1.5, max: 5 }
 /** How many widths a path can have between the least and the most. */
 const WIDTH_STEPS = 14
-
-/**
- * The share of the flows compared, over a stretch of a run, that the widest path stands for when brief spikes are
- * left out: the few points above it, as a solver's first step or an upstroke are, are drawn as wide and no wider, so
- * they don't flatten the rest.
- */
-export const FLOW_SCALE_QUANTILE = 0.99
-
-/**
- * What a path's width is compared with, each telling something else: 'species', the flows of its own species, so
- * one with small flows isn't drawn thin beside one with large; 'path', its own flow alone, so every path shows its
- * own course; 'all', every flow, so the paths that carry most stand out.
- */
-export const FLOW_SCALE_GROUPS = Object.freeze(['species', 'path', 'all'])
-
-/**
- * Gives the size of flow drawn widest over a stretch of a run, for each group of flows compared with one another, so
- * a width means the same from one point to the next.
- *
- * @param {Iterable<{key: *, species: string, values: ArrayLike<number>}>} flows - Each path's or exchange's flow over
- *   the run, and what it is known by.
- * @param {number[]} range - The stretch's first and last points.
- * @param {Object} [options]
- * @param {'species'|'path'|'all'} [options.group='species'] - See FLOW_SCALE_GROUPS.
- * @param {boolean} [options.spikes=false] - Whether the largest size sets the scale, brief spikes and all, in place
- *   of FLOW_SCALE_QUANTILE of the sizes.
- * @returns {(flow: {key: *, species: string}) => number} The size drawn widest for a flow; 0 where nothing flows.
- */
-export function flowScales(flows, [first, last], { group = 'species', spikes = false } = {}) {
-  const groupOf = (flow) => (group === 'all' ? 'all' : group === 'path' ? flow.key : flow.species)
-  const sizes = new Map()
-  for (const flow of flows) {
-    const { values } = flow
-    const name = groupOf(flow)
-    const end = Math.min(last, values.length - 1)
-    const own = sizes.get(name) ?? sizes.set(name, []).get(name)
-    for (let index = Math.max(0, first); index <= end; index++) {
-      const size = Math.abs(values[index])
-      if (Number.isFinite(size)) own.push(size)
-    }
-  }
-  const scales = new Map()
-  for (const [name, own] of sizes) {
-    const sorted = Float64Array.from(own).sort()
-    const most = sorted[sorted.length - 1] ?? 0
-    // The size at the quantile, or the largest where so few points flow that it is none.
-    const at = spikes
-      ? most
-      : (sorted[Math.min(sorted.length - 1, Math.floor(FLOW_SCALE_QUANTILE * sorted.length))] ?? 0)
-    scales.set(name, at > 0 ? at : most)
-  }
-  return (flow) => scales.get(groupOf(flow)) ?? 0
-}
-
-/**
- * How a focused species' concentration is turned into its compartments' tint: 'linear', none at zero and full at the
- * most any compartment holds; 'log', between the least and most held, on a log scale, so a small amount still shows;
- * 'compartment', each between its own least and most, so its course shows, though compartments can't be compared.
- */
-export const TINT_MODES = Object.freeze(['linear', 'log', 'compartment'])
-
-/** How much of a compartment's colour its species' tint takes at full concentration, so names over it stay legible. */
-export const TINT_MAX = 0.55
-
-/**
- * A compartment's tint, as a CSS colour: the species' colour, as strong as its concentration.
- *
- * @param {string} colour - The species', any CSS colour.
- * @param {number} intensity - From 0 to 1, from concentrationTints.
- * @returns {string}
- */
-export const tintColour = (colour, intensity) =>
-  `color-mix(in srgb, ${colour} ${Math.round(TINT_MAX * intensity * 1000) / 10}%, transparent)`
-
-/** How much of its species' colour a chip's fill takes, from the least to the most its compartment holds. */
-export const CHIP_TINT = Object.freeze({ min: 0.06, max: 0.6 })
-
-/**
- * How much of its species' colour a chip's fill takes, as a CSS percentage: as strong as what its compartment holds.
- *
- * @param {number} intensity - From 0 to 1, from concentrationTints.
- * @returns {string}
- */
-export const chipTintShare = (intensity) =>
-  `${Math.round((CHIP_TINT.min + (CHIP_TINT.max - CHIP_TINT.min) * intensity) * 1000) / 10}%`
-
-/**
- * Gives how strongly each compartment is tinted by its concentration of a species over a stretch of a run, so a tint
- * means the same from one point to the next. Shared scales compare only the series in one unit; the rest aren't tinted.
- *
- * @param {Iterable<{nodeId: string, values: ArrayLike<number>, unit?: string}>} series - Each compartment's
- *   concentration over the run.
- * @param {number[]} range - The stretch's first and last points.
- * @param {Object} [options]
- * @param {'linear'|'log'|'compartment'} [options.mode='linear'] - See TINT_MODES.
- * @param {string} [options.unit] - The unit compared; every series' when not given.
- * @returns {(nodeId: string, index: number) => number|null} The tint, from 0 to 1, at a point; null for no tint.
- */
-export function concentrationTints(series, [first, last], { mode = 'linear', unit } = {}) {
-  const compared = [...series].filter((entry) => unit === undefined || entry.unit === unit)
-  const valuesOf = new Map(compared.map((entry) => [entry.nodeId, entry.values]))
-  const extentOf = (values, keep = () => true) => {
-    let low = Infinity
-    let high = -Infinity
-    for (let index = Math.max(0, first); index <= Math.min(last, values.length - 1); index++) {
-      const value = values[index]
-      if (!Number.isFinite(value) || !keep(value)) continue
-      low = Math.min(low, value)
-      high = Math.max(high, value)
-    }
-    return { low, high }
-  }
-  const clamp = (share) => Math.min(1, Math.max(0, share))
-  if (mode === 'compartment') {
-    const extents = new Map(compared.map((entry) => [entry.nodeId, extentOf(entry.values)]))
-    return (nodeId, index) => {
-      const value = valuesOf.get(nodeId)?.[index]
-      if (!Number.isFinite(value)) return null
-      const { low, high } = extents.get(nodeId)
-      return high > low ? clamp((value - low) / (high - low)) : 0.5
-    }
-  }
-  const isLog = mode === 'log'
-  let low = Infinity
-  let high = -Infinity
-  for (const { values } of compared) {
-    const extent = extentOf(values, isLog ? (value) => value > 0 : undefined)
-    low = Math.min(low, extent.low)
-    high = Math.max(high, extent.high)
-  }
-  return (nodeId, index) => {
-    const value = valuesOf.get(nodeId)?.[index]
-    if (!Number.isFinite(value)) return null
-    if (!isLog) return high > 0 ? clamp(value / high) : 0
-    if (!(value > 0) || !(high > 0)) return 0
-    return high > low ? clamp(Math.log10(value / low) / Math.log10(high / low)) : 1
-  }
-}
 
 /** The radius of the open circle a dependence link ends in at its protein (SBGN's modulation). */
 export const DEPENDENCE_END = 4
@@ -211,8 +85,7 @@ export function legArrows(d, head = 0, spacing = ARROW_SPACING) {
   // Which way the curve meets its end: from the last point before it that isn't the end.
   const from = [p2, p1, p0].find((point) => point.x !== p3.x || point.y !== p3.y)
   const run = Math.hypot(p3.x - from.x, p3.y - from.y)
-  const round = (value) => Math.round(value * 10) / 10
-  const after = { x: round(p3.x + ((p3.x - from.x) / run) * head), y: round(p3.y + ((p3.y - from.y) / run) * head) }
+  const after = { x: tenth(p3.x + ((p3.x - from.x) / run) * head), y: tenth(p3.y + ((p3.y - from.y) / run) * head) }
   const track = head > 0 ? `${d} L${after.x},${after.y}` : d
   const total = length + head
   const count = Math.max(1, Math.round(total / spacing))
@@ -227,13 +100,14 @@ export function legArrows(d, head = 0, spacing = ARROW_SPACING) {
  */
 export const tokenWidth = (label) => Math.round(18 + 7.5 * [...label].length)
 
+/** The key a species token has: the compartment it is in, and the species. */
+export const tokenKey = (nodeId, species) => `${nodeId}::${species}`
+
 /** Orders by label, then as given, so tokens that want the same place come out the same way round every time. */
 const byLabel = (a, b) => {
   const [x, y] = [a.label ?? '', b.label ?? '']
   return x < y ? -1 : x > y ? 1 : a.index - b.index
 }
-
-const centreOf = (rect) => ({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 })
 
 /**
  * Spreads items along a line so none overlap: each starts where it wants, the run is moved back over where they
@@ -251,7 +125,6 @@ export function spreadAlong(items, gap, [low, high]) {
     const previous = order[i - 1]
     at[i] = previous ? Math.max(item.want, at[i - 1] + (previous.size + item.size) / 2 + gap) : item.want
   }
-  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / (values.length || 1)
   let shift = mean(order.map((item) => item.want)) - mean(at)
   const first = at[0] + shift - order[0]?.size / 2
   const last = at[at.length - 1] + shift + order[order.length - 1]?.size / 2
@@ -261,437 +134,18 @@ export function spreadAlong(items, gap, [low, high]) {
   return centres
 }
 
-/** How far in from a cell's outline its tokens stay: past the bilayer's inner head groups, and a margin. */
-export const CELL_INSET = 32
 /** How far in from a region's edge its tokens stay. */
-export const REGION_INSET = 16
-/** Space kept between a token and anything else drawn in its compartment. */
-const CLEARANCE = 6
+const REGION_INSET = 16
 /** A row whose tokens, side by side, take more than this share of its space is centred in it. */
 const CENTRE_SHARE = 0.7
 /** How far a block of rows is moved at a time when looking for somewhere clear. */
 const STEP = 2
-/** Rough sizes of the names the view draws, so tokens can keep clear of them. */
-const TEXT = {
-  cell: { char: 8.5, height: 20 },
-  hint: { width: 90, height: 16 },
-  region: { char: 8.5, height: 20, padding: { x: 12, y: 8 } },
-  protein: { height: 16, detailHeight: 12, gap: 4 },
-  facet: { char: 6, height: 12, padding: 4 },
-}
-
-const box = (x, y, width, height) => ({ x, y, width, height })
-const grow = (rect, by) => box(rect.x - by, rect.y - by, rect.width + 2 * by, rect.height + 2 * by)
-const overlap = (a, b) =>
-  Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) *
-  Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
 const sum = (values) => values.reduce((total, value) => total + value, 0)
 const mean = (values) => (values.length ? sum(values) / values.length : null)
-
-/**
- * The boxes a membrane protein takes: its symbol, and its name (and what it carries) on the cell's side of it.
- *
- * @param {Object} place - The protein's, from layoutPhysiology.
- * @param {{name?: string, detail?: string}} [label]
- * @returns {[Object, Object]} The symbol's box and the name's.
- */
-export function proteinBoxes(place, { name = '', detail = '' } = {}) {
-  const sideways = place.outward === 'left' || place.outward === 'right'
-  const [w, h] = sideways ? [SYMBOL_HEIGHT, SYMBOL_WIDTH] : [SYMBOL_WIDTH, SYMBOL_HEIGHT]
-  const symbol = box(place.x - w / 2, place.y - h / 2, w, h)
-  const { height, detailHeight, gap } = TEXT.protein
-  const width = proteinLabelWidth(name, detail)
-  const tall = height + (detail ? detailHeight : 0)
-  const label =
-    {
-      top: box(place.x - width / 2, symbol.y + h + gap, width, tall),
-      bottom: box(place.x - width / 2, symbol.y - gap - tall, width, tall),
-      left: box(symbol.x + w + gap, place.y - tall / 2, width, tall),
-      right: box(symbol.x - gap - width, place.y - tall / 2, width, tall),
-    }[place.outward] ?? box(place.x - width / 2, symbol.y + h + gap, width, tall)
-  return [symbol, label]
-}
-
-/**
- * The boxes a process in a cell takes: its card, or its symbol with its name under it, as an upright protein's.
- *
- * @param {Object} place - The process's: its x and y are its top-left corner.
- * @param {{name?: string, detail?: string}} [label]
- * @returns {Array<Object>}
- */
-function processBoxes(place, label) {
-  const { width, height } = processSize(place)
-  if (!place.symbol) return [box(place.x, place.y, width, height)]
-  return proteinBoxes({ x: place.x + width / 2, y: place.y + height / 2 }, label)
-}
-
-/**
- * How far a membrane protein on one side of a cell reaches into it, from the middle of the membrane: half its
- * symbol, and its name (with what it carries) on the cell's side of it, as proteinBoxes draws them.
- *
- * @param {'top'|'right'|'bottom'|'left'} side
- * @param {number} labelWidth - How wide its name is drawn (see proteinLabelWidth).
- * @returns {number}
- */
-export function proteinReach(side, labelWidth) {
-  const { height, detailHeight, gap } = TEXT.protein
-  return SYMBOL_HEIGHT / 2 + gap + (side === 'left' || side === 'right' ? labelWidth : height + detailHeight)
-}
-
-/** How far a cell's name is moved at a time when looking for a clear corner. */
-const NAME_STEP = 4
-/** How far along a cell, as a share of its width, its name may move from a corner to keep clear. */
-const CORNER = 0.3
-/** How far in from the membrane its name may move: a little, so it never reads as a protein's name above it. */
-const NAME_DROP = 12
-
-/**
- * Where a cell's name is drawn: in its upper-left corner inside the membrane, moved in from it until clear of the
- * proteins (with their names), process zones and cards drawn there; failing that, likewise in its lower-left,
- * and failing both, right in the lower-left. (An empty template cell's is centred by BioCell, with its hint.)
- *
- * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
- * @returns {Object|null} Its box, or nothing for a cell with no name.
- */
-export function cellNameBox(cellId, layout, labelOf = () => undefined) {
-  const place = layout.get(cellId)
-  const name = labelOf(cellId)?.name ?? ''
-  if (!place || !name) return null
-  const { rect } = place
-  const others = [...(place.zones ?? []).map((zone) => zone.rect), ...nestedIn(cellId, layout)]
-  for (const [id, other] of layout) {
-    if (other.cell !== cellId) continue
-    if (other.kind === 'protein') others.push(...proteinBoxes(other, labelOf(id)))
-    if (other.kind === 'cytosolic') others.push(...processBoxes(other, labelOf(id)))
-  }
-  const [size, options] = nameFitting('cell', name)
-  return nameInCorners(rect, size, others, options, docksWithin(cellId, layout))
-}
-
-/** How near a cell's side a compartment docked inside it lies: INNER_INSET, and a little. */
-const DOCK_NEAR = 12
-
-/**
- * The compartments docked inside a cell, each with the side it lies in from: its name is drawn in none of them, and
- * looks for its corner past those that take the cell's own (see cornerSpot).
- *
- * @param {string} cellId
- * @param {Map<string, Object>} layout
- * @returns {Array<{edge: string, rect: Object}>}
- */
-function docksWithin(cellId, layout) {
-  const cell = layout.get(cellId)?.rect
-  if (!cell) return []
-  const lies = {
-    top: (rect) => rect.y - cell.y,
-    left: (rect) => rect.x - cell.x,
-    bottom: (rect) => cell.y + cell.height - rect.y - rect.height,
-    right: (rect) => cell.x + cell.width - rect.x - rect.width,
-  }
-  return [...layout.values()]
-    .filter((other) => other.kind === 'region' && other.form === 'inner' && other.parent === cellId && other.rect)
-    .filter((other) => lies[other.edge]?.(other.rect) <= DOCK_NEAR)
-    .map((other) => ({ edge: other.edge, rect: other.rect }))
-}
-
-/**
- * The size of a cell's or a free compartment's name (with its hint, for an empty compartment), and how it is kept in
- * from the edge, for nameInCorners.
- *
- * @param {'cell'|'region'} kind
- * @param {string} name
- * @param {boolean} [empty]
- * @returns {[{width: number, height: number}, {inset: number, reachY: number}]}
- */
-function nameFitting(kind, name, empty = false) {
-  if (kind === 'cell') {
-    const size = { width: [...name].length * TEXT.cell.char + 8, height: TEXT.cell.height }
-    return [size, { inset: CELL_INSET, reachY: NAME_DROP }]
-  }
-  const { char, height, padding } = TEXT.region
-  const width = Math.max([...name].length * char, empty ? TEXT.hint.width : 0) + 2 * padding.x
-  const tall = height + (empty ? TEXT.hint.height : 0) + 2 * padding.y
-  // The label's own padding keeps the name in from the edge.
-  return [
-    { width, height: tall },
-    { inset: 0, reachY: tall },
-  ]
-}
-
-/**
- * Where a cell's or free compartment's name is drawn in its upper-left corner, clear of what else is drawn there (see
- * nameInCorners), for what stands in it to make room for; nothing where it finds no room there.
- *
- * @param {'cell'|'region'} kind
- * @param {Object} rect - The cell or compartment.
- * @param {string} name
- * @param {Array<Object>} others - What else is drawn in it.
- * @param {boolean} [empty] - A compartment's: whether its hint is drawn with its name.
- * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
- * @returns {Object|null} Its box.
- */
-export function nameInUpperCorner(kind, rect, name, others, empty = false, docks = []) {
-  if (!name) return null
-  const [size, options] = nameFitting(kind, name, empty)
-  return cornerSpot(rect, size, others, options, { lower: false, docks })
-}
-
-/**
- * Whether a cell's or free compartment's name finds a clear corner (see nameInCorners), so it needs no room made for it.
- *
- * @param {'cell'|'region'} kind
- * @param {Object} rect - The cell or compartment.
- * @param {string} name
- * @param {Array<Object>} others - What is drawn in it.
- * @param {boolean} [empty] - A compartment's: whether its hint is drawn with its name.
- * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
- * @returns {boolean}
- */
-export function nameFits(kind, rect, name, others, empty = false, docks = []) {
-  if (!name) return true
-  const [size, options] = nameFitting(kind, name, empty)
-  return !!cornerSpot(rect, size, others, options, { docks })
-}
-
-/**
- * The boxes of what is drawn within a cell or compartment: the compartments and organelles nested in it, with room
- * for an organelle's bilayer.
- *
- * @param {string} id
- * @param {Map<string, Object>} layout
- * @returns {Array<Object>}
- */
-function nestedIn(id, layout) {
-  return [...layout.values()]
-    .filter((other) => other.parent === id && other.rect)
-    .map((other) => (other.kind === 'cell' ? grow(other.rect, HEAD_OFFSET + 4) : other.rect))
-}
-
-/**
- * Where a name goes in a cell or compartment: in its upper-left corner, moved in from it until clear of what else is
- * drawn there; failing that, likewise in its lower-left, and failing both, right in the lower-left.
- *
- * @param {Object} rect - The cell or compartment.
- * @param {{width: number, height: number}} size - The name's.
- * @param {Array<Object>} others - What to keep clear of.
- * @param {{inset: number, reachY: number}} options - How far in from the edge it goes, and how far further down (or
- *   up) it may move.
- * @param {Array<{edge: string, rect: Object}>} [docks] - The compartments docked inside it (see cornerSpot).
- * @returns {Object} Its box.
- */
-function nameInCorners(rect, size, others, options, docks = []) {
-  const { inset } = options
-  return (
-    cornerSpot(rect, size, others, options, { docks }) ??
-    box(rect.x + inset, rect.y + rect.height - inset - size.height, size.width, size.height)
-  )
-}
-
-/**
- * As nameInCorners, but nothing where neither corner is clear.
- *
- * A compartment docked inside a cell takes over that part of it, so the cell's name is never drawn in one: where one
- * takes a corner, the corner the name looks from is that of what is left, past the docked compartment's far edge
- * (right of one in from the left, below one in from the top, above one in from the bottom).
- */
-function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower = true, docks = [] } = {}) {
-  const [left, top] = [rect.x + inset, rect.y + inset]
-  const bottom = rect.y + rect.height - inset - height
-  // The name stays in a corner or tries the next.
-  const reachX = rect.width * CORNER - inset
-  const all = docks.length ? [...others, ...docks.map((dock) => dock.rect)] : others
-  const clear = (candidate) => all.every((other) => !overlap(grow(candidate, CLEARANCE / 2), other))
-  const steps = (reach) => Array.from({ length: Math.max(0, Math.floor(reach / NAME_STEP)) + 1 }, (_, i) => i)
-  /** The corner of what the docked compartments leave of the cell; nothing where they leave none. */
-  const cornerPast = (y0, way) => {
-    let at = { x: left, y: y0 }
-    for (let round = 0; round <= docks.length; round++) {
-      const dock = docks.find((each) => overlap(grow(box(at.x, at.y, width, height), CLEARANCE / 2), each.rect))
-      if (!dock) break
-      const { edge, rect: taken } = dock
-      if (edge === 'left') at = { ...at, x: taken.x + taken.width + CLEARANCE }
-      else if (edge === 'top' && way > 0) at = { ...at, y: taken.y + taken.height + CLEARANCE }
-      else if (edge === 'bottom' && way < 0) at = { ...at, y: taken.y - CLEARANCE - height }
-      else return null
-    }
-    const isInside = at.x < rect.x + rect.width && at.y >= rect.y && at.y + height <= rect.y + rect.height
-    return isInside ? at : null
-  }
-  // Nearest the corner first, moving in from it down (or up) and across.
-  const inCorner = (y0, way) => {
-    const from = docks.length ? cornerPast(y0, way) : { x: left, y: y0 }
-    if (!from) return undefined
-    const spots = steps(reachY).flatMap((i) => steps(reachX).map((j) => ({ i, j })))
-    spots.sort((a, b) => a.i + a.j - (b.i + b.j) || a.i - b.i)
-    return spots.map(({ i, j }) => box(from.x + j * NAME_STEP, from.y + way * i * NAME_STEP, width, height)).find(clear)
-  }
-  return inCorner(top, 1) ?? (lower ? inCorner(bottom, -1) : null) ?? null
-}
-
-/**
- * Where a compartment standing freely draws its name (and, while empty, its hint), when compartments are nested in
- * it or process zones are within it: in a corner clear of them (see nameInCorners). Otherwise, and for a compartment
- * along a cell, BioRegion puts it by its own rules.
- *
- * @param {string} regionId
- * @param {Map<string, Object>} layout
- * @param {(id: string) => {name?: string}|undefined} [labelOf]
- * @returns {Object|null} The label's box, its padding included, or nothing where BioRegion places it.
- */
-export function regionNameAt(regionId, layout, labelOf = () => undefined) {
-  const place = layout.get(regionId)
-  if (place?.kind !== 'region' || place.form !== 'free' || place.edge) return null
-  // What is nested in it, and the process zones within it.
-  const nested = [
-    ...nestedIn(regionId, layout),
-    ...[...layout.values()]
-      .filter((other) => other.kind === 'zone' && other.cell === regionId)
-      .map((zone) => zone.rect),
-  ]
-  if (!nested.length) return null
-  const name = labelOf(regionId)?.name ?? place.label ?? ''
-  const [size, options] = nameFitting('region', name, place.empty)
-  return nameInCorners(place.rect, size, nested, options)
-}
-
-/** How far an empty cell's name and hint are moved at a time when looking for somewhere clear. */
-const HINT_STEP = 8
-
-/**
- * Where an empty template cell's name and its "Drop a module" hint are drawn: where cellHint puts them, or, if
- * that would cover a protein or its name (with what it carries), the nearest clear spot between the cell's process
- * areas and its facets' bands, so a drop on the hint still goes to the cell itself.
- *
- * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
- * @returns {{x: number, y: number}|null} Their centre, in the cell's own coordinates, or nothing for a cell with no
- *   hint.
- */
-export function cellHintAt(cellId, layout, labelOf = () => undefined) {
-  const place = layout.get(cellId)
-  if (!place?.hintAt) return null
-  const { rect, hintAt } = place
-  const name = labelOf(cellId)?.name ?? ''
-  const width = Math.max([...name].length * TEXT.cell.char, TEXT.hint.width) + 8
-  const height = TEXT.cell.height + TEXT.hint.height
-  const others = nestedIn(cellId, layout)
-  for (const [id, other] of layout) {
-    if (other.cell === cellId && other.kind === 'protein') others.push(...proteinBoxes(other, labelOf(id)))
-  }
-  const at = ({ x, y }) => box(rect.x + x - width / 2, rect.y + y - height / 2, width, height)
-  const clear = (centre) => others.every((other) => !overlap(grow(at(centre), CLEARANCE / 2), other))
-  if (clear(hintAt)) return hintAt
-  // Between the process areas and the bottom facet's band, and clear of the side facets' bands.
-  const top = Math.max(FACET_BAND, ...(place.zones ?? []).map((zone) => zone.rect.y + zone.rect.height - rect.y))
-  const span = (low, high) => {
-    const count = Math.max(0, Math.floor((high - low) / HINT_STEP))
-    return Array.from({ length: count + 1 }, (_, i) => low + i * HINT_STEP)
-  }
-  const xs = span(FACET_BAND + width / 2, rect.width - FACET_BAND - width / 2)
-  const ys = span(top + height / 2, rect.height - FACET_BAND - height / 2)
-  const distance = ({ x, y }) => Math.hypot(x - hintAt.x, y - hintAt.y)
-  const spots = ys.flatMap((y) => xs.map((x) => ({ x, y }))).sort((a, b) => distance(a) - distance(b))
-  return spots.find(clear) ?? hintAt
-}
-
-/**
- * How far out from a cell's outline a facet's name sits: past the bilayer's outer head groups, on the outside,
- * where only the outer half of a protein's symbol reaches and its name never does.
- */
-export const FACET_LABEL_OFFSET = 14
-/** How far a facet's name is moved along its edge at a time when looking for somewhere clear. */
-const FACET_LABEL_STEP = 4
-
-/**
- * Where a template cell's facets are named: each just outside its edge, beside the membrane. A name starts in the
- * middle of its edge and moves along it, either way and past its corners if need be, to the nearest spot clear of
- * the proteins' symbols (any cell's), the facets named before it, the other cells and the regions' names; failing
- * that, clear of this cell's proteins and facet names only; failing both, in the middle.
- *
- * @param {string} cellId
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - As for obstaclesOf.
- * @returns {Array<{facetId: string, label: string, edge: string, x: number, y: number, width: number,
- *   height: number}>} Each name's box, in the cell's own coordinates, in the order of the cell's facetLabels.
- */
-export function facetLabelBoxes(cellId, layout, labelOf = () => undefined) {
-  const place = layout.get(cellId)
-  if (!place?.facetLabels?.length) return []
-  const { rect } = place
-  const own = []
-  const others = []
-  for (const [id, other] of layout) {
-    if (other.kind === 'protein') (other.cell === cellId ? own : others).push(proteinBoxes(other, labelOf(id))[0])
-    if (other.kind === 'cell' && id !== cellId) others.push(grow(other.rect, HEAD_OFFSET + 4))
-    const name = other.kind === 'region' && labelOf(id)?.name
-    if (name) others.push(regionNameBox(other, name, regionNameAt(id, layout, labelOf)))
-  }
-  const { char, height, padding } = TEXT.facet
-  return place.facetLabels.map((facet) => {
-    const length = [...(facet.label ?? '')].length * char + padding
-    const sideways = facet.edge === 'left' || facet.edge === 'right'
-    const [w, h] = sideways ? [height, length] : [length, height]
-    // By the stretch of membrane a skin draws for it: out from the stretch's middle, clear of a protein there.
-    if (facet.at) {
-      const out = SYMBOL_HEIGHT / 2 + FACET_LABEL_OFFSET
-      const corner = {
-        top: { x: facet.at.x - w / 2, y: facet.at.y - out - h },
-        bottom: { x: facet.at.x - w / 2, y: facet.at.y + out },
-        left: { x: facet.at.x - out - w, y: facet.at.y - h / 2 },
-        right: { x: facet.at.x + out, y: facet.at.y - h / 2 },
-      }[facet.edge]
-      own.push(box(rect.x + corner.x, rect.y + corner.y, w, h))
-      return { ...facet, ...corner, width: w, height: h }
-    }
-    const run = sideways ? rect.height : rect.width
-    // The name's start along its edge, from the cell's corner.
-    const at = (along) => {
-      const x = { left: -FACET_LABEL_OFFSET - w, right: rect.width + FACET_LABEL_OFFSET }[facet.edge] ?? along
-      const y = { top: -FACET_LABEL_OFFSET - h, bottom: rect.height + FACET_LABEL_OFFSET }[facet.edge] ?? along
-      return box(rect.x + x, rect.y + y, w, h)
-    }
-    // From the middle of its edge, or of the stretch of it the layout names it by (`along`), as one facing a gap is.
-    const middle = (Number.isFinite(facet.along) ? 2 * facet.along - length : run - length) / 2
-    // Past the rounded corners if need be: the outline curves away from it there.
-    const [low, high] = [Math.min(-CELL_RADIUS, middle), Math.max(run - length + CELL_RADIUS, middle)]
-    const spots = [middle]
-    for (let step = FACET_LABEL_STEP; middle - step >= low || middle + step <= high; step += FACET_LABEL_STEP) {
-      if (middle - step >= low) spots.push(middle - step)
-      if (middle + step <= high) spots.push(middle + step)
-    }
-    const clearOf = (boxes) => (along) => boxes.every((other) => !overlap(grow(at(along), CLEARANCE / 2), other))
-    const along = spots.find(clearOf([...own, ...others])) ?? spots.find(clearOf(own)) ?? middle
-    const found = at(along)
-    own.push(found)
-    return { ...facet, x: found.x - rect.x, y: found.y - rect.y, width: w, height: h }
-  })
-}
-
-/**
- * Where a region's name is drawn, as BioRegion puts it.
- *
- * @param {Object} place - The region's.
- * @param {string} name
- * @param {Object|null} [at] - Where regionNameAt put it, if it did.
- * @returns {Object}
- */
-function regionNameBox(place, name, at = null) {
-  if (at) return at
-  const { rect } = place
-  const { char, height, padding } = TEXT.region
-  const length = [...name].length * char
-  const { edge } = place
-  if (edge === 'left' || edge === 'right') {
-    const middle = centreOf(rect)
-    return box(middle.x - height / 2, middle.y - length / 2, height, length)
-  }
-  const [width, tall] = [length + 2 * padding.x, height + 2 * padding.y]
-  if (edge) return box(rect.x, rect.y + rect.height / 2 - tall / 2, width, tall)
-  return box(rect.x, rect.y, width, tall)
-}
+/** A value rounded to a tenth, as paths are written. */
+const tenth = (value) => Math.round(value * 10) / 10
+/** A point as a path writes it: each coordinate to a tenth. */
+const pointText = (point) => `${tenth(point.x)},${tenth(point.y)}`
 
 /**
  * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, process zones and cards,
@@ -699,7 +153,8 @@ function regionNameBox(place, name, at = null) {
  * that stick into it.
  *
  * @param {string} nodeId - The compartment's.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {(id: string) => {name?: string, detail?: string}|undefined} [labelOf] - A node's name, and for a protein
  *   what it carries.
  * @returns {Array<Object>} Boxes.
@@ -718,10 +173,10 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
       const reach = fold.half + (fold.flat ? CELL_RADIUS : 0) + HEAD_OFFSET + 4
       const a = foldPoint(place.rect, fold.edge, fold.at - reach, 0)
       const b = foldPoint(place.rect, fold.edge, fold.at + reach, fold.depth + HEAD_OFFSET + 4)
-      boxes.push(box(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)))
+      boxes.push(between(a, b))
     }
     for (const [id, other] of layout) {
-      if (other.parent === nodeId && other.rect) boxes.push(grow(other.rect, HEAD_OFFSET + 4))
+      if (other.parent === nodeId && other.rect) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
       if (other.cell !== nodeId) continue
       if (other.kind === 'protein') boxes.push(...proteinBoxes(other, labelOf(id)))
       if (other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
@@ -733,7 +188,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
   boxes.push(...nestedIn(nodeId, layout))
   for (const [id, other] of layout) {
     // A microdomain lies within its cell, which is no obstacle to it; the cell's organelles are.
-    if (other.kind === 'cell' && id !== place.parent) boxes.push(grow(other.rect, HEAD_OFFSET + 4))
+    if (other.kind === 'cell' && id !== place.parent) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
     for (const facet of other.kind === 'cell' ? facetLabelBoxes(id, layout, labelOf) : []) {
       boxes.push(box(other.rect.x + facet.x, other.rect.y + facet.y, facet.width, facet.height))
     }
@@ -754,7 +209,7 @@ const rowLength = (row, gap) => sum(row.map((item) => item.size)) + gap * Math.m
  * @param {number} gap
  * @returns {Array<Array<Object>>} The rows, first to last, each in no particular order.
  */
-export function wrapRows(items, length, gap) {
+function wrapRows(items, length, gap) {
   if (rowLength(items, gap) <= length) return [items]
   const coupled = items
     .filter((item) => item.side !== null)
@@ -905,8 +360,8 @@ export function placeTokens(items, { inner, across, line, obstacles = [], ordere
         ? box(along - item.size / 2, cross - item.cross / 2, item.size, item.cross)
         : box(cross - item.cross / 2, along - item.size / 2, item.cross, item.size),
     )
-  const hits = obstacles.map((obstacle) => grow(obstacle, CLEARANCE))
-  const cost = (middle) => sum(boxesAt(middle).flatMap((token) => hits.map((hit) => overlap(token, hit))))
+  const hits = obstacles.map((obstacle) => grownBy(obstacle, CLEARANCE))
+  const cost = (middle) => sum(boxesAt(middle).flatMap((token) => hits.map((hit) => overlapArea(token, hit))))
   const [min, max] = [crossLow + block / 2, crossHigh - block / 2]
   let middle = (crossLow + crossHigh) / 2
   if (min <= max) {
@@ -939,9 +394,9 @@ export function placeTokens(items, { inner, across, line, obstacles = [], ordere
  */
 function farEdge(rect, cells) {
   if (!cells.length) return null
-  const centre = centreOf(rect)
+  const centre = middleOf(rect)
   const nearest = cells[0]
-  const cell = centreOf(nearest)
+  const cell = middleOf(nearest)
   if (rect.width >= rect.height) return centre.y <= cell.y ? 'top' : 'bottom'
   return centre.x <= cell.x ? 'left' : 'right'
 }
@@ -967,41 +422,6 @@ function spreadOffset(index, count, { left, right } = DEFAULT_ARROW_ROOM) {
   return x - SYMBOL_WIDTH / 2
 }
 
-/**
- * Places the network's tokens and paths.
- *
- * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
- * @param {Object} [options]
- * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors.
- * @param {(id: string) => Object|undefined} [options.arrowsOf] - What a protein's symbol's arrows carry, and
- *   where (see arrowOffset), so each species' path attaches under its own arrow.
- * @param {(path: Object) => {direction: 'in'|'out'|null, size: number}|null} [options.flowOf] - Which way a path's
- *   species went in the last run, and how much.
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - A node's name, and for a
- *   protein what it carries, so tokens keep clear of them.
- * @param {(id: string) => string[]|undefined} [options.orderOf] - A compartment's own order of its tokens' species,
- *   as the user dragged them (bioView.speciesOrder).
- * @returns {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}} Tokens with their centre,
- *   size and label; paths with an SVG `d` for each of their outside and inside legs, the way they go, a width, and
- *   the size of the arrowheads that run along them (0 without a way); dependences with an SVG `d` from their
- *   token to the protein's face, and the open circle they end in there.
- */
-export function layoutSpecies(
-  network,
-  layout,
-  {
-    facesOf = () => undefined,
-    arrowsOf = () => undefined,
-    flowOf = () => null,
-    labelOf = () => undefined,
-    orderOf = () => undefined,
-  } = {},
-) {
-  const tokens = placeSpeciesTokens(network, layout, { labelOf, orderOf })
-  return { tokens, ...routeSpecies(network, layout, tokens, { facesOf, arrowsOf, flowOf }) }
-}
-
 /** A protein's place in the layout, if it is in a membrane. */
 const proteinPlaceIn = (layout) => (id) => {
   const place = layout.get(id)
@@ -1022,15 +442,8 @@ function foldWay(place, layout) {
   const fold = cell?.folds?.find((each) => each.facetId === place.part)
   if (!fold) return {}
   const { rect } = cell
-  const inward = {
-    top: place.y - rect.y,
-    bottom: rect.y + rect.height - place.y,
-    left: place.x - rect.x,
-    right: rect.x + rect.width - place.x,
-  }[fold.edge]
-  const direction = { top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[
-    fold.edge
-  ]
+  const inward = inwardFrom(rect, fold.edge, place)
+  const direction = OUTWARD[fold.edge]
   return {
     through: {
       mouth: { point: foldPoint(rect, fold.edge, fold.at, 0), direction },
@@ -1056,8 +469,8 @@ const CARD_LEG_GAP = 20
  *   token.
  * @returns {Map<string, {point: {x: number, y: number}, direction: {x: number, y: number}}>} Leg id -> its face.
  */
-export function cardFaces(legs) {
-  const sideOf = ({ place, token }) => {
+function cardFaces(legs) {
+  const cardSideOf = ({ place, token }) => {
     const { width, height } = processSize(place)
     const dx = token.x - (place.x + width / 2)
     const dy = token.y - (place.y + height / 2)
@@ -1066,14 +479,14 @@ export function cardFaces(legs) {
   }
   const groups = new Map()
   for (const entry of legs) {
-    const side = sideOf(entry)
+    const side = cardSideOf(entry)
     const key = `${entry.place.x},${entry.place.y},${side}`
     groups.set(key, [...(groups.get(key) ?? []), { ...entry, side }])
   }
   const faces = new Map()
   for (const group of groups.values()) {
     const { side, place } = group[0]
-    const isFlat = side === 'top' || side === 'bottom'
+    const isFlat = isAcross(side)
     const { width, height } = processSize(place)
     const length = isFlat ? width : height
     const gap = Math.min(CARD_LEG_GAP, (length - CARD_LEG_GAP) / group.length)
@@ -1082,9 +495,7 @@ export function cardFaces(legs) {
     for (const [index, entry] of group.entries()) {
       const offset = (index - (group.length - 1) / 2) * gap
       const centre = { x: place.x + width / 2, y: place.y + height / 2 }
-      const direction = { top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } }[
-        side
-      ]
+      const direction = OUTWARD[side]
       faces.set(entry.id, {
         point: {
           x: centre.x + (direction.x * width) / 2 + (isFlat ? offset : 0),
@@ -1098,14 +509,16 @@ export function cardFaces(legs) {
 }
 
 /**
- * Places the network's tokens: the part of layoutSpecies a run doesn't change.
+ * Places the network's tokens: the part of the species layout a run doesn't change.
  *
  * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Object} [options]
- * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - As for layoutSpecies.
- * @param {(id: string) => string[]|undefined} [options.orderOf] - As for layoutSpecies. Species it leaves out follow
- *   those it names, by label.
+ * @param {(id: string) => {name?: string, detail?: string}|undefined} [options.labelOf] - A node's name, and for a
+ *   protein what it carries, so tokens keep clear of them.
+ * @param {(id: string) => string[]|undefined} [options.orderOf] - A compartment's own order of its tokens' species,
+ *   as the user dragged them (bioView.speciesOrder). Species it leaves out follow those it names, by label.
  * @param {string} [options.only] - The one compartment whose tokens are placed, as when previewing a new order.
  * @returns {Array<Object>} Tokens with their centre, size and label, and the `row` they can be dragged along: its
  *   axis ('x' or 'y') and the bounds their centres' row keeps within.
@@ -1159,7 +572,7 @@ export function placeSpeciesTokens(
       }
     })
     const inset = place.kind === 'cell' ? CELL_INSET : REGION_INSET
-    const inner = grow(rect, -Math.min(inset, rect.width / 2, rect.height / 2))
+    const inner = grownBy(rect, -Math.min(inset, rect.width / 2, rect.height / 2))
     // A cell's row goes across the middle of its inside; a region's towards its far edge.
     const line =
       {
@@ -1167,7 +580,7 @@ export function placeSpeciesTokens(
         bottom: rect.y + rect.height * (1 - REGION_DEPTH),
         left: rect.x + rect.width * REGION_DEPTH,
         right: rect.x + rect.width * (1 - REGION_DEPTH),
-      }[edge] ?? centreOf(inner).y
+      }[edge] ?? middleOf(inner).y
     const obstacles = obstaclesOf(nodeId, layout, labelOf)
     const centres = placeTokens(items, { inner, across, line, obstacles, ordered })
     const row = across
@@ -1175,7 +588,7 @@ export function placeSpeciesTokens(
       : { axis: 'y', low: inner.y, high: inner.y + inner.height }
     for (const [index, entry] of entries.entries()) {
       const token = {
-        key: `${nodeId}::${entry.species}`,
+        key: tokenKey(nodeId, entry.species),
         nodeId,
         species: entry.species,
         label: entry.label,
@@ -1213,13 +626,19 @@ export function chipOrder(tokens, key, along) {
 
 /**
  * Draws the network's paths, exchanges and dependences between placed tokens, proteins and process cards (an
- * exchange is a path of one leg, `legs.process`, with its process as `protein`): the part of layoutSpecies that
- * follows a run.
+ * exchange is a path of one leg, `legs.process`, with its process as `protein`): the part of the species layout
+ * that follows a run.
  *
  * @param {Object} network - From speciesNetwork.
- * @param {Map<string, Object>} layout - From layoutPhysiology.
+ * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
+ *   piece.
  * @param {Array<Object>} tokens - From placeSpeciesTokens.
- * @param {Object} [options] - facesOf, arrowsOf and flowOf, as for layoutSpecies.
+ * @param {Object} [options]
+ * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors.
+ * @param {(id: string) => Object|undefined} [options.arrowsOf] - What a protein's symbol's arrows carry, and
+ *   where (see arrowOffset), so each species' path attaches under its own arrow.
+ * @param {(path: Object) => {direction: 'in'|'out'|null, size: number}|null} [options.flowOf] - Which way a path's
+ *   species went in the last run, and how much.
  * @param {number|((source: Object) => number)|null} [options.largest] - The flow drawn widest, for every path or
  *   for each (asked of the network's own path or exchange); the largest of those drawn, unless given, as when one
  *   point of a run is drawn to compare with its others. A larger flow is drawn as wide.
@@ -1243,7 +662,7 @@ export function routeSpecies(
       source: exchange,
       id: `${exchange.process}::${exchange.species}::${exchange.compartment}`,
       place: cardPlace(exchange.process),
-      token: tokenAt.get(`${exchange.compartment}::${exchange.species}`),
+      token: tokenAt.get(tokenKey(exchange.compartment, exchange.species)),
     }))
     .filter((exchange) => exchange.place && exchange.token)
   const read = (network.dependences ?? [])
@@ -1251,7 +670,7 @@ export function routeSpecies(
       ...dependence,
       id: `read::${dependence.protein}::${dependence.species}::${dependence.compartment}`,
       place: cardPlace(dependence.protein),
-      token: tokenAt.get(`${dependence.compartment}::${dependence.species}`),
+      token: tokenAt.get(tokenKey(dependence.compartment, dependence.species)),
     }))
     .filter((dependence) => dependence.place && dependence.token)
   const cardFace = cardFaces([...exchanges, ...read])
@@ -1267,8 +686,8 @@ export function routeSpecies(
   const paths = []
   for (const [index, path] of network.paths.entries()) {
     const place = proteinPlace(path.protein)
-    const outer = tokenAt.get(`${path.outside}::${path.species}`)
-    const inner = tokenAt.get(`${path.inside}::${path.species}`)
+    const outer = tokenAt.get(tokenKey(path.outside, path.species))
+    const inner = tokenAt.get(tokenKey(path.inside, path.species))
     if (!place || !outer || !inner) continue
     const size = { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }
     const anchors = facesOf(path.protein)
@@ -1323,26 +742,14 @@ export function routeSpecies(
   const placedDependences = []
   for (const dependence of network.dependences ?? []) {
     const place = proteinPlace(dependence.protein)
-    const token = tokenAt.get(`${dependence.compartment}::${dependence.species}`)
+    const token = tokenAt.get(tokenKey(dependence.compartment, dependence.species))
     if (!place || !token) continue
     const face = dependence.side ?? (layout.get(dependence.compartment)?.kind === 'cell' ? 'inside' : 'outside')
     placedDependences.push({ ...dependence, place, token, face })
   }
   const dependences = read.map(({ id, protein, compartment, species, token }) => {
     const at = cardFace.get(id)
-    return {
-      key: `${protein}::${species}::${compartment}`,
-      protein,
-      compartment,
-      species,
-      d: leg(token, at, false, 2 * DEPENDENCE_END),
-      ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
-      end: {
-        x: at.point.x + at.direction.x * DEPENDENCE_END,
-        y: at.point.y + at.direction.y * DEPENDENCE_END,
-        r: DEPENDENCE_END,
-      },
-    }
+    return dependenceOf({ protein, compartment, species, token }, at)
   })
   for (const dependence of placedDependences) {
     const { protein, compartment, species, place, token, face } = dependence
@@ -1361,19 +768,7 @@ export function routeSpecies(
         ? spreadOffset(shared.indexOf(dependence), shared.length, arrows?.room)
         : 0
     const at = facePoint(place, face, { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }, facesOf(protein), offset)
-    dependences.push({
-      key: `${protein}::${species}::${compartment}`,
-      protein,
-      compartment,
-      species,
-      d: leg(token, at, false, 2 * DEPENDENCE_END),
-      ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
-      end: {
-        x: at.point.x + at.direction.x * DEPENDENCE_END,
-        y: at.point.y + at.direction.y * DEPENDENCE_END,
-        r: DEPENDENCE_END,
-      },
-    })
+    dependences.push(dependenceOf(dependence, at))
   }
   return { paths, dependences }
 }
@@ -1384,9 +779,9 @@ export function routeSpecies(
  * again (a protein's face moves with its cell). Moved tokens keep their centre and gain an `offset`, so they can be
  * drawn where they were and translated, and slide there.
  *
- * @param {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}|null} species - From
- *   layoutSpecies.
- * @param {Map<string, Object>} layout - From layoutPhysiology, as the species were laid out over.
+ * @param {{tokens: Array<Object>, paths: Array<Object>, dependences: Array<Object>}|null} species - The tokens
+ *   from placeSpeciesTokens, with the paths and dependences routeSpecies drew between them.
+ * @param {Map<string, Object>} layout - The view's places, as the species were laid out over.
  * @param {Object} [drift]
  * @param {Map<string, {x: number, y: number}>} [drift.moved] - Cell or region id -> how far it has moved.
  * @param {Map<string, {x: number, y: number}>} [drift.placed] - Token key -> where its centre is now.
@@ -1444,6 +839,30 @@ export function driftSpecies(species, layout, { moved = new Map(), placed = new 
 }
 
 /**
+ * A dependence as routeSpecies draws it: a leg from its token to where it meets its process card or protein, ending
+ * in a dot rather than an arrow.
+ *
+ * @param {{protein: string, compartment: string, species: string, token: Object}} dependence
+ * @param {{point: Object, direction: Object}} at - Where it meets the card or protein, and which way that faces.
+ * @returns {Object}
+ */
+function dependenceOf({ protein, compartment, species, token }, at) {
+  return {
+    key: `${protein}::${species}::${compartment}`,
+    protein,
+    compartment,
+    species,
+    d: leg(token, at, false, 2 * DEPENDENCE_END),
+    ends: { token: token.key, face: at, toToken: false, head: 2 * DEPENDENCE_END },
+    end: {
+      x: at.point.x + at.direction.x * DEPENDENCE_END,
+      y: at.point.y + at.direction.y * DEPENDENCE_END,
+      r: DEPENDENCE_END,
+    },
+  }
+}
+
+/**
  * Draws a path's leg between a token's edge and a protein's face, as a curve leaving each square on.
  *
  * @param {Object} token - Its centre and size.
@@ -1456,11 +875,10 @@ function leg(token, face, toToken, head = 0) {
   // To a protein down a fold: to the fold's mouth as to a face, then down its lumen to the protein.
   if (face.through) {
     const { mouth, lumen } = face.through
-    const round = (point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`
     const curve = leg(token, mouth, toToken)
     return toToken
-      ? `M${round(face.point)} L${round(lumen)} L${round(mouth.point)} ${curve.slice(curve.indexOf('C'))}`
-      : `${curve} L${round(lumen)} L${round(face.point)}`
+      ? `M${pointText(face.point)} L${pointText(lumen)} L${pointText(mouth.point)} ${curve.slice(curve.indexOf('C'))}`
+      : `${curve} L${pointText(lumen)} L${pointText(face.point)}`
   }
   const dx = face.point.x - token.x
   const dy = face.point.y - token.y
@@ -1473,7 +891,6 @@ function leg(token, face, toToken, head = 0) {
   const reach = Math.min(BEND, Math.hypot(face.point.x - edge.x, face.point.y - edge.y) / 2)
   const nearEdge = { x: edge.x + toward.x * reach, y: edge.y + toward.y * reach }
   const nearFace = { x: face.point.x + face.direction.x * reach, y: face.point.y + face.direction.y * reach }
-  const round = (point) => `${Math.round(point.x * 10) / 10},${Math.round(point.y * 10) / 10}`
   const [start, c1, bend, tip] = toToken
     ? [face.point, nearFace, nearEdge, edge]
     : [edge, nearEdge, nearFace, face.point]
@@ -1485,5 +902,5 @@ function leg(token, face, toToken, head = 0) {
     y: point.y - ((tip.y - bend.y) / along) * back,
   })
   const [c2, end] = back > 0 ? [shift(bend), shift(tip)] : [bend, tip]
-  return `M${round(start)} C${round(c1)} ${round(c2)} ${round(end)}`
+  return `M${pointText(start)} C${pointText(c1)} ${pointText(c2)} ${pointText(end)}`
 }

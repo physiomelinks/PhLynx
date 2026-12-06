@@ -2,8 +2,6 @@ import { Position } from '@vue-flow/core'
 import { describe, expect, it } from 'vitest'
 
 import {
-  CELL_INSET,
-  FACET_LABEL_OFFSET,
   DEPENDENCE_END,
   TOKEN,
   arrangeRow,
@@ -11,43 +9,26 @@ import {
   ARROW_SPACING,
   legArrows,
   arrowOffset,
-  cellHintAt,
   chipOrder,
   driftSpecies,
-  cellNameBox,
-  facetLabelBoxes,
-  proteinBoxes,
-  layoutSpecies,
   obstaclesOf,
   placeSpeciesTokens,
   placeTokens,
-  regionNameAt,
+  routeSpecies,
   spreadAlong,
   tokenWidth,
 } from '../../../../src/services/bioView/speciesLayout.js'
-import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { boundToPieces, layoutPieces, pieceKey } from '../../../../src/services/bioView/pieces/layout.js'
-import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
+import { CELL_INSET } from '../../../../src/services/bioView/nameLayout.js'
+import { epithelialCell, hits, labelOf, layout } from './speciesFixtures.js'
 
-/** Lays out an epithelial cell's pieces with the nodes bound to them, and the rest beside them, as useBioNodes does. */
-function epithelialPieces(nodes, roles) {
-  const pieces = getBuiltInPieceTemplate('epithelial-cell').pieces
-  const placedElsewhere = new Set(boundToPieces(pieces, nodes).bound.keys())
-  const places = new Map([
-    ...layoutPhysiology(nodes, roles, { placedElsewhere }).places,
-    ...layoutPieces(pieces, { nodes }).places,
-  ])
-  return { places }
+/** Places the network's tokens, then routes its paths and dependences between them, as useBioNodes does. */
+function layoutSpecies(network, layout, { facesOf, arrowsOf, flowOf, labelOf, orderOf } = {}) {
+  const tokens = placeSpeciesTokens(network, layout, { labelOf, orderOf })
+  return { tokens, ...routeSpecies(network, layout, tokens, { facesOf, arrowsOf, flowOf }) }
 }
-import { layoutPhysiology } from '../../../../src/services/bioView/layout.js'
 
-// A cell with a lumen above it and a protein in its top membrane, carrying Na⁺ from the lumen into the cell.
-const layout = new Map([
-  ['cell', { kind: 'cell', rect: { x: 0, y: 200, width: 600, height: 400 } }],
-  ['lumen', { kind: 'region', rect: { x: -100, y: 60, width: 800, height: 140 } }],
-  ['porter', { kind: 'protein', cell: 'cell', x: 300, y: 200, outward: Position.Top }],
-])
 const token = (species, label) => ({ species, label })
+// The species network over `layout`: Na⁺ carried by the porter from the lumen into the cell.
 const network = {
   compartments: new Map([
     ['lumen', [token('Na', 'Na⁺')]],
@@ -337,18 +318,7 @@ describe('where species mode draws its network', () => {
   })
 })
 
-// An epithelial cell: GLUT2 and SGLT1 in its apical (top) membrane, GLUT2, Kir and NKA in its basolateral (bottom) one,
-// and seven species, four of them coupled to no protein.
-const protein = (x, y, outward) => ({ kind: 'protein', cell: 'cell', x, y, outward })
-const epithelialCell = (width = 440) =>
-  new Map([
-    ['cell', { kind: 'cell', rect: { x: 0, y: 0, width, height: 240 } }],
-    ['glut2api', protein(width * 0.36, 0, Position.Top)],
-    ['sglt1', protein(width * 0.56, 0, Position.Top)],
-    ['glut2bas', protein(width * 0.26, 240, Position.Bottom)],
-    ['kir', protein(width * 0.46, 240, Position.Bottom)],
-    ['nka', protein(width * 0.66, 240, Position.Bottom)],
-  ])
+// The epithelial cell's seven species (see epithelialCell), four of them coupled to no protein.
 const species = [
   ['Glc', 'D-glucose', ['glut2api', 'glut2bas']],
   ['K', 'K⁺', ['kir', 'nka']],
@@ -369,118 +339,7 @@ const cellNetwork = (order = species) => ({
     proteins.map((p) => ({ protein: p, species: id, outside: 'outside', inside: 'cell' })),
   ),
 })
-const labelOf = (id) => ({ name: id === 'cell' ? 'epithelial' : id, detail: id === 'cell' ? '' : 'D-glucose · Na⁺' })
 const boxOf = (t) => ({ x: t.x - t.width / 2, y: t.y - t.height / 2, width: t.width, height: t.height })
-const hits = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-
-describe('placing a cell’s name', () => {
-  it('puts it in the upper-left corner, inside the membrane and clear of the proteins', () => {
-    const cell = epithelialCell(600)
-    const name = cellNameBox('cell', cell, labelOf)
-    expect(name.x).toBeLessThan(600 * 0.3)
-    expect(name.y).toBeLessThan(240 * 0.3)
-    expect(name.x).toBeGreaterThanOrEqual(CELL_INSET)
-    expect(name.y).toBeGreaterThanOrEqual(CELL_INSET)
-    const proteins = obstaclesOf('cell', cell, labelOf).filter((o) => o !== name && !hits(o, name))
-    expect(obstaclesOf('cell', cell, labelOf).length - proteins.length).toBe(1)
-  })
-
-  it('falls back to the lower-left when an apical protein’s name takes the upper-left', () => {
-    const cell = epithelialCell(600)
-    cell.set('corner', protein(70, 0, Position.Top))
-    const name = cellNameBox('cell', cell, labelOf)
-    expect(name.y + name.height).toBeGreaterThan(240 * 0.7)
-    expect(name.x).toBeLessThan(600 * 0.3)
-  })
-})
-
-describe('placing a name clear of what is nested in its cell or compartment', () => {
-  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-  /** Pieces laid out, an inner compartment moved up into its parent's corner. */
-  const laidOut = (raw) => {
-    const { pieces, errors } = validatePieces(raw)
-    expect(errors).toEqual([])
-    return layoutPieces(pieces).places
-  }
-  const labelOf = (id) => ({ name: id === pieceKey('outer') ? 'Outer compartment' : 'Inner' })
-  const inCorner = { x: 12, y: 12, width: 200, height: 120 }
-
-  it('moves a compartment’s name out of the way of one in its corner', () => {
-    const places = laidOut([
-      { id: 'outer', kind: 'compartment', label: 'Outer', frame: { x: 0, y: 0, width: 320, height: 200 } },
-      { id: 'inner', kind: 'compartment', label: 'Inner', parent: 'outer', frame: inCorner },
-    ])
-    const name = regionNameAt(pieceKey('outer'), places, labelOf)
-    expect(name).not.toBeNull()
-    expect(overlaps(name, places.get(pieceKey('inner')).rect)).toBe(false)
-  })
-
-  it('leaves a compartment with nothing in it to put its name as it always does', () => {
-    const places = laidOut([{ id: 'outer', kind: 'compartment', label: 'Outer' }])
-    expect(regionNameAt(pieceKey('outer'), places, labelOf)).toBeNull()
-  })
-
-  it('moves a cell’s name out of the way of a compartment in its corner', () => {
-    const places = laidOut([
-      { id: 'outer', kind: 'compartment', label: 'Outer' },
-      { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['outer'], frame: { x: 0, y: 0, width: 400, height: 260 } },
-      { id: 'inner', kind: 'compartment', label: 'Inner', parent: 'outer', frame: { ...inCorner, x: 20, y: 20 } },
-    ])
-    const name = cellNameBox(pieceKey('pm'), places, () => ({ name: 'Outer compartment' }))
-    expect(overlaps(name, places.get(pieceKey('inner')).rect)).toBe(false)
-  })
-})
-
-describe('placing an empty cell’s hint', () => {
-  const emptyCell = (extra = []) =>
-    new Map([
-      [
-        'tpl:t/cell',
-        { kind: 'cell', rect: { x: 100, y: 50, width: 320, height: 240 }, hintAt: { x: 160, y: 140 }, zones: [] },
-      ],
-      ...extra,
-    ])
-  const named = (id) => ({
-    name: id === 'tpl:t/cell' ? 'Cell' : 'Sodium_glucose_cotransporter',
-    detail: 'D-glucose · Na⁺',
-  })
-  const hintBox = (at) => ({ x: 100 + at.x - 49, y: 50 + at.y - 18, width: 98, height: 36 })
-
-  it('keeps it where the layout put it while nothing is in the way', () => {
-    expect(cellHintAt('tpl:t/cell', emptyCell(), named)).toEqual({ x: 160, y: 140 })
-    expect(cellHintAt('nope', emptyCell(), named)).toBeNull()
-  })
-
-  it('moves it clear of a protein’s name, staying inside, past the facets’ bands', () => {
-    const side = { kind: 'protein', cell: 'tpl:t/cell', x: 100, y: 190, outward: Position.Left }
-    const layout = emptyCell([['p', side]])
-    const label = proteinBoxes(side, named('p'))[1]
-    expect(hits(hintBox({ x: 160, y: 140 }), label)).toBe(true)
-    const at = cellHintAt('tpl:t/cell', layout, named)
-    expect(hits(hintBox(at), label)).toBe(false)
-    expect(at.x - 49).toBeGreaterThanOrEqual(40)
-    expect(at.x + 49).toBeLessThanOrEqual(320 - 40)
-    expect(at.y + 18).toBeLessThanOrEqual(240 - 40)
-  })
-
-  it('finds room below the process area of an epithelial cell with a two-line name on each membrane', () => {
-    const porter = (id, site) => ({ id, data: { name: id, bioView: { role: 'membraneProtein', site } } })
-    const nodes = [
-      porter('porter', 'pieces/plasma-membrane.apical'),
-      porter('porter_1', 'pieces/plasma-membrane.basolateral'),
-    ]
-    const { places } = epithelialPieces(nodes, new Map(nodes.map((n) => [n.id, { role: 'membraneProtein' }])))
-    const labelOf = (id) =>
-      places.get(id)?.kind === 'protein' ? { name: id, detail: 'Na⁺' } : { name: 'Epithelial cell' }
-    const id = 'pc:plasma-membrane'
-    const { rect, zones } = places.get(id)
-    const at = cellHintAt(id, places, labelOf)
-    const hint = { x: rect.x + at.x - 71, y: rect.y + at.y - 18, width: 142, height: 36 }
-    const names = nodes.map((n) => proteinBoxes(places.get(n.id), labelOf(n.id))[1])
-    expect(names.some((name) => hits(hint, name))).toBe(false)
-    expect(hint.y).toBeGreaterThanOrEqual(zones[0].rect.y + zones[0].rect.height - 4)
-  })
-})
 
 describe('placing a cell’s tokens around what else is in it', () => {
   it('sits the row evenly in the cell, inside the membrane, clear of names and of each other', () => {
@@ -696,69 +555,6 @@ describe('a compartment’s own order of its tokens', () => {
   })
 })
 
-describe('placing the names of a membrane’s stretches', () => {
-  const porter = (id, site) => ({ id, data: { name: id, bioView: { role: 'membraneProtein', site } } })
-  const draw = (nodes) => epithelialPieces(nodes, new Map(nodes.map((n) => [n.id, { role: 'membraneProtein' }]))).places
-  const named = (places) => (id) =>
-    places.get(id)?.kind === 'protein' ? { name: id, detail: 'Na⁺' } : { name: places.get(id)?.label ?? id }
-  const id = 'pc:plasma-membrane'
-  const onCanvas = (rect, label) => ({ ...label, x: rect.x + label.x, y: rect.y + label.y })
-
-  it('puts each name just outside its edge, clear of the proteins’ cartoons and names', () => {
-    const nodes = [
-      porter('porter', 'pieces/plasma-membrane.apical'),
-      porter('porter_1', 'pieces/plasma-membrane.basolateral'),
-    ]
-    const places = draw(nodes)
-    const labelOf = named(places)
-    const { rect } = places.get(id)
-    const labels = facetLabelBoxes(id, places, labelOf).map((label) => onCanvas(rect, label))
-    // Clockwise from the top, as the membrane's sides go.
-    expect(labels.map((label) => label.edge)).toEqual(['top', 'right', 'bottom', 'left'])
-    const proteins = nodes.flatMap((n) => proteinBoxes(places.get(n.id), labelOf(n.id)))
-    for (const label of labels)
-      expect(
-        proteins.some((p) => hits(label, p)),
-        label.label,
-      ).toBe(false)
-    const [top, right, bottom, left] = labels
-    expect(rect.y - (top.y + top.height)).toBe(FACET_LABEL_OFFSET)
-    expect(bottom.y - (rect.y + rect.height)).toBe(FACET_LABEL_OFFSET)
-    expect(rect.x - (left.x + left.width)).toBe(FACET_LABEL_OFFSET)
-    expect(right.x - (rect.x + rect.width)).toBe(FACET_LABEL_OFFSET)
-    // Moved along its edge beside the protein, past a corner at most.
-    for (const label of [top, bottom]) {
-      expect(label.x).toBeGreaterThanOrEqual(rect.x - 40)
-      expect(label.x + label.width).toBeLessThanOrEqual(rect.x + rect.width + 40)
-    }
-    // Nothing drawn inside the cell is in the way: its name, and the inside's cards and tokens.
-    const name = cellNameBox(id, places, labelOf)
-    for (const label of labels) expect(hits(label, name)).toBe(false)
-  })
-
-  it('stays in the middle of its edge while nothing is there, and keeps clear of each other', () => {
-    const places = draw([])
-    const { rect } = places.get(id)
-    const labels = facetLabelBoxes(id, places, named(places))
-    expect(labels[0].x + labels[0].width / 2).toBeCloseTo(rect.width / 2, 0)
-    expect(labels[3].y + labels[3].height / 2).toBeCloseTo(rect.height / 2, 0)
-    labels.forEach((a, i) => labels.slice(i + 1).forEach((b) => expect(hits(a, b)).toBe(false)))
-  })
-
-  it('is kept clear of by the tokens of the regions it lies in', () => {
-    const places = draw([])
-    const { rect } = places.get(id)
-    const [top] = facetLabelBoxes(id, places, named(places))
-    const obstacles = obstaclesOf('pc:apical-fluid', places, named(places))
-    expect(obstacles).toContainEqual({ x: rect.x + top.x, y: rect.y + top.y, width: top.width, height: top.height })
-  })
-
-  it('has nothing to place on a cell with no facet names', () => {
-    expect(facetLabelBoxes('cell', layout)).toEqual([])
-    expect(facetLabelBoxes('nope', layout)).toEqual([])
-  })
-})
-
 describe('species drawn while something is dragged', () => {
   const reads = {
     ...network,
@@ -825,46 +621,6 @@ describe('species drawn while something is dragged', () => {
   })
 })
 
-describe('the flow drawn widest for each species', () => {
-  it('is nearly the largest of the species’ own flows over the stretch, whatever a few points above it are', async () => {
-    const { flowScales } = await import('../../../../src/services/bioView/speciesLayout.js')
-    // A spike at the first point, as a solver's first step gives, over a flow that rises to 2.
-    const calcium = Float64Array.from({ length: 1000 }, (_, i) => (i === 0 ? 1e9 : (-2 * i) / 999))
-    const sodium = Float64Array.from({ length: 1000 }, () => 500)
-    const lcc = { key: 'lcc', species: 'Ca', values: calcium }
-    const ncx = { key: 'ncx', species: 'Ca', values: calcium.map((value, i) => (i === 0 ? 0 : value / 4)) }
-    const channel = { key: 'na', species: 'Na', values: sodium }
-    const flows = [lcc, ncx, channel]
-    const bySpecies = flowScales(flows, [0, 999])
-    expect(bySpecies(lcc)).toBeGreaterThan(1.9)
-    expect(bySpecies(lcc)).toBeLessThanOrEqual(2)
-    expect(bySpecies(ncx)).toBe(bySpecies(lcc))
-    expect(bySpecies(channel)).toBe(500)
-    // Over a stretch where it flows at one point alone, that point's size.
-    const one = { key: 'one', species: 'Ca', values: Float64Array.from([0, 0, 3, 0]) }
-    expect(flowScales([one], [0, 3])(one)).toBe(3)
-    expect(flowScales([{ ...one, values: Float64Array.from([0, 0]) }], [0, 1])(one)).toBe(0)
-  })
-
-  it('compares each path with itself or with every flow instead, and scales to spikes when asked', async () => {
-    const { flowScales } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const big = {
-      key: 'big',
-      species: 'Ca',
-      values: Float64Array.from({ length: 200 }, (_, i) => (i === 0 ? 1000 : 8)),
-    }
-    const small = { key: 'small', species: 'Ca', values: Float64Array.from({ length: 200 }, () => 2) }
-    const other = { key: 'other', species: 'Na', values: Float64Array.from({ length: 200 }, () => 50) }
-    const flows = [big, small, other]
-    const byPath = flowScales(flows, [0, 199], { group: 'path' })
-    expect([byPath(big), byPath(small), byPath(other)]).toEqual([8, 2, 50])
-    const overall = flowScales(flows, [0, 199], { group: 'all' })
-    expect([overall(big), overall(small), overall(other)]).toEqual([50, 50, 50])
-    const spiked = flowScales(flows, [0, 199], { group: 'species', spikes: true })
-    expect([spiked(big), spiked(small), spiked(other)]).toEqual([1000, 1000, 50])
-  })
-})
-
 describe('species in a cell with pieces inside it', () => {
   const cell = { x: 0, y: 0, width: 800, height: 600 }
   const layout = new Map([
@@ -910,60 +666,5 @@ describe('species in a cell with pieces inside it', () => {
     expect(path.legs.outside).toMatch(/ L700,300 L[\d.]+,[\d.]+$/)
     expect(path.legs.outside).toContain('700,0')
     expect(path.legs.inside).not.toContain(' L')
-  })
-})
-
-describe('the tint a focused species gives its compartments', () => {
-  const outside = { nodeId: 'out', unit: 'mM', values: Float64Array.from([140, 140, 140]) }
-  const inside = { nodeId: 'in', unit: 'mM', values: Float64Array.from([10, 14, 28]) }
-
-  it('runs from none at zero to full at the most any compartment holds, by default', async () => {
-    const { concentrationTints } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const tint = concentrationTints([outside, inside], [0, 2])
-    expect(tint('out', 0)).toBe(1)
-    expect(tint('in', 0)).toBeCloseTo(10 / 140)
-    expect(tint('in', 2)).toBeCloseTo(0.2)
-    // A compartment it doesn't know isn't tinted.
-    expect(tint('elsewhere', 0)).toBeNull()
-  })
-
-  it('scales only over the stretch played, clamping points outside it', async () => {
-    const { concentrationTints } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const tint = concentrationTints([inside], [0, 1])
-    expect(tint('in', 1)).toBe(1)
-    expect(tint('in', 2)).toBe(1)
-  })
-
-  it('on a log scale, puts the least held at none and the most at full', async () => {
-    const { concentrationTints } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const calcium = { nodeId: 'cyto', unit: 'mM', values: Float64Array.from([1e-4, 1e-3, 0]) }
-    const bath = { nodeId: 'bath', unit: 'mM', values: Float64Array.from([1, 1, 1]) }
-    const tint = concentrationTints([calcium, bath], [0, 2], { mode: 'log' })
-    expect(tint('cyto', 0)).toBe(0)
-    expect(tint('cyto', 1)).toBeCloseTo(0.25)
-    expect(tint('bath', 0)).toBe(1)
-    // None held is no tint, not a log of zero.
-    expect(tint('cyto', 2)).toBe(0)
-    // One value held throughout is full.
-    expect(concentrationTints([bath], [0, 2], { mode: 'log' })('bath', 0)).toBe(1)
-  })
-
-  it('per compartment, runs each between its own least and most, a steady one halfway', async () => {
-    const { concentrationTints } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const tint = concentrationTints([outside, inside], [0, 2], { mode: 'compartment' })
-    expect(tint('in', 0)).toBe(0)
-    expect(tint('in', 1)).toBeCloseTo(4 / 18)
-    expect(tint('in', 2)).toBe(1)
-    expect(tint('out', 1)).toBe(0.5)
-  })
-
-  it('compares only one unit, and leaves points with no value untinted', async () => {
-    const { concentrationTints } = await import('../../../../src/services/bioView/speciesLayout.js')
-    const micro = { nodeId: 'micro', unit: 'uM', values: Float64Array.from([5000, NaN, 5000]) }
-    const tint = concentrationTints([outside, inside, micro], [0, 2], { unit: 'mM' })
-    expect(tint('micro', 0)).toBeNull()
-    expect(tint('out', 0)).toBe(1)
-    expect(concentrationTints([micro], [0, 2])('micro', 1)).toBeNull()
-    expect(concentrationTints([{ ...inside, values: Float64Array.from([0, 0, 0]) }], [0, 2])('in', 0)).toBe(0)
   })
 })

@@ -1,4 +1,5 @@
 import coerce from 'semver/functions/coerce.js'
+import gt from 'semver/functions/gt.js'
 import valid from 'semver/functions/valid.js'
 
 /** Where the What's New page is shown in the app. */
@@ -43,14 +44,8 @@ export function releaseOf(version) {
   return `${parsed.major}.${parsed.minor}`
 }
 
-const releaseRank = (release) => release.split('.').map(Number)
-
 /** Whether release `a` (major.minor) comes after release `b`. */
-function isLaterRelease(a, b) {
-  const [aMajor, aMinor] = releaseRank(a)
-  const [bMajor, bMinor] = releaseRank(b)
-  return aMajor !== bMajor ? aMajor > bMajor : aMinor > bMinor
-}
+const isLaterRelease = (a, b) => gt(coerce(a), coerce(b))
 
 /**
  * Whether to tell the user about this release.
