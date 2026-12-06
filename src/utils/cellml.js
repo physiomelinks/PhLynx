@@ -523,6 +523,115 @@ function addInstances(ctx, nodes, boundaryValues, globalParameterComponent, para
 }
 
 /**
+ * Connects the variables each edge couples, through a multiplication where a Multiply variable is coupled and a
+ * summation for each Sum variable. Throws if a coupling conflicts.
+ *
+ * @param {object} ctx - generateFlattenedModel's shared state.
+ * @param {Array} nodes - The workspace nodes.
+ * @param {Array} edges - The workspace edges.
+ * @param {object} boundaryValues - From resolveBoundaryValues.
+ */
+function addCouplings(ctx, nodes, edges, boundaryValues) {
+  const { model, libraryStore, nodeComponentMap } = ctx
+  // ----------------------------------
+  // Process Edges (Create Connections)
+  // ----------------------------------
+
+  // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
+  // node contributes its terms here, so this is one equation per Sum variable, however many ports.
+  const multiPortSums = new Map()
+  const addSumTerm = (component, varName, term) => {
+    const key = `${component.name()}::${varName}`
+    if (!multiPortSums.has(key)) multiPortSums.set(key, { component, varName, terms: [] })
+    if (term) multiPortSums.get(key).terms.push(term)
+  }
+  const unitsCache = new Map() // for resolveUnits, across the edges' couplings
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  for (const edge of edges) {
+    // Edges only carry source/target node ids plus resolved coupling data
+    // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
+    // edge.targetNode. Resolve components directly from the map built above.
+    const sourceComp = nodeComponentMap.get(edge.source)
+    const targetComp = nodeComponentMap.get(edge.target)
+
+    if (!sourceComp || !targetComp) continue
+
+    // Read the pre-resolved, slot-correct couplings stored on the edge.
+    // These were computed by resolvePortCouplings at edge-creation time
+    // (and recomputed on any edit), so ordinal slot assignment is already
+    // correct — no need to re-derive from ports here.
+    const couplings = edge.data?.couplings ?? []
+    const sourceRows = nodeById.get(edge.source)?.data.variables
+    const targetRows = nodeById.get(edge.target)?.data.variables
+
+    for (const { sourcePort, targetPort } of couplings) {
+      const [conflict] = couplingConflicts(sourcePort, targetPort).concat(
+        couplingUnitConflicts(sourcePort, targetPort, sourceRows, targetRows, libraryStore.unitDefinitions, unitsCache)
+      )
+      if (conflict) throw new Error(`Cannot connect "${sourceComp.name()}" to "${targetComp.name()}": ${conflict}`)
+      const sourceTypes = variableTypes(sourcePort)
+      const targetTypes = variableTypes(targetPort)
+
+      // Variables pair by position.
+      for (let i = 0; i < Math.min(sourceTypes.length, targetTypes.length); i++) {
+        const ends = [
+          { component: sourceComp, port: sourcePort, varName: sourcePort.variables[i], type: sourceTypes[i] },
+          { component: targetComp, port: targetPort, varName: targetPort.variables[i], type: targetTypes[i] },
+        ]
+        if (!ends[0].varName || !ends[1].varName) continue
+        // A port naming a variable its math lacks (a stale or mismatched side-car port, say) cannot connect.
+        for (const end of ends) requireVariable(end.component, end.varName, end.port).delete()
+        const summed = ends.find((end) => end.type === 'Sum')
+        const scaled = ends.find((end) => end.type === 'Multiply')
+        if (!summed && !scaled) {
+          connectVariables(model, sourceComp, ends[0].varName, targetComp, ends[1].varName)
+          continue
+        }
+
+        // A Multiply variable reaches its neighbour times its factor, whichever end of the edge it is on.
+        let term = ends.find((end) => end !== summed)
+        if (scaled) {
+          const factor = multiplyFactor(scaled.port, i)
+          const { outputVarName } = createMultiplyComponent(model, scaled.component, scaled.varName, factor)
+          ctx.mulComp ??= findGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.multiplications)
+          term = { component: ctx.mulComp, varName: outputVarName }
+        }
+        if (summed) {
+          addSumTerm(summed.component, summed.varName, term)
+        } else {
+          const neighbour = ends.find((end) => end !== scaled)
+          const outputVar = requireVariable(ctx.mulComp, term.varName)
+          try {
+            const neighbourVar = requireVariable(neighbour.component, neighbour.varName, neighbour.port)
+            _libcellml.Variable.addEquivalence(outputVar, neighbourVar)
+            neighbourVar.delete()
+          } finally {
+            outputVar.delete()
+          }
+        }
+      }
+    }
+  }
+
+  // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
+  for (const [nodeId, varNames] of boundaryValues.emptySums) {
+    const component = nodeComponentMap.get(nodeId)
+    const rows = nodeById.get(nodeId)?.data.variables ?? []
+    for (const varName of varNames) {
+      const value = rows.find((row) => row.name === varName)?.value
+      const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
+      console.warn(`"${component.name()}" variable "${varName}" sums over its connections, but none are connected;${ignoring} setting it to 0.`)
+      addSumTerm(component, varName)
+    }
+  }
+
+  // Pass 2: one summation per Sum variable, over its terms (Multiply outputs included).
+  for (const { component, varName, terms } of multiPortSums.values()) {
+    createSummationComponent(model, component, varName, terms)
+  }
+}
+
+/**
  * Builds a single flattened CellML model from the workspace graph.
  *
  * @param {Array} nodes - VueFlow nodes. Each node.data must include:
@@ -574,7 +683,6 @@ export function generateFlattenedModel(
   const unitsImportSourceMap = new Map() // Key: componentFile,  Value: libcellml.ImportSource
 
   const unresolvedUnits = new Map() // Key: unitsName,      Value: Set of what uses them
-  let mulComp = null // generated_multiplications, kept until Pass 2 sums the outputs it holds
 
   const ctx = {
     model,
@@ -587,6 +695,7 @@ export function generateFlattenedModel(
     unresolvedUnits,
     exportedIds,
     instanceSources,
+    mulComp: null, // generated_multiplications, kept until Pass 2 sums the outputs it holds
   }
 
   try {
@@ -622,102 +731,7 @@ export function generateFlattenedModel(
       throw new Error(`Units no units file defines: ${listWithMore(listed, 3, { separator: '; ' })}.`)
     }
 
-    // ----------------------------------
-    // Process Edges (Create Connections)
-    // ----------------------------------
-
-    // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
-    // node contributes its terms here, so this is one equation per Sum variable, however many ports.
-    const multiPortSums = new Map()
-    const addSumTerm = (component, varName, term) => {
-      const key = `${component.name()}::${varName}`
-      if (!multiPortSums.has(key)) multiPortSums.set(key, { component, varName, terms: [] })
-      if (term) multiPortSums.get(key).terms.push(term)
-    }
-    const unitsCache = new Map() // for resolveUnits, across the edges' couplings
-    const nodeById = new Map(nodes.map((node) => [node.id, node]))
-    for (const edge of edges) {
-      // Edges only carry source/target node ids plus resolved coupling data
-      // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
-      // edge.targetNode. Resolve components directly from the map built above.
-      const sourceComp = nodeComponentMap.get(edge.source)
-      const targetComp = nodeComponentMap.get(edge.target)
-
-      if (!sourceComp || !targetComp) continue
-
-      // Read the pre-resolved, slot-correct couplings stored on the edge.
-      // These were computed by resolvePortCouplings at edge-creation time
-      // (and recomputed on any edit), so ordinal slot assignment is already
-      // correct — no need to re-derive from ports here.
-      const couplings = edge.data?.couplings ?? []
-      const sourceRows = nodeById.get(edge.source)?.data.variables
-      const targetRows = nodeById.get(edge.target)?.data.variables
-
-      for (const { sourcePort, targetPort } of couplings) {
-        const [conflict] = couplingConflicts(sourcePort, targetPort).concat(
-          couplingUnitConflicts(sourcePort, targetPort, sourceRows, targetRows, libraryStore.unitDefinitions, unitsCache)
-        )
-        if (conflict) throw new Error(`Cannot connect "${sourceComp.name()}" to "${targetComp.name()}": ${conflict}`)
-        const sourceTypes = variableTypes(sourcePort)
-        const targetTypes = variableTypes(targetPort)
-
-        // Variables pair by position.
-        for (let i = 0; i < Math.min(sourceTypes.length, targetTypes.length); i++) {
-          const ends = [
-            { component: sourceComp, port: sourcePort, varName: sourcePort.variables[i], type: sourceTypes[i] },
-            { component: targetComp, port: targetPort, varName: targetPort.variables[i], type: targetTypes[i] },
-          ]
-          if (!ends[0].varName || !ends[1].varName) continue
-          // A port naming a variable its math lacks (a stale or mismatched side-car port, say) cannot connect.
-          for (const end of ends) requireVariable(end.component, end.varName, end.port).delete()
-          const summed = ends.find((end) => end.type === 'Sum')
-          const scaled = ends.find((end) => end.type === 'Multiply')
-          if (!summed && !scaled) {
-            connectVariables(model, sourceComp, ends[0].varName, targetComp, ends[1].varName)
-            continue
-          }
-
-          // A Multiply variable reaches its neighbour times its factor, whichever end of the edge it is on.
-          let term = ends.find((end) => end !== summed)
-          if (scaled) {
-            const factor = multiplyFactor(scaled.port, i)
-            const { outputVarName } = createMultiplyComponent(model, scaled.component, scaled.varName, factor)
-            mulComp ??= findGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.multiplications)
-            term = { component: mulComp, varName: outputVarName }
-          }
-          if (summed) {
-            addSumTerm(summed.component, summed.varName, term)
-          } else {
-            const neighbour = ends.find((end) => end !== scaled)
-            const outputVar = requireVariable(mulComp, term.varName)
-            try {
-              const neighbourVar = requireVariable(neighbour.component, neighbour.varName, neighbour.port)
-              _libcellml.Variable.addEquivalence(outputVar, neighbourVar)
-              neighbourVar.delete()
-            } finally {
-              outputVar.delete()
-            }
-          }
-        }
-      }
-    }
-
-    // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
-    for (const [nodeId, varNames] of boundaryValues.emptySums) {
-      const component = nodeComponentMap.get(nodeId)
-      const rows = nodeById.get(nodeId)?.data.variables ?? []
-      for (const varName of varNames) {
-        const value = rows.find((row) => row.name === varName)?.value
-        const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
-        console.warn(`"${component.name()}" variable "${varName}" sums over its connections, but none are connected;${ignoring} setting it to 0.`)
-        addSumTerm(component, varName)
-      }
-    }
-
-    // Pass 2: one summation per Sum variable, over its terms (Multiply outputs included).
-    for (const { component, varName, terms } of multiPortSums.values()) {
-      createSummationComponent(model, component, varName, terms)
-    }
+    addCouplings(ctx, nodes, edges, boundaryValues)
 
     // ------------------------------------------
     // Process Inspection Modules (Create Components)
@@ -790,7 +804,7 @@ export function generateFlattenedModel(
     // -------
 
     // Delete Component/Module Caches.
-    mulComp?.delete()
+    ctx.mulComp?.delete()
     for (const component of nodeComponentMap.values()) component.delete()
 
     // Delete Unit Caches.
