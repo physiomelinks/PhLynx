@@ -12,6 +12,7 @@ import { facingSides, nodeRect } from '../utils/edgeGeometry'
 import { resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
 import { freeHandle, getHandleId, getHandleUidFromHandleId } from '../utils/handles'
 import { detachReactivity } from '../utils/reactivity'
+import { withoutLabelDuplicates } from '../utils/portIdentity'
 import { notify } from '../utils/notify'
 
 /**
@@ -97,9 +98,9 @@ export function useConnect({
 
   /**
    * The couplings an edge from one node to another gets: by label, picking each label's slot by how many edges
-   * the nodes already have (see resolvePortCouplings), and, between annotated nodes, the matcher's, with the ports
-   * those add. Annotated ports never couple by label. The matcher is awaited first, so the slots and ports are
-   * read as they are once it settles.
+   * the nodes already have (see resolvePortCouplings), and, between annotated nodes, the matcher's that join other
+   * variables (see withoutLabelDuplicates), with the ports those add. Annotated ports never couple by label. The
+   * matcher is awaited first, so the slots and ports are read as they are once it settles.
    *
    * @param {Object} sourceNode
    * @param {Object} targetNode
@@ -115,11 +116,10 @@ export function useConnect({
     const sourceIndex = joined.filter((e) => e.source === source.id).length
     const targetIndex = joined.filter((e) => e.target === target.id).length
     const addedPorts = annotated?.addedPorts ?? new Map()
-    // With the annotated ports this edge adds, which hide a node's manual ones.
+    // With the annotated ports this edge adds.
     const portsOf = (node) => [...(node.data?.ports ?? []), ...(addedPorts.get(node.id) ?? [])]
     const couplings = resolvePortCouplings(portsOf(source), portsOf(target), sourceIndex, targetIndex)
-    if (annotated) couplings.push(...annotated.couplings)
-    return { couplings, addedPorts }
+    return { couplings: [...couplings, ...withoutLabelDuplicates(annotated?.couplings ?? [], couplings)], addedPorts }
   }
 
   /** A node as placementLink reads it. */
@@ -128,8 +128,8 @@ export function useConnect({
   /**
    * Joins two nodes that aren't joined yet, on free handles on the sides facing each other, the way round that
    * couples more ports (the given way on a tie); an edge nothing couples is left empty. With a link kind, it
-   * couples as a link does (see placementLink), unless both nodes are annotated, which the matcher couples instead,
-   * and is marked placement-made (data.placement). Asks about each CellDL store the
+   * couples as a link does (see placementLink), with the matcher's couplings added between annotated nodes, and is
+   * marked placement-made (data.placement). Asks about each CellDL store the
    * couplings would set from elsewhere, as a handle drag does, and adds nothing when one is declined. Run it
    * inside a history batch to make it part of one undo step.
    *
@@ -149,11 +149,14 @@ export function useConnect({
     if (isJoined) return null
 
     const none = { couplings: [], addedPorts: new Map() }
-    const byLink = !!link && mode === 'labels' && !(isAnnotatedNode(first) && isAnnotatedNode(second))
     let chosen = { from: first, to: second, ...none }
-    if (byLink) {
+    if (link && mode === 'labels') {
       const made = placementLink(nodeEnd(first), nodeEnd(second), link, edges.value)
-      chosen = { ...none, from: findNode(made.from.id), to: findNode(made.to.id), couplings: made.couplings }
+      const [from, to] = [findNode(made.from.id), findNode(made.to.id)]
+      const annotated = await annotatedCouplings(from, to)
+      const added = withoutLabelDuplicates(annotated?.couplings ?? [], made.couplings)
+      const addedPorts = annotated?.addedPorts ?? new Map()
+      chosen = { from, to, couplings: [...made.couplings, ...added], addedPorts }
     } else if (mode === 'labels') {
       const given = await couplingsFor(first, second)
       const reversed = await couplingsFor(second, first)

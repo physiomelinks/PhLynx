@@ -104,17 +104,15 @@ export function placementLink(from, to, kind, edges = []) {
  * The couplings a placement edge left empty now gets, once an end's ports have changed: a module dropped before its
  * math had ports, such as a new one, is joined to its neighbours but coupled to none of them until its math is
  * saved. Only edges placement made (data.placement is their link's kind) that still couple nothing are filled, so
- * no coupling made or removed by hand is undone; an edge between two annotated nodes is left to the annotation
- * matcher, as connectNodes leaves it.
+ * no coupling made or removed by hand is undone.
  *
  * @param {Object} options
  * @param {Array<Object>} options.nodes - Workspace nodes.
  * @param {Array<Object>} options.edges - Workspace edges.
  * @param {Array<string>} options.nodeIds - The nodes whose ports changed.
- * @param {(node: Object) => boolean} [options.isAnnotated] - Whether a node couples by annotation.
  * @returns {Map<string, Array<Object>>} Each filled edge's new couplings, by edge id.
  */
-export function fillPlacementCouplings({ nodes, edges, nodeIds, isAnnotated = () => false }) {
+export function fillPlacementCouplings({ nodes, edges, nodeIds }) {
   const ids = new Set(nodeIds)
   const byId = new Map(nodes.map((node) => [node.id, node]))
   const end = (node) => ({ id: node.id, ports: node.data?.ports ?? [] })
@@ -125,7 +123,7 @@ export function fillPlacementCouplings({ nodes, edges, nodeIds, isAnnotated = ()
     if (!LINK_KINDS.includes(placement) || couplings.length || manualCouplings?.length) continue
     const from = byId.get(edge.source)
     const to = byId.get(edge.target)
-    if (!from || !to || (isAnnotated(from) && isAnnotated(to))) continue
+    if (!from || !to) continue
     // The edges as they would be had this one been made last, its ports clear of those another already holds.
     const others = edges
       .filter((other) => other.id !== edge.id)

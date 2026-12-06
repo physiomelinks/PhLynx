@@ -13,6 +13,7 @@ export {
   portIdentity,
   portRef,
   samePort,
+  withoutLabelDuplicates,
 } from './portIdentity'
 
 export function isCompatible(srcType, tgtType) {

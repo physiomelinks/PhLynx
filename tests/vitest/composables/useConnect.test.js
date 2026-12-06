@@ -478,7 +478,7 @@ describe('useConnect', () => {
       expect(recordEdit).not.toHaveBeenCalled()
     })
 
-    it('couples no manual ports once the edge gives their nodes annotated ports, which hide them', async () => {
+    it('couples the manual ports by label beside the annotated ports the edge adds', async () => {
       const slots = [port('general_ports', 'flow', ['q0']), port('general_ports', 'flow', ['q1'])]
       nodes.value[0].data = { ...nodes.value[0].data, ports: [...slots] }
       nodes.value[1].data = { ...nodes.value[1].data, ports: [port('general_ports', 'flow', ['r'])] }
@@ -486,8 +486,9 @@ describe('useConnect', () => {
       await connect(connection)
 
       const edge = edges.value.find((e) => e.id === 'node_porter_in--node_cell')
-      expect(edge.data.couplings.length).toBeGreaterThan(0)
-      expect(edge.data.couplings.some(({ sourcePort }) => sourcePort.label === 'flow')).toBe(false)
+      const flows = edge.data.couplings.filter(({ sourcePort }) => sourcePort.label === 'flow')
+      expect(flows.map(({ sourcePort, targetPort }) => [sourcePort.variables[0], targetPort.variables[0]])).toEqual([['q0', 'r']])
+      expect(edge.data.couplings.length).toBeGreaterThan(1)
       // The manual ports stay in the nodes' data.
       expect(nodes.value[0].data.ports.filter((p) => p.label === 'flow')).toHaveLength(2)
     })
@@ -499,7 +500,7 @@ describe('useConnect', () => {
       expect(nodes.value[1].data.ports).toEqual([])
     })
 
-    it('joins placed nodes dropped on the pieces by the matcher rather than the link', async () => {
+    it("adds the matcher's couplings to the link between placed nodes dropped on the pieces", async () => {
       const { connectNodes } = useConnect({ ...deps, recordEdit: vi.fn(async ({ apply }) => apply()) })
       const edge = await connectNodes({ source: 'node_cell', target: 'node_porter_in' }, { link: 'across' })
       // The given way round, as the matcher couples as many either way.

@@ -14,8 +14,8 @@
 export const isAnnotatedPort = (port) => typeof port?.annotation?.subject === 'string' && !!port.annotation.subject
 
 /**
- * The ports a node shows and connects through: its annotated ports when it has any, which take over, else all of
- * them. Its manual ports stay in its data, hidden.
+ * The ports a node shows: its annotated ports when it has any, else all of them. Its manual ports stay in its
+ * data, hidden from view, and still couple by label (see withoutLabelDuplicates).
  *
  * @param {Array<Object>} ports - A node's ports.
  * @returns {Array<Object>}
@@ -34,6 +34,24 @@ export function activePorts(ports) {
  * @returns {boolean}
  */
 export const isHiddenPort = (port, ports) => !isAnnotatedPort(port) && (ports ?? []).some(isAnnotatedPort)
+
+/**
+ * Annotated couplings an edge adds to its label couplings: those that don't join the same variables as one of the
+ * label couplings already does, so a module keeps its module-array couplings and CA export keeps them.
+ *
+ * @param {Array<Object>} annotated - Couplings through annotated ports.
+ * @param {Array<Object>} couplings - The edge's other couplings; only the label ones count.
+ * @returns {Array<Object>}
+ */
+export function withoutLabelDuplicates(annotated, couplings) {
+  const label = couplings.filter(({ sourcePort, targetPort }) => !isAnnotatedPort(sourcePort) && !isAnnotatedPort(targetPort))
+  return annotated.filter(
+    (coupling) =>
+      !label.some(
+        (other) => sameVariables(coupling.sourcePort, other.sourcePort) && sameVariables(coupling.targetPort, other.targetPort)
+      )
+  )
+}
 
 /**
  * Whether an annotated port carries a copy mirrored from a partner, whose variable the user picks, rather than a
