@@ -1,4 +1,3 @@
-import JSZip from 'jszip'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS } from '../../utils/constants'
 import { escapeXml } from '../../utils/escape'
 
