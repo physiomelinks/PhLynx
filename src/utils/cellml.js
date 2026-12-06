@@ -301,6 +301,84 @@ function prioritizeEnvironmentComponent(xmlString) {
 }
 
 /**
+ * Imports a units definition from the library's units files, unless the model has it or it is standard.
+ *
+ * @param {object} ctx - generateFlattenedModel's model, parser, importer and library store, and its units caches.
+ * @param {string} unitsName
+ * @param {string} usedBy - What uses them, such as `component.variable`, named if no units file defines them.
+ */
+function ensureUnitImported(ctx, unitsName, usedBy) {
+  const { model, parser, importer, libraryStore, unitsLibraryCache, unitsImportSourceMap, unresolvedUnits } = ctx
+  // Safety Checks
+  if (!unitsName) return
+
+  if (model.hasUnitsByName(unitsName) || isStandardUnit(unitsName)) return
+
+  // Mask affine units from the validator using the base unit they're offset from
+  if (isAffineUnit(unitsName)) {
+    const { baseUnit } = AFFINE_UNIT_CONVERSIONS[unitsName]
+    const affineUnits = new _libcellml.Units()
+    affineUnits.setName(unitsName)
+    affineUnits.addUnitByReference(baseUnit)
+    model.addUnits(affineUnits)
+    affineUnits.delete()
+    return
+  }
+
+  // Search available libraries.
+  let found = false
+
+  for (const entry of libraryStore.availableUnits) {
+    // Parse library only if not already cached
+    if (!unitsLibraryCache.has(entry.componentFile)) {
+      const libModel = parser.parseModel(stripIdAttributes(entry.model))
+      if (parser.errorCount() === 0) {
+        unitsLibraryCache.set(entry.componentFile, libModel)
+      } else {
+        libModel.delete()
+        handleLoggerErrors(parser, `Parser found ${parser.errorCount()} errors:`)
+        continue
+      }
+    }
+
+    const libModel = unitsLibraryCache.get(entry.componentFile)
+
+    // Check if this library has the unit we need
+    if (libModel.hasUnitsByName(unitsName)) {
+      // Ensure we have an ImportSource for this file
+      if (!unitsImportSourceMap.has(entry.componentFile)) {
+        const importSource = new _libcellml.ImportSource()
+        importSource.setUrl(entry.componentFile)
+        importSource.setModel(libModel)
+
+        // Register model with importer so it doesn't try to load from disk
+        importer.addModel(libModel, entry.componentFile)
+
+        unitsImportSourceMap.set(entry.componentFile, importSource)
+      }
+
+      // Create the Units object in our main model
+      const importSource = unitsImportSourceMap.get(entry.componentFile)
+      const importedUnits = new _libcellml.Units()
+      importedUnits.setName(unitsName)
+      importedUnits.setImportReference(unitsName)
+      importedUnits.setImportSource(importSource)
+
+      model.addUnits(importedUnits)
+      importedUnits.delete()
+
+      found = true
+      break
+    }
+  }
+
+  if (!found) {
+    if (!unresolvedUnits.has(unitsName)) unresolvedUnits.set(unitsName, new Set())
+    unresolvedUnits.get(unitsName).add(usedBy)
+  }
+}
+
+/**
  * Builds a single flattened CellML model from the workspace graph.
  *
  * @param {Array} nodes - VueFlow nodes. Each node.data must include:
@@ -354,81 +432,7 @@ export function generateFlattenedModel(
   const unresolvedUnits = new Map() // Key: unitsName,      Value: Set of what uses them
   let mulComp = null // generated_multiplications, kept until Pass 2 sums the outputs it holds
 
-  /**
-   * Imports a units definition from the library's units files, unless the model has it or it is standard.
-   *
-   * @param {string} unitsName
-   * @param {string} usedBy - What uses them, such as `component.variable`, named if no units file defines them.
-   */
-  const ensureUnitImported = (unitsName, usedBy) => {
-    // Safety Checks
-    if (!unitsName) return
-
-    if (model.hasUnitsByName(unitsName) || isStandardUnit(unitsName)) return
-
-    // Mask affine units from the validator using the base unit they're offset from
-    if (isAffineUnit(unitsName)) {
-      const { baseUnit } = AFFINE_UNIT_CONVERSIONS[unitsName]
-      const affineUnits = new _libcellml.Units()
-      affineUnits.setName(unitsName)
-      affineUnits.addUnitByReference(baseUnit)
-      model.addUnits(affineUnits)
-      affineUnits.delete()
-      return
-    }
-
-    // Search available libraries.
-    let found = false
-
-    for (const entry of libraryStore.availableUnits) {
-      // Parse library only if not already cached
-      if (!unitsLibraryCache.has(entry.componentFile)) {
-        const libModel = parser.parseModel(stripIdAttributes(entry.model))
-        if (parser.errorCount() === 0) {
-          unitsLibraryCache.set(entry.componentFile, libModel)
-        } else {
-          libModel.delete()
-          handleLoggerErrors(parser, `Parser found ${parser.errorCount()} errors:`)
-          continue
-        }
-      }
-
-      const libModel = unitsLibraryCache.get(entry.componentFile)
-
-      // Check if this library has the unit we need
-      if (libModel.hasUnitsByName(unitsName)) {
-        // Ensure we have an ImportSource for this file
-        if (!unitsImportSourceMap.has(entry.componentFile)) {
-          const importSource = new _libcellml.ImportSource()
-          importSource.setUrl(entry.componentFile)
-          importSource.setModel(libModel)
-
-          // Register model with importer so it doesn't try to load from disk
-          importer.addModel(libModel, entry.componentFile)
-
-          unitsImportSourceMap.set(entry.componentFile, importSource)
-        }
-
-        // Create the Units object in our main model
-        const importSource = unitsImportSourceMap.get(entry.componentFile)
-        const importedUnits = new _libcellml.Units()
-        importedUnits.setName(unitsName)
-        importedUnits.setImportReference(unitsName)
-        importedUnits.setImportSource(importSource)
-
-        model.addUnits(importedUnits)
-        importedUnits.delete()
-
-        found = true
-        break
-      }
-    }
-
-    if (!found) {
-      if (!unresolvedUnits.has(unitsName)) unresolvedUnits.set(unitsName, new Set())
-      unresolvedUnits.get(unitsName).add(usedBy)
-    }
-  }
+  const ctx = { model, parser, importer, libraryStore, unitsLibraryCache, unitsImportSourceMap, unresolvedUnits }
 
   try {
     // Added before the instances, so it can't take a name one of them has.
@@ -517,7 +521,7 @@ export function generateFlattenedModel(
       // Add Units found in MathML.
       const mathUnits = extractUnitsFromMath(originalComponent.math())
       for (const unitsName of mathUnits) {
-        ensureUnitImported(unitsName, `${node.data.name}'s math`)
+        ensureUnitImported(ctx, unitsName, `${node.data.name}'s math`)
       }
 
       // Add Units found in Variables.
@@ -542,7 +546,7 @@ export function generateFlattenedModel(
           if (nodeVariable.type === 'global_constant') {
             const v = libraryStore.getGlobalConstant(variable.name())
             if (!isEmpty(v?.value)) {
-              if (v.units !== unitsName) ensureUnitImported(v.units, `global constant ${variable.name()}`)
+              if (v.units !== unitsName) ensureUnitImported(ctx, v.units, `global constant ${variable.name()}`)
               addVariableToParameterComponent(model, variable, globalParameterComponent, {
                 ...v,
                 name: variable.name(),
@@ -556,7 +560,7 @@ export function generateFlattenedModel(
             if (!isEmpty(nodeVariable.value)) {
               const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
               if (nodeVariable.units !== unitsName) {
-                ensureUnitImported(nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
+                ensureUnitImported(ctx, nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
               }
               addVariableToParameterComponent(model, variable, parameterComponent, {
                 ...nodeVariable,
@@ -568,7 +572,7 @@ export function generateFlattenedModel(
           }
         }
 
-        ensureUnitImported(unitsName, `${node.data.name}.${variable.name()}`)
+        ensureUnitImported(ctx, unitsName, `${node.data.name}.${variable.name()}`)
 
         variable.delete()
         units.delete()
@@ -580,7 +584,7 @@ export function generateFlattenedModel(
     }
 
     for (const module of inspectionModules) {
-      ensureUnitImported(module.units, `inspection module ${module.name}`)
+      ensureUnitImported(ctx, module.units, `inspection module ${module.name}`)
     }
 
     if (unresolvedUnits.size) {
