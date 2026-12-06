@@ -1,36 +1,32 @@
 <template>
   <figure class="simulation-plot" :class="{ 'is-fill': fill }" data-testid="simulation-plot">
-    <figcaption class="plot-head">
-      <span class="plot-title">
-        <template v-if="titleParts">
-          <template v-for="(part, index) in titleParts" :key="index"
-            ><span v-if="index" class="plot-title-separator">, </span
-            ><!-- A span rather than a button, so the title's ellipsis can cut a long name rather than drop it whole. --><span
-              v-if="titleToggles[index]"
-              role="button"
-              tabindex="0"
-              class="plot-key-toggle"
-              :class="{ 'is-hidden': isHidden(titleToggles[index]) }"
-              :aria-pressed="!isHidden(titleToggles[index])"
-              :title="toggleHint(titleToggles[index])"
-              @click="toggleSeries(titleToggles[index])"
-              @keydown.enter.prevent="toggleSeries(titleToggles[index])"
-              @keydown.space.prevent="toggleSeries(titleToggles[index])"
-              ><span class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(titleToggles[index]) }" aria-hidden="true"></span
-              ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></span
-            ><template v-else
-              ><span v-if="titleParts.length > 1 && part.slot !== undefined" class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(part) }" aria-hidden="true"></span
-              ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></template
-            ></template
-          >
-        </template>
-        <template v-else>{{ title }}</template>
-        <!-- What the x-axis is, when it isn't time: a phase plot's variable, or a sweep's parameter. -->
-        <span v-if="againstLabel" class="plot-title-against"> vs {{ againstLabel }}{{ readoutNote }}</span>
-      </span>
-      <!-- The values' unit, here rather than as a rotated axis title, which takes a column of the chart. -->
-      <span class="plot-unit">{{ unit }}</span>
-    </figcaption>
+    <PlotHead :unit="unit">
+      <template v-if="titleParts">
+        <template v-for="(part, index) in titleParts" :key="index"
+          ><span v-if="index" class="plot-title-separator">, </span
+          ><!-- A span rather than a button, so the title's ellipsis can cut a long name rather than drop it whole. --><span
+            v-if="titleToggles[index]"
+            role="button"
+            tabindex="0"
+            class="plot-key-toggle"
+            :class="{ 'is-hidden': isHidden(titleToggles[index]) }"
+            :aria-pressed="!isHidden(titleToggles[index])"
+            :title="toggleHint(titleToggles[index])"
+            @click="toggleSeries(titleToggles[index])"
+            @keydown.enter.prevent="toggleSeries(titleToggles[index])"
+            @keydown.space.prevent="toggleSeries(titleToggles[index])"
+            ><span class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(titleToggles[index]) }" aria-hidden="true"></span
+            ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></span
+          ><template v-else
+            ><span v-if="titleParts.length > 1 && part.slot !== undefined" class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(part) }" aria-hidden="true"></span
+            ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></template
+          ></template
+        >
+      </template>
+      <template v-else>{{ title }}</template>
+      <!-- What the x-axis is, when it isn't time: a phase plot's variable, or a sweep's parameter. -->
+      <span v-if="againstLabel" class="plot-title-against"> vs {{ againstLabel }}{{ readoutNote }}</span>
+    </PlotHead>
     <p v-if="note" class="plot-note">{{ note }}</p>
     <!-- A key of the lines when the title names the plot rather than them, which it colours itself, and of the
       reference lines: a measurement dashed (or points, for a recorded series), the run's solid. -->
@@ -109,6 +105,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
+import PlotHead from './PlotHead.vue'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
@@ -977,25 +974,6 @@ watch(
   gap: 2px;
 }
 
-.plot-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.plot-title {
-  min-width: 0;
-  /* Clip rather than hide, so tabbing to a cut-off name can't scroll the title. */
-  overflow: clip;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--dlg-fs-small, 0.8125rem);
-  font-weight: 600;
-  color: var(--p-text-color);
-}
-
 .plot-title-component,
 .plot-title-separator {
   font-weight: 400;
@@ -1003,12 +981,6 @@ watch(
 }
 
 .plot-title-against {
-  color: var(--p-text-muted-color);
-}
-
-.plot-unit {
-  flex-shrink: 0;
-  font-size: 0.75rem;
   color: var(--p-text-muted-color);
 }
 

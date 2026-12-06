@@ -1,9 +1,6 @@
 <template>
   <figure class="feature-plot">
-    <figcaption class="plot-head">
-      <span class="plot-title">{{ title }}</span>
-      <span class="plot-unit">{{ unit }}</span>
-    </figcaption>
+    <PlotHead :title="title" :unit="unit" />
     <ul v-if="keyed.length > 1" class="plot-key">
       <li v-for="item in keyed" :key="item.key">
         <span class="plot-key-swatch" :class="swatchClass(item)" :style="swatchStyle(item)" aria-hidden="true"></span>{{ item.label }}
@@ -33,6 +30,7 @@ import { computed, ref, watch } from 'vue'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
+import PlotHead from './PlotHead.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
 import {
@@ -296,30 +294,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.plot-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.plot-title {
-  min-width: 0;
-  overflow: clip;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--dlg-fs-small, 0.8125rem);
-  font-weight: 600;
-  color: var(--p-text-color);
-}
-
-.plot-unit {
-  flex-shrink: 0;
-  font-size: 0.75rem;
-  color: var(--p-text-muted-color);
 }
 
 .plot-key {
