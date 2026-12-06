@@ -111,6 +111,7 @@ import 'uplot/dist/uPlot.min.css'
 import PlotHead from './PlotHead.vue'
 import PlotReadout from './PlotReadout.vue'
 import RunSwatch from './RunSwatch.vue'
+import { useChartZoom } from '../../composables/useChartZoom'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useUplotChart } from '../../composables/useUplotChart'
 import { forgetChartGutters, reportChartGutter, widestChartGutters } from '../../services/simulation/chartAlignment'
@@ -125,7 +126,6 @@ import {
   showsUnit,
   sizeValueAxis,
 } from '../../services/simulation/chartStyle'
-import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
 import { findNearestPoint } from '../../services/simulation/nearestPoint'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 import { READOUTS } from '../../services/simulation/sweepReadouts'
@@ -653,51 +653,7 @@ function updatePhaseReadout(chart) {
 const STEPPED_PATHS = uPlot.paths.stepped({ align: -1 })
 
 const chart = useUplotChart(chartEl, { draw, height: plotHeight })
-// Whether the viewer is zooming this chart alone: dragging across it, or double-clicking it, with shift held.
-let isZoomingAlone = false
-// The events a chart passes to the charts it moves with, which zoom (or unzoom) them too.
-const ZOOM_EVENTS = new Set(['mousedown', 'mouseup', 'dblclick'])
-
-/**
- * Notes whether a press or double-click zooms the chart alone, before the chart acts on it.
- *
- * @param {MouseEvent} event
- */
-const noteZoomAlone = (event) => (isZoomingAlone = event.shiftKey)
-
-// The x range zoomed into, kept across new values and redraws; null when showing the whole run.
-let zoom = getChartZoom(props.zoomKey)
-let isUpdatingData = false
-
-/**
- * Sets the zoom again after new values, unless they no longer reach it, as after a change of time course.
- */
-function restoreZoom() {
-  if (props.x.isPhase) return
-  const times = chart.plot?.data?.[0]
-  if (!zoom || !times?.length) return
-  if (zoom.max <= times[0] || zoom.min >= times[times.length - 1]) {
-    zoom = null
-    setChartZoom(props.zoomKey, null)
-    return
-  }
-  chart.plot.setScale('x', zoom)
-}
-
-/**
- * Notes a zoom the viewer made (dragging across the chart) or undid (double-clicking it).
- *
- * @param {Object} chart - The uPlot chart.
- * @param {string} key - The scale that changed.
- */
-function recordZoom(chart, key) {
-  if (key !== 'x' || isUpdatingData || props.x.isPhase) return
-  const { min, max } = chart.scales.x
-  const times = chart.data[0]
-  if (min == null || max == null || !times?.length) return
-  zoom = min > times[0] || max < times[times.length - 1] ? { min, max } : null
-  setChartZoom(props.zoomKey, zoom)
-}
+const { noteZoomAlone, passesOn, recordZoom, keepingZoom } = useChartZoom(chart, props)
 
 const ariaLabel = computed(() => {
   const end = props.x.values.length ? ` from ${props.x.values[0]} to ${props.x.values.at(-1)} ${props.x.unit}` : ''
@@ -778,7 +734,7 @@ function buildOptions(width) {
     cursor: {
       y: false,
       points: { size: 8 },
-      ...(props.syncKey && { sync: { key: props.syncKey, setSeries: false, filters: { pub: (type) => !(isZoomingAlone && ZOOM_EVENTS.has(type)) } } }),
+      ...(props.syncKey && { sync: { key: props.syncKey, setSeries: false, filters: { pub: passesOn } } }),
     },
     hooks: { setScale: [recordZoom], setCursor: [updateReadout], drawClear: [drawSegments, drawWindow], draw: [drawReferences, drawMarker] },
     legend: { show: false },
@@ -844,25 +800,20 @@ function pruneHidden() {
 /** Draws the chart afresh, as a change of series or theme needs. */
 function draw() {
   pruneHidden()
-  isUpdatingData = true
-  const plot = chart.create(buildOptions, buildData)
-  if (plot) {
+  keepingZoom(() => {
+    const plot = chart.create(buildOptions, buildData)
+    if (!plot) return
     // Caught on the way down, so it's known before the chart passes the event on.
     for (const type of ['mousedown', 'dblclick']) plot.root.addEventListener(type, noteZoomAlone, true)
     plot.root.addEventListener('mousedown', startSeek, true)
-    restoreZoom()
-  }
-  isUpdatingData = false
-  if (plot) labelCanvas()
+  })
+  labelCanvas()
 }
 
 /** Gives the chart the values afresh, keeping its zoom. */
 function setDataKeepingZoom() {
   if (!chart.plot) return
-  isUpdatingData = true
-  chart.plot.setData(buildData())
-  restoreZoom()
-  isUpdatingData = false
+  keepingZoom(() => chart.plot.setData(buildData()))
 }
 
 /** Labels the drawing for screen readers, leaving the legend and its values readable as text. */
