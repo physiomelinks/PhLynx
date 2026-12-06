@@ -2,12 +2,17 @@
  * Shows or hides the floating simulation viewer, a small window of the results that stays over the canvas
  * while the model is edited. WorkspaceView shows it, and says how to return to the Simulation tab and how to hide the
  * sidebar, which floating the results does to give the canvas room.
+ *
+ * Its state lives in the module behind a useX() getter, as do the app's other small shared states (useColorScheme,
+ * useNotices, useEdgeDragOffsets and others): there is one viewer, and it needs none of the actions, devtools view or
+ * per-test reset a Pinia store gives.
  */
 import { reactive } from 'vue'
 
 const state = reactive({ visible: false })
-let showSimulationTab = () => {}
-let collapseSidebar = () => {}
+const doNothing = () => {}
+let showSimulationTab = doNothing
+let collapseSidebar = doNothing
 
 /**
  * Gives the viewer's shared state, and ways to show, hide or leave it.
@@ -37,13 +42,25 @@ export function useFloatingViewer() {
      * Says how to show the Simulation tab.
      *
      * @param {Function} opener
+     * @returns {Function} Takes it back, unless another has been set since.
      */
-    setTabOpener: (opener) => (showSimulationTab = opener),
+    setTabOpener: (opener) => {
+      showSimulationTab = opener
+      return () => {
+        if (showSimulationTab === opener) showSimulationTab = doNothing
+      }
+    },
     /**
      * Says how to hide the sidebar.
      *
      * @param {Function} collapser
+     * @returns {Function} Takes it back, unless another has been set since.
      */
-    setSidebarCollapser: (collapser) => (collapseSidebar = collapser),
+    setSidebarCollapser: (collapser) => {
+      collapseSidebar = collapser
+      return () => {
+        if (collapseSidebar === collapser) collapseSidebar = doNothing
+      }
+    },
   }
 }

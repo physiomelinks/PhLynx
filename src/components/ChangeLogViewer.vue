@@ -7,23 +7,10 @@
 <script setup>
 import MarkdownIt from 'markdown-it'
 
-const md = new MarkdownIt({html: true, typographer: true})
+import { externalLinks } from '../utils/markdown'
 
-const defaultRender = md.renderer.rules.link_open || function (tokens, idx, options, env, self) {
-  return self.renderToken(tokens, idx, options);
-};
-
-// Override link_open renderer to add target="_blank" to all links.
-md.renderer.rules.link_open = function (tokens, idx, options, env, self) {
-  // Add target="_blank"
-  tokens[idx].attrSet('target', '_blank');
-  
-  // Add rel="noopener noreferrer" for security
-  tokens[idx].attrSet('rel', 'noopener noreferrer');
-
-  // Pass token to default renderer.
-  return defaultRender(tokens, idx, options, env, self);
-};
+// The repo's own changelog, so its HTML is trusted.
+const md = new MarkdownIt({html: true, typographer: true}).use(externalLinks)
 
 const changelog = import.meta.glob('../../docs/reference/change-log.md', { 
   query: '?raw', 

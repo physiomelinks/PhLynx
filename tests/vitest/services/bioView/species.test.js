@@ -10,7 +10,7 @@ import {
   speciesFocus,
   speciesNetwork,
 } from '../../../../src/services/bioView/species.js'
-import { loadToyNodes } from '../annotations/toyNodes.js'
+import { loadToyNodes } from '../../helpers/toy/toyNodes.js'
 
 const annotated = (variable, property, species, location) => ({
   variable,

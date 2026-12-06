@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,14 +5,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
 import { libraryFromSnapshot, snapshotLibrary, toPlain } from '../../../../src/services/libcellml/librarySnapshot.js'
 import { buildModularModelInBackground, generateFlattenedModelInBackground } from '../../../../src/services/libcellml/modelBuilding.js'
-import { handleRequest } from '../../../../src/services/libcellml/protocol.js'
 import { analyzeMathXml } from '../../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../../src/services/math/reconcileRows.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
-import { generateFlattenedModel, getLibCellML } from '../../../../src/utils/cellml.js'
+import { generateFlattenedModel } from '../../../../src/utils/cellml.js'
+import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { CELLML_NS, MATHML_NS } from '../../../../src/utils/constants.js'
+import { createFakeWorker } from '../../helpers/fakeWorker.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { toyWorkspace } from '../export/toyWorkspace.js'
+import { toyWorkspace } from '../../helpers/toy/toyWorkspace.js'
 
 // The toy maths leave their parameters unset, so the analyser's check would fail.
 const UNCHECKED = { check: false }
@@ -35,16 +35,7 @@ const DECAY = `<model xmlns="${CELLML_NS}" name="decay">
   </component>
 </model>`
 
-/** Answers like workers/libcellmlWorker.js with the real operations, cloning messages as postMessage does. */
-class CloningWorker {
-  static messages = []
-  postMessage(message) {
-    CloningWorker.messages.push(message)
-    const request = structuredClone(message)
-    queueMicrotask(async () => this.onmessage({ data: structuredClone(await handleRequest(request, async () => getLibCellML())) }))
-  }
-  terminate() {}
-}
+const FakeWorker = createFakeWorker(() => getLibCellML())
 
 beforeAll(() => ensureLibCellmlReady(), 120000)
 
@@ -107,8 +98,8 @@ describe('a library rebuilt from its snapshot', () => {
 
 describe('in the background', () => {
   beforeEach(() => {
-    CloningWorker.messages = []
-    vi.stubGlobal('Worker', CloningWorker)
+    FakeWorker.messages = []
+    vi.stubGlobal('Worker', FakeWorker)
   })
 
   afterEach(() => vi.unstubAllGlobals())
@@ -117,7 +108,7 @@ describe('in the background', () => {
     const options = { check: false, exportedIds: new Map(), instanceSources: new Map() }
     const expected = { check: false, exportedIds: new Map(), instanceSources: new Map() }
     const text = await generateFlattenedModelInBackground(nodes, [], store, [], options)
-    expect(CloningWorker.messages.at(-1).op).toBe('flattenModel')
+    expect(FakeWorker.messages.at(-1).op).toBe('flattenModel')
     expect(text).toBe(await generateFlattenedModel(nodes, [], store, [], expected).text())
     expect(options).toEqual(expected)
   })
@@ -125,7 +116,7 @@ describe('in the background', () => {
   it('builds the modular model', async () => {
     const exportedIds = new Map()
     const modular = await buildModularModelInBackground(nodes, [], store, [], { ...UNCHECKED, exportedIds, mainFileName: 'm/model.cellml' })
-    expect(CloningWorker.messages.at(-1).op).toBe('buildModularModel')
+    expect(FakeWorker.messages.at(-1).op).toBe('buildModularModel')
     expect(modular).toEqual(await buildModularModel(nodes, [], store, [], { ...UNCHECKED, mainFileName: 'm/model.cellml' }))
     expect(exportedIds.size).toBe(nodes.length)
   })

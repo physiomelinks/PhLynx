@@ -6,7 +6,7 @@
 import { SITE_PATH } from './pieces/constants.js'
 
 /** What owns a site, as it appears before the slash of a site reference. */
-export const SITE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_:.-]*$/
+const SITE_OWNER = /^[A-Za-z0-9][A-Za-z0-9_:.-]*$/
 
 /**
  * Names a site, as stored in `node.data.bioView.site`.

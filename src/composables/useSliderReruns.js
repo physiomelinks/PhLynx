@@ -4,7 +4,8 @@
  * and only the newest values wait. A rerun of the kept model taking far longer than usual, as some values
  * make a model hard to solve, gives way to the newest values rather than holding the slider up.
  */
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { isSimulatorDown } from '../services/simulation/libopencorLoader'
+import { isTimeCourseSweep } from '../services/simulation/sweep'
 import { useProtocolStore } from '../stores/protocolStore'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { getRunToken, isRerunningKeptModel, useSimulation } from './useSimulation'
@@ -30,12 +31,12 @@ function rerunForSliders(store, run, protocolStore) {
     isSliderRerunWaiting = false
     return
   }
-  if (store.results?.isSweep && !store.results.isSteadyState) {
+  if (isTimeCourseSweep(store.results)) {
     isSliderRerunWaiting = false
     return
   }
   // Before any run there is no scope to rerun: the next play uses the slider values.
-  if (['unavailable', 'error'].includes(libopencor.status) || !store.results) return
+  if (isSimulatorDown() || !store.results) return
   if (!sliderRun) {
     startSliderRun(store, run, protocolStore)
     return

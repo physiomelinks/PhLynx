@@ -1,12 +1,12 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mountWithPrime } from '../helpers/mounting.js'
+
 const trackPageView = vi.hoisted(() => vi.fn())
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackPageView }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackPageView }) }))
 
 vi.mock('../../../src/views/WorkspaceView.vue', () => ({ default: { name: 'WorkspaceViewStub', render: () => null } }))
 vi.mock('../../../src/views/AboutView.vue', () => ({ default: { name: 'AboutViewStub', render: () => null } }))
@@ -183,7 +183,7 @@ describe('NotFoundView', () => {
       ],
     })
     await testRouter.push('/lost')
-    const wrapper = mount(NotFoundView, { global: { plugins: [PrimeVue, testRouter] } })
+    const wrapper = mountWithPrime(NotFoundView, { global: { plugins: [testRouter] } })
     expect(wrapper.text()).toContain('Page Not Found')
     const button = wrapper.find('button')
     expect(button.text()).toBe('Back to Workspace')

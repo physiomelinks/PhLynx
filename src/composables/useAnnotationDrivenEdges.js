@@ -1,8 +1,9 @@
 import { useVueFlow } from '@vue-flow/core'
-import { driveEdgesByAnnotations, withCouplings } from '../services/annotations/edgeCouplings'
+import { applyDriven, driveEdgesByAnnotations } from '../services/annotations/edgeCouplings'
+import { edgeEndIds } from '../utils/edges'
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { FLOW_IDS } from '../utils/constants'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 
 /**
  * Makes workspace edges between nodes with annotated ports couple through them (see driveEdgesByAnnotations).
@@ -31,20 +32,13 @@ export function useAnnotationDrivenEdges(flowId = FLOW_IDS.MAIN) {
   function driveEdgesNow({ context, edgeIds } = {}) {
     const wanted = edges.value.filter((edge) => (!edgeIds || edgeIds.includes(edge.id)) && needsDriving(edge))
     if (!wanted.length) return []
-    const { ports, changed } = driveEdgesByAnnotations({
+    const result = driveEdgesByAnnotations({
       nodes: nodes.value,
       edges: wanted,
       context: context ?? getContext(nodes.value),
     })
-    ports.forEach((nodePorts, id) => {
-      const node = findNode(id)
-      if (node) node.data = { ...node.data, ports: nodePorts }
-    })
-    const changes = new Map(changed.map((change) => [change.edgeId, change.after]))
-    for (const edge of edges.value) {
-      if (changes.has(edge.id)) edge.data = withCouplings(edge.data, changes.get(edge.id))
-    }
-    return changed
+    applyDriven(result, nodes.value, edges.value)
+    return result.changed
   }
 
   /**
@@ -68,8 +62,7 @@ export function useAnnotationDrivenEdges(flowId = FLOW_IDS.MAIN) {
    * @returns {Array<string>}
    */
   function findNodesToDrive(edgeIds) {
-    const ids = new Set(edgeIds)
-    return [...new Set(edges.value.filter((edge) => ids.has(edge.id)).flatMap((edge) => [edge.source, edge.target]))]
+    return edgeEndIds(edges.value, edgeIds)
   }
 
   return { driveEdgesNow, prepareDriving, findNodesToDrive }

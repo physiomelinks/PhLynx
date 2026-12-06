@@ -162,11 +162,13 @@ describe('parseCellMLConnections (real libCellML-validated models)', () => {
       expect(moduleB.ports).toEqual(nodeB.data.ports)
     })
 
-    it('generates a fresh module subtype on every call', () => {
+    it('names the module subtype from the file, the same each time it is imported', () => {
       const first = parseCellMLConnections(CELLML2_CONNECTED, 'm.cellml')
       const second = parseCellMLConnections(CELLML2_CONNECTED, 'm.cellml')
 
-      expect(first.cellmlModuleSubtype).not.toBe(second.cellmlModuleSubtype)
+      expect(first.cellmlModuleSubtype).toBe(second.cellmlModuleSubtype)
+      expect(parseCellMLConnections(CELLML2_CONNECTED, 'n.cellml').cellmlModuleSubtype).not.toBe(first.cellmlModuleSubtype)
+      expect(parseCellMLConnections(`${CELLML2_CONNECTED}\n`, 'm.cellml').cellmlModuleSubtype).not.toBe(first.cellmlModuleSubtype)
     })
   })
 

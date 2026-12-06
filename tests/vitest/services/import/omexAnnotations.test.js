@@ -1,17 +1,16 @@
-// @vitest-environment happy-dom
 import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { generateOmexArchive } from '../../../../src/services/compress.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
 import { buildModularModel } from '../../../../src/services/export/modularCellml.js'
 import { importOmexFile, readArchiveEntries } from '../../../../src/services/import/omex.js'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../../../../src/services/import/omexAnnotations.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
 import { PHLYNX_PROJECT_VERSION } from '../../../../src/utils/constants.js'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
-import { readToy } from '../annotations/toyModel.js'
-import { toyWorkspace } from '../export/toyWorkspace.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
+import { toyWorkspace } from '../../helpers/toy/toyWorkspace.js'
 
 const omexStore = vi.hoisted(() => ({ preservedExtras: [] }))
 vi.mock('../../../../src/stores/omexStore.js', () => ({ useOmexStore: () => omexStore }))

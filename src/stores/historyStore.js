@@ -60,7 +60,7 @@ export const STEP_LABELS = {
 const NEVER_SAVED = Object.freeze({ type: 'never-saved' })
 
 /** Types that only go along with an edit, so never name a batch. */
-const INCIDENTAL_TYPES = new Set(['select', 'resize', 'update-name'])
+const INCIDENTAL_TYPES = new Set(['resize', 'update-name'])
 
 /**
  * Names an undo step: its own type's label, else, for a batch, the last labelled type in it that isn't incidental.
@@ -259,15 +259,19 @@ export function createHistory() {
     if (batch.length === 1 && !type) {
       _pushToStack(batch[0])
     } else {
+      // Each command finishes before the next starts. Only one that is async is waited for, so a batch of plain
+      // commands still runs all at once, with nothing seeing it half done.
+      const runAll = async (commands, step) => {
+        for (const cmd of commands) {
+          const done = cmd[step]()
+          if (done?.then) await done
+        }
+      }
       const superCommand = {
         type: type ?? 'super',
         types: batch.flatMap((cmd) => cmd.types ?? [cmd.type]),
-        redo: () => {
-          batch.forEach((cmd) => cmd.redo())
-        },
-        undo: () => {
-          ;[...batch].reverse().forEach((cmd) => cmd.undo())
-        },
+        redo: () => runAll(batch, 'redo'),
+        undo: () => runAll([...batch].reverse(), 'undo'),
       }
       _pushToStack(superCommand)
     }

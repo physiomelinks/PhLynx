@@ -29,12 +29,11 @@ function sitePlaces(ref, { pieces }) {
 /**
  * Prepares what locatePlace reads.
  *
- * @param {Array<{id: string, data?: Object}>} nodes - The flow's nodes.
  * @param {Object} [options]
  * @param {ReadonlyArray<Object>} [options.pieces] - The pieces the view is built from (schema 4), validated.
  * @returns {Object}
  */
-export function preparePlacement(nodes, { pieces = [] } = {}) {
+export function preparePlacement({ pieces = [] } = {}) {
   return { pieces }
 }
 
@@ -49,18 +48,6 @@ export function locatePlace(node, prepared) {
   if (!node || !prepared) return []
   const ref = node.data?.bioView?.site
   return (ref && sitePlaces(ref, prepared)) || []
-}
-
-/**
- * The places of every node.
- *
- * @param {Array<{id: string, data?: Object}>} nodes
- * @param {Object} [options] - As for preparePlacement.
- * @returns {Map<string, Array<Object>>} Node id -> its places.
- */
-export function placementsOf(nodes, options) {
-  const prepared = preparePlacement(nodes, options)
-  return new Map(nodes.map((node) => [node.id, locatePlace(node, prepared)]))
 }
 
 /**

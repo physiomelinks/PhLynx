@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import {
   addCompartment,
   addDock,
+  addFold,
+  dockCompartment,
   dockInLumen,
+  encloseCompartment,
   freeStretch,
   mergeFreeSpans,
   rehomeLumens,
@@ -22,17 +24,12 @@ import { slideDock, stretchDock } from '../../../../../src/services/bioView/piec
 import { validatePieces, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { foldMouths } from '../../../../../src/services/bioView/pieces/stretches.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { byId, template, valid } from '../../../helpers/pieces.js'
 
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
-const byId = (pieces, id) => pieces.find((piece) => piece.id === id)
 const ids = (pieces) => pieces.map((piece) => piece.id)
 
-const cardiomyocyte = valid(getBuiltInPieceTemplate('cardiomyocyte').pieces)
-const rod = valid(getBuiltInPieceTemplate('rod-photoreceptor').pieces)
+const cardiomyocyte = valid(template('cardiomyocyte'))
+const rod = valid(template('rod-photoreceptor'))
 
 describe('writtenPieces', () => {
   it('writes each side’s spans as a file has them, which validate to the same pieces, warning of nothing', () => {
@@ -80,6 +77,71 @@ describe('setTone', () => {
     expect(setTone(cardiomyocyte, 'nowhere', 'violet')).toBeNull()
     expect(setTone(cardiomyocyte, 'sr', 'magenta')).toBeNull()
     expect(setTone(cardiomyocyte, 'sr', undefined)).toBeNull()
+  })
+})
+
+describe('dockCompartment', () => {
+  it('stands one docked inside a membrane with no bulk where the membrane stands, as one moved there does', () => {
+    const pieces = valid([
+      { id: 'tissue', kind: 'compartment', label: 'Tissue', frame: { x: 0, y: 0, width: 600, height: 400 } },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'M',
+        parent: 'tissue',
+        encloses: ['a'],
+        frame: { x: 40, y: 40, width: 320, height: 200 },
+      },
+      {
+        id: 'a',
+        kind: 'compartment',
+        label: 'A',
+        parent: 'tissue',
+        docks: [
+          { on: 'm', side: 'left', face: 'inside' },
+          { on: 'm', side: 'top', face: 'inside' },
+          { on: 'm', side: 'bottom', face: 'inside' },
+          { on: 'm', side: 'right', face: 'inside', to: 0.6 },
+        ],
+      },
+    ])
+    expect(topologyOf(pieces).bulkOf('m')).toBeNull()
+    const { pieces: docked, id } = dockCompartment(pieces, {
+      membrane: 'm',
+      side: 'right',
+      face: 'inside',
+      from: 0.6,
+      to: 1,
+    })
+    const added = byId(valid(docked), id)
+    expect(added.parent).toBe('tissue')
+    expect(byId(docked, 'm').encloses).toEqual(['a', id])
+    // It is laid out against the membrane's right side, inside it.
+    const { rects } = layoutPieces(valid(docked))
+    const [room, cell] = [rects.get(id), rects.get('m')]
+    expect(room.x).toBeGreaterThan(cell.x + cell.width / 2)
+    expect(room.x + room.width).toBeLessThanOrEqual(cell.x + cell.width)
+    expect(room.y).toBeGreaterThanOrEqual(cell.y)
+    expect(room.y + room.height).toBeLessThanOrEqual(cell.y + cell.height)
+  })
+
+  it('stands one docked inside a membrane in its bulk, and one docked outside where the membrane stands', () => {
+    const inside = dockCompartment(cardiomyocyte, {
+      membrane: 'sarcolemma',
+      side: 'top',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    expect(byId(valid(inside.pieces), inside.id).parent).toBe(topologyOf(cardiomyocyte).bulkOf('sarcolemma'))
+    const outside = dockCompartment(cardiomyocyte, {
+      membrane: 'sr-membrane',
+      side: 'left',
+      face: 'outside',
+      from: 0,
+      to: 1,
+    })
+    expect(byId(valid(outside.pieces), outside.id).parent).toBe(byId(cardiomyocyte, 'sr-membrane').parent)
   })
 })
 
@@ -239,6 +301,94 @@ describe('mergeFreeSpans', () => {
       { id: 'x', kind: 'compartment', label: 'X', docks: [{ on: 'pm', side: 'top', face: 'outside', from: 0.3, to: 0.6 }] },
     ])
     expect(mergeFreeSpans(docked, new Set())).toBeNull()
+  })
+})
+
+describe('stretches named for them, flagged as made', () => {
+  const tops = (pieces, membrane = 'm') =>
+    topologyOf(valid(pieces))
+      .spansOf(membrane)
+      .filter((span) => span.side === 'top')
+      .map(({ id, from, to }) => [id, from, to])
+
+  it('are kept by validation and written back', () => {
+    const pieces = valid([
+      { id: 'a', kind: 'compartment', label: 'A' },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'Membrane',
+        encloses: ['a'],
+        frame: { x: 0, y: 0, width: 400, height: 300 },
+        sides: { top: [{ id: 'x', label: 'Mine', to: 0.5 }, { id: 'top', label: 'Membrane (top)', made: true }] },
+      },
+    ])
+    const top = byId(pieces, 'm').sides.top
+    expect(top.map((span) => span.made)).toEqual([undefined, true])
+    expect(byId(writtenPieces(pieces), 'm').sides.top[1]).toEqual({ id: 'top', label: 'Membrane (top)', made: true })
+    expect(validatePieces([{ ...byId(writtenPieces(pieces), 'm'), sides: { top: [{ id: 't', label: 'T', made: 'yes' }] } }]).errors)
+      .toContain('Piece "m", top span 1: "made" must be true or false.')
+  })
+
+  it('are made by a membrane drawn round compartments, on every side', () => {
+    const frames = { a: { x: 0, y: 0, width: 200, height: 100 }, b: { x: 200, y: 0, width: 200, height: 100 } }
+    const { pieces, id } = encloseCompartment(
+      [
+        { id: 'a', kind: 'compartment', label: 'A', frame: frames.a },
+        { id: 'b', kind: 'compartment', label: 'B', frame: frames.b },
+        { id: 'ab', kind: 'tube', label: 'AB', ends: ['a', 'b'] },
+      ],
+      'a',
+      new Map(Object.entries(frames)),
+    )
+    const spans = Object.values(byId(valid(pieces), id).sides).flat()
+    expect(spans.length).toBeGreaterThan(4)
+    expect(spans.every((span) => span.made === true)).toBe(true)
+  })
+
+  it('join back up once what kept them apart has gone, whatever they are called', () => {
+    // B has gone, and the membrane was renamed: neither stretch is named as a made one would be any more.
+    const joined = mergeFreeSpans(
+      valid([
+        { id: 'cell', kind: 'compartment', label: 'Cell' },
+        { id: 'a', kind: 'compartment', label: 'A', docks: [{ on: 'm', side: 'top', face: 'outside', to: 0.5 }] },
+        {
+          id: 'm',
+          kind: 'membrane',
+          label: 'Epithelium',
+          encloses: ['cell'],
+          frame: { x: 0, y: 0, width: 400, height: 300 },
+          sides: {
+            top: [
+              { id: 'a-top', label: 'A membrane', to: 0.5, made: true },
+              { id: 'b-top', label: 'B membrane', to: 0.8, made: true },
+              { id: 'top', label: 'PM (top)', made: true },
+            ],
+          },
+        },
+      ]),
+      new Set(),
+    )
+    expect(tops(joined)).toEqual([
+      ['a-top', 0, 0.5],
+      ['b-top', 0.5, 1],
+    ])
+  })
+
+  it('lose the flag when the user names them', () => {
+    const pieces = valid([
+      { id: 'a', kind: 'compartment', label: 'A' },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'Membrane',
+        encloses: ['a'],
+        frame: { x: 0, y: 0, width: 400, height: 300 },
+        sides: { top: [{ id: 'top', label: 'Membrane (top)', made: true }] },
+      },
+    ])
+    const renamed = relabelPiece(pieces, 'm.top', 'Apical')
+    expect(byId(renamed, 'm').sides.top).toEqual([{ id: 'top', label: 'Apical' }])
   })
 })
 
@@ -453,5 +603,15 @@ describe('a new piece’s label', () => {
     expect(label([])).toBe('Compartment')
     // A renamed one that only starts like it does not count.
     expect(label([box('a', 'Compartments of the gut')])).toBe('Compartment')
+  })
+})
+
+describe('addFold', () => {
+  it('refuses a membrane that is not there, as addDock does', () => {
+    expect(addFold(cardiomyocyte, { membrane: 'no-such-membrane', side: 'top', at: 0.5 })).toEqual({
+      pieces: null,
+      id: null,
+      error: expect.any(String),
+    })
   })
 })

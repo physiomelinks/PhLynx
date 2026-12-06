@@ -9,14 +9,16 @@
 import { Position } from '@vue-flow/core'
 
 import { CELL_RADIUS, FACET_INSET, SYMBOL_WIDTH, LABEL_GAP, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
-import { EPITHELIAL_SHAPE, annotationOfFacet, facetById, facetOfAnnotation } from './shape.js'
+import { EPITHELIAL_SHAPE, facetById } from './shape.js'
+import { LEAST_SHARE } from './pieces/constants.js'
 
-export { CELL_RADIUS, FACET_INSET, SYMBOL_HEIGHT, SYMBOL_WIDTH, MIN_CELL, SLOT_PITCH, proteinLabelWidth } from './metrics.js'
+/** How rounded a cell's corners are drawn: CELL_RADIUS, or less where the cell is too small for it. */
+export const cornerRadius = (width, height) => Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
 
 /**
  * Where each edge of a cell points, which way a protein on it is turned, and the axis its slots run along.
  */
-export const EDGES = Object.freeze({
+const EDGES = Object.freeze({
   top: Object.freeze({ outward: Position.Top, rotation: 0, axis: 'x' }),
   bottom: Object.freeze({ outward: Position.Bottom, rotation: 180, axis: 'x' }),
   left: Object.freeze({ outward: Position.Left, rotation: -90, axis: 'y' }),
@@ -67,47 +69,12 @@ function spread(start, end, count, widths) {
 }
 
 /**
- * The parts of an epithelial cell's membrane that hold their own row of slots: the lateral facet has one
- * down each side. Each is a facet of EPITHELIAL_SHAPE.
- */
-export const FACET_PARTS = Object.freeze(EPITHELIAL_SHAPE.facets.map((facet) => facet.id))
-
-/**
- * Gives the part of the membrane a facet and side name. A lateral protein with no side goes on the first
- * lateral part.
- *
- * @param {'apical'|'basolateral'|'lateral'} facet
- * @param {'left'|'right'} [at] - Which side, for lateral.
- * @param {Object} [shape=EPITHELIAL_SHAPE]
- * @returns {string} One of the shape's facet ids.
- */
-export function partOf(facet, at, shape = EPITHELIAL_SHAPE) {
-  return (
-    facetOfAnnotation(shape, { facet, at }) ??
-    shape.facets.find(({ annotation }) => annotation?.facet === facet)?.id ??
-    facet
-  )
-}
-
-/**
- * Gives the facet and side a part of the membrane is.
- *
- * @param {string} part - One of the shape's facet ids.
- * @param {Object} [shape=EPITHELIAL_SHAPE]
- * @returns {{facet: string, at: 'left'|'right'|undefined}}
- */
-export function facetOfPart(part, shape = EPITHELIAL_SHAPE) {
-  const annotation = annotationOfFacet(shape, part)
-  return { facet: annotation?.facet ?? part, at: annotation?.at }
-}
-
-/**
  * @param {Object} shape
  * @param {string} part - A facet id.
  * @returns {Object} The EDGES entry of that facet's edge.
  */
-function edgeOf(shape, part) {
-  const name = facetById(shape, part)?.edge
+function edgeOf(shape, part, facet = facetById(shape, part)) {
+  const name = facet?.edge
   if (!EDGES[name]) throw new Error(`The cell has no facet "${part}".`)
   return { name, ...EDGES[name] }
 }
@@ -200,7 +167,7 @@ export function neckPocket(rect, neck) {
  * @returns {string} An SVG path.
  */
 export function notchPath(rect, { edge, at, half, depth }, grow = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, rect.width / 2, rect.height / 2))
+  const r = cornerRadius(rect.width, rect.height)
   const a = Math.max(0, r - grow)
   const c = CHANNEL_CORNER + grow
   const [low, high] = [at - half, at + half]
@@ -289,7 +256,7 @@ const isPartSpan = (facet) =>
   Number.isFinite(facet?.from) && Number.isFinite(facet?.to) && (facet.from > 0 || facet.to < 1)
 
 /** How much of a side a fold's mouth keeps clear, from its middle each way: its own width and its proteins' room. */
-const MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
+export const FOLD_MOUTH_HALF = FOLD.width / 2 + FOLD.clearance
 
 /**
  * How much of a side a neck's pocket keeps clear, from its middle each way: each body's end is a cell's, its proteins
@@ -310,7 +277,7 @@ function mouthsAlong(rect, shape, edge) {
   return [
     ...shape.facets
       .filter((facet) => facet.fold === edge)
-      .map((fold) => ({ at: foldPocket(rect, fold).at, half: MOUTH_HALF })),
+      .map((fold) => ({ at: foldPocket(rect, fold).at, half: FOLD_MOUTH_HALF })),
     ...(shape.necks ?? [])
       .filter((neck) => neck.edge === edge)
       .map((neck) => ({ at: neckPocket(rect, neck).at, half: NECK_MOUTH_HALF, neck: neck.at })),
@@ -351,11 +318,10 @@ function foldedStretch(rect, shape, edge, span) {
  */
 export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, widths = []) {
   const { x, y, width, height } = rect
-  const fold = facetById(shape, part)
-  if (fold?.fold) return foldSlotPositions(rect, fold, count).map((slot) => ({ x: slot.x, y: slot.y }))
-  const edge = edgeOf(shape, part)
   const span = facetById(shape, part)
-  let [low, high] = stretchOf(rect, shape, part, edge)
+  if (span?.fold) return foldSlotPositions(rect, span, count).map((slot) => ({ x: slot.x, y: slot.y }))
+  const edge = edgeOf(shape, part, span)
+  let [low, high] = stretchOf(rect, shape, part, edge, span)
   // Facing a gap that covers only some of its side, as a cleft does, it holds them where the gap is (see the facet's
   // window), and where that leaves them too little room, centred on the gap.
   if (span?.window) [low, high] = [Math.max(low, span.window[0]), Math.min(high, span.window[1])]
@@ -372,13 +338,12 @@ export function slotPositions(rect, part, count, shape = EPITHELIAL_SHAPE, width
  *
  * @returns {[number, number]}
  */
-function stretchOf(rect, shape, part, edge) {
+function stretchOf(rect, shape, part, edge, span = facetById(shape, part)) {
   const length = edge.axis === 'x' ? rect.width : rect.height
   // A fold in from this side takes its far end.
   const reserve = foldReserve(shape, edge.name)
   // A span along only part of a folded side, as a compartment docked there cuts, takes the stretch the dock does; any
   // span on a side a neck pinches in from keeps its proteins clear of its pocket's mouth.
-  const span = facetById(shape, part)
   if ((reserve && isPartSpan(span)) || isNecked(shape, edge.name)) return foldedStretch(rect, shape, edge, span)
   // Facets that share a side take a stretch of it each, in the order the shape lists them.
   const [from, to] = [FACET_INSET, length - FACET_INSET - reserve]
@@ -473,7 +438,7 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
     return proteins + spare + Math.max(SLOT_PITCH / 2 + SYMBOL_WIDTH, spare)
   }
   // A span that takes only a stretch of its side needs the whole side long enough for its row to fit that stretch.
-  const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(0.05, facet.to - facet.from) : 1)
+  const share = (facet) => (Number.isFinite(facet.from) && Number.isFinite(facet.to) ? Math.max(LEAST_SHARE, facet.to - facet.from) : 1)
   // An empty one with no fold in from its side has its spare in its middle, so it needs only its symbol's room
   // clear of the rounded corners.
   // One along part of a folded side holds its row in its own stretch (see foldedStretch), less a fold's mouth in it;
@@ -624,7 +589,7 @@ export const CHANNEL_CORNER = HEAD_OFFSET
  * @returns {string[]} Path commands, on from the side's line.
  */
 function flatPocket(width, height, offset, { edge, at, half, depth }) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const a = Math.max(0, r + offset)
   const c = Math.max(0, CHANNEL_CORNER - offset)
   // The outline runs the bottom and left sides back towards their start.
@@ -673,7 +638,7 @@ export const STRIP_HALF = HEAD_OFFSET + HEAD_RADIUS + 1
  * @returns {Array<{edge: string, length: number, transform: string}>}
  */
 export function leafletSides(width, height, folds = []) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const sides = [
     { edge: 'top', x: r, y: 0, angle: 0, span: width - 2 * r },
     { edge: 'right', x: width, y: r, angle: 90, span: height - 2 * r },
@@ -729,7 +694,7 @@ export function leafletSides(width, height, folds = []) {
 function foldAlong(side, folds, width, height) {
   const fold = folds.find((each) => each.edge === side.edge)
   if (!fold) return null
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   // The outline runs the bottom and left sides back towards their start.
   const at = { top: fold.at - r, right: fold.at - r, bottom: width - r - fold.at, left: height - r - fold.at }[side.edge]
   return { at, half: fold.half, depth: fold.depth, flat: !!fold.flat }
@@ -748,7 +713,7 @@ function foldAlong(side, folds, width, height) {
  * @returns {Array<{key: string, edge: string, d: string, transform: string, lipids: number}>}
  */
 export function leafletFoldEnds(width, height, folds, offset = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const sides = {
     top: `translate(${r} 0)`,
     right: `translate(${width} ${r}) rotate(90)`,
@@ -811,7 +776,7 @@ export function leafletFoldEnds(width, height, folds, offset = 0) {
  * @returns {number} At least 1.
  */
 export function cornerLipids(width, height) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   return Math.max(1, Math.round(((Math.PI / 2) * r) / LIPID_PITCH))
 }
 
@@ -825,7 +790,7 @@ export function cornerLipids(width, height) {
  * @returns {string} An SVG path; empty when the corners have no room.
  */
 export function leafletCorners(width, height, offset = 0) {
-  const r = Math.max(0, Math.min(CELL_RADIUS, width / 2, height / 2))
+  const r = cornerRadius(width, height)
   const a = r + offset
   if (a <= 0) return ''
   const arc = (x1, y1, x2, y2) => `M ${x1} ${y1} A ${a} ${a} 0 0 1 ${x2} ${y2}`
@@ -836,3 +801,6 @@ export function leafletCorners(width, height, offset = 0) {
     arc(r, height - r + a, r - a, height - r),
   ].join(' ')
 }
+
+/** A mask's rect over the whole view. */
+export const EVERYWHERE = Object.freeze({ x: -1e5, y: -1e5, width: 2e5, height: 2e5 })

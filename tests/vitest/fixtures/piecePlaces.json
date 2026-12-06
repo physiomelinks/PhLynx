@@ -9,26 +9,26 @@
         ]
       },
       {
-        "key": "myocyte-membrane",
+        "key": "sarcolemma",
         "kind": "membrane",
         "as": [
           "self+GO:0005886"
         ],
         "facets": [
-          "sarcolemma",
+          "surface",
           "t-tubule"
         ]
       }
     ],
-    "myocyte-membrane": [
+    "sarcolemma": [
       {
-        "key": "myocyte-membrane",
+        "key": "sarcolemma",
         "kind": "membrane",
         "as": [
           "self"
         ],
         "facets": [
-          "sarcolemma",
+          "surface",
           "t-tubule"
         ]
       },
@@ -40,13 +40,13 @@
         ]
       }
     ],
-    "myocyte-membrane.sarcolemma": [
+    "sarcolemma.surface": [
       {
-        "key": "myocyte-membrane.sarcolemma",
+        "key": "sarcolemma.surface",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
-          "sarcolemma"
+          "surface"
         ]
       },
       {
@@ -57,13 +57,13 @@
         ]
       },
       {
-        "key": "myocyte-membrane",
+        "key": "sarcolemma",
         "kind": "membrane",
         "as": [
           "GO:0005886"
         ],
         "facets": [
-          "sarcolemma"
+          "surface"
         ]
       },
       {
@@ -91,7 +91,7 @@
         ]
       },
       {
-        "key": "myocyte-membrane",
+        "key": "sarcolemma",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -918,9 +918,9 @@
     ]
   },
   "rod-photoreceptor": {
-    "rod-membrane.os-upper": [
+    "plasma-membrane.os-upper": [
       {
-        "key": "rod-membrane.os-upper",
+        "key": "plasma-membrane.os-upper",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -936,7 +936,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -953,9 +953,9 @@
         ]
       }
     ],
-    "rod-membrane.is-upper": [
+    "plasma-membrane.is-upper": [
       {
-        "key": "rod-membrane.is-upper",
+        "key": "plasma-membrane.is-upper",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -971,7 +971,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -988,9 +988,9 @@
         ]
       }
     ],
-    "rod-membrane.os-lower": [
+    "plasma-membrane.os-lower": [
       {
-        "key": "rod-membrane.os-lower",
+        "key": "plasma-membrane.os-lower",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -1006,7 +1006,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -1023,9 +1023,9 @@
         ]
       }
     ],
-    "rod-membrane.is-lower": [
+    "plasma-membrane.is-lower": [
       {
-        "key": "rod-membrane.is-lower",
+        "key": "plasma-membrane.is-lower",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -1041,7 +1041,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -1058,9 +1058,9 @@
         ]
       }
     ],
-    "rod-membrane.os-tip": [
+    "plasma-membrane.os-tip": [
       {
-        "key": "rod-membrane.os-tip",
+        "key": "plasma-membrane.os-tip",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -1076,7 +1076,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"
@@ -1093,9 +1093,9 @@
         ]
       }
     ],
-    "rod-membrane.terminal": [
+    "plasma-membrane.terminal": [
       {
-        "key": "rod-membrane.terminal",
+        "key": "plasma-membrane.terminal",
         "kind": "membraneProtein",
         "as": [],
         "facets": [
@@ -1111,7 +1111,7 @@
         ]
       },
       {
-        "key": "rod-membrane",
+        "key": "plasma-membrane",
         "kind": "membrane",
         "as": [
           "GO:0005886"

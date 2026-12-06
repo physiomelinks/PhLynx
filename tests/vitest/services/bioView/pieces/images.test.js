@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dropScene, previewDrop, resolveDrop } from '../../../../../src/services/bioView/pieces/drops.js'
+import { dropScene, previewDrop, resolveDrop } from '../../../../../src/services/bioView/pieces/drop.js'
 import {
   addImage,
   removePieces,
@@ -10,16 +10,13 @@ import {
 } from '../../../../../src/services/bioView/pieces/edits.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces, validatePiecesTemplate } from '../../../../../src/services/bioView/pieces/model.js'
-import { dragModeOf, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
+import { dragModeOf } from '../../../../../src/services/bioView/pieces/docks.js'
+import { moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
 import { liftedWith } from '../../../../../src/services/bioView/pieces/relocate.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
+import { valid } from '../../../helpers/pieces.js'
 
 const PICTURE = 'img-0123456789abcdef'
-const valid = (raw) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return pieces
-}
 
 const box = { id: 'box', kind: 'compartment', label: 'Box', frame: { x: 0, y: 0, width: 320, height: 140 } }
 const other = { id: 'other', kind: 'compartment', label: 'Other', frame: { x: 600, y: 0, width: 320, height: 140 } }

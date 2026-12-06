@@ -1,23 +1,20 @@
 /**
  * Edits to the pieces the physiology view is built from: each takes the validated pieces and gives a new raw list,
  * which validatePieces then checks, so an edit never leaves the pieces broken. Each is what a drop of one of the five
- * pieces does (see drops.js).
+ * pieces does (see drop.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, isWithinPiece } from './constants.js'
-
-/** The choice of no skin, as skinRegistry's NO_SKIN (not imported: the registry reads bundled assets). */
-const NO_SKIN_REF = 'none'
-import { writtenPieces } from './model.js'
-import { freeId } from './stamp.js'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fail, fraction, freeId, isWithinPiece } from './constants.js'
+import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
-import { isLumen, lumenParents, topologyOf } from './topology.js'
+import { isLumen, lumenParents, parseSpanPath, spanPath, topologyOf } from './topology.js'
+import { bottomOf, boxOf, isAcross, rightOf } from '../rects.js'
+import { NO_SKIN } from '../skinContext.js'
+import { escapeRegExp } from '../../../utils/escape.js'
+import { clamp } from '../../../utils/misc.js'
 
 /** How near a compartment's edge must be to its enclosure's to count as meeting it. */
 const MEETS = 2
-
-/** A plain copy of the pieces as they are written, to change. */
-const copy = writtenPieces
 
 /** The ids of every piece. */
 const taken = (pieces) => new Set(pieces.map((piece) => piece.id))
@@ -27,7 +24,7 @@ const taken = (pieces) => new Set(pieces.map((piece) => piece.id))
  * use, so a label is never given twice, even once an earlier one has gone.
  */
 function numbered(pieces, kind, base) {
-  const pattern = new RegExp(`^${base.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')}(?: (\\d+))?$`)
+  const pattern = new RegExp(`^${escapeRegExp(base)}(?: (\\d+))?$`)
   const numbers = pieces
     .filter((piece) => piece.kind === kind)
     .map((piece) => piece.label.match(pattern))
@@ -37,19 +34,12 @@ function numbered(pieces, kind, base) {
 }
 
 /** A frame rounded to whole pixels. */
-const whole = ({ x, y, width, height }) => ({
+const wholeFrame = ({ x, y, width, height }) => ({
   x: Math.round(x),
   y: Math.round(y),
   width: Math.round(width),
   height: Math.round(height),
 })
-
-/**
- * A side's spans as a template writes them, from a membrane's validated spans: each with its `to`, the last
- * without.
- */
-const written = (spans) =>
-  spans.map(({ from, to, ...span }, index) => (index === spans.length - 1 ? span : { ...span, to }))
 
 /**
  * Cuts a side's spans at `from` and `to`, so the stretch between is a span of its own (a protein site for what is
@@ -60,7 +50,8 @@ const written = (spans) =>
  * @param {Array<{id: string, label: string, from: number, to: number}>} spans - The side's, validated.
  * @param {number} from
  * @param {number} to
- * @param {{id: string, label: string}} stretch - The new span's id and name.
+ * @param {{id: string, label: string, made?: boolean}} stretch - The new span's id and name, and whether the name is
+ *   one made for it (see mergeFreeSpans).
  * @param {Set<string>} ids - Span ids in use on the membrane, added to.
  * @returns {Array<Object>} The side's spans, with from and to.
  */
@@ -95,7 +86,7 @@ export function splitSpans(spans, from, to, stretch, ids) {
     const id = first ? stretch.id : freeId(stretch.id, ids)
     first = false
     ids.add(id)
-    out.push({ id, label: stretch.label, from: at, to: end })
+    out.push({ ...stretch, id, from: at, to: end })
   }
   for (const span of kept.sort((a, b) => a.from - b.from)) {
     gap(span.from)
@@ -109,20 +100,20 @@ export function splitSpans(spans, from, to, stretch, ids) {
 /**
  * Joins back up the stretches of a membrane's side that nothing keeps apart any more: two side by side where no dock
  * on that side, on either face, starts or ends between them, neither has a module on it, and both still have a name
- * made for them (as a dock or a membrane drawn round compartments makes, or "<membrane> (<side>)"), not one a template
- * or the user gave, and both take proteins or neither does (see setSpanSite). The one named for its side is kept, else
- * the first.
+ * made for them (flagged `made`, as a dock or a membrane drawn round compartments names them; in a file saved before
+ * the flag, named "Membrane (…)" or "<membrane> (…)"), not one a template or the user gave, and both take proteins or
+ * neither does (see setSpanSite). The one named for its side is kept, else the first.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {Set<string>} occupied - The span paths ('<membrane>.<span>') with a module on them.
  * @returns {Array<Object>|null} Raw, for validatePieces; null when nothing joins.
  */
 export function mergeFreeSpans(pieces, occupied) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   let merged = false
   for (const membrane of raw.filter((piece) => piece.kind === 'membrane' && piece.sides)) {
     const validated = pieces.find((piece) => piece.id === membrane.id)
-    const name = membrane.label.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')
+    const name = escapeRegExp(membrane.label)
     const made = new RegExp(`^(Membrane|${name}) \\(.+\\)$`)
     for (const side of SIDES) {
       const spans = validated.sides[side]?.map((span) => ({ ...span }))
@@ -133,7 +124,8 @@ export function mergeFreeSpans(pieces, occupied) {
           .filter((dock) => dock.on === membrane.id && dock.side === side)
           .flatMap((dock) => [dock.from ?? 0, dock.to ?? 1]),
       )
-      const free = (span) => made.test(span.label) && !occupied.has(`${membrane.id}.${span.id}`)
+      // Flagged as made; a file saved before the flag says so by the name alone.
+      const free = (span) => (span.made || made.test(span.label)) && !occupied.has(spanPath(membrane.id, span.id))
       const out = [spans[0]]
       for (const span of spans.slice(1)) {
         const last = out.at(-1)
@@ -147,7 +139,7 @@ export function mergeFreeSpans(pieces, occupied) {
         out[out.length - 1] = { ...keep, from: last.from, to: span.to }
         merged = true
       }
-      if (out.length !== spans.length) membrane.sides[side] = written(out)
+      if (out.length !== spans.length) membrane.sides[side] = writtenSpans(out)
     }
   }
   return merged ? raw : null
@@ -192,9 +184,9 @@ export function addCompartment(pieces, { parent = null, frame, label }) {
     kind: 'compartment',
     label: label ?? numbered(pieces, 'compartment', 'Compartment'),
     ...(parent && { parent }),
-    frame: whole(frame),
+    frame: wholeFrame(frame),
   }
-  return { pieces: [...copy(pieces), piece], id }
+  return { pieces: [...writtenPieces(pieces), piece], id }
 }
 
 /**
@@ -208,7 +200,7 @@ export function addCompartment(pieces, { parent = null, frame, label }) {
  */
 export function dockCompartment(pieces, { membrane: membraneId, side, face, from, to, label }) {
   const topology = topologyOf(pieces)
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const membrane = raw.find((piece) => piece.id === membraneId)
   const validated = pieces.find((piece) => piece.id === membraneId)
   const id = freeId(face === 'inside' ? 'microdomain' : 'compartment', taken(pieces))
@@ -218,17 +210,48 @@ export function dockCompartment(pieces, { membrane: membraneId, side, face, from
       ? numbered(pieces, 'compartment', 'Microdomain')
       : numbered(pieces, 'compartment', 'Compartment'))
   const bulk = topology.bulkOf(membraneId)
+  const dock = dockOnto(membrane, validated, { side, face, from, to }, id, name, bulk)
+  const parent = dockedParentOf(membrane, face, bulk)
   const piece = {
     id,
     kind: 'compartment',
     label: name,
-    // Inside, it stands in the bulk; with none, it is one of what the membrane encloses.
-    ...(face === 'inside' ? (bulk ? { parent: bulk } : {}) : membrane.parent ? { parent: membrane.parent } : {}),
-    docks: [{ on: membraneId, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }],
+    ...(parent && { parent }),
+    docks: [dock],
   }
-  if (face === 'inside' && !bulk) membrane.encloses.push(id)
-  cutStretch(membrane, validated, side, from, to, id, name)
   return { pieces: [...raw, piece], id }
+}
+
+/**
+ * Where a compartment docked to a membrane stands: inside, in the membrane's bulk; outside, or inside one with no bulk
+ * (as one of what the membrane encloses), where the membrane stands.
+ *
+ * @param {Object} membrane
+ * @param {'inside'|'outside'} face
+ * @param {string|null} bulk - The membrane's bulk.
+ * @returns {string|null} The compartment it stands in; null for the view.
+ */
+export function dockedParentOf(membrane, face, bulk) {
+  return (face === 'inside' && bulk) || membrane.parent || null
+}
+
+/**
+ * Docks a compartment to a stretch of a membrane's side: one inside a membrane with no bulk joins what the membrane
+ * encloses, and the stretch becomes a span of its own (see cutStretch). Where the compartment stands is the caller's
+ * to set (see dockedParentOf).
+ *
+ * @param {Object} membrane - Raw, changed in place.
+ * @param {Object} validated - The same membrane, validated.
+ * @param {{side: string, face: string, from: number, to: number}} stretch
+ * @param {string} id - The compartment.
+ * @param {string} label - Its name, for the span.
+ * @param {string|null} bulk - The membrane's bulk.
+ * @returns {Object} The dock, as a template writes it.
+ */
+export function dockOnto(membrane, validated, { side, face, from, to }, id, label, bulk) {
+  if (face === 'inside' && !bulk) membrane.encloses.push(id)
+  cutStretch(membrane, validated, side, from, to, id, label)
+  return { on: membrane.id, side, face, ...(from > 0 && { from }), ...(to < 1 && { to }) }
 }
 
 /**
@@ -249,12 +272,12 @@ export function cutStretch(membrane, validated, side, from, to, compartmentId, n
       .flat()
       .map((span) => span.id),
   )
-  const stretch = { id: freeId(compartmentId, ids), label: `${membrane.label} (${name})` }
+  const stretch = { id: freeId(compartmentId, ids), label: `${membrane.label} (${name})`, made: true }
   membrane.sides = Object.fromEntries(
     SIDES.map((each) => [
       each,
       // The validated spans know where each starts; the copy's are as written.
-      each === side ? written(splitSpans(validated.sides[each], from, to, stretch, ids)) : membrane.sides[each],
+      each === side ? writtenSpans(splitSpans(validated.sides[each], from, to, stretch, ids)) : membrane.sides[each],
     ]),
   )
 }
@@ -275,18 +298,18 @@ const sameTarget = (a, b) => a.on === b.on && (a.side ?? null) === (b.side ?? nu
 export function addDock(pieces, compartmentId, dock) {
   const compartment = pieces.find((piece) => piece.id === compartmentId)
   if (compartment?.kind !== 'compartment' || !compartment.docks?.length) {
-    return { pieces: null, id: null, error: 'Only a compartment against a membrane can be docked to another.' }
+    return fail('Only a compartment against a membrane can be docked to another.')
   }
   if (compartment.docks.length >= LIMITS.docks) {
-    return { pieces: null, id: null, error: `A compartment can be against at most ${LIMITS.docks} membranes or folds.` }
+    return fail(`A compartment can be against at most ${LIMITS.docks} membranes or folds.`)
   }
   if (compartment.docks.some((each) => sameTarget(each, dock))) {
-    return { pieces: null, id: null, error: `${compartment.label} is against that already.` }
+    return fail(`${compartment.label} is against that already.`)
   }
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const target = raw.find((piece) => piece.id === dock.on)
   if (target?.kind !== 'membrane' && target?.kind !== 'fold') {
-    return { pieces: null, id: null, error: 'It can only be docked to a membrane’s side or a fold.' }
+    return fail('It can only be docked to a membrane’s side or a fold.')
   }
   const from = dock.from ?? 0
   const to = dock.to ?? 1
@@ -315,7 +338,7 @@ export function addDock(pieces, compartmentId, dock) {
  * @returns {Array<Object>|null} Null for its only dock, or one it hasn't.
  */
 export function removeDock(pieces, compartmentId, index) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const compartment = raw.find((piece) => piece.id === compartmentId)
   if (!compartment?.docks || compartment.docks.length < 2 || !compartment.docks[index]) return null
   compartment.docks.splice(index, 1)
@@ -334,9 +357,9 @@ export function removeDock(pieces, compartmentId, index) {
  */
 export function dockInLumen(pieces, { fold: foldId, label }) {
   const fold = pieces.find((piece) => piece.id === foldId)
-  if (fold?.kind !== 'fold') return { pieces: null, id: null, error: 'Only a fold has a lumen to fill.' }
+  if (fold?.kind !== 'fold') return fail('Only a fold has a lumen to fill.')
   if (pieces.some((piece) => (piece.docks ?? []).some((dock) => dock.on === foldId && dock.face === 'outside'))) {
-    return { pieces: null, id: null, error: `${fold.label}’s lumen is filled already.` }
+    return fail(`${fold.label}’s lumen is filled already.`)
   }
   const [beside, outside] = lumenParents(pieces, foldId)
   const parent = outside ?? beside
@@ -350,7 +373,7 @@ export function dockInLumen(pieces, { fold: foldId, label }) {
     ...(tone && { tone }),
     docks: [{ on: foldId, face: 'outside' }],
   }
-  return { pieces: [...copy(pieces), piece], id }
+  return { pieces: [...writtenPieces(pieces), piece], id }
 }
 
 /**
@@ -385,12 +408,12 @@ export function rehomeLumens(raw) {
 export function encloseCompartment(pieces, compartmentId, rects) {
   const topology = topologyOf(pieces)
   const group = topology.tubeGroupOf(compartmentId)
-  if (!group.length) return { pieces: null, id: null, error: 'It is enclosed by a membrane already.' }
-  const raw = copy(pieces)
+  if (!group.length) return fail('It is enclosed by a membrane already.')
+  const raw = writtenPieces(pieces)
   const byId = new Map(raw.map((piece) => [piece.id, piece]))
   const first = byId.get(compartmentId)
   if (group.some((id) => byId.get(id).docks?.length)) {
-    return { pieces: null, id: null, error: 'A compartment docked to a membrane can’t be enclosed by another.' }
+    return fail('A compartment docked to a membrane can’t be enclosed by another.')
   }
   // Where each is, from the corner of what it stands in.
   const corner = first.parent ? rects.get(first.parent) : { x: 0, y: 0 }
@@ -399,12 +422,9 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     return byId.get(id).frame ?? (rect && { ...rect, x: rect.x - corner.x, y: rect.y - corner.y })
   }
   const frames = new Map(group.map((id) => [id, frameOf(id)]))
-  if ([...frames.values()].some((frame) => !frame)) return { pieces: null, id: null, error: 'It has no place yet.' }
-  const left = Math.min(...[...frames.values()].map((f) => f.x))
-  const top = Math.min(...[...frames.values()].map((f) => f.y))
-  const right = Math.max(...[...frames.values()].map((f) => f.x + f.width))
-  const bottom = Math.max(...[...frames.values()].map((f) => f.y + f.height))
-  const box = { x: left, y: top, width: right - left, height: bottom - top }
+  if ([...frames.values()].some((frame) => !frame)) return fail('It has no place yet.')
+  const box = boxOf([...frames.values()])
+  const [left, top, right, bottom] = [box.x, box.y, rightOf(box), bottomOf(box)]
   const id = freeId(`${compartmentId}-membrane`, taken(pieces))
   const membrane = {
     id,
@@ -412,7 +432,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     label: 'Membrane',
     ...(first.parent && { parent: first.parent }),
     encloses: group,
-    frame: whole(box),
+    frame: wholeFrame(box),
   }
   if (group.length > 1) {
     // Each docked along the stretches of the box's sides it meets.
@@ -428,11 +448,11 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         right: Math.abs(frame.x + frame.width - right) <= MEETS,
       }
       const along = (side) =>
-        side === 'top' || side === 'bottom'
+        isAcross(side)
           ? [(frame.x - left) / box.width, (frame.x + frame.width - left) / box.width]
           : [(frame.y - top) / box.height, (frame.y + frame.height - top) / box.height]
       const docks = SIDES.filter((side) => meets[side]).map((side) => {
-        const [from, to] = along(side).map((value) => Math.min(1, Math.max(0, Math.round(value * 1000) / 1000)))
+        const [from, to] = along(side).map((value) => clamp(fraction(value), 0, 1))
         const dock = { on: id, side, face: 'inside', from, to }
         sides[side].push({ from, to, member: piece, dock })
         return dock
@@ -442,11 +462,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
       delete piece.frame
     }
     if (loose > 1)
-      return {
-        pieces: null,
-        id: null,
-        error: 'Only one of them may meet none of the sides: lay them out so the rest each reach a side.',
-      }
+      return fail('Only one of them may meet none of the sides: lay them out so the rest each reach a side.')
     // With none filling it, the stretches between them go to the nearer, and the ends of each side to the first and
     // last along it, so every stretch of membrane meets one of them.
     if (!loose) {
@@ -455,7 +471,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         docked.forEach((entry, index) => {
           const next = docked[index + 1]
           if (next && next.from > entry.to)
-            entry.to = next.from = Math.round(((entry.to + next.from) / 2) * 1000) / 1000
+            entry.to = next.from = fraction((entry.to + next.from) / 2)
         })
         if (docked.length) {
           docked[0].from = 0
@@ -466,10 +482,7 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     }
     // A dock along a whole side leaves its stretch unsaid.
     for (const member of group) {
-      for (const dock of byId.get(member).docks ?? []) {
-        if (dock.from === 0) delete dock.from
-        if (dock.to === 1) delete dock.to
-      }
+      for (const dock of byId.get(member).docks ?? []) setStretch(dock, dock.from, dock.to)
     }
     // Each side's spans: a stretch per compartment docked there, and whatever is left between.
     membrane.sides = Object.fromEntries(
@@ -483,12 +496,12 @@ export function encloseCompartment(pieces, compartmentId, rects) {
         const spans = []
         let at = 0
         for (const { from, to, member } of sides[side].sort((a, b) => a.from - b.from)) {
-          if (from > at) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: from })
-          spans.push({ id: next(`${member.id}-${side}`), label: `${member.label} membrane`, from, to })
+          if (from > at) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: from, made: true })
+          spans.push({ id: next(`${member.id}-${side}`), label: `${member.label} membrane`, from, to, made: true })
           at = to
         }
-        if (at < 1) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: 1 })
-        return [side, written(spans)]
+        if (at < 1) spans.push({ id: next(side), label: `Membrane (${side})`, from: at, to: 1, made: true })
+        return [side, writtenSpans(spans)]
       }),
     )
   } else delete first.frame
@@ -567,7 +580,7 @@ export function refluxTubes(raw, ids, { keepBends = false } = {}) {
 export function addTube(pieces, ends, flux = fluxBetween(pieces, ends)) {
   const id = freeId('tube', taken(pieces))
   const label = tubeName(pieces, flux)
-  return { pieces: [...copy(pieces), { id, kind: 'tube', label, ends: [...ends], flux }], id }
+  return { pieces: [...writtenPieces(pieces), { id, kind: 'tube', label, ends: [...ends], flux }], id }
 }
 
 /**
@@ -591,15 +604,16 @@ export const hasFoldOn = (pieces, membrane, side) =>
  */
 export function addFold(pieces, { membrane, side, at }) {
   const membranePiece = pieces.find((piece) => piece.id === membrane)
+  if (!membranePiece?.sides) return fail('Only a membrane can take a fold.')
   if (hasFoldOn(pieces, membrane, side)) {
-    return { pieces: null, id: null, error: `${membranePiece?.label ?? 'It'} has a fold on that side already.` }
+    return fail(`${membranePiece.label ?? 'It'} has a fold on that side already.`)
   }
   const ids = taken(pieces)
   for (const span of Object.values(membranePiece.sides).flat()) ids.add(span.id)
   const id = freeId('fold', ids)
   const label = numbered(pieces, 'fold', 'Fold')
   return {
-    pieces: [...copy(pieces), { id, kind: 'fold', label, membrane, side, at: Math.round(at * 1000) / 1000 }],
+    pieces: [...writtenPieces(pieces), { id, kind: 'fold', label, membrane, side, at: fraction(at) }],
     id,
   }
 }
@@ -614,7 +628,7 @@ export function addFold(pieces, { membrane, side, at }) {
 export function addZone(pieces, compartment) {
   const id = freeId('zone', taken(pieces))
   const label = numbered(pieces, 'zone', ZONE_LABEL)
-  return { pieces: [...copy(pieces), { id, kind: 'zone', label, compartment }], id }
+  return { pieces: [...writtenPieces(pieces), { id, kind: 'zone', label, compartment }], id }
 }
 
 /**
@@ -629,13 +643,13 @@ export function addImage(pieces, { image, frame, label }) {
   const id = freeId('image', taken(pieces))
   const name = label?.trim() ? label.trim().slice(0, LIMITS.label) : numbered(pieces, 'image', IMAGE_LABEL)
   const clamped = {
-    x: Math.min(LIMITS.at.max, Math.max(LIMITS.at.min, frame.x)),
-    y: Math.min(LIMITS.at.max, Math.max(LIMITS.at.min, frame.y)),
-    width: Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, frame.width)),
-    height: Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, frame.height)),
+    x: clamp(frame.x, LIMITS.at.min, LIMITS.at.max),
+    y: clamp(frame.y, LIMITS.at.min, LIMITS.at.max),
+    width: clamp(frame.width, LIMITS.size.min, LIMITS.size.max),
+    height: clamp(frame.height, LIMITS.size.min, LIMITS.size.max),
   }
   return {
-    pieces: [...copy(pieces), { id, kind: 'image', label: name, frame: whole(clamped), ...(image && { image }) }],
+    pieces: [...writtenPieces(pieces), { id, kind: 'image', label: name, frame: wholeFrame(clamped), ...(image && { image }) }],
     id,
   }
 }
@@ -649,7 +663,7 @@ export function addImage(pieces, { image, frame, label }) {
  * @returns {Array<Object>|null} Null for no such image.
  */
 export function setImageOpacity(pieces, id, opacity) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id && each.kind === 'image')
   if (!piece) return null
   if (opacity >= 1) delete piece.opacity
@@ -667,7 +681,7 @@ export function setImageOpacity(pieces, id, opacity) {
  */
 export function setTone(pieces, id, tone) {
   if (!TONES.includes(tone)) return null
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id && each.kind === 'compartment')
   if (!piece) return null
   piece.tone = tone
@@ -684,14 +698,14 @@ export function setTone(pieces, id, tone) {
  * @returns {Array<Object>|null} Null for no such image.
  */
 export function replaceImage(pieces, id, image, size) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id && each.kind === 'image')
   if (!piece) return null
   piece.image = image
   // A picture takes the place of a skin.
   delete piece.skin
   const height = (piece.frame.width * size.height) / size.width
-  piece.frame.height = Math.round(Math.min(LIMITS.size.max, Math.max(LIMITS.size.min, height)))
+  piece.frame.height = Math.round(clamp(height, LIMITS.size.min, LIMITS.size.max))
   return raw
 }
 
@@ -706,8 +720,8 @@ export function replaceImage(pieces, id, image, size) {
 export function relabelPiece(pieces, path, label) {
   const name = String(label ?? '').trim()
   if (!name) return null
-  const [id, spanId] = path.split('.')
-  const raw = copy(pieces)
+  const { id, span: spanId } = parseSpanPath(path)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   if (!piece) return null
   if (spanId === undefined) {
@@ -719,7 +733,9 @@ export function relabelPiece(pieces, path, label) {
     const span = spans?.find((each) => each.id === spanId)
     if (!span) continue
     span.label = name
-    piece.sides[side] = written(spans)
+    // Named by the user now, so not to be joined up with its neighbours.
+    delete span.made
+    piece.sides[side] = writtenSpans(spans)
     return raw
   }
   return null
@@ -733,28 +749,23 @@ export function relabelPiece(pieces, path, label) {
  * @param {string} path - '<membrane>.<span>', or a fold's id.
  * @param {boolean} on - Whether it takes proteins.
  * @param {Set<string>} [occupied] - The site paths with a module on them.
- * @returns {{pieces: Array<Object>|null, error?: string}} Raw, for validatePieces; no pieces where there is no such
- *   stretch or fold, it is so already, or it has proteins on it (with why).
+ * @returns {{pieces: Array<Object>|null, id: null, error?: string}} Raw, for validatePieces; no pieces where there
+ *   is no such stretch or fold, it is so already, or it has proteins on it (with why).
  */
 export function setSpanSite(pieces, path, on, occupied = new Set()) {
-  const [id, spanId] = path.split('.')
-  const raw = copy(pieces)
+  const { id, span: spanId } = parseSpanPath(path)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id)
   const target =
     spanId === undefined
       ? piece?.kind === 'fold' && piece
       : piece?.kind === 'membrane' &&
         SIDES.flatMap((side) => piece.sides?.[side] ?? []).find((span) => span.id === spanId)
-  if (!target || (target.site !== false) === on) return { pieces: null }
-  if (!on && occupied.has(path)) {
-    return {
-      pieces: null,
-      error: `${target.label} has proteins on it. Move them off it, or remove them, first.`,
-    }
-  }
+  if (!target || (target.site !== false) === on) return { pieces: null, id: null }
+  if (!on && occupied.has(path)) return fail(`${target.label} has proteins on it. Move them off it, or remove them, first.`)
   if (on) delete target.site
   else target.site = false
-  return { pieces: raw }
+  return { pieces: raw, id: null }
 }
 
 /**
@@ -766,13 +777,13 @@ export function setSpanSite(pieces, path, on, occupied = new Set()) {
  * @returns {Array<Object>|null} Null when there is no such membrane, compartment, tube or image.
  */
 export function skinPiece(pieces, id, skin) {
-  const raw = copy(pieces)
+  const raw = writtenPieces(pieces)
   const piece = raw.find((each) => each.id === id && ['membrane', 'compartment', 'tube', 'image'].includes(each.kind))
   if (!piece) return null
   if (skin) piece.skin = { ...skin }
   else delete piece.skin
   // An image shows a skin in place of its picture, never both.
-  if (piece.kind === 'image' && skin && skin.ref !== NO_SKIN_REF) {
+  if (piece.kind === 'image' && skin && skin.ref !== NO_SKIN) {
     delete piece.image
     delete piece.opacity
   }
@@ -826,7 +837,7 @@ export function removedWith(pieces, ids) {
 export function removePieces(pieces, ids, { rects } = {}) {
   const removed = removedWith(pieces, ids)
   const topology = topologyOf(pieces)
-  const raw = copy(pieces).filter((piece) => !removed.has(piece.id))
+  const raw = writtenPieces(pieces).filter((piece) => !removed.has(piece.id))
   for (const piece of raw) {
     if (piece.kind === 'membrane') piece.encloses = piece.encloses.filter((id) => !removed.has(id))
   }
@@ -849,7 +860,7 @@ export function removePieces(pieces, ids, { rects } = {}) {
     const membrane = pieces.find((each) => each.id === piece.docks[0].on)
     delete piece.docks
     const rect = rects?.get(piece.id)
-    if (rect) piece.frame = whole(rect)
+    if (rect) piece.frame = wholeFrame(rect)
     if (membrane?.parent) piece.parent = membrane.parent
     freed.add(piece.id)
   }
