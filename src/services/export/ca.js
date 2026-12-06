@@ -44,8 +44,59 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   const blocker = findCaExportBlocker(nodes, edges, libraryStore)
   if (blocker) throw new Error(blocker)
 
-  const zip = new JSZip()
+  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet)
 
+  warnMissingBoundaryValues(nodes, edges, libraryStore)
+  const module_config = assignSubtypes(configsByRef, libraryStore)
+  addPulmonaryModule(instance_array, module_config, libraryStore)
+
+  // The config's CellML, edits included; may rename component files so CA finds them.
+  const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
+  warnCellmlChanges(renamedComponents, missingUnits)
+
+  const parametersText = modelParametersText(libraryStore, instanceParameters)
+
+  return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles })
+}
+
+/**
+ * Names the instances an instance's edges come from and go to.
+ *
+ * @param {Object} node
+ * @param {Array} edges
+ * @param {Map<string, string>} nodeNameMap - Node names by id.
+ * @returns {{ inp_instances: string[], out_instances: string[] }}
+ */
+function connectedInstances(node, edges, nodeNameMap) {
+  const inp_instances = []
+  const out_instances = []
+
+  // Identify incoming and outgoing connections
+  for (const edge of edges) {
+    if (edge.target === node.id) {
+      const sourceNodeName = nodeNameMap.get(edge.source)
+      if (sourceNodeName) inp_instances.push(sourceNodeName)
+    }
+    if (edge.source === node.id) {
+      const targetNodeName = nodeNameMap.get(edge.target)
+      if (targetNodeName) out_instances.push(targetNodeName)
+    }
+  }
+  return { inp_instances, out_instances }
+}
+
+/**
+ * Makes each instance's row of the module array and config entry, and gathers its parameters and the parameter set it
+ * uses.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {Object} libraryStore
+ * @param {Function} [getParameterSet]
+ * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
+ *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
+ */
+function collectInstances(nodes, edges, libraryStore, getParameterSet) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -60,22 +111,8 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   // File name -> {mathRef, text}: the parameter sets the instances use.
   const parameterFiles = new Map()
 
-  // --- 1. PROCESS NODES FOR CONFIG AND TOPOLOGY ---
   for (const node of nodes) {
-    const inp_instances = []
-    const out_instances = []
-
-    // Identify incoming and outgoing connections
-    for (const edge of edges) {
-      if (edge.target === node.id) {
-        const sourceNodeName = nodeNameMap.get(edge.source)
-        if (sourceNodeName) inp_instances.push(sourceNodeName)
-      }
-      if (edge.source === node.id) {
-        const targetNodeName = nodeNameMap.get(edge.target)
-        if (targetNodeName) out_instances.push(targetNodeName)
-      }
-    }
+    const { inp_instances, out_instances } = connectedInstances(node, edges, nodeNameMap)
 
     const { moduleType, moduleSubtype } = parseModuleRef(node.data.moduleRef)
 
@@ -108,13 +145,16 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
     const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
+  return { configsByRef, instance_array, instanceParameters, parameterFiles }
+}
 
-  warnMissingBoundaryValues(nodes, edges, libraryStore)
-  const module_config = assignSubtypes(configsByRef, libraryStore)
-  addPulmonaryModule(instance_array, module_config, libraryStore)
-
-  // The config's CellML, edits included; may rename component files so CA finds them.
-  const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
+/**
+ * Warns of the components the export renamed and the units it left out.
+ *
+ * @param {Array<{file: string, from: string, to: string}>} renamedComponents
+ * @param {string[]} missingUnits
+ */
+function warnCellmlChanges(renamedComponents, missingUnits) {
   if (renamedComponents.length) {
     notify.warning({
       title: 'Components Renamed',
@@ -127,14 +167,31 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
       message: `No library units file defines ${listNamed(missingUnits)}, so the exported units file leaves ${missingUnits.length === 1 ? 'it' : 'them'} out.`,
     })
   }
+}
 
-  // --- 2. THE MODEL'S PARAMETERS FILE ---
+/**
+ * Writes the model's parameters file: the global constants and each instance's parameters.
+ *
+ * @param {Object} libraryStore
+ * @param {Map<string, Map>} instanceParameters
+ * @returns {string}
+ */
+function modelParametersText(libraryStore, instanceParameters) {
   const globals = new Map(
     [...libraryStore.globalVariables].map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
   )
-  const parametersText = modelParametersJson({ globals, instances: instanceParameters })
+  return modelParametersJson({ globals, instances: instanceParameters })
+}
 
-  // --- 3. FINALIZING AND COMPRESSING ZIP ---
+/**
+ * Puts the export's files in a zip.
+ *
+ * @param {string} fileName
+ * @param {Object} files
+ * @returns {Promise<Blob>}
+ */
+async function zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles }) {
+  const zip = new JSZip()
   zip.file(`${MODULES_DIR}/${fileName}_module_config.json`, JSON.stringify(module_config, null, 2))
   // At the root: CA reads every JSON file in modules/ as a config.
   zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
