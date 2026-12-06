@@ -47,6 +47,7 @@ const { cycleMultiportType } = await import('../../../src/utils/multiport.js')
 const { default: AnnotationTab } = await import('../../../src/components/annotations/AnnotationTab.vue')
 const { default: AnnotationChips } = await import('../../../src/components/AnnotationChips.vue')
 const { default: PortVariableSelect } = await import('../../../src/components/PortVariableSelect.vue')
+const { default: InstancePortsTab } = await import('../../../src/components/InstancePortsTab.vue')
 const { findSidecarPortChanges } = await import('../../../src/services/annotations/reconcileNodes.js')
 const { setDraftEntry, setDraftKind, setDraftSpaceKind } = await import('../../../src/services/annotations/draft.js')
 const { parseSidecar } = await import('../../../src/services/annotations/sidecar.js')
@@ -175,6 +176,17 @@ async function open() {
   await wrapper.setProps({ modelValue: true })
   await vi.waitFor(() => expect(wrapper.findComponent(FakeEditor).exists()).toBe(true))
   return wrapper.findComponent(FakeEditor)
+}
+
+/**
+ * Deletes a port as the Ports tab's delete button does, showing the tab first.
+ *
+ * @param {number} index
+ */
+async function deletePort(index) {
+  wrapper.vm.showTab('ports')
+  await flushPromises()
+  wrapper.findComponent(InstancePortsTab).vm.deletePort(index)
 }
 
 /**
@@ -1418,7 +1430,7 @@ describe('InstanceEditorDialog multiport summary', () => {
     const editor = await open()
     await report(editor, 'init', XML)
 
-    wrapper.vm.deletePort(0)
+    await deletePort(0)
     await flushPromises()
     expect(summaryText()).toMatch(/x\s*=\s*x_out/)
 
@@ -1475,7 +1487,7 @@ describe('InstanceEditorDialog connection status', () => {
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'connected', from: ['Src.k_src'] })
     expect(wrapper.vm.issueChips.map((chip) => chip.key)).not.toContain('unconnected')
 
-    wrapper.vm.deletePort(0)
+    await deletePort(0)
     await flushPromises()
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'missing', from: [] })
     expect(wrapper.vm.issueChips.find((chip) => chip.key === 'unconnected')?.label).toBe('1 boundary condition not connected')

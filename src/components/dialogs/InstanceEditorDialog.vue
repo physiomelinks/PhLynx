@@ -253,182 +253,14 @@
 
             <!-- TAB 2: PORT EDITOR -->
             <TabPanel value="ports" class="tab-panel-flex">
-              <div class="ports-tab-body">
-                <Message v-if="incompletePortMessage" class="ports-header" severity="error" size="small" variant="simple">
-                  {{ incompletePortMessage }}
-                </Message>
-                <Message
-                  v-if="hasHiddenManualPorts"
-                  class="ports-header"
-                  severity="secondary"
-                  size="small"
-                  variant="simple"
-                  data-test="manual-ports-hidden"
-                >
-                  Annotation ports take over: manual ports are kept and editable here, but hidden on the canvas and
-                  not used for new connections. Connections already made through them still export.
-                </Message>
-
-                <div v-if="editablePorts.length" class="filled-table">
-                  <DataTable
-                    ref="portsTableRef"
-                    :value="editablePorts"
-                    size="small"
-                    stripedRows
-                    scrollable
-                    scrollHeight="flex"
-                    tableStyle="min-width: 580px"
-                    :rowClass="portRowClass"
-                  >
-                    <Column header="Type" style="width: 140px">
-                      <template #body="slotProps">
-                        <!-- An annotated port's type, mode and meaning come from its annotation -->
-                        <span
-                          class="port-type-cell"
-                          :title="isAnnotatedPort(slotProps.data) ? fromAnnotationTitle(slotProps.data) : undefined"
-                        >
-                          <Select
-                            v-model="slotProps.data.portType"
-                            :options="PORT_TYPE_OPTIONS"
-                            optionLabel="label"
-                            optionValue="value"
-                            size="small"
-                            class="w-full"
-                            :disabled="isAnnotatedPort(slotProps.data)"
-                          />
-                        </span>
-                      </template>
-                    </Column>
-
-                    <Column header="Label" style="min-width: 220px">
-                      <template #body="slotProps">
-                        <div class="flex items-center gap-2">
-                          <!-- Whether the port is connected, as the edge dialog shows it -->
-                          <span
-                            :class="[
-                              'port-status',
-                              portConnections(slotProps.data).length ? 'port-status--connected' : 'port-status--free',
-                            ]"
-                            v-tooltip.top="portStatus(slotProps.data)"
-                          ></span>
-                          <AnnotationChips
-                            v-if="isAnnotatedPort(slotProps.data)"
-                            :annotation="slotProps.data.annotation"
-                            :quantity="portQuantity(slotProps.data)"
-                            :variable="slotProps.data.variables?.[0] ?? ''"
-                            :is-placed="isNodePlaced"
-                          />
-                          <InputText
-                            v-else
-                            v-model="slotProps.data.label"
-                            :invalid="isPortFlagged(slotProps.data) && !slotProps.data.label?.trim()"
-                            placeholder="Enter label"
-                            size="small"
-                            class="w-full"
-                          />
-                          <i
-                            v-if="isHiddenPort(slotProps.data, editablePorts)"
-                            class="pi pi-eye-slash port-hidden-note"
-                            data-test="hidden-port"
-                            aria-label="Hidden on the canvas"
-                            v-tooltip.top="'Hidden on the canvas while this instance has annotation ports'"
-                          ></i>
-                        </div>
-                      </template>
-                    </Column>
-
-                    <!-- One connection with every variable None, or several with each True, Sum or Multiply -->
-                    <Column header="Mode" style="width: 5rem">
-                      <template #body="slotProps">
-                        <Button
-                          text
-                          rounded
-                          size="small"
-                          :severity="isMultiport(slotProps.data) ? undefined : 'secondary'"
-                          :aria-pressed="isMultiport(slotProps.data)"
-                          aria-label="Multiport"
-                          :title="
-                            isAnnotatedPort(slotProps.data)
-                              ? fromAnnotationTitle(slotProps.data)
-                              : isMultiport(slotProps.data)
-                                ? 'Multiport: takes several connections'
-                                : 'Basicport: takes one connection'
-                          "
-                          :disabled="isAnnotatedPort(slotProps.data)"
-                          @click="setMultiport(slotProps.data, !isMultiport(slotProps.data))"
-                        >
-                          <template #icon>
-                            <MultiportIcon v-if="isMultiport(slotProps.data)" />
-                            <BasicportIcon v-else />
-                          </template>
-                        </Button>
-                      </template>
-                    </Column>
-
-                    <Column header="Variables" style="min-width: 200px">
-                      <template #body="slotProps">
-                        <!-- A side-car port's variable is the annotated one; a mirrored copy's is picked here -->
-                        <PortVariableChips
-                          v-if="isAnnotatedPort(slotProps.data) && !isMirroredPort(slotProps.data)"
-                          :port="slotProps.data"
-                          locked
-                        />
-                        <PortVariableSelect
-                          v-else
-                          :port="slotProps.data"
-                          :options="parameterRows"
-                          :flagged="isPortFlagged(slotProps.data)"
-                          :locked="isAnnotatedPort(slotProps.data)"
-                          class="w-full"
-                        />
-                      </template>
-                    </Column>
-
-                    <!-- Frozen, so the delete button stays in view when the table scrolls sideways -->
-                    <Column frozen alignFrozen="right" style="width: 3rem">
-                      <template #body="slotProps">
-                        <Button
-                          icon="pi pi-trash"
-                          severity="danger"
-                          rounded
-                          text
-                          size="small"
-                          aria-label="Delete port"
-                          title="Delete port"
-                          @click="deletePort(editablePorts.indexOf(slotProps.data))"
-                        />
-                      </template>
-                    </Column>
-                  </DataTable>
-                </div>
-                <Button
-                  v-if="editablePorts.length"
-                  class="add-port-row"
-                  icon="pi pi-plus"
-                  label="Add port"
-                  severity="secondary"
-                  size="small"
-                  text
-                  @click="addPort"
-                />
-                <div v-if="editablePorts.length" class="ports-key">
-                  <span class="port-key-item"><span class="port-status port-status--connected"></span>Connected</span>
-                  <span class="port-key-item"><span class="port-status port-status--free"></span>Available</span>
-                  <MultiportKey />
-                </div>
-                <div v-else class="empty-state">
-                  <span>No ports defined for this instance.</span>
-                  <Button
-                    icon="pi pi-plus"
-                    label="Add Port"
-                    severity="success"
-                    size="small"
-                    rounded
-                    outlined
-                    @click="addPort"
-                  />
-                </div>
-              </div>
+              <InstancePortsTab
+                :ports="editablePorts"
+                :rows="parameterRows"
+                :flagged="flaggedPorts"
+                :connections-of="portConnections"
+                :quantity-of="portQuantity"
+                :is-placed="isNodePlaced"
+              />
             </TabPanel>
 
             <!-- TAB 3: SIMULATE AND PLOT, as the Simulation tab does -->
@@ -566,10 +398,7 @@ import { useVueFlow } from '@vue-flow/core'
 
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
-import Column from 'primevue/column'
-import DataTable from 'primevue/datatable'
 import Dialog from 'primevue/dialog'
-import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import Select from 'primevue/select'
@@ -582,22 +411,17 @@ import Tabs from 'primevue/tabs'
 import CellMLTextEditor from '../CellMLTextEditor.vue'
 import MathWorkbenchEditor from '../MathWorkbenchEditor.vue'
 import ParameterTable from '../ParameterTable.vue'
+import InstancePortsTab from '../InstancePortsTab.vue'
 import SimulationPanel from '../simulation/SimulationPanel.vue'
 import SanitisedInput from '../SanitisedInput.vue'
 import FileLabel from '../FileLabel.vue'
-import MultiportKey from '../MultiportKey.vue'
 import MultiportSummary from '../MultiportSummary.vue'
-import PortVariableSelect from '../PortVariableSelect.vue'
 import AnnotationTab from '../annotations/AnnotationTab.vue'
-import AnnotationChips from '../AnnotationChips.vue'
-import PortVariableChips from '../PortVariableChips.vue'
 import ComponentSaveAsDialog from './ComponentSaveAsDialog.vue'
 import ModuleConfigSaveDialog from './ModuleConfigSaveDialog.vue'
 import ParameterSetSaveDialog from './ParameterSetSaveDialog.vue'
 import CelldlPane from '../celldl/CelldlPane.vue'
 import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
-import MultiportIcon from '../icons/MultiportIcon.vue'
-import BasicportIcon from '../icons/BasicportIcon.vue'
 import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
 
 import { useLibraryStore } from '../../stores/libraryStore'
@@ -625,7 +449,6 @@ import { useDiagramSave } from '../../composables/useDiagramSave'
 
 import { variableIdsOf } from '../../services/math/variableIds'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
-import { fromAnnotationTitle } from '../../services/annotations/display'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
   applyAnnotationDraft,
@@ -647,9 +470,9 @@ import { isSoleOwnConfig } from '../../services/configOwnership'
 import { isModuleConfig } from '../../services/moduleConfig'
 import { createSinglePlotConfig, getNodePlotEntries } from '../../services/simulation/plotSelections'
 
-import { isEmpty, syncInitialiserUnits } from '../../utils/variables'
+import { syncInitialiserUnits } from '../../utils/variables'
 import { savedRowShown } from '../../utils/parameterRows'
-import { NEW_MODULE_MATH_REF, PORT_TYPE_OPTIONS, PROTECTED_MATH_REFS } from '../../utils/constants'
+import { NEW_MODULE_MATH_REF, PROTECTED_MATH_REFS } from '../../utils/constants'
 import { cleanName, sanitiseName } from '../../utils/identifiers'
 import { detachReactivity } from '../../utils/reactivity'
 import { waitUntilStable, nextPaint } from '../../utils/layout'
@@ -662,14 +485,9 @@ import { liveComponentMathInBackground } from '../../services/libcellml/cellmlIm
 import { sectionLayout } from '../../services/celldl/sectionLayout'
 import { analyzeMathXml } from '../../services/math/analyzeMath'
 import { rescaleValues } from '../../services/math/unitRescale'
-import { findPort, isAnnotatedPort, isHiddenPort, isMirroredPort, isNamedPort, portDisplayName } from '../../utils/portIdentity'
-import {
-  isMultiport,
-  multiplyVariables,
-  multiportSummary,
-  setMultiport,
-  variableFactor,
-} from '../../utils/multiport'
+import { findPort, portDisplayName } from '../../utils/portIdentity'
+import { describeIncompletePorts, isBlankPort, isIncompletePort, isMissingFactor } from '../../utils/portChecks'
+import { multiportSummary } from '../../utils/multiport'
 import { suggestUnits } from '../../utils/unitExpression'
 import { planSetApply, planSharedSetUpdate, setApplyConfirmation } from '../../utils/parameters/apply'
 import {
@@ -769,7 +587,6 @@ const nameError = ref('')
 let rejectedName = ''
 // The ports a save rejected. Only these are flagged, so rows added afterwards start clean.
 const flaggedPorts = ref(new Set())
-const portsTableRef = ref(null)
 // The Annotations tab's unsaved edits to the math's sidecar.
 const annotationDraft = ref(createAnnotationDraft())
 // Whether this instance's summed flows are held at 0 (annotationOverlay.heldConstant), as the save leaves it.
@@ -1545,39 +1362,6 @@ async function handleEditorRedo() {
   await history.redo()
 }
 
-/**
- * Checks whether a port has nothing filled in, so it can be dropped on save without losing work. An annotated
- * port is named by its annotation, so never blank.
- *
- * @param {Object} port
- * @returns {boolean}
- */
-function isBlankPort(port) {
-  return !isNamedPort(port) && !port.variables?.length
-}
-
-/**
- * Checks whether a port is partly filled in: it has a label or variables, but not both.
- *
- * @param {Object} port
- * @returns {boolean}
- */
-function isIncompletePort(port) {
-  return !isBlankPort(port) && (!isNamedPort(port) || !port.variables?.length)
-}
-
-/**
- * Checks whether a port has a Multiply variable with no factor entered.
- *
- * @param {Object} port
- * @returns {boolean}
- */
-function isMissingFactor(port) {
-  return multiplyVariables(port).some((name) => isEmpty(variableFactor(port, name)))
-}
-
-const isPortFlagged = (port) => flaggedPorts.value.has(port)
-
 // The modules each port is connected to, read from the canvas edges when the editor opens.
 const connectionsByPort = new WeakMap()
 // Each editable port's saved self, which the canvas edges hold.
@@ -1609,35 +1393,6 @@ const multiportEntries = computed(() =>
 )
 
 const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
-
-const portStatus = (port) => {
-  const names = portConnections(port)
-  return names.length ? `Connected to ${names.join(', ')}` : 'Not connected'
-}
-
-/**
- * What incomplete ports still need: an unannotated port a label and a variable, an annotated one (a mirrored
- * copy) only its variable.
- *
- * @param {Array<Object>} ports - Incomplete ports.
- * @returns {string} Empty when there are none.
- */
-function describeIncompletePorts(ports) {
-  const annotated = ports.filter(isAnnotatedPort).length
-  const unannotated = ports.length - annotated
-  const parts = []
-  if (unannotated) {
-    parts.push(`${unannotated} ${unannotated === 1 ? 'port needs' : 'ports need'} a label and at least one variable.`)
-  }
-  if (annotated) {
-    parts.push(`${annotated} annotated ${annotated === 1 ? 'port needs' : 'ports need'} a variable.`)
-  }
-  return parts.join(' ')
-}
-
-const incompletePortMessage = computed(() =>
-  describeIncompletePorts(editablePorts.value.filter((port) => isPortFlagged(port) && isIncompletePort(port)))
-)
 
 // Annotated ports: their places come from where the node is placed, their side-car from the library.
 const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
@@ -1675,26 +1430,6 @@ function overlayToSave() {
 function ensureAnnotations() {
   const parse = instanceNode.value ? ensureContext([instanceNode.value]) : store.ensureModuleAnnotations(props.mathRef)
   parse.catch(() => {})
-}
-
-/** Whether annotation ports hide some manual ones on the canvas (see activePorts). */
-const hasHiddenManualPorts = computed(() => editablePorts.value.some((port) => isHiddenPort(port, editablePorts.value)))
-
-const portRowClass = (port) =>
-  isPortFlagged(port) && (isIncompletePort(port) || isMissingFactor(port)) ? 'port-row--invalid' : ''
-
-async function addPort() {
-  editablePorts.value.push({
-    portType: 'general_ports',
-    variables: [],
-    label: '',
-    multiportType: 'None',
-    multiplyFactor: 1,
-  })
-  // Bring the new row into view; it's added at the bottom of the table.
-  await nextTick()
-  const scroller = portsTableRef.value?.$el?.querySelector('.p-datatable-table-container')
-  if (scroller) scroller.scrollTop = scroller.scrollHeight
 }
 
 /** This instance's math's parsed sidecar, or undefined when it has none or it is not parsed yet. */
@@ -1866,10 +1601,6 @@ function confirmAnnotationImport() {
     acceptLabel: 'Import',
     rejectLabel: 'Cancel',
   })
-}
-
-function deletePort(index) {
-  editablePorts.value.splice(index, 1)
 }
 
 /**
@@ -2849,13 +2580,6 @@ function finishSave(save, { staged, annotationWarnings, keepOpen }) {
   height: 100%;
 }
 
-.ports-tab-body {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
 /* Matches the right pane's tab bar, so the two panes' headers line up */
 .editor-tabs {
   flex-shrink: 0;
@@ -2907,12 +2631,6 @@ function finishSave(save, { staged, annotationWarnings, keepOpen }) {
   min-height: 0;
 }
 
-/* Ports Tab Styles */
-.ports-header {
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
 /* Tints mix with the row's own opaque colour: the frozen delete cell inherits it, and a see-through
    background would show the cells scrolling underneath. */
 .right-pane :deep(tr.port-row--invalid) {
@@ -2927,62 +2645,6 @@ function finishSave(save, { staged, annotationWarnings, keepOpen }) {
 .right-pane :deep(.p-datatable-frozen-column) {
   z-index: 2;
   box-shadow: inset 1px 0 0 var(--p-datatable-body-cell-border-color);
-}
-
-.port-hidden-note {
-  color: var(--p-text-muted-color);
-  font-size: 12px;
-}
-
-.port-type-cell {
-  display: block;
-}
-
-/* A port's connection state, coloured as in the edge dialog's legend */
-.port-status {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--p-text-muted-color);
-}
-
-.port-status--connected {
-  background: var(--p-primary-color);
-}
-
-.ports-key {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 4px 0;
-}
-
-.port-key-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--p-text-muted-color);
-}
-
-.add-port-row {
-  flex-shrink: 0;
-  justify-content: center;
-  width: 100%;
-  margin-top: 8px;
-  border: 1px dashed var(--p-content-border-color);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  color: var(--p-text-muted-color);
-  font-size: var(--dlg-fs-small);
-  margin-top: 16px;
 }
 
 /* Normalise table typography - DataTable renders these cells directly */
