@@ -105,12 +105,13 @@
  * or against another variable of the same run, as a phase plot is. A steady state (a model without ODEs)
  * has no variable of integration, so its values are listed instead.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
+import { useUplotChart } from '../../composables/useUplotChart'
 import { forgetChartGutters, reportChartGutter, widestChartGutters } from '../../services/simulation/chartAlignment'
 import {
   AXIS_FONT,
@@ -331,9 +332,9 @@ function toggleSeries(item) {
     setDataKeepingZoom()
     return
   }
-  if (!plot) return
+  if (!chart.plot) return
   props.series.forEach((series, index) => {
-    if (isLineHidden(series) !== wasHidden[index]) plot.setSeries(index + 1, { show: wasHidden[index] })
+    if (isLineHidden(series) !== wasHidden[index]) chart.plot.setSeries(index + 1, { show: wasHidden[index] })
   })
 }
 
@@ -562,8 +563,8 @@ function drawMarker(chart) {
  * @param {MouseEvent} event
  */
 function seekTo(event) {
-  if (!plot) return
-  emit('seek', plot.posToVal(event.clientX - plot.over.getBoundingClientRect().left, 'x'))
+  if (!chart.plot) return
+  emit('seek', chart.plot.posToVal(event.clientX - chart.plot.over.getBoundingClientRect().left, 'x'))
 }
 
 /** Stops following the pointer, as the button is let go. */
@@ -650,7 +651,7 @@ function updatePhaseReadout(chart) {
 
 const STEPPED_PATHS = uPlot.paths.stepped({ align: -1 })
 
-let plot = null
+const chart = useUplotChart(chartEl, { draw, height: plotHeight })
 // Whether the viewer is zooming this chart alone: dragging across it, or double-clicking it, with shift held.
 let isZoomingAlone = false
 // The events a chart passes to the charts it moves with, which zoom (or unzoom) them too.
@@ -672,14 +673,14 @@ let isUpdatingData = false
  */
 function restoreZoom() {
   if (props.x.isPhase) return
-  const times = plot?.data?.[0]
+  const times = chart.plot?.data?.[0]
   if (!zoom || !times?.length) return
   if (zoom.max <= times[0] || zoom.min >= times[times.length - 1]) {
     zoom = null
     setChartZoom(props.zoomKey, null)
     return
   }
-  plot.setScale('x', zoom)
+  chart.plot.setScale('x', zoom)
 }
 
 /**
@@ -696,7 +697,6 @@ function recordZoom(chart, key) {
   zoom = min > times[0] || max < times[times.length - 1] ? { min, max } : null
   setChartZoom(props.zoomKey, zoom)
 }
-let resizeObserver = null
 
 const ariaLabel = computed(() => {
   const end = props.x.values.length ? ` from ${props.x.values[0]} to ${props.x.values.at(-1)} ${props.x.unit}` : ''
@@ -843,52 +843,38 @@ function pruneHidden() {
 /** Draws the chart afresh, as a change of series or theme needs. */
 function draw() {
   pruneHidden()
-  plot?.destroy()
-  plot = null
-  if (!chartEl.value) return
   isUpdatingData = true
-  plot = new uPlot(buildOptions(chartEl.value.clientWidth || 300), buildData(), chartEl.value)
-  // Caught on the way down, so it's known before the chart passes the event on.
-  for (const type of ['mousedown', 'dblclick']) plot.root.addEventListener(type, noteZoomAlone, true)
-  plot.root.addEventListener('mousedown', startSeek, true)
-  restoreZoom()
+  const plot = chart.create(buildOptions, buildData)
+  if (plot) {
+    // Caught on the way down, so it's known before the chart passes the event on.
+    for (const type of ['mousedown', 'dblclick']) plot.root.addEventListener(type, noteZoomAlone, true)
+    plot.root.addEventListener('mousedown', startSeek, true)
+    restoreZoom()
+  }
   isUpdatingData = false
-  labelCanvas()
+  if (plot) labelCanvas()
 }
 
 /** Gives the chart the values afresh, keeping its zoom. */
 function setDataKeepingZoom() {
-  if (!plot) return
+  if (!chart.plot) return
   isUpdatingData = true
-  plot.setData(buildData())
+  chart.plot.setData(buildData())
   restoreZoom()
   isUpdatingData = false
 }
 
 /** Labels the drawing for screen readers, leaving the legend and its values readable as text. */
-const labelCanvas = () => labelChart(plot, ariaLabel.value)
-
-onMounted(() => {
-  draw()
-  resizeObserver = new ResizeObserver(([entry]) => {
-    const width = Math.floor(entry.contentRect.width)
-    const height = plotHeight()
-    if (plot && width > 0 && (width !== plot.width || height !== plot.height)) plot.setSize({ width, height })
-  })
-  if (chartEl.value) resizeObserver.observe(chartEl.value)
-})
+const labelCanvas = () => labelChart(chart.plot, ariaLabel.value)
 
 onBeforeUnmount(() => {
   if (alignmentKey.value) forgetChartGutters(alignmentKey.value, alignmentId)
-  resizeObserver?.disconnect()
   endSeek()
-  plot?.destroy()
-  plot = null
 })
 // The cursor's mark moves without the values changing.
 watch(
   () => [props.marker?.value, props.marker?.from, props.marker?.to],
-  () => plot?.redraw(false, false)
+  () => chart.plot?.redraw(false, false)
 )
 
 watch(
@@ -909,7 +895,7 @@ watch(
   () => props.x.isSteadyState,
   () => {
     draw()
-    if (chartEl.value) resizeObserver?.observe(chartEl.value)
+    chart.observe()
   },
   { flush: 'post' }
 )
@@ -917,7 +903,7 @@ watch(
 watch(
   () => (alignmentKey.value ? JSON.stringify(widestChartGutters(alignmentKey.value)) : ''),
   (widest) => {
-    if (widest) plot?.redraw(false, true)
+    if (widest) chart.plot?.redraw(false, true)
   }
 )
 watch(alignmentKey, (now, before) => {
@@ -926,7 +912,7 @@ watch(alignmentKey, (now, before) => {
 watch(
   () => props.height,
   (height) => {
-    if (!props.fill) plot?.setSize({ width: plot.width, height })
+    if (!props.fill) chart.plot?.setSize({ width: chart.plot.width, height })
   }
 )
 
@@ -955,7 +941,7 @@ defineExpose({
    *   `isDashed`, a recorded series' `isPoint`.
    */
   snapshot() {
-    if (!plot) return null
+    if (!chart.plot) return null
     const colours = SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light']
     // Hidden lines aren't drawn, so the image's title and legend leave them out too.
     const shown = readoutOrder.value.filter((series) => !isLineHidden(series))
@@ -965,7 +951,7 @@ defineExpose({
     const references = props.references.filter((item) => !isHidden(item))
     return {
       title,
-      canvas: plot.ctx.canvas,
+      canvas: chart.plot.ctx.canvas,
       legend: [
         ...shown.map((series) => ({ label: series.label, colour: colours[series.slot], dash: series.run?.dash ?? null })),
         ...references.map((item) => ({ label: item.label, colour: colours[item.slot], isDashed: item.role === 'obs' && !item.points, isPoint: !!item.points })),

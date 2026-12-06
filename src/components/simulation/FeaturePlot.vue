@@ -29,11 +29,12 @@
  * protocol input, and any measured values as rings with their std as whiskers (see
  * services/simulation/predictionPlotCharts.js).
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import uPlot from 'uplot'
 import 'uplot/dist/uPlot.min.css'
 
 import { useColorScheme } from '../../composables/useColorScheme'
+import { useUplotChart } from '../../composables/useUplotChart'
 import {
   AXIS_FONT,
   CHROME,
@@ -207,8 +208,7 @@ function drawWhiskers(chart) {
   ctx.restore()
 }
 
-let plot = null
-let resizeObserver = null
+const chart = useUplotChart(chartEl, { draw, height: () => props.height })
 
 const ariaLabel = computed(() => `Prediction plot of ${props.title}${props.unit ? `, in ${props.unit}` : ''}, against ${xTitle.value}`)
 
@@ -266,31 +266,14 @@ const buildData = () => [props.x.values, ...props.series.map((item) => item.valu
 
 /** Draws the chart afresh, as a change of series or theme needs. */
 function draw() {
-  plot?.destroy()
-  if (!chartEl.value) return
-  plot = new uPlot(buildOptions(chartEl.value.clientWidth || 300), buildData(), chartEl.value)
-  labelChart(plot, ariaLabel.value)
+  const plot = chart.create(buildOptions, buildData)
+  if (plot) labelChart(plot, ariaLabel.value)
 }
-
-onMounted(() => {
-  draw()
-  resizeObserver = new ResizeObserver(([entry]) => {
-    const width = Math.floor(entry.contentRect.width)
-    if (plot && width > 0 && width !== plot.width) plot.setSize({ width, height: props.height })
-  })
-  resizeObserver.observe(chartEl.value)
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-  plot?.destroy()
-  plot = null
-})
 
 watch(() => [props.series, props.x, isDarkMode.value, props.yLabel], draw)
 watch(
   () => props.height,
-  (height) => plot?.setSize({ width: plot.width, height })
+  (height) => chart.plot?.setSize({ width: chart.plot.width, height })
 )
 
 defineExpose({
@@ -300,9 +283,9 @@ defineExpose({
    * @returns {{title: string, canvas: HTMLCanvasElement, legend: Array<{label: string, colour: string}>}|null}
    */
   snapshot() {
-    if (!plot) return null
+    if (!chart.plot) return null
     const title = props.unit ? `${props.title} (${props.unit})` : props.title
-    return { title, canvas: plot.ctx.canvas, legend: keyed.value.map((item) => ({ label: item.label, colour: colourOf(item) })) }
+    return { title, canvas: chart.plot.ctx.canvas, legend: keyed.value.map((item) => ({ label: item.label, colour: colourOf(item) })) }
   },
 })
 </script>
