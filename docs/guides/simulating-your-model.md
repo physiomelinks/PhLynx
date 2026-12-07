@@ -182,7 +182,7 @@ The sweep is saved with the workspace, but Run starts on **Time course** when yo
 
 ### Exporting Sweep Results {#sweep-export}
 
-On the simulation page, **Export** ▸ **CSV** downloads the plotted series against the swept parameter, and **PNG** downloads the charts. **SED-ML** is off while **Sweep** is on; switch back to the time course to export the run. Web OpenCOR can't run sweeps, so an **OpenCOR** export simulates the model once, at the parameter's own value.
+On the simulation page, **Export** ▸ **CSV** downloads the plotted series against the swept parameter; right-click a chart to save it as an image. **SED-ML** is off while **Sweep** is on; switch back to the time course to export the run. Web OpenCOR can't run sweeps, so an **OpenCOR** export simulates the model once, at the parameter's own value.
 
 ## Protocols {#protocols}
 
@@ -191,4 +191,4 @@ A **protocol** runs a set of experiments, each setting parameters and recording 
 ## Floating Viewer and Simulation Page {#floating-viewer-and-simulation-page}
 
 * **Float over the canvas** (window icon) shows the results in a small window, so you can keep building. See [Floating Viewer](../reference/simulation-ui-overview.md#floating-viewer).
-* The [simulation page](../reference/simulation-ui-overview.md#simulation-page) has larger charts, the run settings and the [CSV, PNG and SED-ML downloads](../reference/simulation-ui-overview.md#downloads).
+* The [simulation page](../reference/simulation-ui-overview.md#simulation-page) has larger charts, the run settings and the [CSV and SED-ML downloads](../reference/simulation-ui-overview.md#downloads).
