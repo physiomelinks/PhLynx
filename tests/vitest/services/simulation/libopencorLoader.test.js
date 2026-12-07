@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { libopencor, loadLibOpenCOR, resetLibOpenCORLoader, whenLibOpenCORReady } from '../../../../src/services/simulation/libopencorLoader.js'
+import { isSimulatorDown, libopencor, loadLibOpenCOR, resetLibOpenCORLoader, whenLibOpenCORReady } from '../../../../src/services/simulation/libopencorLoader.js'
 import { SimulationError } from '../../../../src/services/simulation/engine.js'
 
 const ISOLATED = { crossOriginIsolated: true }
@@ -33,7 +33,7 @@ describe('loadLibOpenCOR', () => {
     worker.reply({ type: 'ready', versionString: '1.2.3' })
 
     expect(await loading).toMatchObject({ startSimulation: expect.any(Function), describeModel: expect.any(Function), startProtocol: expect.any(Function) })
-    expect({ ...libopencor }).toEqual({ status: 'ready', reason: null, versionString: '1.2.3' })
+    expect({ ...libopencor }).toEqual({ status: 'ready', reason: null, needsReload: false, versionString: '1.2.3' })
   })
 
   it('loads once, however often it is asked', () => {
@@ -60,7 +60,12 @@ describe('loadLibOpenCOR', () => {
     worker.reply({ type: 'failed', message: 'Failed to fetch' })
 
     expect(await loading).toBeNull()
-    expect({ ...libopencor }).toEqual({ status: 'error', reason: 'Failed to fetch', versionString: null })
+    expect({ ...libopencor }).toEqual({
+      status: 'error',
+      reason: 'Failed to fetch',
+      needsReload: false,
+      versionString: null,
+    })
   })
 
   describe('its client', () => {
@@ -169,5 +174,18 @@ describe('loadLibOpenCOR', () => {
       await expect(run.promise).rejects.toThrow('out of memory')
       expect(libopencor).toMatchObject({ status: 'error', reason: 'out of memory' })
     })
+  })
+})
+
+describe('isSimulatorDown', () => {
+  afterEach(() => {
+    libopencor.status = 'idle'
+  })
+
+  it('is down only when the simulator can\'t load here or failed to', () => {
+    for (const [status, isDown] of [['idle', false], ['loading', false], ['ready', false], ['unavailable', true], ['error', true]]) {
+      libopencor.status = status
+      expect(isSimulatorDown()).toBe(isDown)
+    }
   })
 })

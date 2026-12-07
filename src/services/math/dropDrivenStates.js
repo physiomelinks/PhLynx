@@ -5,8 +5,7 @@
  * no value.
  */
 import { CELLML_NS, MATHML_NS } from '../../utils/constants'
-
-const childElements = (element) => [...element.childNodes].filter((node) => node.nodeType === 1)
+import { childElements, parseXml, serializeXml } from '../../utils/xmlDom'
 
 /**
  * Gets the state an equation differentiates on either side, as in `<apply><eq/><apply><diff/><bvar>…</bvar><ci>q</ci>
@@ -39,8 +38,8 @@ export function dropDrivenStates(xmlString, stateNames) {
   const names = new Set(stateNames)
   if (!names.size) return xmlString
 
-  const doc = new DOMParser().parseFromString(xmlString, 'application/xml')
-  if (doc.getElementsByTagName('parsererror').length) return xmlString
+  const doc = parseXml(xmlString)
+  if (!doc) return xmlString
   const component = doc.getElementsByTagNameNS(CELLML_NS, 'component')[0]
   if (!component) return xmlString
 
@@ -65,5 +64,5 @@ export function dropDrivenStates(xmlString, stateNames) {
     const name = variable.getAttribute('name')
     if (initialisers.has(name) && !used.has(name)) component.removeChild(variable)
   }
-  return new XMLSerializer().serializeToString(doc)
+  return serializeXml(doc)
 }

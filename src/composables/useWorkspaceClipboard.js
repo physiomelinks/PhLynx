@@ -2,28 +2,19 @@ import { ref } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import { parseLayout } from 'cellml-text-editor'
 import { useLibraryStore } from '../stores/libraryStore'
+import { withoutOwner } from '../services/configOwnership'
 import { checkMathSource } from '../services/moduleFormats'
 import { separateNodeParameters } from '../services/workspaceMigrator'
 import { FLOW_IDS } from '../utils/constants'
+import { offsetEdgeData } from '../utils/edgeRoute'
 import { getId as getNextEdgeId } from '../utils/edges'
-import { getId as getNextNodeId, generateUniqueInstanceName } from '../utils/nodes'
+import { getId as getNextNodeId } from '../utils/nodes'
 import { detachReactivity } from '../utils/reactivity'
-
-/**
- * Whether a workspace keyboard shortcut should be left alone: the user is typing in an input, a dialog is
- * open (shortcuts would act on the workspace behind it), or focus is inside a CodeMirror editor, which edits
- * in a focusable div rather than an INPUT/TEXTAREA.
- *
- * @param {KeyboardEvent} event
- * @param {boolean} dialogOpen
- * @returns {boolean}
- */
-export function shouldIgnoreShortcut(event, dialogOpen) {
-  if (['INPUT', 'TEXTAREA'].includes(event.target.tagName)) return true
-  if (dialogOpen) return true
-  if (event.target.closest('.cm-editor')) return true
-  return false
-}
+import { applyDriven, driveEdgesByAnnotations, mayDrive, writeNodePorts } from '../services/annotations/edgeCouplings'
+import { nodeDataForCopy } from '../services/annotations/nodeData'
+import { reconcileNodePorts } from '../services/annotations/reconcileNodes'
+import { useCouplingContext } from '../services/annotations/couplingContext'
+import { getUniqueName } from '../utils/identifiers'
 
 /**
  * Centre of the bounding box of the nodes' centres.
@@ -70,6 +61,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
   const { addEdges, addNodes, edges, getSelectedEdges, getSelectedNodes, nodes, screenToFlowCoordinate } =
     useVueFlow(flowId)
   const libraryStore = useLibraryStore()
+  const { getContext } = useCouplingContext()
 
   const clipboard = ref({ nodes: [], edges: [] })
 
@@ -104,6 +96,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
         mathRef,
         math,
         layout: libraryStore.getMathLayout(mathRef),
+        annotations: libraryStore.getModuleAnnotations(mathRef),
         source: libraryStore.getMathSource(mathRef),
         moduleRef,
         module,
@@ -125,6 +118,54 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
     }
   }
 
+  /**
+   * Gives pasted nodes the side-car ports of their math's side-car here, and moves the pasted edges' couplings onto
+   * them. Nodes on math without a side-car keep their ports.
+   *
+   * @param {Array<Object>} newNodes - Changed in place.
+   * @param {Array<Object>} newEdges - Changed in place.
+   */
+  async function reconcilePastedPorts(newNodes, newEdges) {
+    const mathRefs = [...new Set(newNodes.map((node) => node.data?.mathRef))].filter(
+      (mathRef) => mathRef && libraryStore.getModuleAnnotations(mathRef) !== null
+    )
+    if (!mathRefs.length) return
+    const parsed = new Map(
+      await Promise.all(mathRefs.map(async (mathRef) => [mathRef, await libraryStore.ensureModuleAnnotations(mathRef)]))
+    )
+    const { ports, couplings } = reconcileNodePorts({
+      nodes: [...nodes.value, ...newNodes],
+      edges: [...edges.value, ...newEdges],
+      nodeIds: newNodes.map((node) => node.id),
+      sidecarFor: (mathRef) => parsed.get(mathRef) ?? undefined,
+    })
+    writeNodePorts(newNodes, ports)
+    for (const edge of newEdges) {
+      if ((ports.has(edge.source) || ports.has(edge.target)) && couplings.has(edge.id)) {
+        edge.data = { ...edge.data, couplings: couplings.get(edge.id) }
+      }
+    }
+  }
+
+  /**
+   * Makes pasted edges between placed nodes with annotated ports couple through them, or restores their manual
+   * couplings where an end lost them (see driveEdgesByAnnotations).
+   *
+   * @param {Array<Object>} newNodes - Changed in place.
+   * @param {Array<Object>} newEdges - Changed in place.
+   */
+  function drivePastedEdges(newNodes, newEdges) {
+    if (!mayDrive(newNodes, newEdges)) return
+    const all = [...nodes.value, ...newNodes]
+    applyDriven(driveEdgesByAnnotations({ nodes: all, edges: newEdges, context: getContext(all) }), newNodes, newEdges)
+  }
+
+  /**
+   * Pastes what was copied, selected, offset or at the mouse.
+   *
+   * @param {boolean} [atMouse=false]
+   * @returns {Promise<Array<{id: string, from: Object}>>} Each copy's id and the node copied, as it was copied.
+   */
   const pasteSelection = async (atMouse = false) => {
     let sourceClipboard = clipboard.value
 
@@ -139,7 +180,7 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       // Ignore clipboard read errors
     }
 
-    if (!sourceClipboard.nodes || sourceClipboard.nodes.length === 0) return
+    if (!sourceClipboard.nodes || sourceClipboard.nodes.length === 0) return []
 
     // Nodes copied from an older version keep values in their math; they move into the rows here.
     const clipboardMath = Object.values(sourceClipboard.storeSnapshot ?? {}).map((entry) => [
@@ -151,13 +192,15 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
     if (sourceClipboard.storeSnapshot) {
       for (const entry of Object.values(sourceClipboard.storeSnapshot)) {
         if (!libraryStore.availableModules.has(entry.moduleRef)) {
-          libraryStore.addModule(entry.module)
+          // The instance that made the config is in another workspace, so the pasted instance doesn't inherit it.
+          libraryStore.addModule(withoutOwner(entry.module))
         }
         if (!libraryStore.availableMath.has(entry.mathRef)) {
           // Clipboard text can come from anywhere, so the layout and source are checked like saved ones.
           const layout = entry.layout ? parseLayout(JSON.stringify(entry.layout)) : null
           libraryStore.setMathSource(entry.mathRef, checkMathSource(entry.source))
           libraryStore.addMath(entry.mathRef, entry.math, true, layout)
+          if (typeof entry.annotations === 'string') libraryStore.setModuleAnnotations(entry.mathRef, entry.annotations)
         }
       }
     }
@@ -190,15 +233,15 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
       idMap[node.id] = newId
       nodeIdSet.push(newId)
 
-      const finalName = generateUniqueInstanceName(node.data.name, namesSet)
+      const finalName = getUniqueName(node.data.name, namesSet)
       namesSet.add(finalName)
 
-      // Create the new node with offset position.
+      // Create the new node with offset position. A copy keeps its role and look, not its place (see nodeDataForCopy).
       newNodes.push({
         id: newId,
         type: node.type,
         data: {
-          ...node.data,
+          ...nodeDataForCopy(node.data),
           name: finalName,
         },
         position: {
@@ -224,16 +267,23 @@ export function useWorkspaceClipboard({ mousePosition, allNodeNames, flowId = FL
           id: newEdgeId,
           source: newSource,
           target: newTarget,
+          // Its own copy, as pasting twice mustn't share data. Both ends moved by the paste offset, so the route
+          // moves with them.
+          data: offsetEdgeData(edge.data && detachReactivity(edge.data), dx, dy),
           selected: true,
         })
       }
     })
+
+    await reconcilePastedPorts(newNodes, newEdges)
+    drivePastedEdges(newNodes, newEdges)
 
     getSelectedNodes.value.forEach((n) => (n.selected = false))
     getSelectedEdges.value.forEach((e) => (e.selected = false))
 
     addNodes(newNodes)
     addEdges(newEdges)
+    return newNodes.map((node, index) => ({ id: node.id, from: clipboardNodes[index] }))
   }
 
   return { copySelection, pasteSelection, selectAllNodes }

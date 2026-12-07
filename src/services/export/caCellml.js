@@ -4,10 +4,14 @@
  * files by the `units.cellml` ending, beside the config.
  */
 import { STANDARD_UNITS } from '../../utils/constants'
-import { combineComponentModels, whenLibCellMLReady } from '../../utils/cellml'
-import { parseMathRef } from '../../utils/config'
+import { uniqueComponentIds } from '../../utils/cellmlDom'
+import { combineComponentModelsInBackground } from '../libcellml/modelQueries'
 import { unitsModelXml } from '../../utils/unitExpression'
+import { closeUnits } from '../../utils/units'
 import { groupingCellmlFile, unitsUsedBy } from '../userModules'
+import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFileKey, splitMathRef } from '../../utils/namespaces'
+import { compareText, listWithMore } from '../../utils/text'
+import { uniqueName } from '../../utils/identifiers'
 
 // CA adds this component when a heart has one venous input; it comes from CA's built-in BG modules.
 const ZERO_FLOW_MATH_REF = 'BG_modules.cellml:zero_flow'
@@ -23,9 +27,7 @@ const STANDARD = new Set(STANDARD_UNITS)
  * @returns {string}
  */
 export function listNamed(items) {
-  const named = items.slice(0, MAX_NAMED)
-  const more = items.length - named.length
-  return more > 0 ? `${named.join(', ')} and ${more} more` : named.join(', ')
+  return listWithMore(items, MAX_NAMED)
 }
 
 /**
@@ -68,29 +70,39 @@ export function groupingTag(grouping) {
 }
 
 /**
+ * Gives a namespace's tag for the components an export renames, as groupingTag does a grouping's.
+ *
+ * @param {string} namespace
+ * @returns {string}
+ */
+function namespaceTag(namespace) {
+  return fileSafeNamespace(namespace).toLowerCase().replace(/-/g, '_')
+}
+
+/**
  * Picks new names for components of one name in several groupings, as CA finds components by name. The first grouping
  * keeps the name, CellML groupings before others and then by name; each other gets `<name>_<tag>` (groupingTag),
  * numbered from 2 while that is taken.
  *
  * @param {Map<string, Set<string>>} typesByFile - Component names by grouping.
+ * @param {(grouping: string) => string} [tagOf] - The tag a grouping's renamed components get.
  * @returns {Array<{file: string, from: string, to: string}>} The renames, by name and then in grouping order.
  */
-export function renameClashingComponents(typesByFile) {
+export function renameClashingComponents(typesByFile, tagOf = groupingTag) {
   const filesByType = new Map()
   for (const [file, types] of typesByFile) {
     for (const type of types) filesByType.set(type, [...(filesByType.get(type) ?? []), file])
   }
   const isCellml = (file) => /\.cellml$/i.test(file)
-  const order = (a, b) => isCellml(b) - isCellml(a) || (a < b ? -1 : a > b ? 1 : 0)
+  const order = (a, b) => isCellml(b) - isCellml(a) || compareText(a, b)
   const taken = new Set(filesByType.keys())
   const renames = []
   // By name, so the numbering doesn't follow the nodes' order.
-  for (const [type, files] of [...filesByType].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+  for (const [type, files] of [...filesByType].sort(([a], [b]) => compareText(a, b))) {
     if (files.length < 2) continue
     for (const file of [...files].sort(order).slice(1)) {
-      const base = `${type}_${groupingTag(file)}`
-      let to = base
-      for (let n = 2; taken.has(to); n++) to = `${base}_${n}`
+      const base = `${type}_${tagOf(file)}`
+      const to = uniqueName(base, (name) => taken.has(name), { start: 2 })
       taken.add(to)
       renames.push({ file, from: type, to })
     }
@@ -107,8 +119,9 @@ export function renameClashingComponents(typesByFile) {
  *   another grouping holds a component of its name (renameClashingComponents).
  * @param {Object} libraryStore - The library, for `availableMath` and `unitDefinitions`.
  * @returns {Promise<{files: Map<string, string>, missingUnits: string[], renamedComponents: Array<{file: string,
- *   from: string, to: string}>}>} Each file's text by name, the units no library units file defines, and the
- *   components renamed, by their grouping in the library.
+ *   from: string, to: string}>, idRenames: Map<string, Map<string, string>>}>} Each file's text by name, the units
+ *   no library units file defines, the components renamed, by their grouping in the library, and, by mathRef, the ids
+ *   renamed so a file holds each id once (for moving that math's sidecar subjects with renameSidecar).
  * @throws {Error} When a component has no math in the library, or two files get the same name.
  */
 export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
@@ -122,56 +135,54 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
 
   for (const entry of moduleConfig) add(entry.component_file, entry.component_type)
   if (moduleConfig.some((entry) => isHeart(entry.module_type)) && !allTypes.has('zero_flow')) {
-    const { componentFile, componentName } = parseMathRef(ZERO_FLOW_MATH_REF)
-    if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(componentFile, componentName)
+    const { file, component } = splitMathRef(ZERO_FLOW_MATH_REF)
+    if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(file, component)
   }
 
-  const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => `${file}:${type}`))
+  const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => mathRefOf(file, type)))
   const missing = mathRefs.filter((mathRef) => !libraryStore.availableMath.has(mathRef))
   if (missing.length) throw new Error(`No math in the library for ${listNamed(missing)}.`)
 
-  const renamedComponents = renameClashingComponents(typesByFile)
-  const exportNames = new Map(renamedComponents.map(({ file, from, to }) => [`${file}:${from}`, to]))
-  const renames = new Map([...typesByFile.keys()].map((file) => [file, caModuleFileName(file)]))
+  // CA reads the files from one folder, so a file in a namespace goes by its name, prefixed with the namespace only
+  // where another file exported has the same name.
+  const flatNames = flatFileNames(typesByFile.keys())
+  const tagOf = (file) =>
+    flatNames.get(file) === baseNameOf(file) ? groupingTag(baseNameOf(file)) : namespaceTag(namespaceOfFileKey(file))
+  const renamedComponents = renameClashingComponents(typesByFile, tagOf)
+  const exportNames = new Map(renamedComponents.map(({ file, from, to }) => [mathRefOf(file, from), to]))
+  const renames = new Map([...typesByFile.keys()].map((file) => [file, caModuleFileName(flatNames.get(file))]))
   const taken = new Map()
   for (const [file, name] of renames) {
     if (taken.has(name)) throw new Error(`"${taken.get(name)}" and "${file}" would both be written as "${name}".`)
     taken.set(name, file)
   }
   for (const entry of moduleConfig) {
-    entry.component_type = exportNames.get(`${entry.component_file}:${entry.component_type}`) ?? entry.component_type
+    entry.component_type = exportNames.get(mathRefOf(entry.component_file, entry.component_type)) ?? entry.component_type
     entry.component_file = renames.get(entry.component_file)
   }
 
-  await whenLibCellMLReady()
   const files = new Map()
   const usedUnits = new Set()
+  const idRenames = new Map()
   for (const [file, types] of typesByFile) {
-    const maths = [...types].map((type) => libraryStore.availableMath.get(`${file}:${type}`))
+    const refs = [...types].map((type) => mathRefOf(file, type))
+    const { models: maths, idMaps } = uniqueComponentIds(refs.map((ref) => libraryStore.availableMath.get(ref)))
+    refs.forEach((ref, i) => idMaps[i].size && idRenames.set(ref, idMaps[i]))
     maths.forEach((math) => unitsUsedBy(math).forEach((name) => usedUnits.add(name)))
-    const names = [...types].map((type) => exportNames.get(`${file}:${type}`))
+    const names = [...types].map((type) => exportNames.get(mathRefOf(file, type)))
     // The model's name can't hold "component": CA copies from the first line that does.
-    files.set(renames.get(file), combineComponentModels('modules', maths, names))
+    files.set(renames.get(file), await combineComponentModelsInBackground('modules', maths, names))
   }
 
   // Units are defined in terms of other units, which the file needs too.
   const definitions = libraryStore.unitDefinitions
-  const units = new Map()
-  const missingUnits = []
   // CA's generated glue components use these whatever the components use, when they're defined.
-  const pending = [...usedUnits, ...CA_GLUE_UNITS.filter((name) => definitions.has(name))]
-  while (pending.length) {
-    const name = pending.shift()
-    if (units.has(name) || STANDARD.has(name) || missingUnits.includes(name)) continue
-    const parts = definitions.get(name)
-    if (!parts) {
-      missingUnits.push(name)
-      continue
-    }
-    units.set(name, parts)
-    pending.push(...parts.map((part) => part.units))
-  }
+  const { units, missing: missingUnits } = closeUnits(
+    [...usedUnits, ...CA_GLUE_UNITS.filter((name) => definitions.has(name))],
+    (name) => definitions.get(name),
+    { skip: (name) => STANDARD.has(name) }
+  )
   files.set(`${fileName}_units.cellml`, unitsModelXml(units, 'units'))
 
-  return { files, missingUnits, renamedComponents }
+  return { files, missingUnits, renamedComponents, idRenames }
 }

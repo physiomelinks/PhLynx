@@ -1,4 +1,5 @@
-import { extractComponentsFromCellmlString } from '../utils/cellml'
+import { extractComponentsFromCellmlString } from '../utils/cellml/components'
+import { extractComponentsFromCellmlStringInBackground } from './libcellml/cellmlImport'
 import {
   MAIN_NODE_TYPE,
   HANDLE_VARIANT,
@@ -7,12 +8,14 @@ import {
 } from '../utils/constants'
 import { normalisePorts, normaliseVariables, uniqueModuleRef } from '../utils/config'
 import { buildGhostHandles, findMostCentralGhostHandle } from '../utils/handles'
-import { isBlank, isNumericLiteral } from '../utils/variables'
+import { isEmpty, isNumericLiteral } from '../utils/variables'
 import { analyzeMathXml } from './math/analyzeMath'
-import { getPortVariables, reconcileRows } from './math/reconcileRows'
+import { fillBlankValues, getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
+import { mathRefOf } from '../utils/namespaces'
+import { edgeIdBetween } from '../utils/edges'
 
-function mergeVariables(oldData, nodeName, globalConstantNames, paramLookup) {
+function mergeVariables(oldData, nodeName, paramLookup) {
   const typeLookup = {}
   ;(oldData.variables || []).forEach((v) => {
     typeLookup[v.name] = v
@@ -66,23 +69,40 @@ function convertPorts(oldData) {
 // Legacy port uids are only unique within a node: a copied node keeps its original's.
 const portKey = (nodeId, uid) => `${nodeId}:${uid}`
 
-function convertHandles(oldNodeId, oldData, uidMap) {
+// The port keys an edge uses, as `nodeId:uid`.
+function connectedPortKeys(edges) {
+  const keys = new Set()
+  const add = (nodeId, handle) => {
+    if (handle) keys.add(portKey(nodeId, handle.startsWith('port_') ? handle.slice(5) : handle))
+  }
+  for (const edge of edges) {
+    add(edge.source, edge.sourceHandle)
+    add(edge.target, edge.targetHandle)
+  }
+  return keys
+}
+
+// Ports an edge uses take the slots first. When a side runs out, a connected port still gets a handle of its own,
+// so its edge is not left pointing at nothing; an unconnected port is dropped.
+function convertHandles(oldNodeId, oldData, uidMap, connectedKeys) {
   const migratedHandles = buildGhostHandles()
-  for (const port of oldData.ports) {
-    const oldUid = port.uid
-    const centralGhost = findMostCentralGhostHandle(port.side, migratedHandles)
-    if (!centralGhost) return
-    uidMap[portKey(oldNodeId, oldUid)] = centralGhost.uid
-    const handle = migratedHandles.find((h) => h.uid === centralGhost.uid)
-    if (handle) {
-      handle.variant = HANDLE_VARIANT.DEFAULT
-      handle.type = port.type
+  const isConnected = (port) => connectedKeys.has(portKey(oldNodeId, port.uid))
+  const ports = [...(oldData.ports ?? [])].sort((a, b) => isConnected(b) - isConnected(a))
+  for (const port of ports) {
+    let handle = findMostCentralGhostHandle(port.side, migratedHandles)
+    if (!handle) {
+      if (!isConnected(port)) continue
+      handle = { uid: crypto.randomUUID(), side: port.side, name: '' }
+      migratedHandles.push(handle)
     }
+    uidMap[portKey(oldNodeId, port.uid)] = handle.uid
+    handle.variant = HANDLE_VARIANT.DEFAULT
+    handle.type = port.type
   }
   return migratedHandles
 }
 
-function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, moduleRefByConfig) {
+function convertNode(node, newId, paramLookup, uidMap, moduleRefByConfig, connectedKeys) {
   const oldData = node.data || {}
   const nodeName = oldData.name
 
@@ -93,13 +113,13 @@ function convertNode(node, newId, globalConstantNames, paramLookup, uidMap, modu
 
   const newData = {
     name: nodeName,
-    mathRef: `${sourceFile}:${componentName}`,
+    mathRef: mathRefOf(sourceFile, componentName),
     // Legacy nodes don't keep their module's type, so it is found from the config they were made from.
     moduleRef:
       moduleRefByConfig.get(legacyConfigKey(sourceFile, componentName, oldData.configIndex)) ?? `${moduleType}:${bcType}`,
-    variables: mergeVariables(oldData, nodeName, globalConstantNames, paramLookup),
+    variables: mergeVariables(oldData, nodeName, paramLookup),
     ports: convertPorts(oldData),
-    handles: convertHandles(node.id, oldData, uidMap),
+    handles: convertHandles(node.id, oldData, uidMap, connectedKeys),
   }
   // The MVP's node colour category; the colour theme now maps it to a colour.
   if (oldData.domainType) newData.domainType = oldData.domainType
@@ -165,7 +185,7 @@ function convertEdge(edge, idMap, uidMap) {
   }))
 
   return {
-    id: `${newSource}--${newTarget}`,
+    id: edgeIdBetween(newSource, newTarget),
     type: edge.type,
     source: newSource,
     target: newTarget,
@@ -238,7 +258,7 @@ function extractComponentsToMathRefs(availableModules) {
   for (const collection of availableModules) {
     if (!collection.model) continue
 
-    const result = extractComponentsFromCellmlString(collection.model)
+    const result = collection.extractedComponents ?? extractComponentsFromCellmlString(collection.model)
 
     if (result.errors && result.errors.length > 0) {
       console.warn(`Errors extracting components from ${collection.filename}:`, result.errors)
@@ -246,7 +266,7 @@ function extractComponentsToMathRefs(availableModules) {
 
     if (result.xml && Array.isArray(result.xml)) {
       for (const component of result.xml) {
-        const mathRefKey = `${collection.filename}:${component.name}`
+        const mathRefKey = mathRefOf(collection.filename, component.name)
         newAvailableMath[mathRefKey] = component.math
       }
     }
@@ -280,7 +300,7 @@ function extractModulesToModuleRefs(availableModules) {
         const componentFile = config.module_file
         const componentName = config.module_type
 
-        const mathRef = `${componentFile}:${componentName}`
+        const mathRef = mathRefOf(componentFile, componentName)
         const moduleRef = uniqueModuleRef(`${moduleType}:${moduleSubtype}`, mathRef, (ref) => newAvailableModules[ref])
         moduleRefByConfig.set(legacyConfigKey(modules.sourceFile, modules.componentName, configIndex), moduleRef)
         if (newAvailableModules[moduleRef]) return
@@ -362,6 +382,16 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  *   frameworkVersion}]` pairs: the document a math's CellML is generated from, `format` a key of
  *   MODULE_FORMATS (services/moduleFormats.js). A math with none is CellML, so older files need no
  *   migration.
+ * - 1.4.0: `parameters` holds the default parameter sets; older files have none.
+ *   A module's values are its own: a new instance takes them, and a blank one is reported missing rather than filled
+ *   from store.mathDefaults. Older files' modules take their math's values into their blank ones.
+ *   simulation.simulationSettings' `tolerance` becomes `relativeTolerance`, CVODE's relative tolerance,
+ *   beside a new `absoluteTolerance`. Older files used `tolerance` for both, so both take its value.
+ * - Any version: an edge's data may have an `appearance` `{path, arrow, width}` (see
+ *   BUILT_IN_EDGE_APPEARANCE in utils/constants.js): only the values that differ from the built-in ones,
+ *   which a missing key means. The file may have an `appearance` block `{connections}`, the appearance new
+ *   connections start with, left out while it is the built-in one. Files without them load with the
+ *   built-in ones, so they need no migration.
  */
 const LEGACY_VERSION = 'legacy'
 
@@ -373,6 +403,7 @@ const MIGRATIONS = [
   { from: '1.0.0', to: '1.1.0', migrate: migrate1_0_0To1_1_0 },
   { from: '1.1.0', to: '1.2.0', migrate: migrate1_1_0To1_2_0 },
   { from: '1.2.0', to: '1.3.0', migrate: migrate1_2_0To1_3_0 },
+  { from: '1.3.0', to: '1.4.0', migrate: migrate1_3_0To1_4_0 },
 ]
 
 /**
@@ -403,7 +434,7 @@ export function separateNodeParameters(nodes, mathEntries) {
     const { values, initialisers } = separated
     const previousRows = node.data.variables ?? []
     const rows = previousRows.map((row) =>
-      isBlank(row.value) && values.has(row.name) ? { ...row, value: values.get(row.name) } : row
+      isEmpty(row.value) && values.has(row.name) ? { ...row, value: values.get(row.name) } : row
     )
     const variables = reconcileRows(analyzeMathXml(separated.math), rows, {
       portVariables: getPortVariables(node.data.ports),
@@ -521,6 +552,65 @@ export function migrateWorkspace(doc) {
 }
 
 /**
+ * Migrates a workspace as migrateWorkspace does, splitting a legacy file's CellML into components in the libCellML
+ * worker first.
+ *
+ * @param {Object} doc - A parsed workspace file.
+ * @returns {Promise<Object>} The workspace at PHLYNX_PROJECT_VERSION.
+ */
+export async function migrateWorkspaceInBackground(doc) {
+  const collections = doc?.store?.availableModules
+  if (detectVersion(doc) !== LEGACY_VERSION || !Array.isArray(collections)) return migrateWorkspace(doc)
+  const availableModules = await Promise.all(
+    collections.map(async (collection) =>
+      collection?.model
+        ? { ...collection, extractedComponents: await extractComponentsFromCellmlStringInBackground(collection.model) }
+        : collection
+    )
+  )
+  return migrateWorkspace({ ...doc, store: { ...doc.store, availableModules } })
+}
+
+/**
+ * Gives each module's blank values its math's values, which a new instance took from the math before 1.4.0.
+ *
+ * @param {Object|undefined} store - A saved library store.
+ * @returns {Object|undefined}
+ */
+function fillModuleValuesFromMath(store) {
+  if (!Array.isArray(store?.availableModules) || !Array.isArray(store.mathDefaults)) return store
+  const valuesByMath = new Map(store.mathDefaults.map(([mathRef, values]) => [mathRef, new Map(values)]))
+  const availableModules = store.availableModules.map(([moduleRef, module]) => {
+    const values = valuesByMath.get(module?.mathRef)
+    if (!values || !Array.isArray(module.variables)) return [moduleRef, module]
+    return [moduleRef, { ...module, variables: fillBlankValues(module.variables, values) }]
+  })
+  return { ...store, availableModules }
+}
+
+/**
+ * 1.3.0 -> 1.4.0: older files have no default parameter sets, their one tolerance was CVODE's relative and absolute
+ * tolerance both, and their modules' blank values took their math's values.
+ *
+ * @param {Object} doc - A 1.3.0 workspace.
+ * @returns {Object}
+ */
+function migrate1_3_0To1_4_0(doc) {
+  const migrated = {
+    ...doc,
+    ...(doc.store && { store: fillModuleValuesFromMath(doc.store) }),
+    parameters: doc.parameters ?? { sets: [], unlinked: [] },
+  }
+  const settings = doc.simulation?.simulationSettings
+  if (!settings || !('tolerance' in settings)) return migrated
+  const { tolerance, ...others } = settings
+  return {
+    ...migrated,
+    simulation: { ...doc.simulation, simulationSettings: { ...others, relativeTolerance: tolerance, absoluteTolerance: tolerance } },
+  }
+}
+
+/**
  * 1.2.0 -> 1.3.0: nothing to change, since older files have only CellML math.
  *
  * @param {Object} doc - A 1.2.0 workspace.
@@ -566,7 +656,7 @@ function migrate1_0_0To1_1_0(doc) {
   const globalConstants = new Map(store.globalConstants ?? [])
   for (const [name, entry] of globalValues) {
     const stored = globalConstants.get(name)
-    if (isBlank(stored?.value)) globalConstants.set(name, stored ? { ...stored, value: entry.value } : entry)
+    if (isEmpty(stored?.value)) globalConstants.set(name, stored ? { ...stored, value: entry.value } : entry)
   }
   return {
     ...doc,
@@ -605,8 +695,9 @@ function migrateLegacyTo1_0_0(doc) {
   const uidMap = {}
 
   const { modules, moduleRefByConfig } = extractModulesToModuleRefs(oldStore.availableModules)
+  const connectedKeys = connectedPortKeys(oldEdges)
   const newNodes = oldNodes.map((n) =>
-    convertNode(n, idMap[n.id], globalConstantNames, paramLookup, uidMap, moduleRefByConfig)
+    convertNode(n, idMap[n.id], paramLookup, uidMap, moduleRefByConfig, connectedKeys)
   )
 
   const newEdges = oldEdges.map((e) => convertEdge(e, idMap, uidMap))
@@ -624,11 +715,7 @@ function migrateLegacyTo1_0_0(doc) {
     version: '1.0.0',
     flow: newFlow,
     store: convertStore(oldStore, globalConstantNames, modules),
-    simulation: {
-      simulationSettings: { ...SETTINGS_FOR_FILES_WITHOUT_ANY },
-      plotConfig: {},
-      parameterScanConfig: {},
-    },
+    simulation: defaultSimulation(),
     inspectionModules: [],
   }
 }

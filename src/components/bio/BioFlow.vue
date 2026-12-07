@@ -1,0 +1,2122 @@
+<template>
+  <!-- One root, so the class the workspace gives it (its place over the diagram) lands -->
+  <div
+    data-testid="bio-flow"
+    :class="['bio-flow-root', { 'bio-flow-root--dragging': draggingId, 'bio-flow-root--placing': armedTile }]"
+    @click.capture="onArmedClick"
+    @pointermove="onArmedMove"
+    @dragover="onModuleDragOver"
+    @dragleave="onModuleDragLeave"
+    @drop="onModuleDrop"
+  >
+    <VueFlow
+      :id="FLOW_IDS.BIO"
+      :nodes="bioNodes"
+      :edges="shownCouplings"
+      class="bio-flow"
+      :max-zoom="1.5"
+      :min-zoom="0.1"
+      :delete-key-code="null"
+      :elevate-nodes-on-select="false"
+      :nodes-connectable="false"
+      :apply-default="false"
+      @nodes-change="onNodesChange"
+      @node-drag-start="onNodeDragStart"
+      @node-drag="onNodeDrag"
+      @node-drag-stop="onNodeDragStop"
+      @node-double-click="onNodeDoubleClick"
+      @node-context-menu="onNodeContextMenu"
+      @edge-context-menu="onEdgeContextMenu"
+      @pane-context-menu="onPaneContextMenu"
+      @nodes-initialized="onNodesInitialized"
+      @pane-ready="onPaneReady"
+      @pane-click="clearSpeciesFocus"
+    >
+      <Background v-bind="BACKGROUND_DOTS" />
+      <FlowMiniMap :pannable="true" :zoomable="true" class="mini-map" />
+      <Controls :fit-view-params="fitViewParams">
+        <ControlButton
+          title="Export image of the physiological view"
+          @click="emit('export-image', { root: vueFlowRef, viewport })"
+        >
+          <i class="pi pi-image"></i>
+        </ControlButton>
+        <ControlButton
+          v-if="hasSpecies"
+          :class="{ 'bio-species-toggle--on': isSpeciesOn }"
+          :title="isSpeciesOn ? 'Hide species' : SPECIES_TOGGLE_TITLE"
+          :aria-pressed="isSpeciesOn"
+          data-testid="bio-species-toggle"
+          @click="toggleSpecies"
+        >
+          <i class="pi pi-share-alt"></i>
+        </ControlButton>
+        <!-- Beside the species button, which is the last of the column -->
+        <ControlButton
+          v-if="hasSpecies && isSpeciesOn"
+          class="bio-species-menu-button"
+          title="Choose which species are shown"
+          aria-haspopup="dialog"
+          data-testid="bio-species-menu-button"
+          :aria-expanded="String(isSpeciesMenuOpen)"
+          @click="speciesMenuRef?.toggle($event)"
+        >
+          <HamburgerTornadoIcon :open="isSpeciesMenuOpen" class="bio-species-menu-icon" />
+        </ControlButton>
+      </Controls>
+      <SpeciesMenu
+        ref="speciesMenuRef"
+        @update:open="isSpeciesMenuOpen = $event"
+        :species="menuSpecies"
+        :hidden="viewMode.hiddenSpecies"
+        :scope="viewMode.speciesScope"
+        @update:hidden="setHiddenSpecies"
+        @update:scope="setSpeciesScope"
+      />
+      <template #zoom-pane>
+        <!-- Species mode: each compartment's species, and the paths they take through proteins -->
+        <BioSpeciesOverlay
+          v-if="drawnSpecies && !draggingId"
+          :species="drawnSpecies"
+          :tokens="shownTokens"
+          :dragging-chip="draggingChip"
+          :focused="viewMode.focusedSpecies"
+          :continuous="settings.speciesFlowContinuous"
+          :colour-of="colourOf"
+          :chip-tint-of="chipTintOf"
+          :name-of="nameOf"
+          :concentration-text="concentrationText"
+          @token-click="onTokenClick"
+          @chip-pointerdown="onChipPointerDown"
+        />
+        <!-- While something is dragged: the slots and sites of the piece under the pointer, the drop's own marked -->
+        <svg
+          v-if="sitePrompts.slots.length || sitePrompts.areas.length"
+          class="bio-slot-prompts"
+          data-testid="bio-slot-prompts"
+        >
+          <!-- A compartment's outline stops where a cell lies over it -->
+          <mask id="bio-site-prompt-cells" maskUnits="userSpaceOnUse" v-bind="EVERYWHERE">
+            <rect v-bind="EVERYWHERE" fill="white" />
+            <rect
+              v-for="(cell, index) in sitePrompts.cells"
+              :key="index"
+              v-bind="cell"
+              :rx="CELL_RADIUS"
+              fill="black"
+            />
+          </mask>
+          <g
+            v-for="prompt in sitePrompts.areas"
+            :key="prompt.key"
+            :class="[
+              'bio-site-prompt',
+              `bio-site-prompt--${prompt.area}`,
+              { 'bio-site-prompt--active': prompt.active },
+            ]"
+            data-testid="bio-site-prompt"
+            :data-site="prompt.ref"
+            :mask="prompt.area === 'compartment' ? 'url(#bio-site-prompt-cells)' : undefined"
+          >
+            <!-- A membrane is a band along its cell's outline; a cell's inside stops where that band starts -->
+            <path
+              v-if="prompt.path"
+              :d="prompt.path"
+              :style="prompt.area === 'membrane' ? { strokeWidth: 2 * MEMBRANE_BAND_HALF } : undefined"
+            />
+            <rect v-else v-bind="prompt.rect" rx="10" />
+          </g>
+          <!-- A slot's prompt sits on what is there now; the spare one, past the last, shows a plus -->
+          <g
+            v-for="prompt in sitePrompts.slots"
+            :key="prompt.key"
+            :class="[
+              'bio-slot-prompt',
+              { 'bio-slot-prompt--active': prompt.active, 'bio-slot-prompt--spare': prompt.spare },
+            ]"
+            data-testid="bio-slot-prompt"
+            :data-site="prompt.ref"
+          >
+            <rect
+              :x="prompt.x - prompt.width / 2"
+              :y="prompt.y - prompt.height / 2"
+              :width="prompt.width"
+              :height="prompt.height"
+              rx="14"
+            />
+            <path
+              v-if="prompt.spare"
+              class="bio-slot-prompt__plus"
+              :d="`M ${prompt.x - 8} ${prompt.y} h 16 M ${prompt.x} ${prompt.y - 8} v 16`"
+            />
+          </g>
+        </svg>
+        <!-- While a piece is carried: what it would go on, and where it would be drawn -->
+        <BioPiecePreview v-if="piecePreview" :preview="piecePreview" />
+      </template>
+      <template #edge-bioCoupling="props">
+        <BioCouplingEdge v-bind="props" />
+      </template>
+      <template #node-bioCell="props">
+        <BioCell
+          :id="props.id"
+          :data="props.data"
+          :selected="props.selected"
+        />
+      </template>
+      <template #node-bioMembrane="props">
+        <BioMembrane :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioRegion="props">
+        <BioRegion :id="props.id" :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioLink="props">
+        <BioLink :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioJoint="props">
+        <BioJoint :id="props.id" :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioProtein="props">
+        <BioProtein :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioCard="props">
+        <BioCard :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioZone="props">
+        <BioZone :id="props.id" :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioImage="props">
+        <BioImage :id="props.id" :data="props.data" :selected="props.selected" />
+      </template>
+      <template #node-bioGrip="props">
+        <BioGrip :data="props.data" :selected="props.selected" />
+      </template>
+    </VueFlow>
+    <!-- Species mode after a run: play its flows through the run, or scrub to a point of it -->
+    <SpeciesPlaybackBar v-if="isSpeciesOn && species" :amounts-only="tintsOnlyAmounts" />
+    <div
+      v-if="pointerLabel"
+      class="bio-drop-label"
+      data-testid="bio-drop-label"
+      :style="{ left: `${pointerLabel.left}px`, top: `${pointerLabel.top}px` }"
+    >
+      <div>{{ pointerLabel.text }}</div>
+      <div v-if="pointerLabel.replace" class="bio-drop-label__replace">{{ pointerLabel.replace }}</div>
+    </div>
+    <div
+      v-if="pieceLabel"
+      :class="['bio-drop-label', { 'bio-drop-label--invalid': pieceLabel.invalid }]"
+      data-testid="bio-piece-drop-label"
+      :style="{ left: `${pieceLabel.left}px`, top: `${pieceLabel.top}px` }"
+    >
+      <div>{{ pieceLabel.text }}</div>
+      <div v-if="pieceLabel.note" class="bio-drop-label__replace" data-testid="bio-piece-drop-note">
+        {{ pieceLabel.note }}
+      </div>
+    </div>
+    <ContextMenu ref="contextMenu" :model="menuItems" @show="isMenuOpen = true" @hide="isMenuOpen = false">
+      <template #item="{ item, props: menu, hasSubmenu, label }">
+        <BioConnectionPanel v-if="item.connection" :connection="item.connection" />
+        <a v-else v-bind="menu.action">
+          <span v-if="item.icon" v-bind="menu.icon" />
+          <span v-if="item.tone" class="bio-menu-swatch" :style="{ background: toneColour(item.tone, 300) }" />
+          <span v-bind="menu.label">{{ label }}</span>
+          <i v-if="hasSubmenu" v-bind="menu.submenuicon" class="pi pi-angle-right" />
+        </a>
+      </template>
+    </ContextMenu>
+    <input
+      ref="templateFileInput"
+      type="file"
+      accept=".json,application/json"
+      hidden
+      data-testid="bio-template-file-input"
+      @change="onTemplateFile"
+    />
+    <input
+      ref="skinFileInput"
+      type="file"
+      accept=".svg,image/svg+xml"
+      hidden
+      data-testid="bio-skin-file-input"
+      @change="onSkinFile"
+    />
+    <input
+      ref="skinLibraryInput"
+      type="file"
+      accept=".json,application/json"
+      hidden
+      data-testid="bio-skin-library-input"
+      @change="onSkinLibraryFile"
+    />
+    <Dialog
+      v-if="renaming"
+      :visible="true"
+      modal
+      header="Rename Piece"
+      :style="{ width: '360px' }"
+      class="compact-dialog"
+      data-testid="bio-piece-rename"
+      @update:visible="(visible) => !visible && (renaming = null)"
+    >
+      <InputText
+        v-model="renaming.label"
+        class="w-full"
+        autofocus
+        :placeholder="renaming.placeholder"
+        data-testid="bio-piece-rename-input"
+        @keydown.enter="onRenameConfirm"
+      />
+      <template #footer>
+        <Button label="Cancel" severity="secondary" text @click="renaming = null" />
+        <Button label="Rename" data-testid="bio-piece-rename-confirm" @click="onRenameConfirm" />
+      </template>
+    </Dialog>
+    <Dialog
+      v-if="renamingNode"
+      :visible="true"
+      modal
+      header="Rename Instance"
+      :style="{ width: '360px' }"
+      class="compact-dialog"
+      data-testid="bio-node-rename"
+      @update:visible="(visible) => !visible && (renamingNode = null)"
+    >
+      <form @submit.prevent="onRenameNodeConfirm">
+        <SanitisedInput
+          v-model="renamingNode.name"
+          input-id="bio-node-rename-input"
+          :sanitise="sanitiseName"
+          :invalid="!!renameNodeError"
+          autofocus
+          data-testid="bio-node-rename-input"
+        />
+        <small v-if="renameNodeError" class="bio-rename-error">{{ renameNodeError }}</small>
+      </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" text @click="renamingNode = null" />
+        <Button
+          label="Rename"
+          :disabled="!!renameNodeError"
+          data-testid="bio-node-rename-confirm"
+          @click="onRenameNodeConfirm"
+        />
+      </template>
+    </Dialog>
+  </div>
+</template>
+
+<script setup>
+import { storeToRefs } from 'pinia'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { VueFlow, useVueFlow } from '@vue-flow/core'
+import { Background } from '@vue-flow/background'
+import { ControlButton, Controls } from '@vue-flow/controls'
+import FlowMiniMap from '../FlowMiniMap.vue'
+import Button from 'primevue/button'
+import ContextMenu from 'primevue/contextmenu'
+import Dialog from 'primevue/dialog'
+import InputText from 'primevue/inputtext'
+import BioCard from './BioCard.vue'
+import BioCell from './BioCell.vue'
+import BioConnectionPanel from './BioConnectionPanel.vue'
+import BioCouplingEdge from './BioCouplingEdge.vue'
+import BioMembrane from './BioMembrane.vue'
+import BioProtein from './BioProtein.vue'
+import BioRegion from './BioRegion.vue'
+import BioLink from './BioLink.vue'
+import BioJoint from './BioJoint.vue'
+import BioPiecePreview from './BioPiecePreview.vue'
+import BioSpeciesOverlay from './BioSpeciesOverlay.vue'
+import BioZone from './BioZone.vue'
+import BioImage from './BioImage.vue'
+import BioGrip from './BioGrip.vue'
+import HamburgerTornadoIcon from '../icons/HamburgerTornadoIcon.vue'
+import SpeciesMenu from './SpeciesMenu.vue'
+import SpeciesPlaybackBar from './SpeciesPlaybackBar.vue'
+import SanitisedInput from '../SanitisedInput.vue'
+import { useBioNodes } from '../../composables/useBioNodes'
+import { useBioEdits } from '../../composables/useBioEdits'
+import { usePlacementLinks } from '../../composables/usePlacementLinks'
+import { useBioImages } from '../../composables/useBioImages'
+import { usePiecePreview } from '../../composables/usePiecePreview'
+import { useSpeciesChips } from '../../composables/useSpeciesChips'
+import { usePieceResize } from '../../composables/usePieceResize'
+import { useTemplateFiles } from '../../composables/useTemplateFiles'
+import { useBioSkins } from '../../composables/useBioSkins'
+import { useBioViewFit } from '../../composables/useBioViewFit'
+import { usePieceMove } from '../../composables/usePieceMove'
+import { usePieceMenus } from '../../composables/usePieceMenus'
+import { useViewMenus } from '../../composables/useViewMenus'
+import { isImageFileDrag } from '../../services/bioView/images'
+import {
+  dropSites,
+  nearestSite,
+  replacedOccupant,
+  patchBioView,
+  planSiteBind,
+  planUnbind,
+  whole,
+} from '../../services/bioView/drop'
+import { speciesFocus } from '../../services/bioView/species'
+import { driftSpecies } from '../../services/bioView/speciesLayout'
+import { deleteInstances, deletionMessage, planDeletion } from '../../services/bioView/deletion'
+import { checkIcon } from '../../services/bioView/menus'
+import { layoutPieces, pieceSiteRef } from '../../services/bioView/pieces/layout'
+import { topologyOf } from '../../services/bioView/pieces/topology'
+import { stampTemplate } from '../../services/bioView/pieces/stamp'
+import { compartmentAt, dropScene, previewDrop, resolveDrop } from '../../services/bioView/pieces/drop'
+import { relabelPiece } from '../../services/bioView/pieces/edits'
+import { whyHoldsNothing } from '../../services/bioView/pieces/relocate'
+import { toneColour } from '../../services/bioView/pieces/constants'
+import { validatePieces } from '../../services/bioView/pieces/model'
+import { useBioPiecesStore } from '../../stores/bioPiecesStore'
+import { TILE_DRAG_TYPE } from '../../services/bioView/palette'
+import { parseSiteRef } from '../../services/bioView/siteRefs'
+import { EVERYWHERE, MEMBRANE_BAND_HALF, roundedRectPath } from '../../services/bioView/geometry'
+import { SYMBOL_HEIGHT, SYMBOL_WIDTH, CELL_RADIUS } from '../../services/bioView/metrics'
+import { summariseProblems } from '../../services/bioView/templateFiles'
+import { dropLabel, hasPorts, siteLabel } from '../../services/bioView/links'
+import { isPlaceholder } from '../../services/bioView/placeholders'
+import { isPieceModule, pieceNameOf } from '../../services/bioView/pieces/pairing'
+import { CARD, processSize, trayPositionAt } from '../../services/bioView/layout'
+import { useLibraryDrag } from '../../composables/useDnD'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import { useAppSettings } from '../../composables/useAppSettings'
+import { useBioTemplateLibraryStore } from '../../stores/bioTemplateLibraryStore'
+import { useSkinLibraryStore } from '../../stores/skinLibraryStore'
+import { useFlowHistoryStore } from '../../stores/historyStore'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { SPECIES_SCOPES, useViewModeStore } from '../../stores/viewModeStore'
+import { useVoiCursorStore } from '../../stores/voiCursorStore'
+import { BACKGROUND_DOTS, FLOW_IDS } from '../../utils/constants'
+import { notify } from '../../utils/notify'
+import { sanitiseName } from '../../utils/identifiers'
+import { nextTask } from '../../utils/layout'
+
+const props = defineProps({
+  /** Adds an instance of a library module with this bioView, and gives its node id (see WorkspaceView). */
+  createInstance: { type: Function, default: null },
+  /** Joins pairs of instances, [{ source, target }], with label-matched edges, in the current step. */
+  connectInstances: { type: Function, default: null },
+  /** Removes edges by id, in the current step, re-deriving the couplings left at their ends (see WorkspaceView). */
+  disconnectInstances: { type: Function, default: null },
+  /** Gives an instance's "Apply Parameter Set" submenu as the diagram's node menu builds it (see WorkspaceView). */
+  parameterSetMenu: { type: Function, default: null },
+  /** How the view is fitted, as the diagram's is: clear of the library panel over its left. */
+  fitViewParams: { type: Object, default: () => ({ padding: 0.15 }) },
+})
+
+const emit = defineEmits(['open-instance-editor', 'open-edge-dialog', 'export-image'])
+
+/** How near, in flow units, a dragged protein's centre must come to a slot to snap to it. */
+const SNAP_DISTANCE = 60
+
+// The diagram's flow is the one source of truth: selection and edits go there, and this view follows.
+// Only this component, outside the bio <VueFlow>, reaches the main flow, so its nodes' handles never do.
+const main = useVueFlow(FLOW_IDS.MAIN)
+// The library's drag state; called before the bio flow's store, as it reaches for the main one.
+const libraryDrag = useLibraryDrag()
+const history = useFlowHistoryStore()
+const libraryStore = useLibraryStore()
+const templateLibrary = useBioTemplateLibraryStore()
+const piecesStore = useBioPiecesStore()
+const skinStore = useSkinLibraryStore()
+const { choose } = useConfirmDialog()
+const {
+  applyNodeChanges,
+  findNode,
+  fitView,
+  getSelectedNodes,
+  onMoveStart,
+  screenToFlowCoordinate,
+  setViewport,
+  updateNodeInternals,
+  viewport,
+  vueFlowRef,
+} = useVueFlow(FLOW_IDS.BIO)
+const viewMode = useViewModeStore()
+const { settings, saveAppSettings } = useAppSettings()
+/** Whether species mode is on: an app setting, remembered as it was last left here. */
+const isSpeciesOn = computed(() => settings.speciesOverlay)
+/** The focused token, kept by Species with Fluxes even where it has no path. */
+const keptSpecies = computed(() => {
+  const focus = viewMode.speciesScope === 'fluxes' ? viewMode.focusedSpecies : null
+  return focus ? `${focus.nodeId}\n${focus.species}` : ''
+})
+const speciesMode = computed(() => {
+  if (!isSpeciesOn.value) return null
+  const [nodeId, curie] = keptSpecies.value.split('\n')
+  return {
+    all: viewMode.speciesScope === 'all',
+    fluxes: viewMode.speciesScope === 'fluxes',
+    hidden: viewMode.hiddenSpecies,
+    keep: keptSpecies.value ? { nodeId, species: curie } : null,
+  }
+})
+const cursor = useVoiCursorStore()
+/** The point of the latest run species mode shows, once its cursor has been moved off the run's end. */
+const voiCursor = computed(() => (cursor.isActive ? { index: cursor.index, range: cursor.range } : null))
+const {
+  bioNodes,
+  concentrationTint,
+  tintsOnlyAmounts,
+  chipTints,
+  couplingEdges,
+  layout,
+  roles,
+  sites,
+  pieceLayoutOptions,
+  laidOutNodes,
+  hasSpecies,
+  species,
+  speciesOrderPreview,
+  loadSidecars,
+  sidecarOf,
+} = useBioNodes(main.nodes, main.edges, {
+  speciesMode,
+  voiCursor,
+  flowScale: computed(() => cursor.flowScale),
+  focusedSpecies: computed(() => viewMode.focusedSpecies),
+  tintMode: computed(() => cursor.concentrationScale),
+})
+const {
+  applyPlan,
+  placePiecesTemplate,
+  editPieces: editPiecesOnly,
+  nameError,
+  renameInstance,
+} = useBioEdits()
+// What keeps the placement edges and each piece's module in line with the pieces, shared with the diagram's Delete.
+const {
+  connectToNeighbours,
+  dropStaleLinks,
+  editPieces,
+  fillOwedModules,
+  moduleOfPiece,
+  neighbourSites,
+  nameOf,
+  neighboursAt,
+  neighboursOf,
+  withOwedModules,
+} = usePlacementLinks({
+  createInstance: () => props.createInstance,
+  connectInstances: () => props.connectInstances,
+  disconnectInstances: () => props.disconnectInstances,
+})
+const { chooseImage, keepImageFile } = useBioImages()
+
+onMounted(() => loadSidecars())
+
+// vue-flow measures a node's handles when they mount, so a node whose handles change (a selection's
+// couplings come and go) is measured again, or its lines would keep to the old points. So is one whose
+// parent changes, as a piece's key does when a module binds to it or leaves it.
+const handlesOf = computed(
+  () =>
+    new Map(
+      bioNodes.value.map((node) => [node.id, { parent: node.parentNode ?? '', handles: node.data.handles ?? [] }])
+    )
+)
+// A node's handles keep their identity while they are the same (see useBioNodes), so only those that don't, which a
+// run's every frame leaves alone, are compared by what they hold.
+const isHandlesChange = (was, now) =>
+  !was ||
+  was.parent !== now.parent ||
+  (was.handles !== now.handles && JSON.stringify(was.handles) !== JSON.stringify(now.handles))
+watch(handlesOf, async (now, before) => {
+  const changed = [...now].filter(([id, handles]) => isHandlesChange(before?.get(id), handles)).map(([id]) => id)
+  if (!changed.length) return
+  await nextTick()
+  updateNodeInternals(changed)
+})
+const { onNodesInitialized, onPaneReady, chooseView, keepView } = useBioViewFit({
+  nodes: main.nodes,
+  bioNodes,
+  laidOutNodes,
+  flow: { viewport, fitView, setViewport, onMoveStart },
+  viewMode,
+  history,
+  fitViewParams: () => props.fitViewParams,
+})
+
+// ── Dragging into a membrane or onto a site of the pieces ──────────────
+const draggingId = ref(null)
+// A selection's coupling lines end where things were laid out, so they wait for a drag to end.
+const shownCouplings = computed(() => (draggingId.value ? [] : couplingEdges.value))
+/** Where the drag would go: { site } of the pieces. */
+const activeTarget = ref(null)
+const siteTargets = computed(() => dropSites(sites.value, draggingId.value))
+
+/**
+ * Finds where a point drops on the pieces: a slot, else the area holding it (see nearestSite).
+ *
+ * @param {{x: number, y: number}} point
+ * @param {{ membrane?: boolean }} [options] - For nearestSite.
+ * @returns {{site: Object}|null}
+ */
+function targetAt(point, options) {
+  const site = nearestSite(siteTargets.value, point, SNAP_DISTANCE, options)
+  return site ? { site } : null
+}
+
+/** Where the drag is, in flow coordinates, for the label that follows it. */
+const pointer = ref(null)
+
+/** Says which drop target a target is, so the same one found again on the next frame is known as the same. */
+function targetKey(target) {
+  if (!target) return ''
+  const { ref, type, order, area } = target.site
+  return `site ${ref} ${type} ${order ?? ''} ${area ?? ''}`
+}
+
+/**
+ * Follows a drag: where the pointer is, and the target under it. The target is replaced only when it is another
+ * one, so what is drawn for it isn't worked out again on every frame of a drag.
+ *
+ * @param {{x: number, y: number}} point
+ * @param {Object|null} target - From targetAt.
+ */
+function trackDrag(point, target) {
+  // A dragover repeats while the pointer rests.
+  if (point.x !== pointer.value?.x || point.y !== pointer.value?.y) pointer.value = point
+  if (targetKey(target) !== targetKey(activeTarget.value)) activeTarget.value = target
+}
+
+/** Ends what a drag shows: nothing is dragged, so no target is prompted and no label follows the pointer. */
+function clearDrag() {
+  draggingId.value = activeTarget.value = pointer.value = null
+}
+
+/** Whether a replace confirmation is open, so the workspace's shortcuts wait. */
+const isConfirming = ref(false)
+
+/**
+ * Asks before a drop replaces what is on a compartment, membrane or tube, which deletes it; any other drop goes ahead.
+ *
+ * @param {Object} site - The drop target.
+ * @param {string|null} id - The node dropped, or null for a new one.
+ * @param {string} name - What is dropped.
+ * @returns {Promise<boolean>} Whether to go ahead.
+ */
+async function confirmReplace(site, id, name) {
+  const occupant = replacedOccupant(site, id)
+  // A placeholder is there to be replaced, so it goes without asking (see addModuleAt and settleNodeDrag).
+  if (!occupant || isPlaceholder(main.findNode(occupant), main.edges.value)) return true
+  isConfirming.value = true
+  try {
+    const answer = await choose({
+      header: 'Replace module?',
+      message:
+        `${siteLabel(site, nameOf)} is ${nameOf(occupant)}. Put ${name} there instead? ` +
+        `${nameOf(occupant)} is deleted from the diagram, with its connections.`,
+      severity: 'warning',
+      acceptLabel: 'Replace',
+      rejectLabel: 'Cancel',
+    })
+    return answer === 'accept'
+  } finally {
+    isConfirming.value = false
+  }
+}
+
+/** The piece a site belongs to, 'pieces/<piece>', so prompts show only its sites. */
+function pieceOfRef(ref) {
+  const parsed = parseSiteRef(ref)
+  return parsed ? `${parsed.instance}/${parsed.path.split('.')[0]}` : null
+}
+
+/** The piece a drop target's site is drawn on: a site of the pieces names its group, the place drawing it. */
+const groupOf = (target) => (target.group ? `group ${target.group}` : pieceOfRef(target.ref))
+
+/**
+ * The outline a cell's membrane or inside is prompted with: the membrane along the cell's outline, drawn as wide
+ * as the band a drop takes, and the inside within that band. Other areas are their rects.
+ *
+ * @param {Object} target - An area drop target.
+ * @returns {string|null} An SVG path, or null for a rect.
+ */
+function areaPath({ area, rect }) {
+  if (area === 'membrane') return roundedRectPath(rect, CELL_RADIUS)
+  if (area !== 'cell') return null
+  const inset = MEMBRANE_BAND_HALF
+  const inner = { x: rect.x + inset, y: rect.y + inset, width: rect.width - 2 * inset, height: rect.height - 2 * inset }
+  return roundedRectPath(inner, CELL_RADIUS - inset)
+}
+
+/**
+ * While something is dragged: the slots and areas of the piece under the pointer, the one the drop would go to
+ * marked, and the cells' rects, which compartment outlines leave out.
+ */
+const sitePrompts = computed(() => {
+  const empty = { slots: [], areas: [], cells: [] }
+  if (!draggingId.value) return empty
+  const active = activeTarget.value
+  const symbol = { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }
+  const piece = active?.site ? groupOf(active.site) : null
+  if (!piece) return empty
+  const slots = []
+  const areas = []
+  // A process area's row is prompted by its slots alone: a drop on the row goes last, so its spare slot is marked.
+  const toRow = active.site.type === 'area' && active.site.area === 'process'
+  const isActive = ({ ref, type, order, spare }) =>
+    active.site.ref === ref &&
+    (toRow ? type === 'slot' && spare : active.site.type === type && active.site.order === order)
+  for (const target of siteTargets.value) {
+    if (groupOf(target) !== piece) continue
+    if (target.type === 'slot') {
+      const size = target.role === 'cytosolic' ? processSize(target) : symbol
+      const { ref, x, y, order, spare } = target
+      slots.push({ key: `${ref}#${order}`, ref, x, y, spare, ...size, active: isActive(target) })
+      continue
+    }
+    if (target.area === 'process') continue
+    areas.push({
+      key: target.ref,
+      ref: target.ref,
+      area: target.area,
+      rect: target.rect,
+      path: areaPath(target),
+      active: isActive(target),
+    })
+  }
+  const cells = [...layout.value.values()].filter((place) => place.kind === 'cell').map((place) => place.rect)
+  return { slots, areas: sortAreas(areas), cells }
+})
+
+/** Area prompts, the biggest underneath, so smaller areas inside them stay visible; the active one on top. */
+const sortAreas = (areas) =>
+  areas.sort((a, b) => a.active - b.active || b.rect.width * b.rect.height - a.rect.width * a.rect.height)
+
+/**
+ * The label that follows the pointer: where the drop goes and what it connects to, and what it would replace.
+ */
+const dropText = computed(() => {
+  const site = activeTarget.value?.site
+  if (!draggingId.value || !site) return null
+  const id = draggingId.value === 'library' ? null : draggingId.value
+  const labels = new Map(siteTargets.value.map((target) => [target.ref, target.label]))
+  // A library module, or the new one the Module tile adds.
+  const dragged = id ? main.findNode(id)?.data : libraryDrag.draggedType.value
+  // A library module's annotated ports are only made when it is added.
+  const isPorted = (data) => hasPorts(data) || (!id && !!libraryStore.getModuleAnnotations(data?.mathRef))
+  const text = dropLabel(
+    siteLabel(site, nameOf),
+    { name: id ? nameOf(id) : dragged?.moduleRef?.split(':')[0] ?? 'the module', hasPorts: isPorted(dragged) },
+    neighboursAt(site, id).map(({ id: other, ref }) => ({
+      label: labels.get(ref) ?? ref,
+      name: nameOf(other),
+      hasPorts: hasPorts(main.findNode(other)?.data),
+    }))
+  )
+  const replaced = replacedOccupant(site, id)
+  return { text, replace: replaced ? `Replaces ${nameOf(replaced)}` : null }
+})
+/** The label that follows the pointer, where it is: only its place changes as the pointer moves. */
+const pointerLabel = computed(() => {
+  if (!dropText.value || !pointer.value) return null
+  const { x, y, zoom } = viewport.value
+  return { left: pointer.value.x * zoom + x + 18, top: pointer.value.y * zoom + y + 18, ...dropText.value }
+})
+
+/** Where a node's parent sits, so a child's position can be made absolute and back. */
+function parentOffset(node) {
+  const parent = node?.parentNode ? findNode(node.parentNode) : null
+  return parent ? parent.computedPosition : { x: 0, y: 0 }
+}
+
+/**
+ * Snaps a dragged node's position to the nearest slot of the pieces, and remembers where it would go for the drop:
+ * a slot, or an area, which it doesn't snap to.
+ */
+function snapToSlot(change) {
+  const node = findNode(change.id)
+  if (!node?.data?.droppable) return
+  draggingId.value = change.id
+  const offset = parentOffset(node)
+  const { width, height } = node.dimensions
+  const centre = {
+    x: offset.x + change.position.x + width / 2,
+    y: offset.y + change.position.y + height / 2,
+  }
+  // A protein moved along its membrane keeps finding slots, not the membrane between them.
+  const target = targetAt(centre, { membrane: roles.value.get(change.id)?.role !== 'membraneProtein' })
+  trackDrag(centre, target)
+  const slot = target?.site?.type === 'slot' ? target.site : null
+  if (slot)
+    change.position = {
+      x: slot.x - width / 2 - offset.x,
+      y: slot.y - height / 2 - offset.y,
+    }
+}
+
+function onNodesChange(changes) {
+  // A piece being moved or resized is laid out from its draft, not where the drag or resizer would put its node.
+  changes = changes.filter((change) => !takesPieceChange(change))
+  // A membrane is drawn on its cell's outline and never dragged.
+  changes = changes.filter((change) => change.type !== 'position' || findNode(change.id)?.type !== 'bioMembrane')
+  for (const change of changes) {
+    if (change.type === 'select') {
+      const node = main.findNode(change.id)
+      if (node) node.selected = change.selected
+    } else if (change.type === 'position' && change.position && change.dragging) {
+      // Moving anything changes the layout's extent, but the view should stay where the user is working.
+      chooseView()
+      snapToSlot(change)
+    }
+  }
+  applyNodeChanges(changes)
+}
+
+const bioViews = () => new Map(main.nodes.value.map((node) => [node.id, node.data?.bioView]))
+
+/** The context every plan reads: the layout as drawn, the roles and the bioViews. */
+const planContext = () => ({ layout: layout.value, roles: roles.value, bioViews: bioViews() })
+
+/** Where each dragged node started, so a drop the user cancels puts it back. */
+const dragStarts = new Map()
+
+/** Where an event's pointer is, in flow coordinates: a touch's first, else the mouse's; null for an event with none. */
+function pointerAt(event) {
+  const point = event?.touches?.[0] ?? event?.changedTouches?.[0] ?? event
+  return Number.isFinite(point?.clientX) ? screenToFlowCoordinate({ x: point.clientX, y: point.clientY }) : null
+}
+
+/** Where the pointer was when a drag began, for which end of a tube an Alt-drag takes (see startTubeRetarget). */
+let dragStartPointer = null
+
+/**
+ * The cell a node's compartment is a part of and moves as a whole with: one a membrane encloses with no bulk, docked
+ * inside it with no drag of its own (see dragModeOf), as a rod's segments are. Null for any other node.
+ */
+function wholeCellOf(node) {
+  const place = layout.value.get(node.id)
+  if (place?.kind !== 'region' || !place.piece || place.drag) return null
+  const topology = topologyOf(piecesStore.pieces)
+  const membrane = topology.enclosureOf(place.piece)
+  if (!membrane || topology.bulkOf(membrane)) return null
+  for (const [key, each] of layout.value) {
+    if (each.kind === 'cell' && each.piece === membrane) return findNode(key) ?? null
+  }
+  return null
+}
+
+function onNodeDragStart({ event, node, nodes }) {
+  dragStartPointer = pointerAt(event)
+  dragStarts.clear()
+  for (const moved of nodes) dragStarts.set(moved.id, { ...moved.position })
+  // A cell's outline moves the cell, as its inside does.
+  // Its node in this view: a cell with no one inside has no module of its own to be found by.
+  const cell = node.type === 'bioMembrane' && findNode(layout.value.get(node.id)?.cell)
+  if (cell) {
+    startPieceMove(cell, event)
+    return
+  }
+  // So does a part of a cell with no one inside (a rod's segment), held to its sides with no way to move of its own.
+  const wholeCell = !event?.altKey && wholeCellOf(node)
+  if (wholeCell) {
+    startPieceMove(wholeCell, event)
+    return
+  }
+  // A piece, or a grip on one, moves as its own drag says; a tube or its module with Alt down moves one of its ends
+  // (see startTubeRetarget); a module moves alone.
+  if (!startPieceMove(node, event) && event?.altKey) startTubeRetarget(node)
+}
+
+/** Puts dragged nodes back where their drag started. */
+function putBack(nodes) {
+  const changes = nodes
+    .filter((node) => dragStarts.has(node.id))
+    .map((node) => ({ id: node.id, type: 'position', position: dragStarts.get(node.id), dragging: false }))
+  applyNodeChanges(changes)
+}
+
+/**
+ * Keeps dragged nodes where they were put: on a site of the pieces, out of one, or just moved. A node bound to a site is joined to the nodes on the sites next to it in that step too, once the user
+ * agrees to any replace. The pieces themselves move through their own drags (see startPieceMove).
+ */
+async function onNodeDragStop(event) {
+  if (isPieceMoving()) return endPieceMove(event)
+  try {
+    await settleNodeDrag(event)
+  } finally {
+    // The species keep where the drag left them until the layout they follow has caught up, so they never jump.
+    await nextTick()
+    speciesDrift.value = null
+  }
+}
+
+async function settleNodeDrag({ nodes }) {
+  const target = activeTarget.value
+  const dropped = draggingId.value
+  clearDrag()
+
+  const plan = new Map()
+  // The nodes that leave their place, whose placement edges to the neighbours they leave go.
+  const relocated = []
+  const add = (entries) => entries.forEach((bioView, id) => plan.set(id, bioView))
+  const positionOf = (moved) => {
+    const node = findNode(moved.id) ?? moved
+    return node.computedPosition ?? node.position
+  }
+  const binds = !!target?.site && nodes.some((moved) => moved.id === dropped)
+  if (binds && !(await confirmReplace(target.site, dropped, nameOf(dropped)))) return putBack(nodes)
+  // What is on a compartment, membrane or tube goes, for the node dropped there to take its place.
+  const replaced = binds ? replacedOccupant(target.site, dropped) : null
+  // A compartment's, membrane's or tube's module is that piece, so it is never set loose: let go off a site, it goes
+  // back.
+  const kept = []
+
+  for (const moved of nodes) {
+    const at = positionOf(moved)
+    const place = layout.value.get(moved.id)
+    const isDropped = moved.id === dropped && !!target?.site
+    if (!isDropped && place?.instance && isPieceModuleNode(moved.id)) {
+      kept.push(moved)
+      continue
+    }
+    if (isDropped || place?.instance) relocated.push(moved.id)
+    if (isDropped) {
+      add(planSiteBind({ id: moved.id, site: target.site, ...planContext() }))
+    } else if (place?.instance) {
+      // Out of its site, to where it was dropped.
+      add(planUnbind({ id: moved.id, position: { x: at.x, y: at.y }, ...planContext() }))
+    } else if (!place?.piece) {
+      // A loose module stays where it was put; a piece moves only by its own drag (see startPieceMove).
+      plan.set(moved.id, patchBioView(main.findNode(moved.id)?.data?.bioView, { position: whole(at) }))
+    }
+  }
+  if (kept.length) putBack(kept)
+  const before = neighboursOf(relocated)
+  if (!binds && !before.size) return applyPlan(plan, 'bio-layout')
+  // Out of the places they left, and onto a site of the pieces joined to the neighbours there, in the same step. A
+  // piece whose module moved to another is given a new one.
+  history.startBatch()
+  try {
+    if (replaced) main.removeNodes([replaced], true)
+    if (await applyPlan(plan, 'bio-layout')) {
+      await dropStaleLinks(before)
+      if (binds) await connectToNeighbours(dropped, target.site)
+      await fillOwedModules()
+    }
+  } finally {
+    history.endBatch(binds ? 'bio-bind' : 'bio-layout')
+  }
+}
+
+/** Whether a node is a compartment's, membrane's or tube's module: on a site that takes one module. */
+function isPieceModuleNode(id) {
+  const ref = layout.value.get(id)?.site
+  return !!ref && isPieceModule(sites.value.find((site) => site.ref === ref))
+}
+
+function onNodeDoubleClick({ node }) {
+  openEditor(node.id)
+}
+
+/**
+ * Opens an instance in the instance editor, as a double-click on it does.
+ *
+ * @param {string} id
+ */
+function openEditor(id) {
+  const instance = id && main.findNode(id)
+  if (!instance) return
+  const { name, mathRef, variables, ports, handles } = instance.data
+  emit('open-instance-editor', {
+    id: instance.id,
+    name,
+    mathRef,
+    variables,
+    ports,
+    handles,
+    defaultTab: 'parameters',
+  })
+}
+
+// ── Species mode ───────────────────────────────────────────────────────
+/**
+ * How the species drawn are moved while something is dragged (see driftSpecies): the cells and regions moved, and
+ * the tokens put somewhere of their own.
+ */
+const speciesDrift = shallowRef(null)
+/** The species as drawn: as laid out, moved with a drag under way. */
+const drawnSpecies = computed(() => driftSpecies(species.value, layout.value, speciesDrift.value ?? undefined))
+
+const SPECIES_TOGGLE_TITLE = 'Show species: each compartment’s, and the paths through its proteins'
+/** One colour per species, the same in every compartment; paths take their species' colour. */
+const SPECIES_COLOURS = [
+  'var(--p-sky-600)',
+  'var(--p-amber-600)',
+  'var(--p-violet-600)',
+  'var(--p-emerald-600)',
+  'var(--p-rose-600)',
+  'var(--p-orange-600)',
+  'var(--p-lime-700)',
+  'var(--p-indigo-600)',
+]
+/** Every species in scope, hidden ones too, so hiding one leaves the others their colours. */
+const scopedSpecies = computed(() => species.value?.network.species ?? [])
+const colourIndex = (curie) =>
+  Math.max(
+    0,
+    scopedSpecies.value.findIndex((entry) => entry.species === curie)
+  ) % SPECIES_COLOURS.length
+const colourOf = (curie) => SPECIES_COLOURS[colourIndex(curie)]
+/** What colour the focused species' concentration tints its compartments (see BioCell and BioRegion). */
+provide(
+  'bioTintColour',
+  computed(() => (concentrationTint.value ? colourOf(concentrationTint.value.species) : null))
+)
+/** How strongly a chip is tinted by what its compartment holds, with no species focused; undefined when it isn't. */
+const chipTintOf = (token) => chipTints.value.get(token.nodeId)?.get(token.species)
+/** What a token's compartment holds of its species at the cursor, where that tints it or its chip, for its tooltip. */
+function concentrationText(token) {
+  const tinted = concentrationTint.value
+  const held =
+    tinted?.species === token.species ? tinted.tints.find((tint) => tint.nodeId === token.nodeId) : chipTintOf(token)
+  if (!Number.isFinite(held?.value)) return ''
+  return ` (${Number(held.value.toPrecision(4))}${held.unit ? ` ${held.unit}` : ''})`
+}
+/** The species menu's rows. */
+const menuSpecies = computed(() => scopedSpecies.value.map((entry) => ({ ...entry, colour: colourOf(entry.species) })))
+const speciesMenuRef = ref(null)
+/** Whether the species menu is open, which turns its button's hamburger into a tornado. */
+const isSpeciesMenuOpen = ref(false)
+
+/** Forgets the species token clicked, so the selection plot follows the selection again. */
+function clearSpeciesFocus() {
+  viewMode.focusedSpecies = null
+}
+
+/** Turns species mode on or off, remembered with the app's settings. */
+function toggleSpecies() {
+  saveAppSettings({ speciesOverlay: !isSpeciesOn.value })
+  if (!isSpeciesOn.value) clearSpeciesFocus()
+}
+
+/**
+ * Shows only the species coupled to their compartments, only those with a path through a protein, or every one
+ * annotated, turning species mode on. A focused token stays focused into Species with Fluxes, which keeps it.
+ */
+function setSpeciesScope(scope) {
+  viewMode.speciesScope = scope
+  saveAppSettings({ speciesOverlay: true })
+  if (scope !== 'fluxes') clearSpeciesFocus()
+}
+
+/** Hides these species in every compartment, with their paths; a focused one hidden is no longer focused. */
+function setHiddenSpecies(hidden) {
+  viewMode.hiddenSpecies = hidden
+  if (hidden.includes(viewMode.focusedSpecies?.species)) clearSpeciesFocus()
+}
+
+const { draggingChip, onChipPointerDown, isDroppedClick } = useSpeciesChips({
+  species,
+  speciesDrift,
+  pointerAt,
+  speciesOrderPreview,
+  findNode: main.findNode,
+  setChoice,
+})
+/** The species tokens, a dragged one last so it is drawn over the rest of its row. */
+const shownTokens = computed(() => {
+  const tokens = drawnSpecies.value?.tokens ?? []
+  const dragged = tokens.find((token) => token.key === draggingChip.value)
+  return dragged ? [...tokens.filter((token) => token !== dragged), dragged] : tokens
+})
+
+/**
+ * Plots a species token in place of the selection, which it clears: its compartment's amount of the species and
+ * the flows into it (see useSelectionPlot). A Selection run covers the compartment and the proteins coupled to it.
+ */
+function onTokenClick({ nodeId, species: curie, label }) {
+  if (isDroppedClick()) return
+  for (const node of main.nodes.value) if (node.selected) node.selected = false
+  const { scope } = speciesFocus(
+    species.value.network,
+    { nodeId, species: curie },
+    {
+      nameOf,
+      sidecarOf: (id) => sidecarOf(main.findNode(id)),
+    }
+  )
+  viewMode.focusedSpecies = { nodeId, species: curie, label: `${label} in ${nameOf(nodeId)}`, scope }
+}
+
+// Selecting an instance plots it instead; so does leaving the view.
+watch(
+  () => main.nodes.value.some((node) => node.selected),
+  (isSelected) => isSelected && clearSpeciesFocus()
+)
+onBeforeUnmount(clearSpeciesFocus)
+
+/** The pane menu's species mode items. */
+function speciesMenu() {
+  const scopeItem = (label, scope) => ({
+    label,
+    icon: checkIcon(viewMode.speciesScope === scope),
+    command: () => setSpeciesScope(scope),
+  })
+  return [
+    { label: isSpeciesOn.value ? 'Hide Species' : 'Show Species', command: toggleSpecies },
+    { separator: true },
+    ...SPECIES_SCOPES.map(({ label, scope }) => scopeItem(label, scope)),
+  ]
+}
+
+// ── Menus ──────────────────────────────────────────────────────────────
+const contextMenu = ref(null)
+const menuItems = ref([])
+/** Whether the view's menu is open, so Delete and Backspace leave the selection alone. */
+const isMenuOpen = ref(false)
+
+/** Sets some of a node's bioView fields, as one undo step. */
+function setChoice(id, patch, type) {
+  return setChoices([id], patch, type)
+}
+
+/** Makes the same choice for several nodes, as one step. */
+function setChoices(ids, patch, type) {
+  return applyPlan(new Map(ids.map((id) => [id, patchBioView(main.findNode(id)?.data?.bioView, patch)])), type)
+}
+
+/** Somewhere left of the cells, below any proteins already there, for a module taken off its site. */
+function trayPosition() {
+  const cells = [...layout.value.values()].filter((place) => place.kind === 'cell').map((place) => place.rect)
+  const left = cells.length ? Math.min(...cells.map((rect) => rect.x)) : 0
+  const top = cells.length ? Math.min(...cells.map((rect) => rect.y)) : 0
+  const loose = [...layout.value.values()].filter((place) => place.kind === 'tray').length
+  return trayPositionAt({ left, top }, loose)
+}
+
+/**
+ * Takes a node out of its place by a plan, without the placement edges to the neighbours it leaves, as one step.
+ *
+ * @param {string} id
+ * @param {Map<string, Object>} plan - From planUnbind.
+ * @param {string} type - The command type.
+ * @returns {Promise<void>}
+ */
+async function takeOut(id, plan, type) {
+  const before = neighboursOf([id])
+  history.startBatch()
+  try {
+    if (await applyPlan(plan, type)) await dropStaleLinks(before)
+  } finally {
+    history.endBatch(type)
+  }
+}
+
+// ── Editing the pieces ─────────────────────────────────────────────────
+/** The piece with an id, as the pieces are now; undefined for none. */
+const pieceById = (id) => piecesStore.pieces.find((each) => each.id === id)
+
+/**
+ * Keeps an edit to the pieces as one step, or says why it can't be made.
+ *
+ * @param {Array<Object>|null} raw - What an edit gives (see pieces/edits.js), or null when it can't be made.
+ * @param {string} type - The step's type.
+ * @param {string} [failed] - The title of what went wrong.
+ * @returns {Promise<boolean>}
+ */
+async function keepEdit(raw, type, failed = 'Could not change it') {
+  if (!raw) return false
+  const { pieces, errors } = validatePieces(raw)
+  if (!pieces) {
+    notify.error({ title: failed, message: summariseProblems(errors), html: true })
+    return false
+  }
+  return editPieces(pieces, type)
+}
+
+/** The piece a cell's or region's name is: a cell's inside, else its membrane; a region's compartment. */
+const namedPieceOf = (place) => (place.kind === 'cell' ? place.bulk ?? place.piece : place.piece)
+
+/**
+ * Names a cell or compartment from the field its name becomes on a click: its module, as the diagram renames an
+ * instance, since the two have one name; else (a zone, or a piece for the moment it is made before its module) the
+ * piece itself.
+ *
+ * @param {string} id - The piece's node id.
+ * @param {string} name
+ */
+async function renamePiece(id, name) {
+  const place = layout.value.get(id)
+  const module = main.findNode(id) ? id : place?.piece && moduleOfPiece(namedPieceOf(place))
+  if (module) {
+    const error = await renameInstance(module, name)
+    if (error) notify.error({ title: 'Could not rename it', message: error })
+    return
+  }
+  if (!place?.piece) return
+  keepEdit(relabelPiece(piecesStore.pieces, namedPieceOf(place), name), 'bio-pieces-rename', 'Could not rename it')
+}
+provide('bioRenamePiece', renamePiece)
+
+/** Renaming a diagram instance: { id, name }. */
+const renamingNode = ref(null)
+const renameNodeError = computed(() => renamingNode.value && nameError(renamingNode.value.id, renamingNode.value.name))
+
+async function onRenameNodeConfirm() {
+  const { id, name } = renamingNode.value
+  // A clash keeps the dialog open, as the diagram keeps its name field.
+  if (await renameInstance(id, name)) return
+  renamingNode.value = null
+}
+
+// ── Removing pieces ────────────────────────────────────────────────────
+/** How a piece is named in a menu or question: a compartment, membrane or tube by its module's name. */
+const pieceName = (id) => {
+  const [pieceId, spanId] = id.split('.')
+  if (!spanId) return pieceNameOf(piecesStore.pieces, main.nodes.value, pieceId)
+  return (
+    topologyOf(piecesStore.pieces)
+      .spansOf(pieceId)
+      .find((span) => span.id === spanId)?.label ?? id
+  )
+}
+
+/**
+ * Removes pieces from a piece's menu, with everything on them and the modules there, as Delete does (see
+ * deleteWithPieces).
+ *
+ * @param {string[]} ids
+ * @returns {Promise<boolean>}
+ */
+function removeThesePieces(ids) {
+  return deleteWithPieces([], ids, { header: 'Remove piece?', acceptLabel: 'Remove' })
+}
+
+// ── The build palette ──────────────────────────────────────────────────
+// The tiles are in the library's Build tab (see BioBuildPalette): what is clicked or dragged there is kept in the
+// view-mode store, and placed here.
+const { armedTile, draggedTile } = storeToRefs(viewMode)
+// A template file asked for there is loaded here, into the middle of the view.
+watch(
+  () => viewMode.templateFileRequests,
+  () => loadTemplateFile(viewCentre())
+)
+
+/**
+ * Adds copies of a template's pieces where it is dropped, saying why where it can't.
+ *
+ * @param {string} templateId - One of the template library's.
+ * @param {{x: number, y: number}} point - Its corner, in flow coordinates.
+ * @param {{ inCompartment?: boolean }} [options] - Whether it goes in the compartment the point is in, if any, as a
+ *   template dropped from the palette does; else on the canvas.
+ */
+async function placePiecesAt(templateId, point, { inCompartment = false } = {}) {
+  const template = templateLibrary.getTemplate(templateId)
+  if (!template) return
+  const into = inCompartment ? templateHost(dropScene(piecesStore.pieces, sceneOptions()), point) : null
+  if (into?.invalid) return notify.info({ title: 'It can’t go there', message: into.invalid })
+  let errors = []
+  await withOwedModules('bio-pieces-add', async () => {
+    errors = await placePiecesTemplate(template, point, { into })
+    return !errors.length
+  })
+  if (errors.length) notify.error({ title: 'Could not add the template', message: summariseProblems(errors), html: true })
+}
+
+// ── Moving and resizing the pieces ─────────────────────────────────────
+// A piece dragged, or resized, is laid out as the drag would leave it (the store's draft), worked out once a frame,
+// so everything in, against or joined to it follows; the drop keeps the draft as one step. See pieces/moves.js.
+/** The pieces are found and previewed laid out as the view draws them, with the modules on them. */
+const sceneOptions = () => {
+  const { nodes, widthOf } = pieceLayoutOptions.value
+  return { nodes, widthOf }
+}
+
+/**
+ * Where each piece is drawn, from the pieces as they are (not as a draft has them), with the modules on them: a cell
+ * the proteins on it widen is measured as wide as it is drawn, so a grip dragged on it goes as far as the pointer.
+ */
+const pieceRects = () => layoutPieces(piecesStore.pieces, sceneOptions()).rects
+
+/** How big a piece is drawn with some pieces, laid out as the view lays them out: for keeping it that size. */
+const drawnSizeOf = (id) => (raw) => {
+  const valid = validatePieces(raw).pieces
+  return (valid && layoutPieces(valid, sceneOptions()).rects.get(id)) || null
+}
+
+const { piecePreview, piecePointer, pieceLabel, showPieceDrop, clearPiecePreview } = usePiecePreview(viewport)
+const { onPieceResize, resizingNodeId } = usePieceResize({
+  layout,
+  piecesStore,
+  sceneOptions,
+  pieceRects,
+  editPieces,
+  onStart: chooseView,
+})
+provide('bioPieceResize', onPieceResize)
+const { startPieceMove, startTubeRetarget, onNodeDrag, endPieceMove, isPieceMoving, takesPieceChange } = usePieceMove({
+  layout,
+  piecesStore,
+  pieceById,
+  scene: { sceneOptions, pieceRects, drawnSizeOf },
+  preview: { piecePreview, piecePointer, clearPiecePreview },
+  drag: { pointerAt, startPointer: () => dragStartPointer, clearDrag, putBack, resizingNodeId },
+  editPieces,
+  cellTubeFlux,
+  onStart: chooseView,
+})
+
+/** Renaming a piece from its menu: { id, label, placeholder }. */
+const renaming = ref(null)
+
+function onRenameConfirm() {
+  const { id, label } = renaming.value
+  renaming.value = null
+  if (label.trim()) keepEdit(relabelPiece(piecesStore.pieces, id, label), 'bio-pieces-rename', 'Could not rename it')
+}
+
+// ── The five pieces ────────────────────────────────────────────────────
+// A piece carried from the palette, dragged or armed, shows what it would go on and where it would be drawn, worked
+// out again only when its target changes (see pieces/drop.js).
+const isPieceTile = (tile) => tile?.kind === 'piece'
+const isTemplateTile = (tile) => tile?.kind === 'template'
+/** A tile that previews where it would go: one of the five pieces, or a template's pieces. */
+const isPreviewedTile = (tile) => isPieceTile(tile) || isTemplateTile(tile)
+const carriedTile = computed(() => [draggedTile.value, armedTile.value].find(isPreviewedTile) ?? null)
+
+/** The pieces and where each is drawn, read once while a piece is carried. */
+const pieceScene = computed(() => (carriedTile.value ? dropScene(piecesStore.pieces, sceneOptions()) : null))
+watch(carriedTile, (tile) => {
+  if (!tile) clearPiecePreview()
+})
+
+/** Follows a carried piece: works out its drop where the target is a new one, and moves its label. */
+function trackPiece(point) {
+  const tile = carriedTile.value
+  const scene = pieceScene.value
+  if (!tile || !scene) return
+  const drop = isTemplateTile(tile)
+    ? templateDrop(tile.template, point, scene)
+    : resolveDrop(tile.piece, point, scene, { picture: tile.picture })
+  if (drop) showPieceDrop({ scene, drop }, point)
+}
+
+/**
+ * The compartment a template dropped at a point goes in: the innermost drawn round it, with where it is drawn; null on
+ * the canvas.
+ *
+ * @param {Object} scene - From dropScene.
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ * @returns {{id: string, label: string, rect: Object, corner: {x: number, y: number}, invalid?: string}|null}
+ *   invalid: why it can hold no pieces (see whyHoldsNothing).
+ */
+function templateHost(scene, point) {
+  const host = compartmentAt(scene, point)
+  const rect = host && scene.rects.get(host.id)
+  if (!rect) return null
+  // One docked where it can't grow for what stands in it holds no pieces.
+  const invalid = whyHoldsNothing(scene.pieces, host.id, scene.names, 'template')
+  return {
+    id: host.id,
+    label: scene.names?.(host.id) ?? host.label,
+    rect,
+    corner: { x: rect.x, y: rect.y },
+    ...(invalid && { invalid }),
+  }
+}
+
+/**
+ * A template carried to a point, as a drop previewDrop can show: its pieces stamped there, as placePiecesTemplate
+ * would add them: in the compartment the point is in, highlighted, else on the canvas.
+ *
+ * @param {string} templateId
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ * @param {Object} scene - From dropScene.
+ * @returns {Object|null}
+ */
+function templateDrop(templateId, point, scene) {
+  const template = templateLibrary.getTemplate(templateId)
+  if (!template) return null
+  const at = whole(point)
+  const into = templateHost(scene, point)
+  if (into?.invalid) return { key: `template ${templateId} ${into.id} full`, invalid: into.invalid }
+  return {
+    key: `template ${templateId} ${into?.id ?? ''} ${at.x} ${at.y}`,
+    label: into ? `Add ${template.name} in ${into.label}` : `Add ${template.name}`,
+    highlights: into ? [{ type: 'rect', rect: into.rect }] : [],
+    apply: (pieces) => {
+      const { pieces: next, errors } = stampTemplate(pieces, template, at, { into })
+      return errors.length ? { pieces: null, error: errors[0] } : { pieces: next, id: null }
+    },
+  }
+}
+
+/** Whether an event is on the view's own controls, minimap or panels, which an armed tile leaves to them. */
+const isOverViewChrome = (event) => event.target.closest('.vue-flow__controls, .vue-flow__minimap, .vue-flow__panel')
+
+/** An armed piece previews where the pointer is over the view, as a dragged one does. */
+function onArmedMove(event) {
+  if (!isPreviewedTile(armedTile.value)) return
+  if (!event.target.closest('.vue-flow') || isOverViewChrome(event)) {
+    clearPiecePreview()
+    return
+  }
+  trackPiece(pointerAt(event))
+}
+
+/**
+ * Adds one of the five pieces where it is dropped, as one step, saying why where it can't go there.
+ *
+ * @param {'compartment'|'membrane'|'tube'|'fold'|'zone'|'image'} kind
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ * @param {{picture?: Object}} [options] - For an image, its picture, where it has one already (a file dropped from
+ *   the desktop); else it is placed empty, to choose one.
+ */
+async function placePieceAt(kind, point, { picture } = {}) {
+  const scene = dropScene(piecesStore.pieces, sceneOptions())
+  const drop = resolveDrop(kind, point, scene, { picture })
+  if (drop.invalid) return notify.info({ title: 'It can’t go there', message: drop.invalid })
+  let choice
+  if (drop.cells) {
+    const flux = await cellTubeFlux(drop.cells)
+    if (!flux) return
+    choice = { flux }
+  }
+  const { pieces, errors } = previewDrop(scene, drop, choice)
+  if (!pieces) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
+  await editPieces(pieces, `bio-pieces-${kind}`)
+}
+
+/** The flux each answer to "A tube between two cells" gives. */
+const CELL_TUBE_FLUX = Object.freeze({ gap: 'junction', bridge: 'bridge' })
+
+/**
+ * What a tube between two touching cells joins them by: the setting's choice, else the user's, asked with a box to
+ * remember it as the setting. Between two apart, the drop makes it a bridge, asking nothing (see resolveDrop).
+ *
+ * @param {[string, string]} cells - Their names.
+ * @returns {Promise<'junction'|'bridge'|null>} null when cancelled.
+ */
+async function cellTubeFlux([first, second]) {
+  const set = CELL_TUBE_FLUX[settings.bioCellTube]
+  if (set) return set
+  isConfirming.value = true
+  try {
+    const { action, remember } = await choose({
+      header: 'Join two cells',
+      message:
+        `${first} and ${second} touch. How does the tube join them? A gap junction is where their two membranes ` +
+        'meet, with a connexon in each; a bridge is an open channel of cytoplasm between them, walled by membrane. ' +
+        'Between cells apart, a tube is always a bridge.',
+      extraLabel: 'Gap junction',
+      acceptLabel: 'Bridge',
+      rejectLabel: 'Cancel',
+      remember: 'Remember this choice',
+    })
+    const answer = { extra: 'gap', accept: 'bridge' }[action]
+    if (!answer) return null
+    if (remember) saveAppSettings({ bioCellTube: answer })
+    return CELL_TUBE_FLUX[answer]
+  } finally {
+    isConfirming.value = false
+  }
+}
+
+const isTileDrag = (event) => [...(event.dataTransfer?.types ?? [])].includes(TILE_DRAG_TYPE)
+
+/** The middle of the view as shown, in flow coordinates. */
+function viewCentre() {
+  const { left, top, width, height } = vueFlowRef.value.getBoundingClientRect()
+  return screenToFlowCoordinate({ x: left + width / 2, y: top + height / 2 })
+}
+
+/**
+ * Places what a palette tile stands for at a point of the view: a template's pieces, one of the five pieces, or a new
+ * module, as a drop of one from the library would be.
+ *
+ * @param {{kind: string, template?: string, piece?: string}} tile
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ */
+function applyTile(tile, point) {
+  if (tile.kind === 'template') return placePiecesAt(tile.template, point, { inCompartment: true })
+  if (isPieceTile(tile)) return placePieceAt(tile.piece, point, { picture: tile.picture })
+  if (tile.kind === 'module') {
+    const module = newModule()
+    return module && props.createInstance ? placeModuleAt(module, point) : null
+  }
+}
+
+/**
+ * Places what a palette tile stands for, as applyTile does, where the user chose: each compartment, membrane and tube
+ * it adds comes with a new, empty module (see withOwedModules), there to be replaced later.
+ *
+ * @param {{kind: string, template?: string}} tile
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ */
+function placeTile(tile, point) {
+  // As its preview showed: the view stays where it is, not fitted to what is added.
+  keepView()
+  return applyTile(tile, point)
+}
+
+/** Places the armed tile where the view is clicked; a click on the view's own controls is theirs. */
+function onArmedClick(event) {
+  if (!armedTile.value || !event.target.closest('.vue-flow')) return
+  if (isOverViewChrome(event)) return
+  event.stopPropagation()
+  event.preventDefault()
+  const tile = armedTile.value
+  armedTile.value = null
+  placeTile(tile, pointerAt(event))
+}
+
+/** Escape lets go of the armed tile. */
+function onArmedKey(event) {
+  if (event.key === 'Escape') armedTile.value = null
+}
+watch(armedTile, (tile) => {
+  if (tile) window.addEventListener('keydown', onArmedKey)
+  else window.removeEventListener('keydown', onArmedKey)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onArmedKey))
+
+// ── Template files ─────────────────────────────────────────────────────
+const { templateFileInput, loadTemplateFile, onTemplateFile, addFromFile, savePiecesAsTemplate, addTemplateMenu } =
+  useTemplateFiles({ templateLibrary, piecesStore, nodes: main.nodes, placeTile })
+
+// ── Skins ──────────────────────────────────────────────────────────────
+const {
+  skinFileInput,
+  skinLibraryInput,
+  onSkinFile,
+  onSkinLibraryFile,
+  areaSkinOf,
+  chooseSkin,
+  skinOf,
+  skinMenu,
+  moduleSkinMenu,
+  skinLibraryMenu,
+  skinnedPieceOf,
+  skinnedPieceOfNode,
+  isJointNode,
+  chooseTone,
+  toneOf,
+  tonedPieceOf,
+  toneMenu,
+} = useBioSkins({
+  skinStore,
+  piecesStore,
+  layout,
+  roles,
+  findNode: main.findNode,
+  pieceById,
+  keepEdit,
+  setChoices,
+  addFromFile,
+})
+provide('bioSkinOf', areaSkinOf)
+
+// ── The view's menus ───────────────────────────────────────────────────
+const { pieceMenu, membraneMenu, choosePictureFor } = usePieceMenus({
+  piecesStore,
+  layout,
+  diagram: { nodes: main.nodes, edges: main.edges, disconnectInstances: () => props.disconnectInstances },
+  pieces: { pieceById, pieceName, namedPieceOf, sceneOptions, drawnSizeOf, keepEdit, removeThesePieces },
+  links: { moduleOfPiece, nameOf, withOwedModules, editPiecesOnly, siteTargets, neighbourSites, connectToNeighbours },
+  skins: { skinMenu, skinnedPieceOf, isJointNode, tonedPieceOf, toneMenu },
+  rename: { renaming, renamingNode },
+  chooseImage,
+})
+provide('bioImagePick', choosePictureFor)
+
+const { onNodeContextMenu, onEdgeContextMenu, onPaneContextMenu } = useViewMenus({
+  menu: { contextMenu, menuItems },
+  view: { layout, roles, sites, pointerAt },
+  diagram: {
+    findNode: main.findNode,
+    findEdge: main.findEdge,
+    nodes: main.nodes,
+    edges: main.edges,
+    history,
+    openEdgeDialog: (edgeId) => emit('open-edge-dialog', edgeId),
+    parameterSetMenu: () => props.parameterSetMenu,
+    disconnectInstances: () => props.disconnectInstances,
+  },
+  skins: { isJointNode, moduleSkinMenu, skinnedPieceOfNode, skinMenu, skinLibraryMenu },
+  pieceMenus: { pieceMenu, membraneMenu },
+  actions: {
+    nameOf,
+    renamingNode,
+    newModuleItem,
+    takeOut,
+    trayPosition,
+    planContext,
+    setChoice,
+    deleteWithPieces,
+    applyPlan,
+    bioViews,
+  },
+  pane: { piecesStore, addTemplateMenu, savePiecesAsTemplate, hasSpecies, speciesMenu },
+})
+
+/**
+ * Deletes instances from the workspace, with their edges, as the diagram's Delete does: one undo step.
+ *
+ * @param {Array<string>} ids - Diagram node ids.
+ * @returns {Promise<boolean>} Whether anything was asked to go.
+ */
+async function deleteNodes(ids) {
+  const going = ids.filter((id) => main.findNode(id))
+  return deleteInstances(going, { removeNodes: main.removeNodes, history })
+}
+
+/**
+ * The pieces a node of the view draws, with or without a module on it: a cell's inside (its compartment, or all its
+ * membrane encloses where no one of them is its inside), a region's compartment, a membrane's band's membrane, a
+ * process zone, a tube (by its room, or the module on it). None for a grip, or a module that is on a piece but does
+ * not draw it: a protein, or a process in a zone.
+ *
+ * @param {string} nodeId
+ * @returns {string[]}
+ */
+function piecesDrawnBy(nodeId) {
+  const place = layout.value.get(nodeId)
+  switch (place?.kind) {
+    case 'cell': {
+      if (place.bulk) return [place.bulk]
+      const membrane = pieceById(place.piece)
+      return membrane ? [membrane.id, ...(membrane.encloses ?? [])] : []
+    }
+    case 'region':
+    case 'zone':
+    case 'image':
+    case 'link':
+      return place.piece ? [place.piece] : []
+    case 'membrane': {
+      const id = place.piece ?? layout.value.get(place.cell)?.piece
+      return id ? [id] : []
+    }
+    case 'card': {
+      const id = place.link && layout.value.get(place.link)?.piece
+      return id ? [id] : []
+    }
+    default:
+      return []
+  }
+}
+
+/** The selected nodes Delete acts on: grips are handles on a piece, not the piece, so they are left out. */
+const selectedForDeletion = () =>
+  getSelectedNodes.value.filter((node) => layout.value.get(node.id)?.kind !== 'grip')
+
+/**
+ * Deletes nodes of the view, the pieces they draw, everything that goes with those pieces (see removedWith) and the
+ * modules on all of it, in one undo step. A compartment, membrane or tube is its module, so deleting either takes
+ * both. It asks first only when that takes what was not chosen: a piece that goes with one chosen, or a module on a
+ * span, fold or zone of what goes.
+ *
+ * @param {string[]} ids - Nodes of the view: modules, and the nodes of pieces such as zones.
+ * @param {string[]} [pieceIds=[]] - Pieces chosen too, as a piece's Remove chooses them.
+ * @param {{header?: string, acceptLabel?: string}} [question] - How the question is put.
+ * @returns {Promise<boolean>} Whether anything was asked to go.
+ */
+async function deleteWithPieces(ids, pieceIds = [], { header = 'Delete selection?', acceptLabel = 'Delete' } = {}) {
+  const plan = planDeletion(piecesStore.pieces, main.nodes.value, {
+    instances: ids.filter((id) => main.findNode(id)),
+    pieces: [...ids.flatMap(piecesDrawnBy), ...pieceIds],
+  })
+  if (plan.errors.length) {
+    notify.error({ title: `Could not delete ${plan.pieces.map(pieceName).join(', ')}`, message: summariseProblems(plan.errors), html: true })
+    return false
+  }
+  if (!plan.next) return deleteNodes(plan.going)
+  const message = deletionMessage(plan, { pieceName, nodeName: nameOf })
+  if (message) {
+    isConfirming.value = true
+    let answer
+    try {
+      answer = await choose({ header, message, severity: 'warning', acceptLabel, rejectLabel: 'Cancel' })
+    } finally {
+      isConfirming.value = false
+    }
+    if (answer !== 'accept') return false
+  }
+  const going = plan.going.filter((id) => main.findNode(id))
+  const takePieces = () => editPieces(plan.next, 'bio-pieces-remove')
+  if (going.length) return deleteInstances(going, { removeNodes: main.removeNodes, history, after: takePieces })
+  return takePieces()
+}
+
+/**
+ * Deletes the selection, for the workspace's Delete and Backspace keys, in one press: each selected module, each
+ * piece a selected node draws, each fold whose grip is selected, and everything on those pieces (see
+ * deleteWithPieces).
+ *
+ * @returns {Promise<boolean>}
+ */
+function deleteSelection() {
+  const chosen = new Set(selectedForDeletion().map((node) => node.id))
+  for (const node of main.nodes.value) if (node.selected) chosen.add(node.id)
+  // A fold is selected by its grip, being no node of its own.
+  const folds = getSelectedNodes.value
+    .map((node) => layout.value.get(node.id))
+    .filter((place) => place?.kind === 'grip' && place.grip === 'fold')
+    .map((place) => place.piece)
+  return deleteWithPieces([...chosen], folds)
+}
+// ── Adding instances ───────────────────────────────────────────────────
+
+/**
+ * Whether a drag is a module from the library: its data says so and it carries no files. The library's
+ * drag state alone can be left over from a drag that was cancelled.
+ */
+function isLibraryDrag(event) {
+  const types = [...(event.dataTransfer?.types ?? [])]
+  return !!libraryDrag.draggedType.value && types.includes('application/vueflow') && !types.includes('Files')
+}
+
+function onModuleDragOver(event) {
+  if (isImageFileDrag(event)) {
+    // A picture from the desktop goes on the bare canvas, as the Image tile's does: the label says why it can't go
+    // on a piece.
+    const point = pointerAt(event)
+    const scene = (libraryScene ??= dropScene(piecesStore.pieces, sceneOptions()))
+    const drop = resolveDrop('image', point, scene)
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'copy'
+    showPieceDrop({ scene, drop }, point)
+    return
+  }
+  if (isTileDrag(event)) {
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+    if (isPreviewedTile(draggedTile.value)) trackPiece(pointerAt(event))
+    return
+  }
+  if (!isLibraryDrag(event)) return
+  event.preventDefault()
+  const point = pointerAt(event)
+  draggingId.value = 'library'
+  const module = libraryDrag.draggedType.value
+  // One that makes a piece shows the piece, as its tile does; a membrane's off a compartment shows why it can't go.
+  const made = libraryPieceDrop(module, point, () => (libraryScene ??= dropScene(piecesStore.pieces, sceneOptions())))
+  trackDrag(point, made ? null : libraryTargetAt(module, point))
+  if (made) showPieceDrop(made, point)
+  else clearPiecePreview()
+}
+
+/** The pieces as drawn, read once while a library module is dragged over them. */
+let libraryScene = null
+
+function onModuleDragLeave(event) {
+  if (event.currentTarget.contains(event.relatedTarget)) return
+  libraryScene = null
+  clearPiecePreview()
+  if (draggingId.value === 'library') clearDrag()
+}
+
+/**
+ * Takes a drop on the view: pictures from the desktop become images, a palette tile its piece, and a library module
+ * goes where placeModuleAt puts it. Other files dropped here go on to the workspace.
+ */
+async function onModuleDrop(event) {
+  if (isImageFileDrag(event) || hasDroppedPictures(event)) {
+    const point = pointerAt(event)
+    libraryScene = null
+    clearPiecePreview()
+    event.preventDefault()
+    event.stopPropagation()
+    const drop = resolveDrop('image', point, dropScene(piecesStore.pieces, sceneOptions()))
+    if (drop.invalid) return notify.info({ title: 'It can’t go there', message: drop.invalid })
+    return placePictureFiles([...event.dataTransfer.files], point)
+  }
+  if (isTileDrag(event)) {
+    event.preventDefault()
+    event.stopPropagation()
+    const tile = draggedTile.value ?? JSON.parse(event.dataTransfer.getData(TILE_DRAG_TYPE) || 'null')
+    draggedTile.value = null
+    clearDrag()
+    if (tile) placeTile(tile, pointerAt(event))
+    return
+  }
+  const module = libraryDrag.draggedType.value
+  if (!isLibraryDrag(event) || !props.createInstance) return
+  event.preventDefault()
+  event.stopPropagation()
+  // The library's own end-of-drag listener is on the document, which this drop doesn't reach.
+  libraryDrag.endDrag()
+  clearDrag()
+  libraryScene = null
+  clearPiecePreview()
+  return placeModuleAt(module, pointerAt(event))
+}
+
+/** Whether a drop carries files, every one a picture. */
+const hasDroppedPictures = (event) => {
+  const files = [...(event.dataTransfer?.files ?? [])]
+  return files.length > 0 && files.every((file) => file.type.startsWith('image/'))
+}
+
+/**
+ * Adds pictures dropped from the desktop as images on the canvas there, each a little below and right of the one
+ * before, as one step.
+ *
+ * @param {File[]} files
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ */
+async function placePictureFiles(files, point) {
+  keepView()
+  // One drop, one step, however many pictures it brings.
+  history.startBatch()
+  try {
+    for (const [index, file] of files.entries()) {
+      const picture = await keepImageFile(file)
+      if (picture) await placePieceAt('image', { x: point.x + 24 * index, y: point.y + 24 * index }, { picture })
+    }
+  } finally {
+    history.endBatch('bio-pieces-image')
+  }
+}
+
+/** The library's new, empty module, which the Module tile and "New Module Here" add. */
+const newModule = () => libraryStore.newInstanceModule
+
+/**
+ * What a library module's annotations say its component is, which decides whether a drop of it makes a piece: a
+ * compartment's or a membrane's, else null.
+ *
+ * @param {Object|null} module - A library module.
+ * @returns {'compartment'|'membrane'|null}
+ */
+function pieceKindOf(module) {
+  const kind = module?.mathRef ? libraryStore.getParsedModuleAnnotations(module.mathRef)?.component?.kind : null
+  return kind === 'compartment' || kind === 'membrane' ? kind : null
+}
+
+/**
+ * Where a library module dropped at a point goes on the pieces: the site there, except that a membrane's module on a
+ * cell's inside goes to the cell's membrane.
+ *
+ * @param {Object|null} module
+ * @param {{x: number, y: number}} point
+ * @returns {{site: Object}|null}
+ */
+function libraryTargetAt(module, point) {
+  const target = targetAt(point)
+  if (pieceKindOf(module) !== 'membrane' || target?.site.role !== 'cytosol') return target
+  const path = parseSiteRef(target.site.ref)?.path
+  const membrane = path && topologyOf(piecesStore.pieces).enclosureOf(path)
+  const ring = membrane && siteTargets.value.find((each) => each.ref === pieceSiteRef(membrane) && each.type === 'area')
+  return ring ? { site: ring } : target
+}
+
+/**
+ * The piece a library module dropped at a point makes, as the Compartment or Membrane tile would: a compartment's
+ * module on the bare canvas makes a compartment; a membrane's module on a compartment with no membrane goes round it
+ * as its membrane, and anywhere else off the pieces can't go (`invalid` says why). Null where it goes on a site
+ * there, or loose.
+ *
+ * @param {Object|null} module
+ * @param {{x: number, y: number}} point
+ * @param {() => Object} [sceneOf] - Gives the pieces as drawn (see dropScene), which a drag reads once.
+ * @returns {{kind: string, scene: Object, drop: Object}|null} drop: from resolveDrop.
+ */
+function libraryPieceDrop(module, point, sceneOf = () => dropScene(piecesStore.pieces, sceneOptions())) {
+  const kind = pieceKindOf(module)
+  if (!kind) return null
+  const target = libraryTargetAt(module, point)
+  if (kind === 'compartment' && target) return null
+  if (kind === 'membrane' && target && !['region', 'cytosol'].includes(target.site.role)) return null
+  const scene = sceneOf()
+  const drop = resolveDrop(kind, point, scene)
+  // On a compartment that has a membrane, or is against one, it takes the place of what is there.
+  if (kind === 'membrane' && target && drop.invalid) return null
+  return { kind, scene, drop }
+}
+
+/**
+ * Adds a library module where it was dropped or the armed New Module tile put: as a new compartment or membrane (see
+ * libraryPieceDrop), in place of what is on the compartment, membrane or tube there, into the slot there, or loose
+ * where it was put, drawn as its annotations say; each as one step.
+ *
+ * @param {Object} module - A library module.
+ * @param {{x: number, y: number}} point - In flow coordinates.
+ * @returns {Promise<void>}
+ */
+async function placeModuleAt(module, point) {
+  const name = module.moduleRef?.split(':')[0] ?? 'the new module'
+  const made = libraryPieceDrop(module, point)
+  if (made) return placePieceWith(module, made)
+  const target = libraryTargetAt(module, point)
+  if (target) {
+    if (!(await confirmReplace(target.site, null, name))) return
+    await addModuleAt(module, target)
+    return
+  }
+  props.createInstance(module, { position: whole({ x: point.x - CARD.width / 2, y: point.y - CARD.height / 2 }) })
+}
+
+/**
+ * Adds the compartment or membrane a library module dropped makes, with an instance of the module as its module, as
+ * one step, saying why where it can't go.
+ *
+ * @param {Object} module - A library module.
+ * @param {{kind: string, scene: Object, drop: Object}} made - From libraryPieceDrop.
+ * @returns {Promise<void>}
+ */
+async function placePieceWith(module, { kind, scene, drop }) {
+  if (drop.invalid) return notify.info({ title: 'It can’t go there', message: drop.invalid })
+  const { pieces, id, errors } = previewDrop(scene, drop)
+  if (!pieces || !id) return notify.error({ title: 'It can’t go there', message: summariseProblems(errors), html: true })
+  const type = `bio-pieces-${kind}`
+  await withOwedModules(type, async () => {
+    if (!(await editPiecesOnly(pieces, type))) return false
+    const site = topologyOf(piecesStore.pieces).sites.find((each) => each.path === id)
+    const ref = pieceSiteRef(id)
+    const instance = props.createInstance(module, { site: ref })
+    await nextTick()
+    if (site) await connectToNeighbours(instance, { ref, role: site.role })
+    return true
+  })
+}
+
+/**
+ * Adds an instance of a library module on a site of the pieces, joined to its neighbours there, as one step.
+ *
+ * @param {Object} module - A library module.
+ * @param {{site: Object}} target - From targetAt.
+ * @returns {Promise<string>} The instance's id.
+ */
+async function addModuleAt(module, target) {
+  history.startBatch()
+  try {
+    // The compartment's, membrane's or tube's module there goes, for this one to take its place: once this one is
+    // made, so it never takes the id the other had.
+    const replaced = replacedOccupant(target.site, null)
+    const id = await addModuleIn(module, target)
+    if (replaced) {
+      main.removeNodes([replaced], true)
+      // The handles at the far ends of its edges turn ghost a tick later, which belongs in this step.
+      await nextTask()
+    }
+    return id
+  } finally {
+    history.endBatch('bio-add')
+  }
+}
+
+/**
+ * Adds an instance of a library module as addModuleAt does, in the step already open.
+ *
+ * @returns {Promise<string>} The new instance's id.
+ */
+async function addModuleIn(module, { site }) {
+  // An instance of the module, bound to the site; planned against the sites as they were drawn.
+  const id = props.createInstance(module, {})
+  await applyPlan(planSiteBind({ id, site, ...planContext() }), 'bio-add')
+  await connectToNeighbours(id, site)
+  return id
+}
+
+/**
+ * The "New Module Here" item, where the menu opened on a slot of a membrane's or zone's row: it adds a new module
+ * there, as a drop of one would. A compartment, membrane or tube always has its module. The first save of its maths
+ * makes it a module of its own.
+ *
+ * @param {MouseEvent} event - The menu's.
+ * @returns {Array<Object>} The item, or none.
+ */
+function newModuleItem(event) {
+  const module = newModule()
+  if (!module || !props.createInstance) return []
+  // A slot, not the membrane it is on: a membrane always has its module.
+  const target = targetAt(pointerAt(event), { membrane: false })
+  if (!target || isPieceModule(target.site)) return []
+  return [
+    {
+      label: 'New Module Here',
+      icon: 'pi pi-file-plus',
+      command: async () => openEditor(await addModuleAt(module, target)),
+    },
+  ]
+}
+
+/** Whether one of the view's dialogs is open, so the workspace's shortcuts wait. */
+const isDialogOpen = computed(() => !!renaming.value || !!renamingNode.value || isConfirming.value)
+/** What the properties panel reads and sets while this view is open: the roles, the skins, and the choices the menus make. */
+const properties = { roles, chooseSkin, skinOf, chooseTone, toneOf }
+
+defineExpose({ isDialogOpen, isMenuOpen, deleteSelection, properties })
+</script>
+
+<style scoped>
+.bio-flow-root,
+.bio-flow {
+  width: 100%;
+  height: 100%;
+}
+
+/* Each piece draws its own selection: no dark-theme ring round its box, which for a membrane is the whole cell's */
+.bio-flow :deep(.vue-flow__node.selected) {
+  box-shadow: none;
+}
+
+.bio-species-toggle--on {
+  color: var(--p-primary-color);
+  background: color-mix(in srgb, var(--p-primary-color) 14%, transparent);
+}
+
+/* A palette tile is armed: the next click on the view places it */
+.bio-flow-root--placing :deep(.vue-flow__pane),
+.bio-flow-root--placing :deep(.vue-flow__node) {
+  cursor: crosshair;
+}
+
+/* Out of the column, against the species button's right side */
+.bio-species-menu-button {
+  position: absolute;
+  left: 100%;
+  bottom: 0;
+  margin-left: 2px;
+  border-radius: 4px;
+  box-shadow: 0 0 2px 1px rgba(0, 0, 0, 0.08);
+}
+
+.bio-species-menu-icon {
+  /* Sized past the controls' own svg limit, which is too small for its lines to read. */
+  max-width: none;
+  max-height: none;
+  --hamburger-tornado-size: 14px;
+  --hamburger-tornado-stroke-width: 2.5;
+}
+
+/* The selection's coupling lines are hidden while dragging, and so are their ends. */
+.bio-flow-root--dragging :deep(.bio-handle) {
+  visibility: hidden;
+}
+
+.bio-slot-prompts {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bio-slot-prompt rect {
+  fill: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+  stroke: var(--p-primary-color);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  opacity: 0.55;
+}
+
+.bio-slot-prompt__plus {
+  fill: none;
+  stroke: var(--p-primary-color);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.bio-slot-prompt--active .bio-slot-prompt__plus {
+  stroke: var(--bio-drop-active);
+}
+
+.bio-site-prompt rect,
+.bio-site-prompt path {
+  fill: none;
+  stroke: var(--p-primary-color);
+  stroke-width: 1.5;
+  stroke-dasharray: 8 5;
+  opacity: 0.45;
+}
+
+/* A cell's membrane is a striped band along its outline, as wide as a drop on it reaches (set inline) */
+.bio-site-prompt--membrane path {
+  stroke-dasharray: 3 3;
+  opacity: 0.35;
+}
+
+/* A cell's inside is a tint within the membrane's band */
+.bio-site-prompt--cell path {
+  fill: color-mix(in srgb, var(--p-primary-color) 6%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+/* The one the drop goes to: solid, in a colour of its own */
+.bio-slot-prompt--active rect,
+.bio-site-prompt--active rect,
+.bio-site-prompt--active path {
+  fill: color-mix(in srgb, var(--bio-drop-active) 14%, transparent);
+  stroke: var(--bio-drop-active);
+  stroke-width: 3;
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+.bio-site-prompt--membrane.bio-site-prompt--active path {
+  fill: none;
+  opacity: 0.6;
+}
+
+.bio-site-prompt--cell.bio-site-prompt--active path {
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+/* The drop's own target, in green: adding goes here. The workspace places the root absolutely, so the drop label
+   is placed in it. */
+.bio-flow-root {
+  --bio-drop-active: var(--p-green-600);
+  /* A membrane's bilayer, as cells and bridges draw it, and the cytoplasm inside */
+  --bilayer-head: var(--p-amber-700);
+  --bilayer-tail: var(--p-amber-600);
+  --bilayer-core: color-mix(in srgb, var(--p-amber-200) 70%, var(--p-content-background));
+  --bio-cytosol: color-mix(in srgb, var(--p-amber-200) 45%, var(--p-content-background));
+}
+
+.bio-drop-label {
+  position: absolute;
+  z-index: 10;
+  max-width: 360px;
+  padding: 4px 8px;
+  border: 1px solid var(--bio-drop-active);
+  border-radius: 6px;
+  background: var(--p-content-background);
+  color: var(--p-text-color);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 15%);
+}
+
+.bio-rename-error {
+  color: var(--p-red-500);
+}
+
+/* A piece's resize handle shows while the pointer is over it. */
+.bio-flow :deep(.vue-flow__node:not(:hover) .bio-piece-resize) {
+  opacity: 0;
+}
+
+/* Where a carried piece can't go: said in red. */
+.bio-drop-label--invalid {
+  border-color: var(--p-red-500);
+  color: var(--p-red-600);
+}
+
+.bio-drop-label__replace {
+  font-style: italic;
+  color: var(--p-text-muted-color);
+}
+
+.bio-menu-swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-right: 0.5rem;
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--p-text-color) 25%, transparent);
+  flex: none;
+}
+</style>
+
+<style>
+.p-dark .bio-flow-root {
+  --bio-drop-active: var(--p-green-400);
+}
+</style>

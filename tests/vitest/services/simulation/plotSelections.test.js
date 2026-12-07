@@ -4,14 +4,17 @@ import { buildSimulationJson } from '../../../../src/services/export/simulation.
 import {
   acceptsUnits,
   addPlot,
+  appendPlot,
   addPlotSelection,
   assignSelection,
   buildPlotConfig,
-  buildPlotVariableRows,
   choosePlotForUnits,
+  plotForUnits,
   createPlotXAxis,
+  createSinglePlotConfig,
   getPlotUnits,
   getNodePlotEntries,
+  isPlottableRow,
   movePlot,
   normaliseGroups,
   removePlot,
@@ -105,20 +108,9 @@ describe('buildPlotConfig', () => {
   })
 })
 
-describe('buildPlotVariableRows', () => {
-  it('lists every row, constants included, carrying an existing selection’s group', () => {
-    const rows = buildPlotVariableRows([createNode('b'), createNode('a')], new Map([['a::y', selectionOf('a', 'y', 'plot-2')]]))
-
-    expect(rows.map((row) => row.key)).toEqual(['a::k', 'a::x', 'a::y', 'b::k', 'b::x', 'b::y'])
-    expect(rows[2]).toMatchObject({ plot: true, groupId: 'plot-2', selected: false })
-    expect(rows[1]).toMatchObject({ plot: false, groupId: null })
-  })
-
-  it('lists a boundary condition, which plots its owner’s series', () => {
-    const node = createNode('a')
-    node.data.variables.push({ name: 'p_in', units: 'Pa', type: 'boundary_condition' })
-
-    expect(buildPlotVariableRows([node], new Map()).map((row) => row.key)).toContain('a::p_in')
+describe('isPlottableRow', () => {
+  it('plots a boundary condition, which plots its owner’s series', () => {
+    expect(isPlottableRow({ name: 'p_in', units: 'Pa', type: 'boundary_condition' })).toBe(true)
   })
 })
 
@@ -395,5 +387,52 @@ describe('renamePlotVariables', () => {
     const renamed = renamePlotVariables(config, 'a', new Map([['x', 'y'], ['y', 'y']]))
     expect(renamed.selections.map(({ key }) => key)).toEqual(['a::y', 'b::x'])
     expect(renamed.groups[0].xAxis).toMatchObject({ key: 'a::y', variableName: 'y' })
+  })
+})
+
+describe('appendPlot', () => {
+  const nodeA = createNode('a')
+  const rowOf = (node, name) => node.data.variables.find((row) => row.name === name)
+  const plotOf = (...names) => names.reduce((config, name) => addPlotSelection(config, nodeA, rowOf(nodeA, name), 'plot-1'), buildPlotConfig(normaliseGroups(), []))
+
+  it('fills an empty last plot, named for the instance', () => {
+    const { plotConfig, addedCount } = appendPlot(buildPlotConfig(normaliseGroups(), []), plotOf('x'), 'a')
+    expect(addedCount).toBe(1)
+    expect(resolveGroups(plotConfig).map(({ name }) => name)).toEqual(['a'])
+    expect(plotConfig.selections.map(({ key, groupId }) => [key, groupId])).toEqual([['a::x', 'plot-1']])
+  })
+
+  it('adds a plot of its own after the workspace’s, leaving variables already plotted where they are', () => {
+    const workspace = plotOf('x')
+    const { plotConfig, addedCount, skippedCount } = appendPlot(workspace, plotOf('x', 'y'), 'a')
+    expect([addedCount, skippedCount]).toEqual([1, 1])
+    const groups = resolveGroups(plotConfig)
+    expect(groups.map(({ name }) => name)).toEqual(['Plot 1', 'a'])
+    expect(plotConfig.selections.map(({ key, groupId }) => [key, groupId])).toEqual([
+      ['a::x', 'plot-1'],
+      ['a::y', groups[1].id],
+    ])
+  })
+
+  it('carries the plot’s x-axis over, and adds nothing already plotted', () => {
+    const source = setPlotXAxis(plotOf('y'), 'plot-1', createPlotXAxis(nodeA, rowOf(nodeA, 'x')))
+    const { plotConfig } = appendPlot(plotOf('k'), source, 'a')
+    expect(resolveGroups(plotConfig)[1].xAxis.key).toBe('a::x')
+
+    const again = appendPlot(plotConfig, source, 'a')
+    expect([again.addedCount, again.skippedCount]).toEqual([0, 1])
+    expect(again.plotConfig).toBe(plotConfig)
+  })
+})
+
+describe('plotForUnits', () => {
+  it('takes a plot already in the units, else adds one', () => {
+    const node = { id: 'n', data: { name: 'n' } }
+    const config = addPlotSelection(createSinglePlotConfig(), node, { name: 'v', units: 'mV' }, null)
+    const [plot] = resolveGroups(config)
+    expect(plotForUnits(config, 'mV', null)).toEqual({ plotConfig: config, plotId: plot.id })
+    const added = plotForUnits(config, 's', plot.id)
+    expect(resolveGroups(added.plotConfig)).toHaveLength(2)
+    expect(added.plotId).not.toBe(plot.id)
   })
 })

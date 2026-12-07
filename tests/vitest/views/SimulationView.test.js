@@ -1,10 +1,9 @@
-// @vitest-environment happy-dom
 import { computed, defineComponent, h, KeepAlive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const charts = ref([])
 const predictionPlotCharts = ref([])
@@ -17,14 +16,14 @@ vi.mock('../../../src/composables/useSimulationCharts', () => ({
 }))
 const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
 vi.mock('../../../src/composables/useSedmlExport', async () => {
   const { ref } = await import('vue')
   return { useSedmlExport: () => ({ isProtocol: ref(false), reason: ref(null), canExport: ref(false), isExporting: ref(false), exportZip: vi.fn() }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 const legacyDownload = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/utils/save', () => ({ legacyDownload }))
 
@@ -58,11 +57,11 @@ async function mountPage({ isKeptAlive = false } = {}) {
   })
   await router.push('/simulation')
   const page = isKeptAlive ? defineComponent({ setup: () => () => h(KeepAlive, null, () => h(SimulationView)) }) : SimulationView
-  const wrapper = mount(page, {
+  const wrapper = mountWithPrime(page, {
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue, router],
-      directives: { tooltip },
+      plugins: [router],
+      directives: { tooltip, hint: tooltip },
       stubs: { SimulationPlot: PlotStub, FeaturePlot: true, SimulationControls: { template: '<div class="controls-stub" />' } },
     },
   })
@@ -78,13 +77,16 @@ describe('SimulationView', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('has the toolbar, without the float button or the scope switch, and the controls beside', async () => {
+  it('has an action bar, without the float button, the scope switch or the settings, and the controls beside', async () => {
     const { wrapper } = await mountPage()
-    const labels = wrapper.findAll('button').map((button) => button.attributes('aria-label'))
+    const labels = wrapper.findAll('.page-action-bar button').map((button) => button.attributes('aria-label'))
     expect(labels).toContain('Simulate the whole model')
-    expect(labels).toContain('Track this run')
-    expect(labels).toContain('Simulation settings')
+    expect(labels).toEqual(expect.arrayContaining(['Time course', 'Protocol', 'Sweep', 'Track this run', 'Edit protocol', 'Download CSV']))
+    expect(labels).not.toContain('Simulation settings')
     expect(labels).not.toContain('Float the results over the canvas')
+    // The global nav names and leaves the page.
+    expect(labels).not.toContain('Back to the workspace')
+    expect(wrapper.find('h1').classes()).toContain('visually-hidden')
     // With no canvas to select from, it runs the whole model, with no switch to the selection.
     expect(wrapper.find('.toolbar-scope').exists()).toBe(false)
     expect(wrapper.find('.controls-stub').exists()).toBe(true)
@@ -94,12 +96,15 @@ describe('SimulationView', () => {
   it('prompts to run before there are results, with nothing to download', async () => {
     const { wrapper } = await mountPage()
     expect(wrapper.find('.page-empty').text()).toContain('No results yet')
-    expect(wrapper.find('button[aria-label="Download the results as CSV"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('button[aria-label="Download the charts as a PNG image"]').attributes('disabled')).toBeDefined()
-    // Without a protocol, the SED-ML download is there, for the time course.
-    const sedml = wrapper.find('button[aria-label="Download the run as SED-ML"]')
-    expect(sedml.attributes('disabled')).toBeDefined()
-    expect(sedml.element.parentElement.dataset.tooltip).toBe('Download the run as SED-ML, with the model it runs and its plots')
+    expect(wrapper.find('[data-testid="sim-export"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.page-export').attributes('data-tooltip')).toBe('Plot a variable to download its values')
+    // Each format stays in the menu, disabled with why.
+    const items = wrapper.findComponent({ name: 'SplitButton' }).props('model')
+    expect(items.map(({ label, disabled }) => [label, disabled])).toEqual([
+      ['CSV', true],
+      ['PNG', true],
+      ['SED-ML', true],
+    ])
     wrapper.unmount()
   })
 
@@ -114,14 +119,15 @@ describe('SimulationView', () => {
     expect(plots.every((plot) => plot.props('syncKey') === 'simulation-page')).toBe(true)
     expect(wrapper.find('.page-empty').exists()).toBe(false)
 
-    await wrapper.find('button[aria-label="Download the results as CSV"]').trigger('click')
+    await wrapper.find('[data-testid="sim-export"]').trigger('click')
     expect(legacyDownload).toHaveBeenCalledWith('simulation-results.csv', expect.any(Blob))
+    expect(wrapper.find('.page-export').attributes('data-tooltip')).toBe('Download the plotted values as CSV. Other formats in the menu')
     wrapper.unmount()
   })
 
   it('focuses its heading on arrival', async () => {
     const { wrapper } = await mountPage({ isKeptAlive: true })
-    expect(document.activeElement).toBe(wrapper.find('h1.page-title').element)
+    expect(document.activeElement).toBe(wrapper.find('h1').element)
     wrapper.unmount()
   })
 
@@ -155,22 +161,16 @@ describe('SimulationView', () => {
     wrapper.unmount()
   })
 
-  it('goes back to the workspace', async () => {
-    const { wrapper, router } = await mountPage()
-    await wrapper.find('button[aria-label="Back to the workspace"]').trigger('click')
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/')
-    wrapper.unmount()
-  })
-
   it('hides and shows the controls', async () => {
     const { wrapper } = await mountPage()
-    const toggle = wrapper.find('.aside-collapse-toggle')
+    const toggle = wrapper.find('.page-controls-panel .library-toggle')
+    expect(toggle.attributes('aria-label')).toBe('Hide controls')
     await toggle.trigger('click')
     expect(wrapper.find('.controls-stub').exists()).toBe(false)
     expect(toggle.attributes('aria-expanded')).toBe('false')
     await toggle.trigger('click')
     expect(wrapper.find('.controls-stub').exists()).toBe(true)
+    expect(wrapper.find('.page-controls-panel .module-aside-title').text()).toBe('Controls')
     wrapper.unmount()
   })
 })

@@ -172,6 +172,16 @@ Then run the tests using the following command:
     # Run all tests
     python tests/run_playwright_tests.py
 
+The tests run in parallel, one worker for every two CPU cores by default.
+Set ``PLAYWRIGHT_WORKERS`` to choose how many, for example ``PLAYWRIGHT_WORKERS=1`` to run them one at a time while debugging.
+
+Each test runs in a process of its own, except the classes listed in ``WHOLE_CLASSES`` in ``tests/run_playwright_tests.py``, which run as a whole in one process each.
+Their tests share one page, opened in ``setUpClass``, as each runs an in-page script on the simulator; add a class there when its tests share a page that way.
+A process that runs longer than ``PLAYWRIGHT_TEST_TIMEOUT`` seconds (600 by default) is stopped and reported as failed, with its output so far.
+
+When testing against a local development server, restart ``yarn dev`` before a full run.
+A dev server that has been running while you edit files serves those files under new URLs, and tests can then time out in ways that look like flaky tests.
+
 To generate Playwright test code for a specific URL, use the following command:
 
 .. code-block:: bash

@@ -2,10 +2,9 @@
   <div
     class="instance-node"
     :id="id"
-    ref="instanceNode"
     :class="{ selected: selected, 'instance-node--simulated': isSimulated }"
     @contextmenu.stop.prevent="openContextMenu"
-    @mousedown.capture="StopDrag"
+    @mousedown.capture="stopDrag"
     @dblclick="onNodeDoubleClick"
   >
     <NodeResizer min-width="200" min-height="120" :is-visible="selected" />
@@ -20,14 +19,14 @@
           </div>
           <div class="detail-item">
             <i class="pi pi-file detail-icon"></i>
-            <span class="detail-value">{{ mathFile }}</span>
+            <FileLabel class="detail-value" :file-key="mathFile" />
           </div>
         </div>
         <div style="flex-grow: 1; min-width: 1.5em;"></div> <!-- Spacer to push buttons to the right -->
-        <div v-if="isMissingParameters || isMissingUnits" class="status-indicator">
+        <div v-if="warnings.length" class="status-indicator">
           <i
             class="pi pi-exclamation-triangle warning-icon"
-            v-tooltip.top="`At least one ${isMissingParameters ? 'parameter' : 'unit'} has not been ${isMissingParameters ? 'assigned a value' : 'given a valid definition'}`"
+            v-tooltip.top="warnings.join('\n\n')"
           ></i>
         </div>
 
@@ -40,7 +39,8 @@
           icon="pi pi-pencil"
           @click="openInstanceEditor('parameters')"
           @dblclick.stop
-          v-tooltip.bottom="{ value: 'Edit instance', showDelay: 300 }"
+          :aria-label="`Edit ${data.name}`"
+          v-hint.bottom="'Edit instance'"
         />
       </div>
 
@@ -74,7 +74,6 @@
     <template v-for="handle in data.handles" :key="handle.uid">
       <Handle
         :id="getHandleId(handle)"
-        :ref="'handle_' + handle.side + '_' + handle.uid"
         :position="handlePosition(handle.side)"
         :class="['handle',
         `handle--${handle.variant|| 'default'}`,
@@ -84,7 +83,7 @@
         :title="handle.name"
         @mouseenter="onHandleEnter(handle.uid)"
         @mouseleave="onHandleLeave"
-        @pointerdown="!isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
+        @pointerdown="$event.button === 0 && !isEditing && !(selected && handleLayout.get(handle.uid).isCorner) && handle.variant === HANDLE_VARIANT.GHOST && beginGhostActivation(props.id, handle.uid)"
       >
         <!-- v-if, not v-show: a large workspace has thousands of handles, and a hidden Button per handle made loading and re-rendering slow. -->
         <Button
@@ -113,6 +112,7 @@ import { NodeResizer } from '@vue-flow/node-resizer'
 import Button from 'primevue/button'
 
 import SanitisedInput from './SanitisedInput.vue'
+import FileLabel from './FileLabel.vue'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -123,14 +123,18 @@ import { notify } from '../utils/notify'
 import { isEditableVariableType, isEmpty } from '../utils/variables'
 import { detachReactivity } from '../utils/reactivity'
 import { HANDLE_VARIANT } from '../utils/constants'
-import { isUnitKnown } from '../utils/parameterRows'
+import { isUnitKnown, rowUnitConflicts } from '../utils/parameterRows'
 import { categoryStyle as themeCategoryStyle } from '../utils/nodeThemes'
+import { summariseImbalance, summariseInvalid } from '../services/math/checkMath'
 import { useHandleManagement } from '../composables/useHandleManagement'
 import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 
 import '../assets/vueflownode.css'
+import { splitMathRef } from '../utils/namespaces'
 
 const { id: flowId, addEdges, edges, removeEdges, updateNodeData, updateNodeInternals, nodes, viewport } = useVueFlow()
+// A ghost handle is previewed as active from the press that starts a connection; vue-flow starts one, and ends it
+// with the revert, only for the left button, so no other button begins a preview.
 const { beginGhostActivation, revertPendingGhostIfUnused } = useHandleManagement()
 const { recordEdit } = useNodeDataHistory(flowId)
 const historyStore = useFlowHistoryStore()
@@ -174,9 +178,9 @@ function openInstanceEditor(defaultTab = 'parameters') {
 }
 
 // Computed, so the card follows a save that moves the node to new math.
-const componentName = computed(() => props.data.mathRef.split(':')[1])
+const componentName = computed(() => splitMathRef(props.data.mathRef)?.component)
 
-const mathFile = computed(() => props.data.mathRef.split(':')[0])
+const mathFile = computed(() => splitMathRef(props.data.mathRef)?.file)
 
 // The node stores a category key; the active theme decides its colour (none when the theme lacks it).
 const categoryStyle = computed(() => themeCategoryStyle(nodeThemeStore.activeTheme, props.data.domainType))
@@ -210,11 +214,49 @@ const isMissingUnits = computed(() => {
   return false
 })
 
-const portMenuRef = ref(null)
+// The math on its own, checked by libCellML in the background.
+const mathCheck = computed(() => libraryStore.getMathCheck(props.data.mathRef))
 
-function togglePortMenu(event) {
-  portMenuRef.value?.toggle(event)
+// Parameter rows in units of other dimensions than the math's, with the units the export gives each value.
+const rowUnitMismatches = computed(() => {
+  const rows = (props.data.variables || [])
+    .filter((variable) => isEditableVariableType(variable.type))
+    .map((variable) =>
+      variable.type === 'global_constant'
+        ? { name: variable.name, units: libraryStore.getGlobalConstant(variable.name)?.units }
+        : variable
+    )
+  if (!rows.length) return []
+  const declared = libraryStore.getMathAnalysis(props.data.mathRef)?.declared
+  return rowUnitConflicts(rows, declared, libraryStore.unitDefinitions)
+})
+
+/** A tooltip list of the first few messages. */
+function bullets(messages, limit = 3) {
+  const shown = messages.slice(0, limit).map((message) => `• ${message}`)
+  if (messages.length > limit) shown.push(`• and ${messages.length - limit} more`)
+  return shown.join('\n')
 }
+
+/** What the warning icon's tooltip lists; the icon shows while there's any. */
+const warnings = computed(() => {
+  const list = []
+  if (isMissingParameters.value) list.push('At least one parameter has not been assigned a value.')
+  if (isMissingUnits.value) list.push('At least one unit has not been given a valid definition.')
+  const { invalid, imbalances } = mathCheck.value
+  if (invalid.length) {
+    list.push(`This module's math isn't valid CellML:\n${bullets(invalid.map(summariseInvalid))}`)
+  }
+  if (imbalances.length) {
+    const count = imbalances.length === 1 ? 'an equation' : `${imbalances.length} equations`
+    list.push(`Units don't balance in ${count} of this module's math:\n${bullets(imbalances.map(summariseImbalance))}`)
+  }
+  const mismatches = rowUnitMismatches.value
+  if (mismatches.length) {
+    list.push(`Parameter units don't match the math's dimensions:\n${bullets(mismatches)}`)
+  }
+  return list
+})
 
 const applyHandles = async (handlesToSet) => {
   updateNodeData(props.id, { handles: handlesToSet })
@@ -363,7 +405,7 @@ async function startEditing() {
   nameInputRef.value?.focus()
 }
 
-function StopDrag(event) {
+function stopDrag(event) {
   if (isEditing.value) {
     event.stopPropagation()
   }
@@ -467,6 +509,7 @@ function openContextMenu(event) {
 
 .instance-name :deep(.p-inputtext) {
   width: 100%;
+  text-align: center;
   padding-top: 0.2rem;
   padding-bottom: 0.2rem;
 }
@@ -628,7 +671,6 @@ function openContextMenu(event) {
 .popover-bottom {
   top: 50%;
   left: 50%;
-  /* Pushes it down */
   transform: translate(-50%, 14px);
 }
 

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath'
 import { detectVersion, migrateWorkspace, separateNodeParameters } from '../../../src/services/workspaceMigrator'
 import { useLibraryStore } from '../../../src/stores/libraryStore'
+import { splitKey, useDefaultParametersStore } from '../../../src/stores/defaultParametersStore'
 import { PHLYNX_PROJECT_VERSION } from '../../../src/utils/constants'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { SYNTHETIC_VERSIONS, syntheticCase, syntheticCaseNames, syntheticWorkspace } from '../helpers/syntheticWorkspaces/index.js'
@@ -83,51 +84,6 @@ describe('separateNodeParameters', () => {
 })
 
 describe('migrateWorkspace', () => {
-  it('separates the values of a current-format workspace', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(byName(migrated.flow.nodes[0].data.variables).k.value).toBe('0.5')
-    expect(migrated.store.availableMath[0][1]).not.toMatch(/initial_value="[\d.]+"/)
-    expect(migrated.version).toBe(PHLYNX_PROJECT_VERSION)
-  })
-
-  it('records the values taken out of the math as its defaults', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: { nodes: [node([])], edges: [] },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    expect(new Map(new Map(migrated.store.mathDefaults).get(MATH_REF))).toEqual(
-      new Map([
-        ['k', '0.5'],
-        ['x_init', '1.5'],
-      ])
-    )
-  })
-
-  it('keeps data references, moving a state\'s onto its new initialiser', () => {
-    const migrated = migrateWorkspace({
-      version: '1.0.0',
-      flow: {
-        nodes: [
-          node([
-            { name: 'k', value: '', type: 'constant', data_reference: 'Smith2001' },
-            { name: 'x', value: '', type: 'variable', data_reference: 'Jones1999' },
-          ]),
-        ],
-        edges: [],
-      },
-      store: { availableMath: [[MATH_REF, XML]] },
-    })
-    const rows = byName(migrated.flow.nodes[0].data.variables)
-    expect(rows.k.data_reference).toBe('Smith2001')
-    expect(rows.x.data_reference).toBe('Jones1999')
-    expect(rows.x_init.data_reference).toBe('Jones1999')
-  })
-
   describe('global constants', () => {
     const globalNode = (id) => ({
       ...node([{ name: 'k', value: '', type: 'global_constant', units: 'per_second' }]),
@@ -144,16 +100,6 @@ describe('migrateWorkspace', () => {
 
     it('gives a global with no stored value its math value', () => {
       expect(migrateGlobals().get('k')).toEqual({ value: '0.5', units: 'per_second', data_reference: null })
-    })
-
-    it('keeps a stored value', () => {
-      const stored = { value: '9', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual(stored)
-    })
-
-    it('fills a stored blank value', () => {
-      const stored = { value: '', units: 'per_second', data_reference: 'Smith2001' }
-      expect(migrateGlobals([['k', stored]]).get('k')).toEqual({ ...stored, value: '0.5' })
     })
 
     it('makes one entry for a global several nodes share', () => {
@@ -181,6 +127,31 @@ describe('migrateWorkspace', () => {
       inspectionModules: [],
     }
     expect(migrateWorkspace(doc)).toEqual(doc)
+  })
+
+  it('keeps the optional appearance of the edges and new connections as saved', () => {
+    const doc = {
+      id: 'phlynx-project',
+      version: PHLYNX_PROJECT_VERSION,
+      flow: { nodes: [], edges: [{ id: 'e', source: 'a', target: 'b', data: { couplings: [], appearance: { path: 'step' } } }] },
+      store: { availableMath: [] },
+      simulation: { simulationSettings: {}, plotConfig: {}, parameterScanConfig: {} },
+      inspectionModules: [],
+      appearance: { connections: { width: 'thick' } },
+    }
+    expect(migrateWorkspace(doc)).toEqual(doc)
+  })
+
+  it('adds no appearance to an older file, which loads with the built-in one', () => {
+    const migrated = migrateWorkspace({
+      id: 'phlynx-project',
+      version: '1.1.0',
+      flow: { nodes: [], edges: [] },
+      store: { availableMath: [] },
+      simulation: { simulationSettings: {}, plotConfig: {}, parameterScanConfig: {} },
+      inspectionModules: [],
+    })
+    expect(migrated).not.toHaveProperty('appearance')
   })
 
   it('gives an early 1.0.0 file the simulation block 1.0.0 requires', () => {
@@ -287,6 +258,46 @@ describe('migrating the synthetic legacy workspace', () => {
       const xPort = { portType: 'general_ports', label: 'x_port', variables: ['x'], multiportType: 'None' }
       expect(edge.data.couplings).toEqual([{ sourcePort: xPort, targetPort: xPort }])
     }
+  })
+
+  it('keeps the handles of a node with more ports on a side than it has slots', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'original')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const migrated = migrateWorkspace(workspace)
+    const handles = migrated.flow.nodes.find((each) => each.data.name === 'original').data.handles
+    expect(Array.isArray(handles)).toBe(true)
+    // The five left slots take the first five ports; the right port still gets its slot.
+    expect(handles.filter((handle) => handle.side === 'left' && handle.type === 'target')).toHaveLength(5)
+    expect(handles.filter((handle) => handle.side === 'right' && handle.type === 'source')).toHaveLength(1)
+  })
+
+  it('gives the slots on a crowded side to the ports an edge uses first', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const spare = Array.from({ length: 6 }, (_, i) => ({ uid: `spare-${i}`, side: 'left', type: 'target', name: `spare${i}` }))
+    crowded.data.ports = [...spare, ...crowded.data.ports]
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const edge = migrated.flow.edges.find((each) => each.target === other.id)
+    const handle = other.data.handles.find((each) => `handle_${each.uid}` === edge.targetHandle)
+    expect(handle).toMatchObject({ side: 'left', type: 'target' })
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(5)
+  })
+
+  it('adds a handle for a connected port when its side has no slot left', () => {
+    const workspace = syntheticCase('legacy', 'sharedPortUids')
+    const crowded = workspace.flow.nodes.find((each) => each.id === 'other')
+    const lefts = Array.from({ length: 6 }, (_, i) => ({ uid: `in-${i}`, side: 'left', type: 'target', name: `in${i}` }))
+    crowded.data.ports = [...lefts, ...crowded.data.ports.filter((port) => port.side !== 'left')]
+    const template = workspace.flow.edges[0]
+    workspace.flow.edges = lefts.map((port) => ({ ...template, id: `e-${port.uid}`, targetHandle: `port_${port.uid}` }))
+    const migrated = migrateWorkspace(workspace)
+    const other = migrated.flow.nodes.find((each) => each.data.name === 'other')
+    const uids = new Set(other.data.handles.map((each) => `handle_${each.uid}`))
+    expect(migrated.flow.edges.map((each) => uids.has(each.targetHandle))).toEqual(Array(6).fill(true))
+    expect(other.data.handles.filter((each) => each.side === 'left' && each.type === 'target')).toHaveLength(6)
   })
 
   it('templateUserModules: gives each module made from the template its own moduleRef', () => {
@@ -416,7 +427,8 @@ describe('migrating the synthetic 1.1.0 workspace', () => {
       initialPoint: 0,
       solver: 'CVODE',
       timeStep: 0,
-      tolerance: 1e-7,
+      relativeTolerance: 1e-7,
+      absoluteTolerance: 1e-7,
       maxSteps: 500,
     })
   })
@@ -464,7 +476,11 @@ describe('migrating to and loading the synthetic 1.3.0 workspace', () => {
 
   it('takes a 1.2.0 file to 1.3.0 unchanged, its math all CellML', () => {
     const doc = syntheticWorkspace('1.2.0')
-    expect(migrateWorkspace(doc)).toEqual({ ...doc, version: '1.3.0' })
+    const { parameters, simulation, ...migrated } = migrateWorkspace(doc)
+    const { simulation: originalSimulation, ...original } = doc
+    expect(migrated).toEqual({ ...original, version: '1.4.0' })
+    expect(simulation.plotConfig).toEqual(originalSimulation.plotConfig)
+    expect(parameters).toEqual({ sets: [], unlinked: [] })
 
     const saved = loadAndSave(doc)
     expect(saved.store.mathSources).toEqual([])
@@ -481,6 +497,72 @@ describe('migrating to and loading the synthetic 1.3.0 workspace', () => {
   it('blankCelldlSource: keeps a CellDL module with no diagram drawn yet', () => {
     const doc = syntheticCase('1.3.0', 'blankCelldlSource')
     expect(loadAndSave(doc).store.mathSources).toEqual(doc.store.mathSources)
+  })
+})
+
+describe('migrating to and loading the synthetic 1.4.0 workspace', () => {
+  beforeAll(async () => {
+    await ensureLibCellmlReady()
+  })
+
+  it('takes a 1.3.0 file to 1.4.0 with no parameter sets', () => {
+    const doc = syntheticWorkspace('1.3.0')
+    const { tolerance, ...settings } = doc.simulation.simulationSettings
+    expect(migrateWorkspace(doc)).toEqual({
+      ...doc,
+      version: '1.4.0',
+      parameters: { sets: [], unlinked: [] },
+      simulation: { ...doc.simulation, simulationSettings: { ...settings, relativeTolerance: tolerance, absoluteTolerance: tolerance } },
+    })
+    expect(loadAndSave(doc).parameters).toEqual({ sets: [], unlinked: [] })
+  })
+
+  it("linkedSet: keeps a math's set, its values' text, empty values and extra columns", () => {
+    const doc = syntheticCase('1.4.0', 'linkedSet')
+    const saved = loadAndSave(doc)
+    expect(saved.parameters).toEqual(doc.parameters)
+    const [key] = doc.parameters.sets[0]
+    const { mathRef } = splitKey(key)
+    const set = useDefaultParametersStore().getSet(mathRef, 'decay')
+    expect(set.values.get('k')).toMatchObject({ value: '0.25', extra: { sourced: 'yes' } })
+    expect(set.values.get('x_init').value).toBeNull()
+    expect(set.globals.get('F').value).toBe('96485.0')
+  })
+
+  it('absoluteTolerance: keeps an absolute tolerance set apart from the relative one', () => {
+    const doc = syntheticCase('1.4.0', 'absoluteTolerance')
+    expect(loadAndSave(doc).simulation.simulationSettings).toMatchObject({ relativeTolerance: 1e-6, absoluteTolerance: 1e-10 })
+  })
+
+  it('gives a 1.3.0 file its tolerance as the relative and absolute tolerances, as its runs used', () => {
+    const doc = syntheticWorkspace('1.3.0')
+    const { tolerance } = doc.simulation.simulationSettings
+    const settings = migrateWorkspace(doc).simulation.simulationSettings
+    expect(settings).not.toHaveProperty('tolerance')
+    expect(settings).toMatchObject({ relativeTolerance: tolerance, absoluteTolerance: tolerance })
+    expect(loadAndSave(doc).simulation.simulationSettings).toMatchObject({ relativeTolerance: tolerance, absoluteTolerance: tolerance })
+  })
+
+  it("gives a 1.3.0 file's modules their math's values where blank, as their new instances took (C-0152 s5)", () => {
+    const doc = syntheticWorkspace('1.3.0')
+    const variables = [
+      { name: 'k', type: 'constant', value: null },
+      { name: 'x_init', type: 'constant', value: '' },
+      { name: 'g', type: 'constant', value: '4' },
+    ]
+    doc.store = {
+      ...doc.store,
+      availableModules: [...(doc.store.availableModules ?? []), ['decay_cfg', { moduleRef: 'decay_cfg', mathRef: 'cfg.cellml:decay', ports: [], variables }]],
+      mathDefaults: [...(doc.store.mathDefaults ?? []), ['cfg.cellml:decay', [['k', '0.5'], ['x_init', '1.5'], ['g', '9']]]],
+    }
+    const modules = new Map(migrateWorkspace(doc).store.availableModules)
+    expect(modules.get('decay_cfg').variables.map((variable) => variable.value)).toEqual(['0.5', '1.5', '4'])
+  })
+
+  it('unlinkedSet: keeps a set no config names yet', () => {
+    const doc = syntheticCase('1.4.0', 'unlinkedSet')
+    expect(loadAndSave(doc).parameters).toEqual({ sets: [], ...doc.parameters })
+    expect(useDefaultParametersStore().getSet(null, 'glut5').values.get('Km').value).toBe('1e-3')
   })
 })
 

@@ -1,12 +1,11 @@
-// @vitest-environment happy-dom
 import { nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { EditorView } from '@codemirror/view'
 import { CellMLTextParser } from 'cellml-text-editor'
 
 import CellMLTextEditor from '../../../src/components/CellMLTextEditor.vue'
+import { deferSelectionChange } from '../helpers/happyDom.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const modelWith = (rightHandSide) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m">
   <component name="c">
@@ -24,6 +23,11 @@ const DEFINITIONS = [
 ]
 
 let wrapper
+let restoreSelectionChange
+beforeAll(() => {
+  restoreSelectionChange = deferSelectionChange()
+})
+afterAll(() => restoreSelectionChange())
 afterEach(() => {
   wrapper?.unmount()
   vi.restoreAllMocks()
@@ -48,9 +52,8 @@ function clickAt(position, init = {}) {
 
 /** Mounts the editor (Simple Mode unless told otherwise) and waits for its `init` report. */
 async function mountEditor(xml, props = {}) {
-  wrapper = mount(CellMLTextEditor, {
+  wrapper = mountWithPrime(CellMLTextEditor, {
     props: { modelValue: xml, simple: true, componentName: 'c', variableDefinitions: DEFINITIONS, ...props },
-    global: { plugins: [PrimeVue] },
     attachTo: document.body,
   })
   await nextTick()

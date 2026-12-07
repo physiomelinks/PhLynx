@@ -1,12 +1,13 @@
 /**
- * Asks before a connection drives a CellDL store: a coupling that puts a store's amount in a group another instance
- * computes would set it twice (see resolveBoundaryValues' `overdetermined`), unless it is marked `drivesState`, so the
- * connection sets the store and the store's own equation and initial value are dropped for that instance.
+ * Finds where a connection would drive a CellDL store: a coupling that puts a store's amount in a group another
+ * instance computes would set it twice (see resolveBoundaryValues' `overdetermined`), unless it is marked
+ * `drivesState`, so the connection sets the store and the store's own equation and initial value are dropped for that
+ * instance. drivenStoreQuestions.js asks the user about them.
  */
-import { drivenEnd, resolveBoundaryValues, storeOptions } from './boundaryValues'
+import { drivenEnd, isDrivableRow, isPlain, resolveBoundaryValues } from './boundaryValues'
 import { variableTypes } from '../../utils/multiport'
-
-const isPlain = (type) => type === 'None' || type === 'True'
+import { nodeNamesById } from '../../utils/nodes'
+import { variableKey } from '../../utils/variableKeys'
 
 /**
  * Finds the first unmarked coupling, on the given edges, whose marking would let the rest of its group drive a CellDL
@@ -29,13 +30,13 @@ export function findDrivableCoupling(nodes, edges, edgeIds, getMathAnalysis, opt
   }
   if (!resolved.drivable.length) return null
   const drivable = new Map(resolved.drivable.map((entry) => [entry.key, entry]))
-  const rows = new Map(nodes.flatMap((node) => (node.data?.variables ?? []).map((row) => [`${node.id}::${row.name}`, { node, row }])))
+  const rows = new Map(nodes.flatMap((node) => (node.data?.variables ?? []).map((row) => [variableKey(node.id, row.name), { node, row }])))
   // As resolveBoundaryValues picks the end a mark drives.
   const isStore = (key) => {
     const found = rows.get(key)
-    return found?.row.stateRole === 'state' && found.row.type === 'variable' && !!options.isCelldlMath(found.node.data?.mathRef)
+    return isDrivableRow(found?.row, found?.node.data?.mathRef, options.isCelldlMath)
   }
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const names = nodeNamesById(nodes)
 
   for (const edge of edges) {
     if (!edgeIds.has(edge.id)) continue
@@ -54,52 +55,11 @@ export function findDrivableCoupling(nodes, edges, edgeIds, getMathAnalysis, opt
         const sourceName = sourcePort.variables?.[i]
         const targetName = targetPort.variables?.[i]
         if (!sourceName || !targetName || !isPlain(sourceTypes[i]) || !isPlain(targetTypes[i])) continue
-        const key = drivenEnd(`${edge.source}::${sourceName}`, `${edge.target}::${targetName}`, isStore)
+        const key = drivenEnd(variableKey(edge.source, sourceName), variableKey(edge.target, targetName), isStore)
         const entry = key && drivable.get(key)
         if (entry) return { edgeId: edge.id, index, name: entry.name, instance: names.get(entry.nodeId), from: entry.from }
       }
     }
   }
   return null
-}
-
-/**
- * Asks, for each store the edges' couplings would set from elsewhere, whether the connection should drive it, marking
- * the coupling `drivesState` when it should.
- *
- * @param {Object} options
- * @param {Array} options.nodes - Workspace nodes, as they would be.
- * @param {Array} options.edges - Workspace edges, with the couplings as they would be.
- * @param {Set<string>} options.edgeIds - The edges whose couplings are being made.
- * @param {Object} options.libraryStore - For getMathAnalysis and getMathSource.
- * @param {(options: Object) => Promise<boolean>} options.confirm - useConfirmDialog's confirm.
- * @returns {Promise<Map<string, Array>|null>} Each edge whose couplings were marked, to its couplings; null when one
- *   was declined, so the couplings aren't made.
- */
-export async function confirmDrivenStores({ nodes, edges, edgeIds, libraryStore, confirm }) {
-  const options = storeOptions(libraryStore)
-  let current = edges
-  const marked = new Map()
-  // One question per store, each marking one coupling; the bound only guards against a loop.
-  for (let asked = 0; asked < 50; asked++) {
-    const found = findDrivableCoupling(nodes, current, edgeIds, libraryStore.getMathAnalysis, options)
-    if (!found) break
-    const accepted = await confirm({
-      header: 'Set a store from a connection',
-      message:
-        `Set ${found.name} of ${found.instance} from ${found.from.join(', ')}? ` +
-        `Its own equation (d${found.name}/dt) and initial value will be dropped for this instance.`,
-      severity: 'warning',
-      acceptLabel: 'Set from connection',
-      rejectLabel: 'Cancel',
-    })
-    if (!accepted) return null
-    current = current.map((edge) => {
-      if (edge.id !== found.edgeId) return edge
-      const couplings = edge.data.couplings.map((coupling, index) => (index === found.index ? { ...coupling, drivesState: true } : coupling))
-      marked.set(edge.id, couplings)
-      return { ...edge, data: { ...edge.data, couplings } }
-    })
-  }
-  return marked
 }

@@ -1,6 +1,19 @@
 /**
- * The settings, by section, in the order the dialog shows them. Each `select` setting offers `options`, each with
- * an optional `hint` shown beneath its label; a `toggle` setting is on or off.
+ * A toolbar button's show/hide setting. The Settings button itself is always shown, so hidden buttons can come back.
+ *
+ * @param {string} key
+ * @param {string} label
+ * @param {string} description
+ * @param {boolean} shown - Whether the button is shown by default.
+ */
+function toolbarToggle(key, label, description, shown) {
+  return { key, type: 'toggle', label, description: `Show ${description}`, default: shown }
+}
+
+/**
+ * The settings, by section, in the order the dialog lists its sections. Each `select` setting offers `options`, each
+ * with an optional `hint` shown beneath its label; a `toggle` setting is on or off. A section may open with an `intro`,
+ * and one whose `layout` is 'checklist' shows its toggles as a compact list of checkboxes.
  */
 export const SETTING_SECTIONS = [
   {
@@ -41,6 +54,43 @@ export const SETTING_SECTIONS = [
     ],
   },
   {
+    title: 'Physiological view',
+    settings: [
+      {
+        key: 'autoPlotSelection',
+        type: 'toggle',
+        label: 'Auto-plot selection',
+        description:
+          'Plot what is selected from its annotations: a protein’s flows, a compartment’s concentrations, ' +
+          'a membrane’s potential.',
+        default: true,
+      },
+      {
+        key: 'speciesFlowContinuous',
+        type: 'toggle',
+        label: 'Keep species flows moving',
+        description:
+          'In species mode, keep the dashes on each path running the way its species flows. Off, they run a few ' +
+          'times and then rest, which is lighter on slower machines; a selected species’ paths always run.',
+        default: true,
+      },
+      {
+        key: 'bioCellTube',
+        type: 'select',
+        label: 'A tube between two touching cells',
+        description:
+          'What a tube dropped between two touching cells joins them by. Between two cells apart, it is always a ' +
+          'bridge, a gap junction needing their membranes to meet.',
+        options: [
+          { value: 'ask', label: 'Ask', hint: 'Choose each time' },
+          { value: 'gap', label: 'Gap junction', hint: 'The two membranes meet, with a connexon in each' },
+          { value: 'bridge', label: 'Bridge', hint: 'An open channel of cytoplasm, walled by membrane' },
+        ],
+        default: 'ask',
+      },
+    ],
+  },
+  {
     title: 'CellDL diagrams',
     settings: [
       {
@@ -66,14 +116,6 @@ export const SETTING_SECTIONS = [
           { value: 'zoom', label: 'Zoom', hint: 'Scrolling zooms around the pointer' },
         ],
         default: 'auto',
-      },
-      {
-        key: 'celldlLocationShading',
-        type: 'toggle',
-        label: 'Location shading',
-        description:
-          "Shade the regions of a diagram that its elements' locations mark out. Only the display changes; the CellDL tab's status bar has the same switch.",
-        default: true,
       },
       {
         key: 'celldlUnitSystem',
@@ -112,11 +154,124 @@ export const SETTING_SECTIONS = [
       },
     ],
   },
+  {
+    title: 'Appearance',
+    settings: [
+      {
+        key: 'accentColour',
+        type: 'select',
+        label: 'Accent colour',
+        description: 'The colour of the main buttons, links, selections and highlights.',
+        options: [
+          { value: 'copper', label: 'Copper', hint: 'The brown of the PhLynx icon, more saturated' },
+          { value: 'logoBrown', label: 'Logo brown', hint: 'The brown of the PhLynx icon' },
+          { value: 'emerald', label: 'Emerald', hint: 'The green PhLynx used before' },
+        ],
+        default: 'copper',
+      },
+      {
+        key: 'showHints',
+        type: 'toggle',
+        label: 'Show hints',
+        description:
+          'Name a button, such as Save workspace, when the pointer rests on it. Tooltips that warn, or say why ' +
+          'something is unavailable, show either way.',
+        default: true,
+      },
+    ],
+  },
+  {
+    title: 'Workspace',
+    settings: [
+      {
+        key: 'workspaceRecovery',
+        type: 'toggle',
+        label: 'Keep unsaved work for recovery',
+        description:
+          'A few seconds after each change, keep a compressed copy of unsaved work in this browser, so a tab closed ' +
+          'or crashed without saving can be restored. Turn it off if keeping the copy slows a very large model. ' +
+          'Copies already kept are still offered.',
+        default: true,
+      },
+      {
+        key: 'restoreAfterReload',
+        type: 'toggle',
+        label: 'Restore unsaved work after reloading',
+        description:
+          'When a tab reloads with unsaved work, put that work back without asking. Off, it is offered alongside ' +
+          'the work of closed tabs.',
+        default: true,
+      },
+    ],
+  },
+  {
+    title: 'Toolbar',
+    layout: 'checklist',
+    intro: 'The buttons the workspace toolbar shows. Settings is always shown, so hidden buttons can come back.',
+    settings: [
+      toolbarToggle('toolbarLoad', 'Load workspace', 'the folder button that opens a saved workspace.', true),
+      toolbarToggle(
+        'toolbarSave',
+        'Save workspace',
+        'the disk button that saves the workspace. Ctrl/Cmd+S saves either way.',
+        true
+      ),
+      toolbarToggle(
+        'toolbarCleanUp',
+        'Clean up workspace',
+        'the brush button that lays the instances out again.',
+        true
+      ),
+      toolbarToggle(
+        'toolbarClear',
+        'Clear workspace',
+        'the eraser button that removes everything from the canvas.',
+        true
+      ),
+      toolbarToggle(
+        'toolbarUndoRedo',
+        'Undo and redo',
+        'the undo and redo buttons. Their shortcuts work either way.',
+        true
+      ),
+      toolbarToggle(
+        'toolbarAddHandles',
+        'Add handles',
+        'the four buttons that add a handle to one side of the selected instances.',
+        false
+      ),
+      toolbarToggle('toolbarMacroBuilder', 'Macro builder', 'the hammer button that opens the macro builder.', false),
+      toolbarToggle(
+        'toolbarSimulationSettings',
+        'Simulation settings',
+        'the button that opens the simulation settings.',
+        true
+      ),
+      toolbarToggle('toolbarImport', 'Import', 'the Import menu. Ctrl/Cmd+I imports either way.', true),
+      toolbarToggle('toolbarExport', 'Export', 'the Export menu. Ctrl/Cmd+E exports either way.', true),
+      toolbarToggle('toolbarSendTo', 'Send to', 'the Send menu, which sends the model to another tool.', false),
+    ],
+  },
+]
+
+/**
+ * Settings the dialog does not list: each is a switch in the view it changes, remembered as it was last left.
+ */
+export const REMEMBERED_SETTINGS = [
+  // The physiological view's Show species button, and Species Mode on its right-click menu.
+  { key: 'speciesOverlay', type: 'toggle', label: 'Species mode', default: false },
+  // The Shading switch in the CellDL tab's status bar.
+  { key: 'celldlLocationShading', type: 'toggle', label: 'Location shading', default: true },
+  // The button on the corner of a view's minimap, and the map button that brings the minimap back.
+  { key: 'showMiniMap', type: 'toggle', label: 'Minimap', default: true },
 ]
 
 /** Each setting's definition, by key. */
 export const APP_SETTINGS = new Map(
-  SETTING_SECTIONS.flatMap((section) => section.settings).map((setting) => [setting.key, setting])
+  [...SETTING_SECTIONS.flatMap((section) => section.settings), ...REMEMBERED_SETTINGS].map((setting) => [
+    setting.key,
+    setting,
+  ])
 )
 
 /** @returns {Object<string, *>} Every setting at its default. */
@@ -138,5 +293,28 @@ export function isValidAppSetting(key, value) {
       return typeof value === 'boolean'
     default:
       return false
+  }
+}
+
+/**
+ * Which workspace toolbar dividers show: one before each shown group that follows another shown group.
+ *
+ * @param {Object<string, *>} settings - The app settings.
+ * @returns {Object<string, boolean>} By the group each divider comes before; `toolsLead` is whether a tools button
+ *   precedes Settings, which then needs its gap.
+ */
+export function shownToolbarDividers(settings) {
+  const file = settings.toolbarLoad || settings.toolbarSave
+  const edit = settings.toolbarCleanUp || settings.toolbarClear
+  const undoRedo = settings.toolbarUndoRedo
+  const addHandles = settings.toolbarAddHandles
+  return {
+    cleanUp: edit && file,
+    undoRedo: undoRedo && (file || edit),
+    addHandles: addHandles && (file || edit || undoRedo),
+    // The tools group always holds the Settings button.
+    tools: file || edit || undoRedo || addHandles,
+    toolsLead: settings.toolbarMacroBuilder || settings.toolbarSimulationSettings,
+    transfer: settings.toolbarImport || settings.toolbarExport || settings.toolbarSendTo,
   }
 }

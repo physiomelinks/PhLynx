@@ -1,0 +1,2198 @@
+<template>
+  <div class="app-layout-container">
+    <header class="app-header" data-testid="app-toolbar">
+      <div class="file-uploads">
+        <div class="file-io-buttons">
+          <!-- Hidden File Input for Workspace Load -->
+          <input
+            ref="workspaceFileInput"
+            type="file"
+            accept=".json"
+            style="display: none"
+            @change="handleLoadWorkspace"
+          />
+          <Button
+            v-if="appSettings.toolbarLoad"
+            icon="pi pi-folder-open"
+            size="small"
+            variant="text"
+            aria-label="Load workspace"
+            v-hint.bottom="'Load workspace'"
+            @click="$refs.workspaceFileInput.click()"
+          />
+
+          <Button
+            v-if="appSettings.toolbarSave"
+            icon="pi pi-save"
+            size="small"
+            variant="text"
+            aria-label="Save workspace"
+            v-hint.bottom="'Save workspace'"
+            @click="handleSaveWorkspace"
+            :style="{ marginLeft: appSettings.toolbarLoad ? '10px' : 0 }"
+            :disabled="!hasWorkspaceContent"
+          />
+
+          <Divider v-if="toolbarDividers.cleanUp" layout="vertical" style="margin: 0 15px" />
+
+          <Button
+            v-if="appSettings.toolbarCleanUp"
+            iconOnly
+            size="small"
+            variant="text"
+            severity="warn"
+            aria-label="Clean up workspace"
+            v-hint.bottom="'Clean up workspace'"
+            @click="handleAutoLayout"
+            :disabled="!somethingAvailable || viewMode.isBio"
+          >
+            <DustpanBrush />
+          </Button>
+
+          <Button
+            v-if="appSettings.toolbarClear"
+            icon="pi pi-eraser"
+            size="small"
+            variant="text"
+            severity="danger"
+            aria-label="Clear workspace"
+            v-hint.bottom="'Clear workspace'"
+            @click="clearWorkspace()"
+            :style="{ marginLeft: appSettings.toolbarCleanUp ? '10px' : 0 }"
+            :disabled="!hasWorkspaceContent"
+          />
+
+          <template v-if="appSettings.toolbarUndoRedo">
+            <Divider v-if="toolbarDividers.undoRedo" layout="vertical" style="margin: 0 15px" />
+
+            <Button
+              iconOnly
+              icon="pi pi-undo"
+              size="small"
+              variant="text"
+              severity="secondary"
+              aria-label="Undo"
+              v-hint.bottom="'Undo'"
+              @click="historyStore.undo()"
+              :disabled="!historyStore.canUndo"
+            />
+
+            <Button
+              iconOnly
+              icon="pi pi-refresh"
+              size="small"
+              variant="text"
+              severity="secondary"
+              aria-label="Redo"
+              v-hint.bottom="'Redo'"
+              @click="historyStore.redo()"
+              style="margin-left: 10px"
+              :disabled="!historyStore.canRedo"
+            />
+          </template>
+
+          <template v-if="appSettings.toolbarAddHandles">
+            <Divider v-if="toolbarDividers.addHandles" layout="vertical" style="margin: 0 15px" />
+
+            <Button
+              v-for="({ side, icon }, index) in ADD_HANDLE_BUTTONS"
+              :key="side"
+              iconOnly
+              :style="index ? 'margin-left: 5px' : undefined"
+              variant="text"
+              severity="secondary"
+              :aria-label="`Add ${side} handle`"
+              v-hint.bottom="`Add ${side} handle`"
+              :disabled="!somethingSelected"
+              @click="addHandle(side)"
+            >
+              <component :is="icon" />
+            </Button>
+          </template>
+
+          <Divider v-if="toolbarDividers.tools" layout="vertical" style="margin: 0 15px" />
+
+          <Button
+            v-if="appSettings.toolbarMacroBuilder"
+            iconOnly
+            icon="pi pi-hammer"
+            size="small"
+            variant="text"
+            severity="info"
+            aria-label="Open macro builder"
+            data-testid="toolbar-macro-builder"
+            v-hint.bottom="'Open macro builder'"
+            @click="onOpenMacroBuilderDialog"
+          />
+
+          <Button
+            v-if="appSettings.toolbarSimulationSettings"
+            iconOnly
+            :style="{ marginLeft: appSettings.toolbarMacroBuilder ? '10px' : 0 }"
+            size="small"
+            variant="text"
+            severity="info"
+            :disabled="!somethingAvailable"
+            aria-label="Configure simulation settings"
+            v-hint.bottom="'Configure simulation settings'"
+            @click="openSimSettingsDialog()"
+          >
+            <SimulationSettingsIcon />
+          </Button>
+
+          <!-- Always shown: it is where hidden toolbar buttons are brought back. -->
+          <Button
+            iconOnly
+            :style="{ marginLeft: toolbarDividers.toolsLead ? '10px' : 0 }"
+            icon="pi pi-cog"
+            size="small"
+            variant="text"
+            severity="info"
+            aria-label="Settings"
+            v-hint.bottom="'Settings'"
+            @click="onOpenSettingsDialog"
+          />
+
+          <Divider v-if="toolbarDividers.transfer" layout="vertical" style="margin: 0 15px" />
+
+          <!-- Import Dropdown / SplitButton -->
+          <SplitButton
+            v-if="appSettings.toolbarImport"
+            data-testid="toolbar-import"
+            text
+            size="small"
+            :model="importMenuItems"
+            severity="primary"
+            @click="triggerCurrentImport"
+            :disabled="currentImportDisabled"
+            v-tooltip.bottom="{
+              value: currentImportDisabled
+                ? 'The Import option is disabled because CellML library is not ready yet.'
+                : `Import ${currentImportMode.label}`,
+            }"
+          >
+            <template #icon>
+              <ImportIcon />
+            </template>
+            <template #item="{ item, props }">
+              <MenuItemWithIcon :item="item" :action="props.action" />
+            </template>
+          </SplitButton>
+
+          <!-- Export Dropdown / SplitButton -->
+          <SplitButton
+            v-if="appSettings.toolbarExport"
+            text
+            size="small"
+            :model="exportMenuItems"
+            severity="primary"
+            :style="{ marginLeft: appSettings.toolbarImport ? '10px' : 0 }"
+            @click="triggerCurrentExport"
+            :disabled="!somethingAvailable || currentExportDisabled"
+            v-tooltip.bottom="{
+              value:
+                !somethingAvailable || currentExportDisabled
+                  ? cellMlExportTooltip
+                  : `Export ${currentExportMode.label}`,
+            }"
+          >
+            <template #icon>
+              <ExportIcon />
+            </template>
+            <template #item="{ item, props }">
+              <MenuItemWithIcon :item="item" :action="props.action" />
+            </template>
+          </SplitButton>
+
+          <!-- Send Dropdown / SplitButton -->
+          <SplitButton
+            v-if="appSettings.toolbarSendTo"
+            text
+            size="small"
+            icon="pi pi-send"
+            :model="sendMenuItems"
+            severity="primary"
+            @click="triggerCurrentSend"
+            :disabled="!somethingAvailable || currentSendDisabled"
+            v-tooltip.bottom="{
+              value:
+                !somethingAvailable || currentSendDisabled
+                  ? currentSendMode.isSelection && somethingAvailable
+                    ? 'Select instances to send them on their own.'
+                    : 'The Send option is disabled because there is nothing to send. Please add some modules to the workspace first.'
+                  : `Send to ${currentSendMode.label}`,
+            }"
+          >
+            <template #item="{ item, props }">
+              <MenuItemWithIcon :item="item" :action="props.action" />
+            </template>
+          </SplitButton>
+        </div>
+      </div>
+
+      <div class="header-right-actions">
+        <ViewModeToggle style="margin-left: 20px" />
+      </div>
+    </header>
+
+    <div class="app-body-container">
+      <ResizableLibraryPanel
+        :initial-width="300"
+        :min-width="150"
+        :max-width="400"
+        @resize="onLibraryPanelResize"
+      >
+        <!-- The library's two tabs name the panel: the modules to place, and the pieces the physiology view is
+             built from. A narrow panel shows only their icons; each keeps its name as its aria-label and hint. -->
+        <template #title>
+          <div class="library-tabs" role="tablist" aria-label="Library">
+            <button
+              type="button"
+              role="tab"
+              :class="['library-tab', { 'library-tab--active': libraryTab === 'modules' }]"
+              :aria-selected="libraryTab === 'modules'"
+              aria-label="Modules"
+              v-hint.bottom="'Modules'"
+              data-testid="library-tab-modules"
+              @click="libraryTab = 'modules'"
+            >
+              <i class="pi pi-box" aria-hidden="true"></i>
+              <span class="library-tab-label">Modules</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :class="['library-tab', { 'library-tab--active': libraryTab === 'build' }]"
+              :aria-selected="libraryTab === 'build'"
+              aria-label="Build"
+              v-hint.bottom="'Build'"
+              data-testid="library-tab-build"
+              @click="libraryTab = 'build'"
+            >
+              <i class="pi pi-hammer" aria-hidden="true"></i>
+              <span class="library-tab-label">Build</span>
+            </button>
+          </div>
+        </template>
+        <div class="library-tabbed">
+          <div v-show="libraryTab === 'modules'" class="library-tab-panel" role="tabpanel">
+            <LibraryArea />
+          </div>
+          <div v-if="libraryTab === 'build'" class="library-tab-panel library-tab-panel--scroll" role="tabpanel">
+            <BioBuildPalette v-if="viewMode.isBio" />
+            <!-- The pieces are placed on the physiology view, so elsewhere the tab offers to open it. -->
+            <div v-else class="library-build-elsewhere" data-testid="library-build-elsewhere">
+              <p>Cells, compartments and templates are built on the Physiology view.</p>
+              <Button
+                label="Switch to Physiology view"
+                icon="pi pi-arrow-right"
+                icon-pos="right"
+                size="small"
+                outlined
+                data-testid="library-build-switch-view"
+                @click="viewMode.mode = 'bio'"
+              />
+            </div>
+          </div>
+        </div>
+      </ResizableLibraryPanel>
+      <main
+        class="workbench-main"
+        :style="{
+          '--library-panel-width': libraryPanelWidth + 'px',
+          '--context-panel-cover': contextPanelCover + 'px',
+        }"
+      >
+        <div
+          v-show="!viewMode.isBio"
+          class="workspace-search-container"
+          :class="{ 'search-inactive': !isSearchFocused && !searchQuery, 'search-mode-var': parsedQuery.mode === 'var' }"
+        >
+          <SearchField
+            ref="searchInputRef"
+            v-model="searchQuery"
+            label="Search instances"
+            @input="runSearch()"
+            @keydown="onSearchKeydown"
+            @focus="onSearchFocus"
+            @blur="onSearchBlur"
+            @clear="clearSearch"
+          />
+          <div v-if="showModePicker" class="search-suffix-content">
+            <ul class="search-match-list search-mode-picker">
+              <li
+                v-for="(mode, index) in SEARCH_MODES"
+                :key="mode.label"
+                class="search-match-item"
+                :class="{ active: index === pickerIndex }"
+                @mousedown.prevent="pickMode(index)"
+              >
+                {{ mode.label }}
+                <span class="search-match-vars">{{ mode.hint }}</span>
+              </li>
+            </ul>
+          </div>
+          <div v-else-if="searchQuery" class="search-suffix-content">
+            <div class="search-suffix-header">
+              <Tag v-if="parsedQuery.mode === 'var'" value="var" severity="secondary" rounded />
+              <span v-if="matchCount !== null" class="search-match-count">
+                <template v-if="parsedQuery.mode === 'var'">
+                  {{ plural(matchCount, 'instance') }}
+                </template>
+                <template v-else>{{ plural(matchCount, 'match', 'matches') }}</template>
+              </span>
+              <div v-if="matchCount >= 1" class="search-nav-buttons">
+                <Button
+                  v-if="matchCount > 1"
+                  icon="pi pi-chevron-up"
+                  size="small"
+                  text
+                  @click="cycleToPreviousMatch"
+                  title="Previous match (Shift+Enter)"
+                />
+                <Button
+                  icon="pi pi-chevron-down"
+                  size="small"
+                  text
+                  @click="cycleToNextMatch"
+                  :title="matchCount === 1 ? 'Zoom to match (Enter)' : 'Next match (Enter)'"
+                />
+              </div>
+            </div>
+            <ul v-if="matchCount >= 1" ref="matchListRef" class="search-match-list">
+              <li
+                v-for="(match, index) in matchingNodesList"
+                :key="match.node.id"
+                class="search-match-item"
+                :class="{ active: index === currentMatchIndex }"
+                @click="selectMatch(index)"
+              >
+                {{ match.node.data?.name || match.node.data?.moduleRef || match.node.id }}
+                <span
+                  v-if="match.variables.length"
+                  class="search-match-vars"
+                  :title="match.variables.map(describeMatchedVariable).join(', ')"
+                >
+                  {{ match.variables.slice(0, 3).map(describeMatchedVariable).join(', ')
+                  }}{{ match.variables.length > 3 ? ` +${match.variables.length - 3} more` : '' }}
+                </span>
+              </li>
+            </ul>
+            <p v-else-if="matchCount === 0" class="search-empty">
+              <template v-if="parsedQuery.mode === 'var'">No instance has a variable matching '{{ parsedQuery.term }}'</template>
+              <template v-else>No instances match '{{ parsedQuery.term }}'</template>
+            </p>
+          </div>
+        </div>
+
+        <div
+          class="dnd-flow"
+          @drop="onDrop"
+          @dragover.prevent
+          @dragenter.prevent
+          @dragleave="onFileDragLeave"
+        >
+          <Transition name="fade">
+            <div v-if="isUrlLoading || dropLoadingMessage" class="flow-loading-overlay">
+              <i class="pi pi-spin pi-spinner loading-icon" />
+              <span>{{ isUrlLoading ? 'Populating Workspace...' : dropLoadingMessage }}</span>
+            </div>
+          </Transition>
+          <div v-if="isFileDragOver && !dropLoadingMessage" class="file-drop-overlay">
+            <i class="pi pi-file-import file-drop-icon" />
+            <span>Drop .cellml or .omex files to load</span>
+          </div>
+          <Toast
+            v-if="!isUrlLoading"
+            position="top-right"
+            :style="{ top: `${TOAST_TOP}px`, right: `${contextPanelCover + 25}px` }"
+          >
+            <template #message="slotProps">
+              <div class="p-toast-message-text" style="flex: 1">
+                <!-- Summary / Title -->
+                <div
+                  v-if="slotProps.message.summary"
+                  class="p-toast-summary font-bold"
+                  style="line-height: 1.2; margin-bottom: 4px"
+                >
+                  {{ slotProps.message.summary }}
+                </div>
+
+                <!-- Detail / Message Content -->
+                <div class="p-toast-detail" style="line-height: 1.5">
+                  <component v-if="typeof slotProps.message.detail === 'object'" :is="slotProps.message.detail" />
+                  <div v-else v-html="slotProps.message.detail" />
+                </div>
+              </div>
+            </template>
+          </Toast>
+          <VueFlow
+            :id="FLOW_IDS.MAIN"
+            @dragover="onDragOver"
+            @dragleave="onDragLeave"
+            @nodes-change="onNodeChange"
+            @edges-change="onEdgeChange"
+            @edge-double-click="onEdgeDoubleClick"
+            @edge-context-menu="onEdgeContextMenu"
+            @pane-context-menu="onPaneContextMenu"
+            @pane-click="onPaneClick"
+            class="main-flow"
+            :max-zoom="1.5"
+            :min-zoom="0.1"
+            :default-edge-options="edgeLineOptions"
+            :connection-line-options="edgeLineOptions"
+            :nodes="nodes"
+            :delete-key-code="dialogVisible || viewMode.isBio || deletesPieces ? [] : ['Backspace', 'Delete']"
+            :class="{ 'main-flow--hidden': viewMode.isBio }"
+            :inert="viewMode.isBio || null"
+          >
+            <component :is="'style'" v-if="highlightCss">{{ highlightCss }}</component>
+            <HelperLines :horizontal="helperLineHorizontal" :vertical="helperLineVertical" :alignment="alignment" />
+            <!-- Not kept while the diagram is hidden: it would redraw every node for each edit in the physiology view -->
+            <FlowMiniMap
+              v-if="!viewMode.isBio"
+              :pannable="true"
+              :zoomable="true"
+              :node-color="miniMapNodeColour"
+              class="mini-map"
+            />
+            <Controls :fit-view-params="fitViewParams">
+              <ControlButton :disabled="screenshotDisabled" :title="imageExportTitle" @click="doImageExport">
+                <i class="pi pi-image"></i>
+              </ControlButton>
+            </Controls>
+            <template #edge-smoothstep="edgeProps">
+              <CouplingEdge v-bind="edgeProps" />
+            </template>
+            <template #node-instanceNode="props">
+              <InstanceNode
+                :id="props.id"
+                :data="props.data"
+                :selected="props.selected"
+                @open-instance-editor="onOpenInstanceEditorDialog"
+                @open-context-menu="onNodeContextMenu"
+              />
+            </template>
+            <Workbench>
+              <p v-if="isDragOver">Drop here</p>
+            </Workbench>
+          </VueFlow>
+          <BioFlow
+            v-if="viewMode.isBio"
+            ref="bioFlowRef"
+            class="bio-flow-layer"
+            :create-instance="createBioInstance"
+            :connect-instances="connectBioInstances"
+            :disconnect-instances="disconnectBioInstances"
+            :fit-view-params="fitViewParams"
+            :parameter-set-menu="parameterSetMenuFor"
+            @open-instance-editor="onOpenInstanceEditorDialog"
+            @open-edge-dialog="(edgeId) => onEdgeDoubleClick({ edge: findEdge(edgeId) })"
+            @export-image="exportImageOf"
+          />
+          <div v-if="showRecovery" class="recovery-layer">
+            <RecoveryPanel
+              :drafts="recovery.drafts.value"
+              :restoring="recovery.restoring.value"
+              @restore="onRestoreDraft"
+              @discard="onDiscardDraft"
+              @dismiss="recoveryDismissed = true"
+            />
+          </div>
+        </div>
+      </main>
+      <ContextSidebar
+        ref="contextSidebarRef"
+        :initial-width="480"
+        :min-width="260"
+        :max-width="1200"
+        :bio-properties="viewMode.isBio ? (bioFlowRef?.properties ?? null) : null"
+        @resize="onContextSidebarResize"
+        @open-inspection-module-dialog="onOpenInspectionModuleDialog"
+      />
+    </div>
+  </div>
+
+  <InstanceEditorDialog
+    v-model="instanceEditorDialogVisible"
+    :id="currentEditingNode?.id"
+    :initial-name="currentEditingNode?.name"
+    :math-ref="currentEditingNode?.mathRef"
+    :variables="currentEditingNode?.variables"
+    :initial-ports="currentEditingNode?.ports"
+    :existing-names="allNodeNames"
+    :default-tab="instanceEditorDefaultTab"
+    @confirm="onInstanceEditConfirm"
+  />
+  <CelldlEditorHost v-if="isCelldlEditorRequested" />
+
+  <SaveDialog v-model="saveDialogVisible" :default-name="sessionMetadataStore.lastSaveName" @confirm="onSaveConfirm" />
+
+  <SaveDialog
+    v-model="exportDialogVisible"
+    :title="`Export for ${currentExportMode.label}`"
+    :default-name="sessionMetadataStore.lastSaveName"
+    :suffix="currentExportMode.suffix"
+    @confirm="onExportConfirm"
+  />
+
+  <ModuleReplacementDialog
+    v-model="replacementDialogVisible"
+    :current-instance="currentEditingNode"
+    @confirm="onReplaceConfirm"
+  />
+
+  <CreateInspectionModuleDialog
+    v-model="inspectionModuleDialogVisible"
+    :nodes="nodes"
+    :editing-module="editingInspectionModule"
+    :existing-modules="inspectionModuleStore.modules"
+    @confirm="handleCreateInspectionModule"
+  />
+
+  <MacroBuilderDialog v-model="macroBuilderDialogVisible" @generate="onMacroBuilderGenerate" />
+
+  <SimulationFloatingViewer :nodes="nodes" :is-canvas-shown="route.name === 'workspace'" />
+  <SimSettingsDialog v-model="simSettingsDialog.visible" :section="simSettingsDialog.section" :nodes="nodes" />
+
+  <ProtocolDialog v-model="protocolDialog.visible" :nodes="nodes" />
+
+  <SettingsDialog v-model="settingsDialogVisible" />
+
+  <ImportDialog
+    v-model="importDialogVisible"
+    :config="currentImportConfig"
+    @confirm="onImportConfirm"
+  />
+
+  <PaneContextMenu ref="contextMenuRef" :items="contextMenuItems" />
+
+  <EdgeConnectionDialog
+    v-model="edgeConnectionDialogVisible"
+    :source-node="edgeDialogSourceNode"
+    :target-node="edgeDialogTargetNode"
+    :active-edge="edgeDialogActiveEdge"
+    :subgraph="edgeDialogSubgraph"
+    :ordinals="edgeDialogOrdinals"
+    @confirm="onEdgeConnectionConfirm"
+  />
+</template>
+
+<script>
+export default {
+  name: 'WorkspaceView',
+}
+</script>
+
+<script setup>
+import { computed, h, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { useVueFlow, VueFlow } from '@vue-flow/core'
+import { useRoute } from 'vue-router'
+
+import Button from 'primevue/button'
+import SplitButton from 'primevue/splitbutton'
+import Divider from 'primevue/divider'
+import SearchField from '../components/SearchField.vue'
+import Tag from 'primevue/tag'
+import BioFlow from '../components/bio/BioFlow.vue'
+import ViewModeToggle from '../components/bio/ViewModeToggle.vue'
+import { useViewModeStore } from '../stores/viewModeStore'
+import { Toast } from 'primevue'
+import { useToast } from 'primevue/usetoast'
+
+import { Controls, ControlButton } from '@vue-flow/controls'
+
+import { useLibraryStore } from '../stores/libraryStore'
+import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
+import { useFlowHistoryStore } from '../stores/historyStore'
+import { useFlowHistory } from '../composables/useFlowHistory'
+import { useConnect } from '../composables/useConnect'
+import { useCellmlDrop } from '../composables/useCellmlDrop'
+import { useNodeEdgeIndex } from '../composables/useNodeEdgeIndex'
+import { useOpenDialogs } from '../composables/useOpenDialogs'
+import { useCelldlImport } from '../composables/useCelldlImport'
+import { useAnnotationDrivenEdges } from '../composables/useAnnotationDrivenEdges'
+import { useSimulationResultsStore } from '../stores/simulationResultsStore'
+import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
+import { useOmexStore } from '../stores/omexStore'
+import { useBioPiecesStore } from '../stores/bioPiecesStore'
+
+import { importOmexFile } from '../services/import/omex'
+
+import { useInstanceDrop, useLibraryDrag } from '../composables/useDnD'
+import { useHandleManagement } from '../composables/useHandleManagement'
+import { useInstanceSave } from '../composables/useInstanceSave'
+import { useSidecarImport } from '../composables/useSidecarImport'
+import { useNodeDataHistory } from '../composables/useNodeDataHistory'
+import { useParametersImport } from '../composables/useParametersImport'
+import { useLinkedSetsReport } from '../composables/useLinkedSetsReport'
+import { useLibraryLoaders } from '../composables/useLibraryLoaders'
+import { useOmexImport } from '../composables/useOmexImport'
+import { useImportRunner } from '../composables/useImportRunner'
+import { useDefaultParametersStore } from '../stores/defaultParametersStore'
+import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArray'
+import { useLoadFromCellML } from '../composables/useLoadFromCellml'
+import { useLoadFromUrl } from '../composables/useLoadFromUrl'
+import { createUrlLoaders } from '../services/urlLoaders'
+import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
+import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
+import { useGA4 } from '../composables/useGA4'
+import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
+import { installUnloadGuard } from '../utils/unloadGuard'
+import { useImportExportSend } from '../composables/useImportExportSend'
+
+import LibraryArea from '../components/LibraryArea.vue'
+import BioBuildPalette from '../components/bio/BioBuildPalette.vue'
+import ResizableLibraryPanel from '../components/ResizableLibraryPanel.vue'
+import RecoveryPanel from '../components/RecoveryPanel.vue'
+import { useWorkspaceRecovery } from '../composables/useWorkspaceRecovery'
+import { useWhatsNew } from '../composables/useWhatsNew'
+import Workbench from '../components/WorkbenchArea.vue'
+import CouplingEdge from '../components/CouplingEdge.vue'
+import InstanceNode from '../components/InstanceNode.vue'
+import ImportDialog from '../components/dialogs/ImportDialog.vue'
+import ModuleReplacementDialog from '../components/dialogs/ModuleReplacementDialog.vue'
+import SaveDialog from '../components/dialogs/SaveDialog.vue'
+import MacroBuilderDialog from '../components/dialogs/MacroBuilderDialog.vue'
+import SimSettingsDialog from '../components/dialogs/SimSettingsDialog.vue'
+import ProtocolDialog from '../components/dialogs/ProtocolDialog.vue'
+import SimulationFloatingViewer from '../components/simulation/SimulationFloatingViewer.vue'
+import { setWorkspaceMounted } from '../router/workspaceMount'
+import EdgeConnectionDialog from '../components/dialogs/EdgeConnectionDialog.vue'
+import FlowMiniMap from '../components/FlowMiniMap.vue'
+import SettingsDialog from '../components/dialogs/SettingsDialog.vue'
+import HelperLines from '../components/HelperLines.vue'
+import PaneContextMenu from '../components/PaneContextMenu.vue'
+import { routeEdgesAroundModules, setEdgeRoute } from '../services/routing/edgeRoutes'
+import InstanceEditorDialog from '../components/dialogs/InstanceEditorDialog.vue'
+import CelldlEditorHost from '../components/celldl/CelldlEditorHost.vue'
+import CreateInspectionModuleDialog from '../components/dialogs/CreateInspectionModule.vue'
+import ContextSidebar from '../components/ContextSidebar.vue'
+
+import AddHandleBottom from '../components/icons/AddHandles/AddHandleBottom.vue'
+import AddHandleLeft from '../components/icons/AddHandles/AddHandleLeft.vue'
+import AddHandleTop from '../components/icons/AddHandles/AddHandleTop.vue'
+import AddHandleRight from '../components/icons/AddHandles/AddHandleRight.vue'
+import MenuItemWithIcon from '../components/MenuItemWithIcon.vue'
+import DustpanBrush from '../components/icons/DustpanBrush.vue'
+import SimulationSettingsIcon from '../components/icons/SimulationSettingsIcon.vue'
+import ImportIcon from '../components/icons/ImportIcon.vue'
+import ExportIcon from '../components/icons/ExportIcon.vue'
+
+import { useImageExport } from '../composables/useImageExport'
+import { useMacroGenerator } from '../composables/useMacroGenerator'
+import { loadWorkspaceFile } from '../services/workspaceFile'
+import { useWorkspaceSaveLoad } from '../composables/useWorkspaceSaveLoad'
+import { useSimulation } from '../composables/useSimulation'
+import { useSimSettingsDialog } from '../composables/useSimSettingsDialog'
+import { useProtocolDialog } from '../composables/useProtocolDialog'
+import { useFloatingViewer } from '../composables/useFloatingViewer'
+import { useActiveDocumentListeners } from '../composables/useActiveDocumentListeners'
+import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
+import { useWorkspaceSearch } from '../composables/useWorkspaceSearch'
+import { SEARCH_MODES, variableKindLabel } from '../utils/workspaceSearch'
+import { scopeFlowObject } from '../services/simulation/scopedModel'
+import { collectSnapshotMath } from '../services/flowSnapshotMath'
+import { relayoutNodes } from '../services/layouts/cytoscape'
+
+import { notify } from '../utils/notify'
+import { getHelperLines } from '../utils/helperLines'
+import { useClearWorkspace } from '../composables/useClearWorkspace'
+import { useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
+import { getUndoRedoAction, runShortcuts, shouldIgnoreShortcut } from '../utils/keyboard'
+import { isDeleteKey } from '../services/bioView/deletion'
+import { usePlacementLinks } from '../composables/usePlacementLinks'
+import { usePiecePairing } from '../composables/usePiecePairing'
+import { useBioBridge } from '../composables/useBioBridge'
+import { useColorScheme } from '../composables/useColorScheme'
+import { useAppSettings } from '../composables/useAppSettings'
+import { shownToolbarDividers } from '../utils/appSettings'
+import { useNodeThemeStore } from '../stores/nodeThemeStore'
+import { categoryColour } from '../utils/nodeThemes'
+import { cyrb53, takeInputFile } from '../utils/misc'
+import {
+  DEFAULT_PROJECT_NAME,
+  edgeLineOptions,
+  FLOW_IDS,
+  PANEL_RESIZE_HANDLE_WIDTH,
+  PHLYNX_PROJECT_VERSION,
+} from '../utils/constants'
+import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
+import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
+import { parameterSetMenu } from '../utils/parameters/sets'
+import { detachReactivity } from '../utils/reactivity'
+import { saveWithDialog, stripExtension } from '../utils/save'
+import { plural } from '../utils/text'
+
+/** The toolbar's add-handle buttons, in order. */
+const ADD_HANDLE_BUTTONS = [
+  { side: 'left', icon: AddHandleLeft },
+  { side: 'top', icon: AddHandleTop },
+  { side: 'right', icon: AddHandleRight },
+  { side: 'bottom', icon: AddHandleBottom },
+]
+
+const workspaceFileInput = ref(null)
+
+const libraryPanelWidth = ref(0)
+function onLibraryPanelResize(width) {
+  libraryPanelWidth.value = width
+}
+const contextSidebarWidth = ref(0)
+function onContextSidebarResize(width) {
+  contextSidebarWidth.value = width
+}
+
+/** How much of the canvas's right edge the floating context panel covers: none while it is closed. */
+const contextPanelCover = computed(() =>
+  contextSidebarWidth.value ? contextSidebarWidth.value + PANEL_RESIZE_HANDLE_WIDTH : 0
+)
+
+const fitViewParams = computed(() => ({
+  padding: {
+    left: `${libraryPanelWidth.value + 40}px`,
+    right: contextPanelCover.value ? `${contextPanelCover.value + 40}px` : 0.1,
+    top: 0.1,
+    bottom: 0.1,
+  },
+  duration: 200,
+}))
+
+const SEARCH_BAR_TOP = 150
+const TOAST_GAP_BELOW_SEARCH_BAR = 16
+const TOAST_TOP = SEARCH_BAR_TOP + TOAST_GAP_BELOW_SEARCH_BAR
+
+const {
+  addEdges,
+  addNodes,
+  addSelectedNodes,
+  dimensions,
+  edges,
+  findEdge,
+  findNode,
+  fitView,
+  fromObject,
+  getSelectedNodes,
+  getSelectedEdges,
+  nodes,
+  onConnectEnd,
+  removeEdges,
+  removeNodes,
+  removeSelectedNodes,
+  screenToFlowCoordinate,
+  setViewport,
+  toObject,
+  updateNodeData,
+  viewport,
+  vueFlowRef,
+} = useVueFlow(FLOW_IDS.MAIN)
+const { processMacroGeneration } = useMacroGenerator()
+const { confirm, choose, prompt } = useConfirmDialog()
+const toast = useToast()
+const route = useRoute()
+
+const pendingHistoryNodes = new Set()
+
+const { onDragOver: onDragOverModule, onDragLeave, isDragOver } = useLibraryDrag()
+const { onDrop: onDropModule, buildInstanceNode, createInstanceNode } = useInstanceDrop(pendingHistoryNodes)
+
+const {
+  activateHandle,
+  addHandle: addHandleToNode,
+  confirmActivation,
+  revertPendingGhostIfUnused,
+  revertHandlesForEdge,
+  reactivateEdgeHandles,
+  revertHandleIfUnused,
+} = useHandleManagement()
+const { recordEdit, findIncidentEdgeIds } = useNodeDataHistory(FLOW_IDS.MAIN)
+const { driveEdgesNow, prepareDriving, findNodesToDrive } = useAnnotationDrivenEdges()
+const { saveInstanceEdit, savePortEdit } = useInstanceSave(FLOW_IDS.MAIN)
+const defaultParametersStore = useDefaultParametersStore()
+const { importParameterFile, importParameterFiles, applyLinkedSets, applySetToNode, retryCsvAsModule } = useParametersImport({
+  nodes,
+  recordEdit,
+  confirm,
+  choose,
+  prompt,
+})
+// Sets a config links as it arrives are offered to the instances named after them and reported then, or at the end
+// of the import that brought it.
+const { holdLinkReports } = useLinkedSetsReport((report) => notify(report), applyLinkedSets)
+const { importSidecars } = useSidecarImport(FLOW_IDS.MAIN)
+
+/** The physiological view, while shown: its own dialogs hold the workspace's shortcuts too. */
+const bioFlowRef = ref(null)
+
+// Whether any of the workspace's dialogs is open, which holds its shortcuts: each dialog's visible flag is made by
+// dialogFlag, or tracked where it is kept elsewhere.
+const { dialogFlag, trackDialog, isAnyOpen: dialogVisible } = useOpenDialogs()
+trackDialog(() => !!bioFlowRef.value?.isDialogOpen)
+
+const libraryStore = useLibraryStore()
+const sessionMetadataStore = useSessionMetadataStore()
+const inspectionModuleStore = useInspectionModuleStore()
+const historyStore = useFlowHistoryStore()
+const simulationSettingsStore = useSimulationSettingsStore()
+const omexStore = useOmexStore()
+const bioPiecesStore = useBioPiecesStore()
+const viewMode = useViewModeStore()
+const pairing = usePiecePairing()
+// An edit of the pieces made from the diagram, as the physiology view makes its own: each module left on a piece
+// is joined to the neighbours the edit gave it (see usePlacementLinks). Called only by deleteDiagramSelection.
+const { editPieces } = usePlacementLinks({
+  createInstance: () => createBioInstance,
+  connectInstances: () => connectBioInstances,
+  disconnectInstances: () => disconnectBioInstances,
+})
+
+/** The library tab shown. Build pieces go on the physiology view, so leaving it goes back to the modules. */
+const libraryTab = ref('modules')
+watch(
+  () => viewMode.isBio,
+  (isBio) => {
+    if (!isBio) libraryTab.value = 'modules'
+  }
+)
+const nodeThemeStore = useNodeThemeStore()
+const { isDarkMode } = useColorScheme()
+const { settings: appSettings } = useAppSettings()
+
+const toolbarDividers = computed(() => shownToolbarDividers(appSettings))
+
+// The CellDL editor mounts once a CellDL tab first asks for it, and stays.
+const { isRequested: isCelldlEditorRequested } = useCelldlEditorHost()
+
+/** MiniMap nodes follow the active node colour theme; uncategorised nodes keep the MiniMap default grey. */
+function miniMapNodeColour(node) {
+  return (
+    categoryColour(nodeThemeStore.activeTheme, node.data?.domainType, isDarkMode.value) ??
+    (isDarkMode.value ? '#3f3f46' : '#e2e2e2')
+  )
+}
+const { loadFromInstanceArray } = useLoadFromInstanceArray({ fitViewParams })
+const { loadFromCellML } = useLoadFromCellML({ fitViewParams })
+const { trackEvent } = useGA4()
+const { clearWorkspace } = useClearWorkspace()
+
+const helperLineHorizontal = ref(null)
+const helperLineVertical = ref(null)
+const alignment = ref('edge')
+
+// Settles once registerBuiltInLibrary finishes or fails. Workspace and OMEX loads wait on it, so a loaded
+// library always lands after the built-in one, whatever the timing.
+let markBuiltInLibraryReady
+const builtInLibraryReady = new Promise((resolve) => (markBuiltInLibraryReady = resolve))
+const instanceEditorDefaultTab = ref('parameters')
+const instanceEditorDialogVisible = dialogFlag()
+const saveDialogVisible = dialogFlag()
+const importDialogVisible = dialogFlag()
+const exportDialogVisible = dialogFlag()
+const replacementDialogVisible = dialogFlag()
+const macroBuilderDialogVisible = dialogFlag()
+const { state: simSettingsDialog, open: openSimSettingsDialog } = useSimSettingsDialog()
+const { state: protocolDialog } = useProtocolDialog()
+trackDialog(() => simSettingsDialog.visible)
+trackDialog(() => protocolDialog.visible)
+const settingsDialogVisible = dialogFlag()
+const edgeConnectionDialogVisible = dialogFlag()
+const inspectionModuleDialogVisible = dialogFlag()
+const editingInspectionModule = ref(null)
+const edgeDialogSourceNode = ref({})
+const edgeDialogTargetNode = ref({})
+const edgeDialogActiveEdge = ref({})
+const edgeDialogSubgraph = ref(new Map())
+const edgeDialogOrdinals = ref({ sourceIndex: 0, targetIndex: 0 })
+
+const currentEditingNode = ref({
+  name: '',
+  variables: [],
+  mathRef: '',
+  moduleRef: '',
+  id: '',
+  ports: [],
+})
+const currentImportConfig = ref({})
+
+const activeExportNotification = ref(null)
+
+const mousePosition = ref({ x: 0, y: 0 })
+
+const searchInputRef = ref(null)
+const matchListRef = ref(null)
+const {
+  searchQuery,
+  parsedQuery,
+  matchCount,
+  matchingNodesList,
+  currentMatchIndex,
+  isSearchFocused,
+  showModePicker,
+  pickerIndex,
+  runSearch,
+  clearSearch,
+  selectMatch,
+  cycleToNextMatch,
+  cycleToPreviousMatch,
+  pickMode,
+  onSearchFocus,
+  onSearchBlur,
+  onSearchKeydown,
+  highlightCss,
+} = useWorkspaceSearch({ nodes, findNode, zoomToNode })
+
+/**
+ * Names a matched variable with its kind, such as `R (global)`.
+ *
+ * @param {Object} row
+ * @returns {string}
+ */
+const describeMatchedVariable = (row) => {
+  const kind = variableKindLabel(row)
+  return kind ? `${row.name} (${kind})` : row.name
+}
+
+// Keep the current match in view as the arrows step through a long list.
+watch(currentMatchIndex, async () => {
+  await nextTick()
+  matchListRef.value?.querySelector('.search-match-item.active')?.scrollIntoView?.({ block: 'nearest' })
+})
+
+const allNodeNames = computed(() => nodes.value.map((n) => n.data.name))
+const somethingAvailable = computed(() => nodes.value.length > 0)
+/** Whether there is anything to save or clear: modules, or pieces placed in the physiological view. */
+const hasWorkspaceContent = computed(() => somethingAvailable.value || bioPiecesStore.pieces.length > 0)
+const somethingSelected = computed(() => getSelectedNodes.value.length > 0)
+const hasModelChanged = computed(() => cyrb53(snapshotFlowState()) !== omexStore.archiveHash)
+
+const {
+  currentExportMode,
+  currentImportMode,
+  currentSendMode,
+  importMenuItems,
+  exportMenuItems,
+  sendMenuItems,
+  currentExportDisabled,
+  currentImportDisabled,
+  currentSendDisabled,
+  triggerCurrentExport,
+  triggerCurrentImport,
+  triggerCurrentSend,
+} = useImportExportSend({
+  nodes,
+  edges,
+  importDialogVisible,
+  exportDialogVisible,
+  currentImportConfig,
+  onExportConfirm,
+  hasModelChanged,
+  snapshotFlowState,
+  selectedNodeIds: computed(() => getSelectedNodes.value.map((node) => node.id)),
+})
+
+const cellMlExportTooltip = computed(() => {
+  const prefix = 'The CellML export option is disabled because '
+  if (!somethingAvailable.value) {
+    return prefix + 'there is nothing to export. Please add some modules to the workspace first.'
+  }
+  if (currentExportMode.value?.isSelection) return 'Select instances to export them on their own.'
+  return 'This should not be shown when CellML export is enabled.'
+})
+
+onConnectEnd(() => {
+  revertPendingGhostIfUnused()
+})
+
+const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({ mousePosition, allNodeNames })
+
+const onPaneClick = () => {
+  if (searchQuery.value) {
+    clearSearch()
+  }
+}
+
+/** Focuses the search box and selects its text, so typing replaces the last query. */
+const focusSearch = () => searchInputRef.value?.focus()
+
+/**
+ * Centres the view on a node.
+ *
+ * @param {string} nodeId
+ */
+function zoomToNode(nodeId) {
+  const node = findNode(nodeId)
+  if (!node) return
+
+  const x = node.position.x + (node.dimensions?.width || 0) / 2
+  const y = node.position.y + (node.dimensions?.height || 0) / 2
+  const zoom = 1.2
+
+  setViewport(
+    {
+      x: dimensions.value.width / 2 - x * zoom,
+      y: dimensions.value.height / 2 - y * zoom,
+      zoom: zoom,
+    },
+    { duration: 300 }
+  )
+}
+
+function updateHelperLines(changes, nodes) {
+  helperLineHorizontal.value = undefined
+  helperLineVertical.value = undefined
+
+  if (changes.length === 1 && changes[0].type === 'position' && changes[0].dragging && changes[0].position) {
+    const helperLines = getHelperLines(changes[0], nodes)
+
+    // if we have a helper line, we snap the node to the helper line position
+    // this is being done by manipulating the node position inside the change object
+    changes[0].position.x = helperLines.snapPosition.x ?? changes[0].position.x
+    changes[0].position.y = helperLines.snapPosition.y ?? changes[0].position.y
+
+    // if helper lines are returned, we set them so that they can be displayed
+    helperLineHorizontal.value = helperLines.horizontal
+    helperLineVertical.value = helperLines.vertical
+    alignment.value = helperLines.alignment
+  }
+}
+
+const addHandle = async (side) => {
+  for (const node of getSelectedNodes.value) {
+    await addHandleToNode(node.id, side)
+  }
+}
+
+const { rebuildNodeEdgeIndex, indexAddEdge, indexRemoveEdge, buildEdgeSubgraph } = useNodeEdgeIndex(edges, findEdge)
+
+const suppressedEdgeIds = new Set()
+
+const { onNodeChange, onEdgeChange } = useFlowHistory({
+  suppressedEdgeIds,
+  indexAddEdge,
+  indexRemoveEdge,
+  updateHelperLines,
+  revertHandlesForEdge,
+  reactivateEdgeHandles,
+})
+
+const { connectNodes } = useConnect({
+  suppressedEdgeIds,
+  confirm,
+  edgeLineOptions,
+  confirmActivation,
+  activateHandle,
+  revertHandleIfUnused,
+  revertHandlesForEdge,
+  reactivateEdgeHandles,
+  recordEdit,
+})
+
+const {
+  deletesPieces,
+  deleteDiagramSelection,
+  pasteWithPieces,
+  createBioInstance,
+  connectBioInstances,
+  disconnectBioInstances,
+  fillLoadedPieces,
+} = useBioBridge({
+  diagram: { nodes, edges, findNode, getSelectedNodes, getSelectedEdges, removeNodes, removeEdges },
+  instances: { createInstanceNode, buildInstanceNode, connectNodes, pasteSelection },
+  driving: { recordEdit, findIncidentEdgeIds, prepareDriving, findNodesToDrive, driveEdgesNow },
+  stores: { libraryStore, bioPiecesStore, historyStore },
+  pieces: { pairing, editPieces },
+  choose,
+})
+
+const screenshotDisabled = computed(() => nodes.value.length === 0 && vueFlowRef.value !== null)
+
+const {
+  loadCellMLData,
+  loadParametersData,
+  notifyParametersReport,
+  loadParameterRows,
+  loadConfigData,
+  loadFlowSnapshot,
+} = useLibraryLoaders({
+  stores: { libraryStore, historyStore, sessionMetadataStore, defaultParametersStore },
+  diagram: { nodes, addNodes, addEdges, clearWorkspace },
+  parameters: { retryCsvAsModule, importParameterFile, applyLinkedSets },
+  trackEvent,
+})
+
+const { processImportedOmexArchive } = useOmexImport({
+  libraryReady: builtInLibraryReady,
+  stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
+  loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
+  diagram: {
+    nodes,
+    updateNodeData,
+    fitView,
+    fitViewParams,
+    rebuildNodeEdgeIndex,
+    recomputeMissingCouplings,
+    snapshotFlowState,
+  },
+  driving: { prepareDriving, driveEdgesNow },
+})
+
+const { loadCelldlFiles } = useCelldlImport({ confirm })
+
+const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dropLoadingMessage } = useCellmlDrop({
+  loadCellMLData,
+  loadFromCellML,
+  rebuildNodeEdgeIndex,
+  confirm,
+  processImportedOmexArchive,
+  onDragOverModule,
+  onDropModule,
+  libraryReady: builtInLibraryReady,
+  planImport: (files) =>
+    planNamespaceImport(
+      files.map(({ key }) => key),
+      {
+        store: libraryStore,
+        prompt,
+        choose,
+        incomingFor: (mapKey) =>
+          incomingFromCellml(
+            files.filter(({ key }) => mapKey(key) !== null).map(({ key, cellml }) => ({ key: mapKey(key), cellml }))
+          ),
+      }
+    ),
+})
+
+const { onImportConfirm } = useImportRunner({
+  importMode: currentImportMode,
+  libraryReady: builtInLibraryReady,
+  loaders: { loadParametersData, loadParameterRows, loadConfigData, notifyParametersReport, processImportedOmexArchive },
+  files: { loadFromInstanceArray, loadCellMLFiles, loadCelldlFiles, importSidecars },
+  parameters: { retryCsvAsModule, importParameterFiles, holdLinkReports },
+  namespaces: { libraryStore, prompt, choose },
+  rebuildNodeEdgeIndex,
+})
+
+function onOpenInstanceEditorDialog(eventPayload, tab = eventPayload.defaultTab ?? 'parameters') {
+  currentEditingNode.value = {
+    ...eventPayload,
+  }
+  instanceEditorDefaultTab.value = tab
+  instanceEditorDialogVisible.value = true
+}
+
+function onOpenMacroBuilderDialog() {
+  macroBuilderDialogVisible.value = true
+}
+
+function onOpenSettingsDialog() {
+  settingsDialogVisible.value = true
+}
+
+async function onInstanceEditConfirm(save) {
+  const updatedCount = await saveInstanceEdit(save)
+  // Applied with the editor kept open: it reloads from the instance as saved.
+  if (save.keepOpen) {
+    const node = findNode(save.id)
+    if (node) {
+      currentEditingNode.value = {
+        ...currentEditingNode.value,
+        name: node.data.name,
+        mathRef: node.data.mathRef,
+        variables: node.data.variables,
+        ports: node.data.ports,
+        handles: node.data.handles,
+      }
+    }
+  }
+  notify.success({
+    title: 'CellML Updated',
+    message: `Updated ${plural(updatedCount, 'node')} to ${save.mathRef.split(':').pop()}.`,
+  })
+}
+
+
+function onMacroBuilderGenerate(data) {
+  handleMacroGeneration(data)
+  macroBuilderDialogVisible.value = false
+}
+
+function handleMacroGeneration(macroPayload) {
+  // Insert at the center of the current view.
+  const screenCenterX = dimensions.value.width / 2
+  const screenCenterY = dimensions.value.height / 2
+
+  // We approximate the center by negating the viewport x/y.
+  const centerX = (screenCenterX - viewport.value.x) / viewport.value.zoom
+  const centerY = (screenCenterY - viewport.value.y) / viewport.value.zoom
+
+  processMacroGeneration(macroPayload, { x: centerX, y: centerY })
+}
+
+
+// An edge's route handles open its connections on a double-click too, as the edge does (see CouplingEdge).
+provide('openEdgeConnections', (edgeId) => onEdgeDoubleClick({ edge: findEdge(edgeId) }))
+
+function onEdgeDoubleClick({ edge }) {
+  const sourceNode = findNode(edge.source)
+  const targetNode = findNode(edge.target)
+
+  if (!sourceNode || !targetNode) return
+
+  edgeDialogSubgraph.value = buildEdgeSubgraph(edge)
+  edgeDialogOrdinals.value = edgeOrdinals(edge, edges.value)
+  edgeDialogSourceNode.value = detachReactivity(sourceNode)
+  edgeDialogTargetNode.value = detachReactivity(targetNode)
+  edgeDialogActiveEdge.value = detachReactivity(edge)
+  edgeConnectionDialogVisible.value = true
+}
+
+/**
+ * Applies the connection dialog's edit as one undo step, with the module changes its `configs` chose for instances
+ * whose ports no longer match their modules, and the store-driving marks it confirmed for the instances they reach.
+ */
+function onEdgeConnectionConfirm({
+  sourceNodeId,
+  targetNodeId,
+  sourcePorts,
+  targetPorts,
+  couplings,
+  foreignCouplings,
+  configs,
+  drivenCouplings,
+}) {
+  savePortEdit({
+    type: 'edit-connection',
+    ports: [
+      [sourceNodeId, sourcePorts],
+      [targetNodeId, targetPorts],
+    ],
+    configs,
+    drivenCouplings,
+    apply: () => {
+      // Couplings edited by hand: a physiology view move never takes these edges away (see isPlacementEdge).
+      const activeEdge = findEdge(edgeDialogActiveEdge.value?.id)
+      if (activeEdge) {
+        activeEdge.data = { ...activeEdge.data, couplings, placement: false }
+      }
+
+      // Sibling edges displaced by the user swapping a "taken elsewhere" port.
+      for (const [edgeId, updatedCouplings] of Object.entries(foreignCouplings ?? {})) {
+        const edge = findEdge(edgeId)
+        if (edge) {
+          edge.data = { ...edge.data, couplings: updatedCouplings, placement: false }
+        }
+      }
+    },
+  })
+}
+
+function onOpenReplacementDialog(eventPayload) {
+  currentEditingNode.value = {
+    ...eventPayload,
+  }
+  replacementDialogVisible.value = true
+}
+
+async function onReplaceConfirm(updatedData) {
+  const { id } = currentEditingNode.value
+  if (!id) return
+  recordEdit({
+    type: 'replace-module',
+    nodeIds: [id],
+    keys: Object.keys(updatedData),
+    apply: () => updateNodeData(id, updatedData),
+  })
+  replacementDialogVisible.value = false
+}
+
+function onOpenInspectionModuleDialog(module = null) {
+  editingInspectionModule.value = module
+  inspectionModuleDialogVisible.value = true
+}
+
+function handleCreateInspectionModule(payload) {
+  const variableCount = payload.variables.length
+  const variableLabel = plural(variableCount, 'variable')
+
+  if (payload.id) {
+    inspectionModuleStore.updateModule(payload.id, payload)
+    notify.success({
+      title: 'Inspection Module Updated',
+      message: `"${payload.name}" now uses ${variableLabel}.`,
+    })
+  } else {
+    inspectionModuleStore.addModule(payload)
+    notify.success({
+      title: 'Inspection Module Created',
+      message: `"${payload.name}" now sums ${variableLabel}.`,
+    })
+  }
+}
+
+const contextMenuRef = ref(null)
+const contextSidebarRef = ref(null)
+// The floating viewer's way back to the Simulation tab, and out of the canvas's way.
+const floatingViewer = useFloatingViewer()
+const forgetTabOpener = floatingViewer.setTabOpener(() => contextSidebarRef.value?.showTab('sim'))
+const forgetSidebarCollapser = floatingViewer.setSidebarCollapser(() => contextSidebarRef.value?.collapse())
+onUnmounted(() => {
+  forgetTabOpener()
+  forgetSidebarCollapser()
+})
+const { run: runSimulation } = useSimulation()
+const simulationResultsStore = useSimulationResultsStore()
+
+const paneContextMenuItems = [
+  {
+    label: 'Create Module',
+    action: () => createNewInstanceAtPosition(mousePosition.value.x, mousePosition.value.y),
+  },
+  {
+    label: 'Select All',
+    action: () => selectAllNodes(),
+  },
+  {
+    label: 'Fit View',
+    action: () => fitView(fitViewParams.value),
+  },
+  {
+    label: 'Route Edges Around Modules',
+    action: () => routeAroundModules(getSelectedEdges.value.length ? getSelectedEdges.value : edges.value),
+  },
+  {
+    label: 'Clear Workspace',
+    action: () => clearWorkspace(),
+  },
+]
+
+const contextMenuItems = ref(paneContextMenuItems)
+
+function onPaneContextMenu(event) {
+  event.preventDefault()
+  // Vue Flow stopped doing this in 1.48. The menu closes on any context menu that reaches the document, this one too.
+  event.stopPropagation()
+  contextMenuItems.value = paneContextMenuItems
+  contextMenuRef.value.open(event.clientX, event.clientY)
+}
+
+function onNodeContextMenu({ clientX, clientY, id }) {
+  contextMenuItems.value = [
+    {
+      label: 'Replace Module',
+      action: () => {
+        const node = findNode(id)
+        if (!node) return
+        onOpenReplacementDialog(node)
+      },
+    },
+    {
+      label: simulateLabelFor(id),
+      action: () => simulateFromNode(id),
+    },
+    ...parameterSetMenuFor(id),
+  ]
+  contextMenuRef.value.open(clientX, clientY)
+}
+
+/**
+ * Gives a node's "Apply Parameter Set" submenu, in the diagram's menu and the physiology view's: its math's sets, its
+ * own checked; none when the math has none.
+ *
+ * @param {string} id
+ * @returns {Array<Object>}
+ */
+function parameterSetMenuFor(id) {
+  const data = findNode(id)?.data
+  if (!data?.mathRef) return []
+  const defaultRef = libraryStore.availableModules.get(data.moduleRef)?.defaultParameterisation
+  return parameterSetMenu(defaultParametersStore.setsFor(data.mathRef), data.parameterisation, defaultRef, (ref) =>
+    applySetToNode(id, ref)
+  )
+}
+
+/**
+ * Routes edges around the modules in one undo step, saying when some had no way through.
+ *
+ * @param {Array<Object>} edgeList
+ */
+function routeAroundModules(edgeList) {
+  const { unrouted } = routeEdgesAroundModules({ findEdge, findNode, nodes: nodes.value, history: historyStore }, edgeList)
+  if (unrouted) {
+    notify.info({
+      title: 'Some Edges Kept Their Route',
+      message: `${unrouted === 1 ? 'One edge has' : `${unrouted} edges have`} no way around the modules.`,
+    })
+  }
+}
+
+function onEdgeContextMenu({ event, edge }) {
+  event.preventDefault()
+  // Otherwise the menu's own document listener takes this right-click as one outside it and closes it.
+  event.stopPropagation()
+  contextMenuItems.value = [
+    { label: 'Edit Couplings', action: () => onEdgeDoubleClick({ edge }) },
+    { label: 'Route Around Modules', action: () => routeAroundModules([edge]) },
+    ...(getEdgeWaypoints(edge)
+      ? [{ label: 'Reset Route', action: () => setEdgeRoute({ findEdge, history: historyStore }, edge.id, undefined) }]
+      : []),
+  ]
+  contextMenuRef.value.open(event.clientX, event.clientY)
+}
+
+/**
+ * Gets the nodes a node's Simulate menu item runs: its selection, or the node alone when it isn't selected.
+ *
+ * @param {string} id
+ * @returns {string[]}
+ */
+function simulationScopeFor(id) {
+  const selectedIds = getSelectedNodes.value.map((node) => node.id)
+  return selectedIds.includes(id) ? selectedIds : [id]
+}
+
+/**
+ * Names a node's Simulate menu item by what it will run.
+ *
+ * @param {string} id
+ * @returns {string}
+ */
+function simulateLabelFor(id) {
+  const count = simulationScopeFor(id).length
+  return count > 1 ? `Simulate Selection (${count})` : 'Simulate Instance'
+}
+
+/**
+ * Simulates a node's selection, or the node alone, and shows the Simulation tab.
+ *
+ * @param {string} id
+ */
+function simulateFromNode(id) {
+  const scope = [...simulationScopeFor(id)].sort()
+  // The canvas selection becomes what runs, so the Simulation tab doesn't see it as changed.
+  if (!getSelectedNodes.value.some((node) => node.id === id)) {
+    removeSelectedNodes(getSelectedNodes.value)
+    addSelectedNodes([findNode(id)].filter(Boolean))
+  }
+  contextSidebarRef.value?.showTab('sim')
+  simulationResultsStore.scopeMode = 'selection'
+  runSimulation(scope)
+}
+
+function createNewInstanceAtPosition(clientX, clientY) {
+  const module = libraryStore.newInstanceModule
+
+  const position = screenToFlowCoordinate({ x: clientX, y: clientY })
+  createInstanceNode(module, position)
+}
+
+function handleAutoLayout() {
+  relayoutNodes(nodes.value, edges.value)
+  // Every node moved, so hand-placed routes no longer fit.
+  clearWaypoints(edges.value)
+}
+
+/**
+ * Collects all state and processes it into the current export format.
+ */
+async function onExportConfirm(fileName, handle) {
+  if (activeExportNotification.value) {
+    activeExportNotification.value.close()
+    activeExportNotification.value = null
+  }
+
+  const exportMode = currentExportMode.value
+
+  const notification = notify.info({
+    title: 'Exporting...',
+    message: exportMode.message,
+    duration: 0,
+  })
+
+  try {
+    const finalName = fileName || sessionMetadataStore.lastSaveName
+
+    if (!exportMode.action) {
+      throw new Error(`The ${exportMode.label} export isn't implemented yet.`)
+    }
+
+    const blob = await exportMode.action(finalName)
+
+    const result = await saveWithDialog(blob, handle, finalName, exportMode.suffix)
+
+    notification.close()
+    if (!result.success) return
+
+    const exportMessage = exportMode.successMessage
+      ? await exportMode.successMessage(blob, finalName)
+      : `${exportMode.label} export generated.`
+
+    trackEvent('export_action', {
+      category: 'Export',
+      action: 'export_model',
+      label: `File: ${finalName}`,
+      file_type: exportMode.key,
+    })
+
+    activeExportNotification.value = notify.success({
+      title: 'Export successful!',
+      message: exportMessage,
+      duration: 0,
+    })
+  } catch (error) {
+    notification.close()
+    trackEvent('export_action', {
+      category: 'Export',
+      action: 'export_model',
+      label: `Error: ${error.message}`,
+      file_type: exportMode.key,
+    })
+
+    notify.error({ title: 'Export failed', message: `${error.message}` })
+  }
+}
+
+/**
+ * Recomputes port-label couplings for edges that have none — e.g. files saved
+ * before couplings were introduced, or where edge data was lost on serialisation.
+ * Uses the same ordinal-index logic as the live onConnect handler so results
+ * are identical to a freshly drawn connection. Might not need in future.
+ */
+function recomputeMissingCouplings() {
+  const nodeMap = new Map(nodes.value.map((n) => [n.id, n]))
+
+  // Normalise ports on every node: migrate legacy field names.
+  for (const node of nodes.value) {
+    if (!node.data?.ports) continue
+    node.data.ports = node.data.ports.map((p) => ({
+      ...p,
+      multiportType: p.multiportType ?? 'None',
+    }))
+  }
+
+  // Track inbound/outbound ordinal counts per node, matching buildEdges semantics.
+  const sourceOutCount = new Map()
+  const targetInCount = new Map()
+
+  for (const edge of edges.value) {
+    if (edge.data?.couplings?.length) continue // already has valid couplings
+
+    const sourceNode = nodeMap.get(edge.source)
+    const targetNode = nodeMap.get(edge.target)
+    if (!sourceNode || !targetNode) continue
+
+    const sourceIndex = sourceOutCount.get(edge.source) ?? 0
+    const targetIndex = targetInCount.get(edge.target) ?? 0
+
+    const couplings = resolvePortCouplings(
+      sourceNode.data.ports ?? [],
+      targetNode.data.ports ?? [],
+      sourceIndex,
+      targetIndex
+    )
+
+    if (couplings.length) {
+      edge.data = { ...edge.data, couplings }
+    }
+
+    sourceOutCount.set(edge.source, sourceIndex + 1)
+    targetInCount.set(edge.target, targetIndex + 1)
+  }
+}
+
+/**
+ * Snapshots the flow (nodes, edges, math and global parameters) as JSON, for OMEX archives and for
+ * detecting changes since one was imported.
+ *
+ * @param {string[]|null} [nodeIds] - Only these nodes and the edges between them, or every node.
+ * @returns {string} The snapshot JSON.
+ */
+function snapshotFlowState(nodeIds = null) {
+  const flowState = scopeFlowObject(toObject(), nodeIds)
+
+  const nodeData = flowState.nodes.map((node) => {
+    const { handles, ...restData } = node.data ?? {}
+    return {
+      id: node.id,
+      data: {
+        ...restData,
+        handles: handles?.filter((handle) => handle.variant !== 'ghost') ?? [],
+      },
+      position: node.position,
+      dimensions: node.dimensions,
+      type: node.type,
+    }
+  })
+  const { mathLibrary, mathSources } = collectSnapshotMath(nodeData, libraryStore)
+
+  return JSON.stringify({
+    id: 'phlynx-flow-snapshot',
+    version: PHLYNX_PROJECT_VERSION,
+    nodeData,
+    edges: flowState.edges,
+    mathLibrary,
+    // Only with math generated from a source, so a CellML-only snapshot reads as before.
+    ...(Object.keys(mathSources).length ? { mathSources } : {}),
+    globalParameters: Array.from(libraryStore.globalVariables.entries()),
+  })
+}
+
+const { handleSaveWorkspace, onSaveConfirm, applyWorkspaceState, buildSaveState } = useWorkspaceSaveLoad({
+  saveDialogVisible,
+  fillOwedModules: fillLoadedPieces,
+  nodes,
+  edges,
+  toObject,
+  fromObject,
+  setViewport,
+  rebuildNodeEdgeIndex,
+  recomputeMissingCouplings,
+})
+
+/**
+ * Reads a JSON file and restores the application state. Clears the file input, so re-picking the
+ * same file loads it again.
+ */
+async function handleLoadWorkspace(event) {
+  const file = event?.target ? takeInputFile(event) : event?.raw || event
+  if (!file) return
+
+  const apply = async (state) => {
+    await builtInLibraryReady
+    await applyWorkspaceState(state, { source: 'json' })
+  }
+  if (await loadWorkspaceFile(file, apply)) {
+    sessionMetadataStore.setLastSaveName(stripExtension(file.name))
+  }
+}
+
+const urlLoaders = createUrlLoaders({
+  applyWorkspaceState,
+  importOmexFile,
+  processImportedOmexArchive,
+  libraryReady: builtInLibraryReady,
+})
+
+const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
+
+const { imageExportTitle, doImageExport, exportImageOf } = useImageExport({
+  getSelectedNodes,
+  getSelectedEdges,
+  appSettings,
+  vueFlowRef,
+  viewport,
+})
+
+/** Whether a keydown is Ctrl (Cmd on a Mac) with a letter. */
+const isCtrlKey = (event, key) => (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === key
+
+/** The workspace's keyboard shortcuts, in the order they are tried (see runShortcuts). */
+const shortcuts = [
+  { when: (event) => isCtrlKey(event, 'c'), run: () => copySelection() },
+  // Pasting places by the diagram's coordinates, so it waits for the diagram.
+  { when: (event) => isCtrlKey(event, 'v') && !viewMode.isBio, run: () => pasteWithPieces(true) },
+  {
+    when: (event) => isCtrlKey(event, 'd') && !viewMode.isBio,
+    run: () => {
+      copySelection()
+      pasteWithPieces()
+    },
+  },
+  { when: (event) => isCtrlKey(event, 'a'), run: () => selectAllNodes() },
+  { when: (event) => isCtrlKey(event, 's'), run: () => hasWorkspaceContent.value && handleSaveWorkspace() },
+  { when: (event) => getUndoRedoAction(event) === 'undo' && historyStore.canUndo, run: () => historyStore.undo() },
+  { when: (event) => getUndoRedoAction(event) === 'redo' && historyStore.canRedo, run: () => historyStore.redo() },
+  { when: (event) => isCtrlKey(event, 'e') && !currentExportDisabled.value, run: () => triggerCurrentExport() },
+  { when: (event) => isCtrlKey(event, 'i') && !currentImportDisabled.value, run: () => triggerCurrentImport() },
+  // A selection holding a piece's module deletes the piece with it, which the diagram's own Delete would not.
+  {
+    when: (event) => !viewMode.isBio && deletesPieces.value && isDeleteKey(event),
+    run: () => deleteDiagramSelection(),
+  },
+  // The hidden diagram never deletes (see its delete-key-code); in the physiology view the view deletes its
+  // selection the diagram's way, unless its menu is open.
+  {
+    when: (event) => viewMode.isBio && isDeleteKey(event) && !bioFlowRef.value?.isMenuOpen,
+    run: () => bioFlowRef.value?.deleteSelection(),
+  },
+  // Search shortcuts
+  {
+    when: (event) =>
+      !viewMode.isBio &&
+      (isCtrlKey(event, 'f') || (event.key === '/' && !(event.ctrlKey || event.metaKey) && !event.altKey)),
+    run: () => focusSearch(),
+  },
+  { when: (event) => event.key === 'Escape' && searchQuery.value, run: () => clearSearch(), keepDefault: true },
+]
+
+const handleKeyDown = (event) => {
+  if (shouldIgnoreShortcut(event, dialogVisible.value)) return
+  runShortcuts(event, shortcuts)
+}
+
+onMounted(async () => {
+  setWorkspaceMounted(true)
+
+  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
+    .catch((error) => {
+      console.error('Failed to initialize libCellML resources in background:', error)
+    })
+    .finally(() => {
+      markBuiltInLibraryReady()
+      // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
+      document.documentElement.dataset.libraryReady = 'true'
+    })
+
+  await loadFromUrl(urlLoaders, (message) => {
+    notify.error({ title: 'Failed to load from link', message })
+  })
+})
+
+const onMouseMove = (event) => {
+  mousePosition.value = { x: event.clientX, y: event.clientY }
+}
+
+// Canvas shortcuts act only while the canvas shows, not from another page.
+useActiveDocumentListeners({ keydown: handleKeyDown, mousemove: onMouseMove })
+
+// Asks before a reload or close loses unsaved work; panels outside this view can save it.
+const hasUnsavedChanges = useUnsavedChanges(() => hasWorkspaceContent.value)
+const removeUnloadGuard = installUnloadGuard(() => hasUnsavedChanges.value)
+const unregisterSaver = registerWorkspaceSaver({
+  save: handleSaveWorkspace,
+  hasContent: () => hasWorkspaceContent.value,
+})
+
+// Keeps a recovery draft of unsaved work, and offers back on the empty canvas the drafts of tabs closed without saving.
+const recovery = useWorkspaceRecovery({
+  hasUnsavedChanges,
+  enabled: () => appSettings.workspaceRecovery,
+  // Not over a model a link is opening.
+  autoRestore: () => appSettings.restoreAfterReload && !window.location.hash,
+  changeSignal: () => historyStore.pointerIndex,
+  isEmpty: () => !hasWorkspaceContent.value,
+  buildState: buildSaveState,
+  describe: () => ({
+    name: sessionMetadataStore.lastSaveName === DEFAULT_PROJECT_NAME ? null : sessionMetadataStore.lastSaveName,
+    nodeCount: nodes.value.length,
+  }),
+  applyState: async (state, draft) => {
+    await builtInLibraryReady
+    await applyWorkspaceState(state, { source: 'recovery' })
+    // Saved nowhere yet, and its undo history stayed with the tab it came from.
+    historyStore.clear()
+    historyStore.markUnsaved()
+    if (draft.name) sessionMetadataStore.setLastSaveName(draft.name)
+  },
+})
+// Hidden, once dismissed, until the page is next loaded.
+const recoveryDismissed = ref(false)
+const showRecovery = computed(
+  () =>
+    !recoveryDismissed.value && !hasWorkspaceContent.value && !isDragOver.value && recovery.drafts.value.length > 0
+)
+// The release card waits while unsaved work is on offer: getting that back comes first.
+const { holdWhatsNew } = useWhatsNew()
+watch(showRecovery, (shown) => holdWhatsNew('recovery', shown), { immediate: true })
+onUnmounted(() => holdWhatsNew('recovery', false))
+
+async function onRestoreDraft(id) {
+  try {
+    await recovery.restore(id)
+  } catch (error) {
+    notify.error({ title: 'Failed to restore unsaved work', message: error.message })
+  }
+}
+
+/** How long a discarded draft can be brought back. */
+const DISCARD_UNDO_MS = 8000
+
+/** Discards a draft at once, offering for a while to bring it back rather than asking first. */
+async function onDiscardDraft(id) {
+  let undo
+  try {
+    undo = await recovery.discard(id)
+  } catch (error) {
+    notify.error({ title: 'Failed to discard unsaved work', message: error.message })
+    return
+  }
+  if (!undo) return
+  let toast = null
+  let undone = false
+  const onUndo = async () => {
+    if (undone) return
+    undone = true
+    toast?.close()
+    try {
+      await undo()
+    } catch (error) {
+      notify.error({ title: 'Failed to bring back unsaved work', message: error.message })
+    }
+  }
+  toast = notify.info({
+    title: 'Unsaved work discarded',
+    message: markRaw({
+      render: () =>
+        h('div', { style: 'display: flex; align-items: center; justify-content: space-between; gap: 0.5rem' }, [
+          h('span', 'It can be brought back for a few seconds.'),
+          h(Button, { label: 'Undo', size: 'small', text: true, 'data-testid': 'recovery-undo', onClick: onUndo }),
+        ]),
+    }),
+    duration: DISCARD_UNDO_MS,
+  })
+}
+
+onUnmounted(() => {
+  setWorkspaceMounted(false)
+  removeUnloadGuard()
+  unregisterSaver()
+})
+
+watch(
+  () => route.path,
+  (path) => {
+    if (path !== '/') {
+      toast.removeAllGroups()
+    }
+  },
+  { immediate: true }
+)
+
+</script>
+
+<style scoped>
+.library-tabbed {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* A segmented switch in the panel header, where the title would be. */
+.library-tabs {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--p-text-color) 7%, transparent);
+}
+
+.library-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-width: 0;
+  padding: 0.3rem 0.625rem;
+  color: var(--p-text-muted-color);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.library-tab:hover {
+  color: var(--p-text-color);
+}
+
+.library-tab--active {
+  color: var(--p-primary-color);
+  background: var(--p-content-background);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--p-text-color) 18%, transparent);
+}
+
+/* Too narrow for both names, the tabs show only their icons. */
+@container library-header (max-width: 11rem) {
+  .library-tab {
+    padding: 0.3rem 0.5rem;
+  }
+
+  .library-tab-label {
+    display: none;
+  }
+}
+
+
+.library-tab:focus-visible {
+  outline: 2px solid var(--p-primary-color);
+  outline-offset: -2px;
+}
+
+.library-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.library-tab-panel--scroll {
+  overflow-y: auto;
+}
+
+.library-build-elsewhere {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.875rem;
+}
+
+.library-build-elsewhere p {
+  margin: 0;
+}
+</style>
+
+<style>
+/* ==========================================================================
+   1. App Layout, Header & Sidebar
+   ========================================================================== */
+.app-layout-container {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  background-color: var(--p-content-background);
+  color: var(--p-text-color);
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--view-header-height);
+  /* Its height whatever the sidebar holds, rather than squeezed by a tall Simulation tab. */
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 0 var(--view-header-padding-x);
+  border-bottom: 1px solid var(--p-content-border-color);
+  background-color: var(--p-content-background);
+}
+
+.p-dark .app-header {
+  background-color: var(--p-surface-900);
+  border-bottom-color: var(--p-surface-800);
+}
+
+.file-uploads,
+.file-io-buttons,
+.header-right-actions {
+  display: flex;
+  align-items: center;
+}
+
+.app-body-container {
+  position: relative;
+  display: flex;
+  flex-grow: 1;
+  min-height: 0;
+}
+
+/* ==========================================================================
+   2. Workbench Main Canvas
+   ========================================================================== */
+.workbench-main {
+  /* How far in from the right the top-right search box must sit: clear of the open context panel, or of its
+     hamburger corner while it is closed. */
+  --context-panel-inset: max(
+    var(--context-panel-cover, 0px),
+    calc(var(--canvas-control-side) + var(--canvas-toggle-size))
+  );
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  flex-grow: 1;
+}
+
+.dnd-flow {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Hidden rather than removed, so its nodes stay measured while the physiological view is shown.
+   Not visibility: vue-flow marks each measured node visible, which would show through. */
+.main-flow--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bio-flow-layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* Centres the recovery panel on the canvas left showing between the side panels, letting clicks through around it. */
+.recovery-layer {
+  position: absolute;
+  inset: 0 var(--context-panel-cover, 0px) 0 var(--library-panel-width, 0px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.recovery-layer > * {
+  pointer-events: auto;
+}
+
+/* Tutorial Slate Background for Dark Mode */
+.p-dark .workbench-main {
+  background-color: #2d3748;
+  color: #fffffb;
+}
+
+/* Control box library aside adjustment */
+.vue-flow__controls {
+  transform: translateX(var(--library-panel-width, 0px));
+  transition: transform 160ms ease;
+}
+
+/* Out from under the floating context panel while it is open. */
+.vue-flow__minimap {
+  transform: translateX(calc(-1 * var(--context-panel-cover, 0px)));
+  transition: transform 160ms ease;
+}
+
+/* Vue Flow Edges */
+.vue-flow__connection-path,
+.vue-flow__edge-path {
+  stroke-width: 5px;
+}
+
+.vue-flow__edge.selected .vue-flow__edge-path {
+  stroke: var(--p-primary-color);
+}
+
+.file-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px dashed var(--p-primary-color, #409eff);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--p-primary-color, #409eff) 8%, transparent);
+  color: var(--p-primary-color, #409eff);
+  font-size: 18px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.file-drop-icon {
+  font-size: 32px;
+}
+
+/* ==========================================================================
+   3. Vue Flow Elements 
+   ========================================================================== */
+/* Controls Toolbar Container */
+.p-dark .vue-flow__controls {
+  background-color: #333;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* Controls Buttons */
+.p-dark .vue-flow__controls-button {
+  background-color: #333;
+  color: #fffffb;
+  fill: #fffffb;
+  border: none;
+}
+
+/* Hover & Active States (Prevents white background) */
+.p-dark .vue-flow__controls-button:hover,
+.p-dark .vue-flow__controls-button:active,
+.p-dark .vue-flow__controls-button.active {
+  background-color: #4d4d4d;
+  color: #fffffb;
+  fill: #fffffb;
+}
+
+/* Disabled Controls Button */
+.p-dark .vue-flow__controls-button:disabled {
+  background-color: #333;
+  color: #fffffb;
+  fill: #fffffb;
+  opacity: 0.4;
+}
+
+/* Nodes */
+.p-dark .vue-flow__node {
+  background-color: #4a5568;
+  color: #fffffb;
+}
+
+.p-dark .vue-flow__node.selected {
+  background-color: #333;
+  box-shadow: 0 0 0 2px var(--p-primary-color);
+}
+
+/* Edge Labels */
+.p-dark .vue-flow__edge-textbg {
+  fill: #292524;
+}
+
+.p-dark .vue-flow__edge-text {
+  fill: #fffffb;
+}
+
+/* ==========================================================================
+   4. Search Bar & Highlights
+   ========================================================================== */
+.workspace-search-container {
+  position: absolute;
+  /* Level with the panel toggles, which take the same offset. */
+  top: var(--canvas-control-top);
+  /* Clear of the floating context panel, or of its hamburger while it is closed. */
+  right: calc(var(--context-panel-inset, 0px) + 16px);
+  z-index: 10;
+  width: 15.5rem;
+  max-width: calc(100% - 32px - var(--context-panel-inset, 0px));
+  transition:
+    opacity 0.3s ease,
+    width 0.2s ease,
+    right 160ms ease;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.workspace-search-container.search-mode-var {
+  width: 24rem;
+}
+
+.workspace-search-container.search-inactive {
+  opacity: 0.5;
+}
+
+.workspace-search-container:hover {
+  opacity: 1;
+}
+
+.search-nav-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+/* While exporting an image: never the edit controls, and warnings only when Settings asks. */
+.image-export .instance-button,
+.image-export .delete-handle-popover-btn,
+.image-export .vue-flow__resize-control,
+.image-export--no-warnings .status-indicator,
+.image-export--no-warnings .coupling-edge-warning {
+  visibility: hidden !important;
+}
+</style>
