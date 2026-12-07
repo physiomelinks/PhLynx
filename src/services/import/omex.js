@@ -280,14 +280,10 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
       moduleConfigs: foundFiles.moduleConfigs,
       study: foundFiles.study,
     },
-    // Not files, so the archive's other files aren't kept as extras: their units go to the library. A study's module
-    // library CellML goes there with its configs instead.
     otherCellmls: foundFiles.cellmls
       .map(({ location }) => location)
       .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location))
       .filter((location) => !isStudyModuleCellml(location)),
-    // A study's workflow, module array, parameters and module folders go back unchanged on export, so CUFLynx can
-    // still run the workflow; its module CellML is kept with them.
     extras: [
       ...foundFiles.extras,
       ...foundFiles.cellmls.filter(({ location }) => isStudyModuleCellml(location)).map(({ location }) => ({ location, format: COMBINE_FORMATS.cellml })),
