@@ -9,7 +9,6 @@ import { resolveBioRole } from '../../../../src/services/bioView/roles.js'
 import { speciesNetwork } from '../../../../src/services/bioView/species.js'
 import { IMPORT_KEYS } from '../../../../src/utils/constants.js'
 import { getImportConfig } from '../../../../src/utils/import.js'
-import { buildNotAddedWarning } from '../../../../src/utils/importBatch.js'
 
 // A Na⁺ leak current: no one protein, so its component is a transport process. j_leak is its flow into the
 // cytoplasm, j_leak_o into the extracellular region.
@@ -131,22 +130,5 @@ describe('a sidecar whose component is a transport process', () => {
     // A protein names it before a process term.
     const both = { component: { kind: 'transporter', is: ['GO:0022840', 'uniprot:P11168'] } }
     expect(getDraftKind(createAnnotationDraft(), both).transporter).toBe('uniprot:P11168')
-  })
-})
-
-describe('buildNotAddedWarning', () => {
-  it('names every file the dialog could not add, with why, or nothing', () => {
-    expect(buildNotAddedWarning(new Map())).toBeNull()
-    const warning = buildNotAddedWarning(
-      new Map([
-        ['a.ttl', 'No single annotated component'],
-        ['b.ttl', 'No single annotated component'],
-        ['c.ttl', 'Invalid Turtle: x'],
-      ])
-    )
-    expect(warning).toMatchObject({ type: 'warning', title: 'Files Not Imported' })
-    expect(warning.message).toContain('a.ttl')
-    expect(warning.message).toContain('b.ttl')
-    expect(warning.message).toContain('c.ttl — Invalid Turtle: x')
   })
 })

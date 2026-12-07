@@ -170,23 +170,6 @@ function formatReasonLines(prefix, items) {
 }
 
 /**
- * Builds the warning shown on import for the files the dialog could not add, so they are named once more after the
- * batch summary that first named them has closed.
- * @param {Map<string, string>} notAdded - File name -> why it was not added.
- * @returns {{ type: 'warning', title: string, message: string, duration: number }|null} Null when there are none.
- */
-export function buildNotAddedWarning(notAdded) {
-  if (!notAdded.size) return null
-  const items = [...notAdded].map(([name, reason]) => ({ name, reason }))
-  return {
-    type: 'warning',
-    title: 'Files Not Imported',
-    message: formatReasonLines('Not imported', items).join('<br>'),
-    duration: 10000,
-  }
-}
-
-/**
  * Builds the single notification shown after a batch of files has been sorted into the dialog.
  * @param {Object} result
  * @param {{ name: string, key: string }[]} result.placed - Files added to a field.
