@@ -49,6 +49,7 @@
  */
 import { computed, ref, watch } from 'vue'
 
+import { useVueFlow } from '@vue-flow/core'
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import { isRowDataItem, listDataItems, readObsDataParts, validateProtocolInfo } from '@physiomelinks/protocol-kit'
@@ -57,11 +58,13 @@ import { ObsDataEditor } from '@physiomelinks/protocol-kit/editor'
 import { useAppSettings } from '../../composables/useAppSettings'
 import { useConfirmDialog } from '../../composables/useConfirmDialog'
 import { useDraftCloseGuard } from '../../composables/useDraftCloseGuard'
+import { slidableTest } from '../../services/simulation/parameterSliders'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 import { buildVariableIndex } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { findIgnoredSettings, useProtocolStore } from '../../stores/protocolStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { FLOW_IDS } from '../../utils/constants'
 import { variableRowOf } from '../../utils/variables'
 
 const visible = defineModel({ type: Boolean, default: false })
@@ -79,9 +82,17 @@ const simulationSettingsStore = useSimulationSettingsStore()
 
 // The model's variables as the editor lists them, each under the name a protocol gives it. The label is that name too,
 // so the picker shows and searches what it always has.
+// A boundary condition using its own value is a constant of the model, as circulatory_autogen makes it (see
+// slidableTest), so it is listed as one: the editor offers constants for the protocol to set.
 const variableIndex = computed(() => buildVariableIndex(props.nodes))
+const { edges } = useVueFlow(FLOW_IDS.MAIN)
+const isParameter = computed(() => slidableTest(props.nodes, edges.value, libraryStore))
 const variables = computed(() =>
-  variableIndex.value.map((entry) => ({ name: entry.path, label: entry.path, unit: entry.units, kind: entry.kind, value: findRow(entry)?.value }))
+  variableIndex.value.map((entry) => {
+    const row = findRow(entry)
+    const kind = entry.kind === 'boundary_condition' && isParameter.value(entry.nodeId, row) ? 'constant' : entry.kind
+    return { name: entry.path, label: entry.path, unit: entry.units, kind, value: row?.value }
+  })
 )
 
 // The obs_data document being edited, or null while the workspace has none.
