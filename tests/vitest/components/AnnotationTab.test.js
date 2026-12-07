@@ -286,6 +286,20 @@ describe('AnnotationTab', () => {
       expect(wrapper.find('[data-test="uniprot-accession"] input').element.value).toBe('')
     })
 
+    it('clears a saved protein on switching to a process or emptying its field, rather than keeping it', async () => {
+      await mountTab({}, TRANSPORTER)
+      const kindSwitch = () => wrapper.findComponent('[data-test="module-kind"]')
+      expect(kindSwitch().props('modelValue')).toBe('transporter')
+
+      await kindSwitch().vm.$emit('update:modelValue', 'process')
+      expect(kindSwitch().props('modelValue')).toBe('process')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: null })
+
+      await kindSwitch().vm.$emit('update:modelValue', 'transporter')
+      await wrapper.find('[data-test="uniprot-accession"] input').setValue('')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: null })
+    })
+
     it('offers reviewed UniProt entries for the transporter and takes the chosen accession', async () => {
       vi.useFakeTimers()
       const searchProteins = vi.fn(async () => [

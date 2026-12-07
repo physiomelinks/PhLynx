@@ -459,6 +459,7 @@ import {
   getDraftEntry,
   getDraftKind,
   hasDraftEdits,
+  isTransporterCleared,
   renameDraftVariables,
   signDraft,
 } from '../../services/annotations/draft'
@@ -1563,7 +1564,7 @@ async function buildAnnotationText(mathRef, math, draft, onWarning) {
   const { componentKind, transporter } = getDraftKind(draft, null)
   const base = draftBaseSidecar(draft, instanceSidecar.value)
   const hasSavedAccession = (base?.component?.is ?? []).some(isTransporterTerm)
-  if (componentKind === 'transporter' && !transporter && !hasSavedAccession) {
+  if (componentKind === 'transporter' && !transporter && (isTransporterCleared(draft) || !hasSavedAccession)) {
     throw new Error('a transporter needs a UniProt accession or a transport process.')
   }
   return editSidecar(text, mathRef, {

@@ -173,17 +173,30 @@ export function draftEditOptions(draft, variables = draft.variables) {
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
  * @param {string|null} componentKind
- * @param {string|null} [transporter] - A uniprot CURIE or process term (see isTransporterTerm).
+ * @param {string|null} [transporter] - A uniprot CURIE or process term (see isTransporterTerm); undefined keeps the
+ *   sidecar's, and null clears it, after which the transporter cannot be saved without another (see
+ *   isTransporterCleared).
  * @returns {Object} The new draft.
  */
-export function setDraftKind(draft, sidecar, componentKind, transporter = null) {
+export function setDraftKind(draft, sidecar, componentKind, transporter) {
   const saved = getDraftKind(createAnnotationDraft(), sidecar)
-  const accession = componentKind === 'transporter' ? transporter : null
-  if (saved.componentKind === componentKind && (componentKind !== 'transporter' || !accession || saved.transporter === accession)) {
+  const isTransporter = componentKind === 'transporter'
+  // Null only clears a term the sidecar has.
+  const term = isTransporter && (transporter || saved.transporter) ? transporter : undefined
+  if (saved.componentKind === componentKind && (term === undefined || term === saved.transporter)) {
     return { ...draft, componentKind: undefined, transporter: undefined }
   }
-  return { ...draft, componentKind, transporter: accession ?? undefined }
+  return { ...draft, componentKind, transporter: term }
 }
+
+/**
+ * Whether the draft clears a transporter's term, as emptying its field or switching between a protein and a process
+ * does: it then has none to save.
+ *
+ * @param {Object} draft
+ * @returns {boolean}
+ */
+export const isTransporterCleared = (draft) => draft.componentKind === 'transporter' && draft.transporter === null
 
 /**
  * Gets a compartment's space kind as the draft leaves it: the GO cellular component the user chose, or null.
