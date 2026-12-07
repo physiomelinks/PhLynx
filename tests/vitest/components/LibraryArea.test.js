@@ -68,7 +68,7 @@ beforeEach(() => {
 })
 
 describe('LibraryArea parameter sets', () => {
-  it("lists the math's sets, marking and choosing the config's default", async () => {
+  it('lists the math's sets, marking and choosing the config's default', async () => {
     await mountLibrary()
 
     expect(parameterSelect().props('options')).toEqual([
