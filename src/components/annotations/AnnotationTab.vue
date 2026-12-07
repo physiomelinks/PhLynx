@@ -30,16 +30,17 @@
             @update:model-value="setSpaceKind"
           />
         </span>
-        <span v-if="kindValue === 'transporter'" class="annotation-tab__group">
-          <span class="annotation-tab__label">Protein</span>
+        <span v-if="isTransporter" class="annotation-tab__group">
+          <span class="annotation-tab__label">{{ isProcess ? 'Process' : 'Protein' }}</span>
           <AutoComplete
             :model-value="accessionText"
             :suggestions="proteinSuggestions"
             option-label="accession"
             :invalid="!accession && (!!accessionText.trim() || !kind.transporter)"
             :delay="120"
-            placeholder="UniProt, e.g. P11168"
-            aria-label="UniProt accession"
+            :complete-on-focus="isProcess"
+            :placeholder="isProcess ? 'GO, e.g. GO:0022840' : 'UniProt, e.g. P11168'"
+            :aria-label="isProcess ? 'Transport process' : 'UniProt accession'"
             size="small"
             class="annotation-tab__accession"
             data-test="uniprot-accession"
@@ -494,10 +495,12 @@ import {
   GO,
   GO_LOCATIONS,
   OPB,
+  SBO,
   allowsSpecies,
   canonicalCurie,
   hasPrefix,
   isFlowProperty,
+  isProcessTerm,
   takesSpecies,
 } from '../../services/annotations/iris'
 import { displayLabel } from '../../services/annotations/labels'
@@ -590,6 +593,7 @@ const KIND_OPTIONS = [
   { value: 'compartment', label: 'Compartment' },
   { value: 'membrane', label: 'Membrane' },
   { value: 'transporter', label: 'Transporter' },
+  { value: 'process', label: 'Process' },
   { value: 'none', label: 'None' },
 ]
 
@@ -668,11 +672,15 @@ const LOCATION_OPTIONS = {
   ],
 }
 
+// A process is a transporter named by its transport process, as a leak current is.
+LOCATION_OPTIONS.process = LOCATION_OPTIONS.transporter
+
 // What the module's own place is called, by its kind.
 const SELF_NAMES = {
   compartment: 'this compartment',
   membrane: 'this membrane',
   transporter: 'this transporter',
+  process: 'this process',
   none: 'this module',
 }
 
@@ -705,27 +713,40 @@ const baseText = computed(() => (props.draft.imported ? props.draft.imported.tex
 
 // ── Module kind ─────────────────────────────────────────────────────────────
 const kind = computed(() => getDraftKind(props.draft, base.value))
-const kindValue = computed(() => kind.value.componentKind ?? 'none')
 const accessionText = ref('')
+// Whether the transporter is named by its transport process rather than a protein: what its term is, else what was
+// last chosen. Both are transporters in the sidecar; 'Process' only says which term names it.
+const namedByProcess = ref(false)
 
 watch(
   () => kind.value.transporter,
   (transporter) => {
-    if (transporter) accessionText.value = transporter.slice('uniprot:'.length)
+    if (!transporter) return
+    namedByProcess.value = isProcessTerm(transporter)
+    accessionText.value = hasPrefix(transporter, 'uniprot') ? transporter.slice('uniprot:'.length) : transporter
   },
   { immediate: true }
 )
 
+const kindValue = computed(() => {
+  const componentKind = kind.value.componentKind ?? 'none'
+  return componentKind === 'transporter' && namedByProcess.value ? 'process' : componentKind
+})
+const isProcess = computed(() => kindValue.value === 'process')
+const isTransporter = computed(() => kindValue.value === 'transporter' || isProcess.value)
+
 /**
- * Reads typed text as a UniProt accession.
+ * Reads typed text as what names a transporter: a UniProt accession or, for a process, its transport process (see
+ * isProcessTerm).
  *
  * @param {string} text - A bare accession, CURIE or IRI.
- * @returns {string|null} The uniprot CURIE, or null when it is not one.
+ * @returns {string|null} The uniprot CURIE or process term, or null when it is not the kind's.
  */
 function parseAccession(text) {
   const trimmed = String(text ?? '').trim()
   if (!trimmed) return null
   const curie = canonicalCurie(trimmed)
+  if (isProcess.value) return isProcessTerm(curie) ? curie : null
   const id = hasPrefix(curie, 'uniprot') ? curie.slice('uniprot:'.length) : trimmed.toUpperCase()
   return ACCESSION_PATTERN.test(id) ? `uniprot:${id}` : null
 }
@@ -733,15 +754,18 @@ function parseAccession(text) {
 const accession = computed(() => parseAccession(accessionText.value))
 
 /**
- * Sets the module's kind.
+ * Sets the module's kind; a process is a transporter named by its transport process.
  *
- * @param {'compartment'|'membrane'|'transporter'|'none'} value
+ * @param {'compartment'|'membrane'|'transporter'|'process'|'none'} value
  */
 function setKind(value) {
-  const componentKind = value === 'none' ? null : value
-  const transporter = componentKind === 'transporter' ? accession.value : null
+  const wasProcess = isProcess.value
+  namedByProcess.value = value === 'process'
+  // Switching between a protein and a process starts the field afresh.
+  if (wasProcess !== namedByProcess.value) accessionText.value = ''
+  const componentKind = value === 'none' ? null : value === 'process' ? 'transporter' : value
   suggestedKind.value = null
-  const draft = setDraftKind(props.draft, base.value, componentKind, transporter)
+  const draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
   // The places suggested for the old kind follow the new one.
   emit('update:draft', suggested.value.size ? fillSuggestions(draft, { replace: true }) : draft)
 }
@@ -757,6 +781,7 @@ function setSpaceKind(value) {
   emit('update:draft', setDraftSpaceKind(props.draft, base.value, value === 'none' ? null : value))
 }
 
+// The label of the protein or process a transporter is named by, when one is known.
 const accessionLabel = computed(() => {
   const label = accession.value ? displayLabel(accession.value) : null
   return label && label !== accession.value ? label : null
@@ -765,11 +790,11 @@ const accessionLabel = computed(() => {
 // The module's name, from its sidecar or else its math.
 const moduleName = computed(() => base.value?.componentName || props.mathRef.split(':').at(-1) || 'module')
 
-// The transporter as the table names it: its protein's name, else the module's own name.
+// The transporter as the table names it: its protein's or process's name, else the module's own name.
 const mediatorName = computed(() => accessionLabel.value ?? moduleName.value)
 
 /**
- * Sets the accession box from typed text or a chosen UniProt entry.
+ * Sets the accession box from typed text or a chosen UniProt entry or process.
  *
  * @param {string|{ accession: string }|null} value
  */
@@ -778,10 +803,25 @@ function setAccessionText(value) {
   commitAccession()
 }
 
-/** Sets the transporter's accession once it is a valid one, or drops it when the box is emptied. */
+/** Sets the transporter's protein or process once it is a valid one, or drops it when the box is emptied. */
 function commitAccession() {
   if (accessionText.value.trim() && !accession.value) return
   emit('update:draft', setDraftKind(props.draft, base.value, 'transporter', accession.value))
+}
+
+// Offered first for a process: a transporter that is no one protein, such as a leak current or a lumped pump.
+const TRANSPORT_REACTION = { accession: SBO.transportReaction, label: 'Transport reaction', gene: 'no single protein' }
+
+/**
+ * The options a process offers: a typed process term, and SBO's transport reaction.
+ *
+ * @param {string} text
+ * @returns {Array<{ accession: string, label: string, gene?: string }>}
+ */
+function processOptions(text) {
+  const curie = canonicalCurie(text)
+  const typed = isProcessTerm(curie) && curie !== SBO.transportReaction ? [{ accession: curie, label: displayLabel(curie) }] : []
+  return [...typed, TRANSPORT_REACTION]
 }
 
 const proteinSuggestions = ref([])
@@ -789,15 +829,16 @@ const proteinLookup = ref('idle')
 const remoteProteinSearch = createDebouncedSearch((query, options) => props.searchProteins(query, options))
 
 /**
- * Lists reviewed UniProt entries matching typed text; a typed accession still works when the lookup fails.
+ * Lists reviewed UniProt entries matching typed text, or for a process its process options; a typed accession still
+ * works when the lookup fails.
  *
  * @param {string} query
  */
 async function findProteins(query) {
   const text = String(query ?? '').trim()
-  if (text.length < MIN_REMOTE_QUERY_LENGTH) {
+  if (isProcess.value || text.length < MIN_REMOTE_QUERY_LENGTH) {
     remoteProteinSearch.cancel()
-    proteinSuggestions.value = []
+    proteinSuggestions.value = isProcess.value ? processOptions(text) : []
     proteinLookup.value = 'idle'
     return
   }
@@ -892,7 +933,7 @@ function processOf(entry) {
       : 'flow'
   const into = entry.location ? placeName(entry.location) : 'somewhere not yet chosen'
   const route = entry.from ? `${placeName(entry.from)} → ${into}` : `→ ${into}`
-  const mediator = kindValue.value === 'transporter' ? `, via ${mediatorName.value}` : ''
+  const mediator = isTransporter.value ? `, via ${mediatorName.value}` : ''
   return `Process: ${what} ${route}${mediator}`
 }
 
@@ -1241,7 +1282,7 @@ const OTHER_SIDE = { [GO.cytoplasm]: GO.extracellularRegion, [GO.extracellularRe
  */
 function withOtherSide(row, change) {
   const entry = row.entry ?? {}
-  if (kindValue.value !== 'transporter' || !isFlowProperty(entry.property)) return change
+  if (!isTransporter.value || !isFlowProperty(entry.property)) return change
   if ('location' in change && OTHER_SIDE[change.location] && (!entry.from || entry.from === change.location)) {
     return { ...change, from: OTHER_SIDE[change.location] }
   }

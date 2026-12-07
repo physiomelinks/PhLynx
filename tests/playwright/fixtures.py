@@ -686,6 +686,8 @@ def save_editor(page, editor, removes_couplings=False):
         confirm = page.locator(".p-confirmdialog").filter(has_text="Remove Couplings?")
         expect(confirm).to_be_visible()
         confirm.get_by_role("button", name="Save", exact=True).click()
+        # The editor closes at once; the confirm still fades out over the view.
+        expect(confirm).to_be_hidden()
     expect(editor).to_be_hidden(timeout=30000)
 
 
