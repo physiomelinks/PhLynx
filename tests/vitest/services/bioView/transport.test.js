@@ -54,4 +54,11 @@ describe('what a protein carries across its membrane', () => {
     expect(flowDirection(null)).toBeNull()
     expect(flowDirection([Number.NaN])).toBeNull()
   })
+
+  it('reads the direction of a flow in small units, and not of rounding noise in it', () => {
+    // mol/s across a neuron's membrane: a current of about 0.1 nA
+    expect(flowDirection(Float64Array.from([1e-15, -1e-15]))).toBe('out')
+    expect(flowDirection(Float64Array.from([-2e-15, 3e-16]), undefined, 1)).toBe('in')
+    expect(flowDirection(Float64Array.from([1e-15, 1e-30]))).toBeNull()
+  })
 })

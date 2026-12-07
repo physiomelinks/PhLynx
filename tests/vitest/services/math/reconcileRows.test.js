@@ -376,6 +376,16 @@ describe('reconcileRows (DAE)', () => {
     expect(byName(reconcileRows(math, previous.slice(1)))).toMatchObject({ y: { type: 'variable' } })
   })
 
+  it('keeps a cleared constant the math has a value for a constant, left blank to be reported missing', () => {
+    const previous = [
+      { name: 'x', type: 'constant', value: '2' },
+      { name: 'y', type: 'constant', value: '1' },
+      { name: 'k', type: 'constant', value: '' },
+    ]
+    const rows = byName(reconcileRows(math, previous, { defaults: new Map([['k', '3']]) }))
+    expect(rows.k).toMatchObject({ type: 'constant', value: '' })
+  })
+
   it('keeps what the DAE solves implicitly a variable when a port carries it', () => {
     const rows = [
       { name: 's', type: 'variable' },

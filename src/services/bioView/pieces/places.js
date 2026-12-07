@@ -406,7 +406,7 @@ export function placesOf(scene) {
       cells.every((id) => id && rects.get(id)) &&
       bridgeChannel(rects.get(cells[0]), rects.get(cells[1]))
     if (necked) {
-      const pocket = neckPocket(necked, shapeOf.get(neck.membrane).necks[0])
+      const pocket = neckPocket(necked, { edge: neck.sides[0], at: neck.at })
       // Pinched in from the left and right, the cell's two bodies are one above the other, and the bridge runs down.
       const vertical = !isAcross(pocket.edge)
       const centre = vertical
