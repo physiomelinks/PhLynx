@@ -101,7 +101,6 @@ const props = defineProps({
   scanConfig: { type: Object, default: () => ({ selections: [] }) },
   nodes: { type: Array, default: () => [] },
   getGlobalConstant: { type: Function, required: true },
-  // Whether a node's row is a parameter a slider can vary (see slidableTest).
   isSlidable: { type: Function, required: true },
 })
 const emit = defineEmits(['update:scanConfig'])
@@ -121,7 +120,6 @@ const index = computed(() => (isAdding.value ? buildVariableIndex(props.nodes) :
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
 const isSlidableEntry = (entry) => props.isSlidable(entry.nodeId, variableRowOf(nodesById.value.get(entry.nodeId), entry.rowName))
 const definitions = computed(() => props.scanConfig?.selections ?? [])
-// Sliders by their value: a global constant's is one value however many instances it was added from.
 const definedKeys = computed(() => new Set(definitions.value.map((definition) => sliderValueKey(definition))))
 const globalsInUse = computed(
   () => new Set(props.nodes.flatMap((node) => (node.data?.variables ?? []).filter((row) => row.type === 'global_constant').map((row) => row.name)))
@@ -138,7 +136,6 @@ const rows = computed(() =>
       ...definition,
       valueKey,
       keys: items.map((each) => each.key),
-      // A global constant is still a parameter while any instance uses it.
       isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : !!node && props.isSlidable(node.id, row),
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
     }
