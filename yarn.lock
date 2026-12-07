@@ -746,6 +746,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@opencor/plot@npm:0.20261207.0":
+  version: 0.20261207.0
+  resolution: "@opencor/plot@npm:0.20261207.0"
+  dependencies:
+    uplot: "npm:1.6.32"
+  peerDependencies:
+    vue: ^3.5.2
+  checksum: 10c0/0e46770f81af5862446e1960bb7f80bdc6626b39de8f175f8d32aea0dcc4b29e399e957197bff91de2a587451947a5c24d7fcd9181ebb45e0de336fc18a81855
+  languageName: node
+  linkType: hard
+
 "@oxc-project/types@npm:=0.156.0":
   version: 0.156.0
   resolution: "@oxc-project/types@npm:0.156.0"
@@ -5274,6 +5285,7 @@ __metadata:
     "@lezer/highlight": "npm:^1.2.5"
     "@lezer/lr": "npm:^1.4.12"
     "@opencor/libopencor": "npm:^1.20261113.0"
+    "@opencor/plot": "npm:0.20261207.0"
     "@physiomelinks/bg2cellml": "npm:0.6.2"
     "@physiomelinks/protocol-kit": "npm:^0.6.0"
     "@primeuix/utils": "npm:^0.6.4"

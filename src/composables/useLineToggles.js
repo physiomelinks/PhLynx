@@ -1,22 +1,17 @@
 import { computed, ref } from 'vue'
 
-import { formatValue } from '../services/simulation/chartStyle'
-
 /**
- * Keeps which of a simulation chart's lines the viewer hid, by clicking their names in its title or key: a variable's
- * line (with tracked runs, every run's line of it), every line of a run (from the Runs key), or a reference line.
- * Works out the toggles the title and the keys offer.
+ * Keeps which of a simulation chart's lines the viewer hid, by clicking their names in its title or in its Runs key: a
+ * variable's line (with tracked runs, every run's line of it), or every line of a run. The plot's own legend hides
+ * single lines. Works out the toggles the title and the Runs key offer.
  *
- * @param {{readonly plot: Object|null}} chart - The chart, as useUplotChart keeps it.
- * @param {Object} props - The chart's props: its series, references, title parts and x-axis.
+ * @param {Object} props - The chart's props: its series, title parts and x-axis.
  * @param {Object} options
  * @param {import('vue').ComputedRef<Array<Object>>} options.readoutOrder - The series, the live run's first.
- * @param {() => void} options.refit - Gives the chart its values afresh, as a reference line shown or hidden changes
- *   the values' range.
  * @returns {Object} The hidden keys, the toggles, and what tells whether a line is hidden.
  */
-export function useLineToggles(chart, props, { readoutOrder, refit }) {
-  // The keys of the lines hidden by clicking them in the title or key, kept across redraws: a tracked run's line goes by
+export function useLineToggles(props, { readoutOrder }) {
+  // The keys of the lines hidden by clicking them in the title or Runs key, kept across redraws: a tracked run's line goes by
   // its live run's key, so its variable's toggle hides both, and a run's key in the Runs key hides every line of it.
   const hiddenKeys = ref(new Set())
 
@@ -89,47 +84,25 @@ export function useLineToggles(chart, props, { readoutOrder, refit }) {
     const byKey = new Map(runVariables.value.map((variable) => [variable.key, variable]))
     return props.titleParts.map((part) => byKey.get(part.key) ?? null)
   })
-  // What the key lists: the lines (with tracked runs, their variables), unless the title names them or there's one with
-  // nothing beside it, then the reference lines. A steady state lists its values instead.
-  const keyed = computed(() => {
-    if (props.x.isSteadyState) return []
-    if (hasRuns.value)
-      return [...(!props.titleParts && runVariables.value.length > 1 ? runVariables.value : []), ...props.references]
-    const listsLines = !titleNamesLines.value && (props.series.length > 1 || props.references.length)
-    return [...(listsLines ? props.series : []), ...props.references]
-  })
-
   /**
-   * Describes what clicking a series' name does, with a reference line's value.
+   * Describes what clicking a series' name does.
    *
-   * @param {{label: string, role?: string, value?: number}} item
+   * @param {{label: string}} item
    * @returns {string}
    */
-  const toggleHint = (item) =>
-    `${isHidden(item) ? 'Show' : 'Hide'} ${item.label}${item.role && !item.points ? `: ${formatValue(item.value)}` : ''}`
+  const toggleHint = (item) => `${isHidden(item) ? 'Show' : 'Hide'} ${item.label}`
 
   /**
-   * Shows or hides a series' line, with tracked runs every line of its variable or of a run, or a reference line,
-   * refitting the values to the lines left; the x range stays.
+   * Shows or hides a series' line, with tracked runs every line of its variable or of a run.
    *
-   * @param {{key: string, liveKey?: string, role?: string}} item
+   * @param {{key: string, liveKey?: string}} item
    */
   function toggleSeries(item) {
     const key = lineKeyOf(item)
-    const wasHidden = props.series.map(isLineHidden)
     const hidden = new Set(hiddenKeys.value)
     if (hidden.has(key)) hidden.delete(key)
     else hidden.add(key)
     hiddenKeys.value = hidden
-    if (item.role) {
-      // The values' range takes in the reference lines shown, the zoom kept.
-      refit()
-      return
-    }
-    if (!chart.plot) return
-    props.series.forEach((series, index) => {
-      if (isLineHidden(series) !== wasHidden[index]) chart.plot.setSeries(index + 1, { show: wasHidden[index] })
-    })
   }
 
   // The runs the lines are from, once tracked runs are shown.
@@ -158,7 +131,7 @@ export function useLineToggles(chart, props, { readoutOrder, refit }) {
    */
   function pruneHidden() {
     if (!hiddenKeys.value.size || !props.series.length) return
-    const keys = new Set([...titleToggles.value, ...keyed.value, ...runKey.value].filter(Boolean).map(lineKeyOf))
+    const keys = new Set([...titleToggles.value, ...runKey.value].filter(Boolean).map(lineKeyOf))
     const hidden = new Set([...hiddenKeys.value].filter((key) => keys.has(key)))
     if (hidden.size !== hiddenKeys.value.size) hiddenKeys.value = hidden
   }
@@ -170,7 +143,6 @@ export function useLineToggles(chart, props, { readoutOrder, refit }) {
     hasRuns,
     titleNamesLines,
     titleToggles,
-    keyed,
     runKey,
     toggleHint,
     toggleSeries,

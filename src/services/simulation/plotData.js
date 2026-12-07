@@ -3,11 +3,23 @@
  * with its own x values, so phase plots, stepped protocol inputs, tracked runs and reference lines are all just traces.
  */
 
+import { showsUnit } from './chartStyle'
 import { SERIES_COLOURS } from './seriesSlots'
 import { RUN_DASHES, fadeColour } from './trackedRuns'
 
 /** The line type that stands for each of RUN_DASHES, as `@opencor/plot` has only SED-ML's dash patterns. */
 const RUN_LINE_TYPES = ['dash', 'dot', 'dashDot', 'dash', 'dashDotDot']
+
+// Short forms of time units, for the x-axis's title.
+const SHORT_UNITS = { second: 's', millisecond: 'ms', microsecond: 'µs', minute: 'min', hour: 'h', day: 'd' }
+
+/**
+ * Titles an x-axis: its variable, and its unit in its usual short form, if it has one worth showing.
+ *
+ * @param {{label: string, unit?: string}} x
+ * @returns {string}
+ */
+export const xAxisTitle = (x) => (showsUnit(x.unit) ? `${x.label} (${SHORT_UNITS[x.unit] ?? x.unit})` : x.label)
 
 /** Reference lines come after the lines in the legend. */
 const REFERENCE_LEGEND_RANK = 2000
@@ -149,15 +161,17 @@ function referenceTrace(item, x, colours) {
  * @param {Array<Object>} options.series - The series to draw, as SimulationPlot's `series` prop, less those hidden.
  * @param {Array<Object>} [options.references] - The reference lines to draw, less those hidden.
  * @param {string} [options.xTitle] - The x-axis's title.
+ * @param {string} [options.yTitle] - The y-axis's title: the values' unit.
  * @param {boolean} [options.isDark] - Whether to use the dark theme's colours.
- * @returns {{traces: Array<Object>, xAxis: {title?: string}}} A `PlotData`.
+ * @returns {{traces: Array<Object>, xAxis: {title?: string}, yAxis: {title?: string}}} A `PlotData`.
  */
-export function toPlotData({ x, series, references = [], xTitle, isDark = false }) {
+export function toPlotData({ x, series, references = [], xTitle, yTitle, isDark = false }) {
   const colours = SERIES_COLOURS[isDark ? 'dark' : 'light']
   // The tracked runs' lines first, so the live run's draw over them.
   const ordered = [...series].sort((a, b) => (b.run ? 1 : 0) - (a.run ? 1 : 0))
   return {
     xAxis: xTitle ? { title: xTitle } : {},
+    yAxis: yTitle ? { title: yTitle } : {},
     traces: [
       ...ordered.map((item) => seriesTrace(item, x, colours)),
       ...references.map((item) => referenceTrace(item, x, colours)).filter(Boolean),

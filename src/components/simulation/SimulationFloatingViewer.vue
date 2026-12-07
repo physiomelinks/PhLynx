@@ -210,9 +210,7 @@
               :note="chart.note"
               :series="chart.series"
               :references="chart.references"
-              :marker="chart.x ? null : voiCursor.marker"
               fill
-              @seek="voiCursor.seekValue"
             />
           </template>
           <div v-else class="viewer-empty">
@@ -281,7 +279,6 @@ import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../s
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
-import { useVoiCursorStore } from '../../stores/voiCursorStore'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -292,7 +289,6 @@ const props = defineProps({
 
 const { state, returnToTab } = useFloatingViewer()
 const store = useSimulationResultsStore()
-const voiCursor = useVoiCursorStore()
 const { trackBlocker, track } = useTrackRun()
 const settingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()

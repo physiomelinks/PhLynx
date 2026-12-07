@@ -1,6 +1,7 @@
 <template>
   <figure class="simulation-plot" :class="{ 'is-fill': fill }" data-testid="simulation-plot">
-    <PlotHead :unit="unit">
+    <!-- The unit is the y-axis's title, or with no axis, as a steady state's list has none, in the heading. -->
+    <PlotHead :unit="x.isSteadyState ? unit : ''">
       <template v-if="titleParts">
         <template v-for="(part, index) in titleParts" :key="index"
           ><span v-if="index" class="plot-title-separator">, </span
@@ -28,31 +29,7 @@
       <span v-if="againstLabel" class="plot-title-against"> vs {{ againstLabel }}{{ readoutNote }}</span>
     </PlotHead>
     <p v-if="note" class="plot-note">{{ note }}</p>
-    <!-- A key of the lines when the title names the plot rather than them, which it colours itself, and of the
-      reference lines: a measurement dashed (or points, for a recorded series), the run's solid. -->
-    <ul v-if="keyed.length" class="plot-key">
-      <li v-for="item in keyed" :key="item.key">
-        <button
-          type="button"
-          class="plot-key-toggle"
-          :class="{ 'is-hidden': isHidden(item) }"
-          :aria-pressed="!isHidden(item)"
-          :title="toggleHint(item)"
-          :data-value="item.role ? item.value : undefined"
-          @click="toggleSeries(item)"
-        >
-          <RunSwatch v-if="item.run" :colour="colourOf(item)" :dash="item.run.dash" /><span
-            v-else
-            class="plot-key-swatch"
-            :class="{ 'is-dashed': item.role === 'obs' && !item.points, 'is-point': !!item.points }"
-            :style="swatchStyle(item)"
-            aria-hidden="true"
-          ></span
-          >{{ item.label }}
-        </button>
-      </li>
-    </ul>
-    <!-- With tracked runs, the title or key names the variables, and this which runs the lines are from: the live run
+    <!-- With tracked runs, the title names the variables, and this which runs the lines are from: the live run
       solid, tracked runs dashed. -->
     <ul v-if="runKey.length && !x.isSteadyState" class="plot-key" aria-label="Runs">
       <li v-for="item in runKey" :key="item.number">
@@ -78,59 +55,42 @@
         <span class="plot-values-value">{{ formatValue(item.values[0]) }}</span>
       </li>
     </ul>
-    <div v-else class="plot-area">
-      <div ref="chartEl" class="plot-chart"></div>
-      <!-- The values under the cursor, beside it, as plotly's hover does, in place of a legend line. -->
-      <PlotReadout
-        v-if="readout"
-        :left="readout.left"
-        :top="readout.top"
-        :heading="readout.time"
-        heading-class="plot-readout-time"
-        :rows="readout.rows.filter((row) => !row.hiddenBy.some((key) => hiddenKeys.has(key)))"
-      >
-        <template #swatch="{ row }">
-          <RunSwatch v-if="row.dash" :colour="row.colour" :dash="row.dash" />
-          <span v-else class="plot-key-swatch" :style="{ background: row.colour }"></span>
-        </template>
-      </PlotReadout>
+    <!-- A single line needs no legend: the title names it, and the legend would take up to 40% of the width. -->
+    <div v-else class="plot-area" role="group" :aria-label="ariaLabel" :style="fill ? null : { height: `${height}px` }">
+      <OpenCORPlot
+        ref="plotRef"
+        class="plot-chart"
+        :data="plotData"
+        :theme="isDarkMode ? 'dark' : 'light'"
+        :show-legend="plotData.traces.length > 1"
+        :x-axis-align="alignGroup"
+        :x-axis-sync="isLinked ? alignGroup : undefined"
+        :context-menu-items="contextMenuItems"
+        @ranges-updated="recordZoom"
+      />
     </div>
   </figure>
 </template>
 
 <script setup>
 /**
- * One simulation chart: a uPlot line chart of series that share a unit, against the variable of integration,
+ * One simulation chart: an `@opencor/plot` plot of series that share a unit, against the variable of integration,
  * or against another variable of the same run, as a phase plot is. A steady state (a model without ODEs)
  * has no variable of integration, so its values are listed instead.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import uPlot from 'uplot'
-import 'uplot/dist/uPlot.min.css'
+import { computed, ref, watch } from 'vue'
+import OpenCORPlot from '@opencor/plot'
 
 import PlotHead from './PlotHead.vue'
-import PlotReadout from './PlotReadout.vue'
 import RunSwatch from './RunSwatch.vue'
-import { useChartOverlays } from '../../composables/useChartOverlays'
-import { useChartReadout } from '../../composables/useChartReadout'
-import { useChartSeek } from '../../composables/useChartSeek'
-import { useChartZoom } from '../../composables/useChartZoom'
 import { useColorScheme } from '../../composables/useColorScheme'
 import { useLineToggles } from '../../composables/useLineToggles'
-import { useUplotChart } from '../../composables/useUplotChart'
-import { forgetChartGutters, reportChartGutter, widestChartGutters } from '../../services/simulation/chartAlignment'
-import {
-  AXIS_FONT,
-  CHROME,
-  formatTicks,
-  formatValue,
-  labelChart,
-  padRight,
-  sizeValueAxis,
-} from '../../services/simulation/chartStyle'
+import { CHROME, formatValue, showsUnit } from '../../services/simulation/chartStyle'
+import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
+import { plotGroup } from '../../services/simulation/plotGroups'
+import { toPlotData, xAxisTitle } from '../../services/simulation/plotData'
 import { SERIES_COLOURS } from '../../services/simulation/seriesSlots'
 import { READOUTS } from '../../services/simulation/sweepReadouts'
-import { fadeColour } from '../../services/simulation/trackedRuns'
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -146,45 +106,22 @@ const props = defineProps({
   // On a phase plot, xValues and runValues are the series' own x values and run x-axis values, as a tracked run's differ
   // from the live run's.
   series: { type: Array, required: true },
-  // Lines across a window or up the chart, in values, as protocolPlotGroups builds them: [{ key, label, role, slot,
-  // orientation, from, to, value }], `role` 'obs' (dashed) or 'calc' (solid); or a recorded series' `points`
-  // ([{ x, y }]), orientation 'points'.
+  // Lines across a window, in values, as protocolPlotGroups builds them: [{ key, label, role, slot, orientation, from,
+  // to, value }], `role` 'obs' (dashed) or 'calc' (solid); or a recorded series' `points` ([{ x, y }]), orientation
+  // 'points'. A line up the chart (orientation 'vertical') isn't drawn.
   references: { type: Array, default: () => [] },
   height: { type: Number, default: 220 },
   // Fills the height its container gives it, the drawing taking what its heading and keys leave, in place of `height`.
   fill: { type: Boolean, default: false },
-  // Charts with the same key show their cursors at the same time.
+  // Charts with the same key line up, and zoom and hover together unless unlinked from the context menu.
   syncKey: { type: String, default: null },
   // Names the chart, so it keeps its zoom when rebuilt.
   zoomKey: { type: String, default: null },
   // A line under the title, such as why the plot isn't against the variable it is set to plot against.
   note: { type: String, default: null },
-  // Where a cursor on the variable of integration is, and the window it moves in, to mark on a chart against it:
-  // { value, from, to } in its units, `value` null with the cursor unmoved and `from` and `to` null over the whole run.
-  marker: { type: Object, default: null },
 })
-// seek: a value of the variable of integration the viewer moved the cursor to, dragging across the chart with alt held.
-const emit = defineEmits(['seek'])
 
-// Charts against the same time axis, whose cursors move together, line up: each takes its group's widest gutters.
-const alignmentId = Symbol('chart')
-const alignmentKey = computed(() => (props.syncKey && !props.x.isPhase && !props.x.isSteadyState ? props.syncKey : null))
-
-/**
- * Sizes one of the chart's gutters: its own size, or the widest of the charts it lines up with.
- *
- * @param {'left'|'right'} side - The value axis's, or the right padding.
- * @param {number} own - Pixels.
- * @returns {number} Pixels.
- */
-function alignGutter(side, own) {
-  const key = alignmentKey.value
-  if (!key) return own
-  reportChartGutter(key, alignmentId, side, own)
-  return Math.max(own, widestChartGutters(key)[side])
-}
-
-// Names the x-axis in the heading when it isn't time, as no axis title does.
+// Names the x-axis in the heading when it isn't time, as the axis title does too.
 const againstLabel = computed(() => (props.x.isPhase || props.x.isSweep ? props.x.label : null))
 // What a sweep of a model with ODEs read from each time course, after the swept parameter.
 const readoutNote = computed(() => {
@@ -192,24 +129,13 @@ const readoutNote = computed(() => {
   return readout ? ` (${readout.label.toLowerCase()} of each run)` : ''
 })
 
-// The least height of a filling chart's drawing, to stay readable in a small window.
-const MIN_FILL_HEIGHT_PX = 120
-
-/**
- * Gets the drawing's height: `height`, or a filling chart's the space left under its heading and keys.
- *
- * @returns {number} Pixels.
- */
-const plotHeight = () => (props.fill ? Math.max(MIN_FILL_HEIGHT_PX, Math.floor(chartEl.value?.clientHeight ?? 0)) : props.height)
-
-const chartEl = ref(null)
+const plotRef = ref(null)
 const { isDarkMode } = useColorScheme()
-// The live run's values first, then each tracked run's, though the tracked runs' lines are drawn first.
+// The live run's values first, then each tracked run's.
 const readoutOrder = computed(() => [...props.series].sort((a, b) => (a.run?.number ?? 0) - (b.run?.number ?? 0)))
-
-const chart = useUplotChart(chartEl, { draw, height: plotHeight })
-const { hiddenKeys, isHidden, hiddenKeysOf, isLineHidden, hasRuns, titleNamesLines, titleToggles, keyed, runKey, toggleHint, toggleSeries, pruneHidden } =
-  useLineToggles(chart, props, { readoutOrder, refit: setDataKeepingZoom })
+const { isHidden, isLineHidden, titleToggles, runKey, toggleHint, toggleSeries, pruneHidden } = useLineToggles(props, {
+  readoutOrder,
+})
 
 /**
  * Gets a series' line colour.
@@ -219,275 +145,76 @@ const { hiddenKeys, isHidden, hiddenKeysOf, isLineHidden, hasRuns, titleNamesLin
  */
 const colourOf = (item) => SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light'][item.slot]
 
-/**
- * Colours a key swatch: filled, or a dashed line's colour for a measurement.
- *
- * @param {{slot: number, role?: string, points?: Array}} item
- * @returns {Object}
- */
-const swatchStyle = (item) => (item.role === 'obs' && !item.points ? { color: colourOf(item) } : { background: colourOf(item) })
-
 const chrome = computed(() => CHROME[isDarkMode.value ? 'dark' : 'light'])
-const { drawReferences, rangeY, drawSegments, drawWindow, drawMarker } = useChartOverlays(chart, props, { isHidden, colourOf, chrome })
-const { readout, updateReadout, nearestPhasePoint, xUnit, xValuesOf } = useChartReadout(props, {
-  readoutOrder,
-  hasRuns,
-  hiddenKeysOf,
-  isLineHidden,
-  colourOf,
-})
 
-const STEPPED_PATHS = uPlot.paths.stepped({ align: -1 })
+// The plot's data, built afresh only as its inputs change, as the plot doesn't watch inside it.
+const plotData = computed(() =>
+  toPlotData({
+    x: props.x,
+    series: props.series.filter((series) => !isLineHidden(series)),
+    references: props.references,
+    xTitle: xAxisTitle(props.x),
+    yTitle: showsUnit(props.unit) ? props.unit : undefined,
+    isDark: isDarkMode.value,
+  })
+)
 
-const { noteZoomAlone, passesOn, recordZoom, keepingZoom } = useChartZoom(chart, props)
-const { startSeek } = useChartSeek(chart, props, (value) => emit('seek', value))
+// Charts against the same time axis line up and, while linked, zoom and hover together; a phase plot's x-axis is its own.
+const alignGroup = computed(() => (props.x.isPhase || props.x.isSteadyState ? undefined : plotGroup(props.syncKey)))
+const isLinked = ref(true)
+
+/**
+ * Adds a Linked item to the X axis's submenu, which unlinks the chart from those it zooms and hovers with.
+ *
+ * @param {Array<Object>} items - The plot's context menu items.
+ * @returns {Array<Object>}
+ */
+function contextMenuItems(items) {
+  const xAxisItems = alignGroup.value && items.find((item) => item.id === 'xAxis')?.items
+  if (!xAxisItems) return items
+  const linked = { label: 'Linked', checked: isLinked.value, command: () => (isLinked.value = !isLinked.value) }
+  const hoverIndex = xAxisItems.findIndex((item) => item.id === 'syncHoverTooltip')
+  if (hoverIndex === -1) xAxisItems.push({ separator: true }, linked)
+  else xAxisItems.splice(hoverIndex, 0, linked)
+  return items
+}
 
 const ariaLabel = computed(() => {
   const end = props.x.values.length ? ` from ${props.x.values[0]} to ${props.x.values.at(-1)} ${props.x.unit}` : ''
   return `Chart of ${props.title}, in ${props.unit}, against ${props.x.label}${end}`
 })
 
-/**
- * Gives a series' line its look: its colour, or for a tracked run's line, its colour faded and dashed.
- *
- * @param {{slot: number, run: {dash: number[]}|null}} series
- * @param {string} theme
- * @returns {Object}
- */
-const lineStyle = (series, theme) => ({
-  label: series.label,
-  show: !isLineHidden(series),
-  stroke: series.run ? fadeColour(SERIES_COLOURS[theme][series.slot]) : SERIES_COLOURS[theme][series.slot],
-  width: series.run ? 1.5 : 2,
-  ...(series.run && { dash: series.run.dash }),
-  points: { show: false },
-})
+// Whether the plot has been given back its kept zoom, before which its ranges aren't the viewer's zoom.
+let isZoomRestored = false
 
 /**
- * Builds the uPlot options for the current series and theme.
+ * Notes a zoom the viewer made, or undid, on the x-axis; a phase plot keeps none.
  *
- * @param {number} width
- * @returns {Object}
+ * @param {{x: number[], zoomed: {x: boolean}}} ranges - The plot's ranges.
  */
-function buildOptions(width) {
-  const theme = isDarkMode.value ? 'dark' : 'light'
-  const { text, grid, axis: axisColour } = chrome.value
-  const axis = (values = formatTicks) => ({
-    values,
-    stroke: text,
-    grid: { stroke: grid, width: 1 },
-    ticks: { stroke: axisColour, width: 1 },
-    font: AXIS_FONT,
-  })
-  // The x-axis's unit on its last tick, in place of an axis title under the ticks.
-  const xTicks = (chart, splits) => {
-    const labels = formatTicks(chart, splits)
-    if (xUnit() && labels.length) labels[labels.length - 1] += ` ${xUnit()}`
-    return labels
-  }
-  if (props.x.isPhase) {
-    // Each series against the x variable, its points joined in the run's order, as a phase plot needs.
-    return {
-      mode: 2,
-      width,
-      height: plotHeight(),
-      scales: { x: { time: false }, y: {} },
-      // uPlot marks each series' point that nearestPhasePoint finds, as its readout shows.
-      cursor: { drag: { x: true, y: true }, points: { size: 8 }, dataIdx: nearestPhasePoint },
-      hooks: { setCursor: [updateReadout] },
-      legend: { show: false },
-      padding: [8, padRight, 0, 0],
-      axes: [{ ...axis(xTicks), size: 28 }, { ...axis(), size: sizeValueAxis }],
-      series: [
-        {},
-        ...props.series.map((series) => ({
-          ...lineStyle(series, theme),
-          facets: [
-            { scale: 'x', auto: true },
-            { scale: 'y', auto: true },
-          ],
-          paths: joinInOrder,
-        })),
-      ],
-    }
-  }
-  return {
-    width,
-    height: plotHeight(),
-    // A chart with reference lines fits them in too.
-    scales: { x: { time: false }, ...(props.references.length && { y: { range: rangeY } }) },
-    // Synced charts plot different series, so hiding one mustn't hide its namesake by position elsewhere.
-    // Synced charts zoom together; with shift held, a chart zooms alone.
-    cursor: {
-      y: false,
-      points: { size: 8 },
-      ...(props.syncKey && { sync: { key: props.syncKey, setSeries: false, filters: { pub: passesOn } } }),
-    },
-    hooks: { setScale: [recordZoom], setCursor: [updateReadout], drawClear: [drawSegments, drawWindow], draw: [drawReferences, drawMarker] },
-    legend: { show: false },
-    padding: [8, (chart) => alignGutter('right', padRight(chart)), 0, 0],
-    axes: [{ ...axis(xTicks), size: 28 }, { ...axis(), size: (chart, values) => alignGutter('left', sizeValueAxis(chart, values)) }],
-    series: [
-      { label: props.x.label },
-      ...props.series.map((series) => ({
-        ...lineStyle(series, theme),
-        // Runs with different output points, and every experiment of a protocol shown at once, share an x-axis on
-        // which each has gaps at the others' points; its line carries on across them.
-        spanGaps: true,
-        // A value that changes at a point holds from the point before, so a step shows where its sub-experiment starts.
-        ...(series.isStepped && { paths: STEPPED_PATHS }),
-      })),
-    ],
-  }
+function recordZoom(ranges) {
+  if (!isZoomRestored || props.x.isPhase) return
+  setChartZoom(props.zoomKey, ranges.zoomed.x ? { min: ranges.x[0], max: ranges.x[1] } : null)
 }
 
-const buildData = () =>
-  props.x.isPhase
-    ? [null, ...props.series.map((series) => [xValuesOf(series), series.values])]
-    : [props.x.values, ...props.series.map((series) => series.values)]
-
-/**
- * Draws a phase plot's series: its points joined in order, as the x values needn't increase. uPlot's own
- * line paths thin out points by assuming they do.
- *
- * @param {Object} chart - The uPlot chart.
- * @param {number} seriesIndex
- * @returns {{stroke: Path2D, fill: null, clip: null, band: null, gaps: null, flags: number}}
- */
-function joinInOrder(chart, seriesIndex) {
-  const [xs, ys] = chart.data[seriesIndex]
-  const stroke = new Path2D()
-  let isDrawing = false
-  for (let i = 0; i < xs.length; i++) {
-    if (!Number.isFinite(xs[i]) || !Number.isFinite(ys[i])) {
-      isDrawing = false
-      continue
-    }
-    const left = chart.valToPos(xs[i], 'x', true)
-    const top = chart.valToPos(ys[i], 'y', true)
-    if (isDrawing) stroke.lineTo(left, top)
-    else stroke.moveTo(left, top)
-    isDrawing = true
+/** Gives a new plot back the zoom kept by the chart's name, unless the values no longer reach it. */
+function restoreZoom() {
+  const zoom = !props.x.isPhase && getChartZoom(props.zoomKey)
+  const times = props.x.values
+  if (zoom && times.length) {
+    if (zoom.max <= times[0] || zoom.min >= times.at(-1)) setChartZoom(props.zoomKey, null)
+    else plotRef.value.setRanges({ x: [zoom.min, zoom.max] })
   }
-  return { stroke, fill: null, clip: null, band: null, gaps: null, flags: 0 }
+  isZoomRestored = true
 }
 
-/** Draws the chart afresh, as a change of series or theme needs. */
-function draw() {
-  pruneHidden()
-  keepingZoom(() => {
-    const plot = chart.create(buildOptions, buildData)
-    if (!plot) return
-    // Caught on the way down, so it's known before the chart passes the event on.
-    for (const type of ['mousedown', 'dblclick']) plot.root.addEventListener(type, noteZoomAlone, true)
-    plot.root.addEventListener('mousedown', startSeek, true)
-  })
-  labelCanvas()
-}
-
-/** Gives the chart the values afresh, keeping its zoom. */
-function setDataKeepingZoom() {
-  if (!chart.plot) return
-  keepingZoom(() => chart.plot.setData(buildData()))
-}
-
-/** Labels the drawing for screen readers, leaving the legend and its values readable as text. */
-const labelCanvas = () => labelChart(chart.plot, ariaLabel.value)
-
-onBeforeUnmount(() => {
-  if (alignmentKey.value) forgetChartGutters(alignmentKey.value, alignmentId)
+// The plot comes and goes as the results switch between a time course and a steady state.
+watch(plotRef, (plot) => {
+  isZoomRestored = false
+  if (plot) restoreZoom()
 })
 
-watch(
-  () => [
-    props.series.map((series) => `${series.key}:${series.slot}`).join('|'),
-    props.references.map((item) => `${item.key}:${item.slot}:${item.from}:${item.to}:${item.value}:${item.points?.length}`).join('|'),
-    isDarkMode.value,
-    props.x.unit,
-    props.x.label,
-    props.x.isPhase,
-    props.unit,
-    props.syncKey,
-  ],
-  draw
-)
-// The chart's element comes and goes as the results switch between a time course and a steady state.
-watch(
-  () => props.x.isSteadyState,
-  () => {
-    draw()
-    chart.observe()
-  },
-  { flush: 'post' }
-)
-// Another chart of the group widening a gutter moves this one's to match; one leaving the group forgets its own.
-watch(
-  () => (alignmentKey.value ? JSON.stringify(widestChartGutters(alignmentKey.value)) : ''),
-  (widest) => {
-    if (widest) chart.plot?.redraw(false, true)
-  }
-)
-watch(alignmentKey, (now, before) => {
-  if (before && before !== now) forgetChartGutters(before, alignmentId)
-})
-watch(
-  () => props.height,
-  (height) => {
-    if (!props.fill) chart.plot?.setSize({ width: chart.plot.width, height })
-  }
-)
-
-/**
- * Gets the chart's name for an image of it, leaving out the variables hidden from its title.
- *
- * @param {Array<Object>} shown - The series drawn.
- * @returns {string}
- */
-function shownTitle(shown) {
-  if (titleNamesLines.value) return shown.length ? shown.map((series) => series.label).join(', ') : props.title
-  if (!hasRuns.value || !titleToggles.value.some(Boolean)) return props.title
-  const names = props.titleParts
-    .map((part, index) => ({ part, toggle: titleToggles.value[index] }))
-    .filter(({ toggle }) => !toggle || !isHidden(toggle))
-    .map(({ part, toggle }) => toggle?.label ?? (part.component ? `${part.component}/${part.name}` : part.name))
-  return names.length ? names.join(', ') : props.title
-}
-
-defineExpose({
-  /**
-   * Gets the chart as drawn, with the colours of its series, for an image of it.
-   *
-   * @returns {{title: string, canvas: HTMLCanvasElement, legend: Array<{label: string, colour: string, dash?: number[]|null,
-   *   isDashed?: boolean, isPoint?: boolean}>}|null} A tracked run's line has its `dash`, a measurement's reference line
-   *   `isDashed`, a recorded series' `isPoint`.
-   */
-  snapshot() {
-    if (!chart.plot) return null
-    const colours = SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light']
-    // Hidden lines aren't drawn, so the image's title and legend leave them out too.
-    const shown = readoutOrder.value.filter((series) => !isLineHidden(series))
-    const name = shownTitle(shown)
-    // The unit is in the heading, not on the canvas, so the image's title carries it.
-    const title = `${name}${againstLabel.value ? ` vs ${againstLabel.value}${readoutNote.value}` : ''}${props.unit ? ` (${props.unit})` : ''}`
-    const references = props.references.filter((item) => !isHidden(item))
-    return {
-      title,
-      canvas: chart.plot.ctx.canvas,
-      legend: [
-        ...shown.map((series) => ({ label: series.label, colour: colours[series.slot], dash: series.run?.dash ?? null })),
-        ...references.map((item) => ({ label: item.label, colour: colours[item.slot], isDashed: item.role === 'obs' && !item.points, isPoint: !!item.points })),
-      ],
-    }
-  },
-})
-// New values, as a slider moving gives, keep a zoomed chart on its x range, with the values refitted to it.
-watch(
-  () => [props.x.values, ...props.series.map((series) => series.values)],
-  () => {
-    setDataKeepingZoom()
-    labelCanvas()
-  }
-)
+watch(() => props.series.map((series) => series.key).join('|'), pruneHidden)
 </script>
 
 <style scoped>
@@ -610,27 +337,13 @@ watch(
   border-radius: 2px;
 }
 
-/* A measurement's reference line, dashed as it's drawn. */
-.plot-key-swatch.is-dashed {
-  width: 12px;
-  height: 0;
-  border-radius: 0;
-  border-top: 2px dashed currentColor;
-}
-
-/* A recorded series, a point as it's drawn. */
-.plot-key-swatch.is-point {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
 .plot-area {
   position: relative;
 }
 
 .plot-chart {
   width: 100%;
+  height: 100%;
   min-width: 0;
 }
 

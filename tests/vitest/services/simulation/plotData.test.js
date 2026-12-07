@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { runLineType, spanGaps, stepValues, toFloat64, toPlotData } from '../../../../src/services/simulation/plotData'
+import { runLineType, spanGaps, stepValues, toFloat64, toPlotData, xAxisTitle } from '../../../../src/services/simulation/plotData'
 import { SERIES_COLOURS } from '../../../../src/services/simulation/seriesSlots'
 import { RUN_DASHES, fadeColour } from '../../../../src/services/simulation/trackedRuns'
 
@@ -88,7 +88,18 @@ describe('toPlotData', () => {
     expect(traces[3]).toMatchObject({ line: { type: 'none' }, marker: { type: 'circle' } })
   })
 
-  it('titles the x-axis', () => {
-    expect(toPlotData({ x, series: [], xTitle: 't (s)' }).xAxis).toEqual({ title: 't (s)' })
+  it('titles the axes', () => {
+    const data = toPlotData({ x, series: [], xTitle: 't (s)', yTitle: 'mV' })
+    expect(data.xAxis).toEqual({ title: 't (s)' })
+    expect(data.yAxis).toEqual({ title: 'mV' })
+    expect(toPlotData({ x, series: [] }).yAxis).toEqual({})
+  })
+})
+
+describe('xAxisTitle', () => {
+  it('names the variable with its short unit', () => {
+    expect(xAxisTitle({ label: 't', unit: 'second' })).toBe('t (s)')
+    expect(xAxisTitle({ label: 'V', unit: 'mV' })).toBe('V (mV)')
+    expect(xAxisTitle({ label: 'n', unit: 'dimensionless' })).toBe('n')
   })
 })
