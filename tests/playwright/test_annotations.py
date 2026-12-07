@@ -206,7 +206,7 @@ class TestAnnotationsTab(unittest.TestCase):
         page = self.page
         open_app(page)
         import_files(page, "CellML File", [toy(name) for name in POOL_FILES])
-        place(page, "pool")
+        place_module(page, "pool")
 
         editor = self.open_editor()
         tab = editor.get_by_role("tab", name=re.compile(r"Annotations \("))
