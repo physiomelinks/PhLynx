@@ -451,9 +451,13 @@ export const useLibraryStore = defineStore('library', () => {
   function addMathFile(filename, components) {
     components.forEach((component) => {
       const mathRef = `${filename}:${component.name}`
+      // Only modules waiting for this math take its values: one that had it keeps a value cleared since.
+      const waiting = [...(availableCollections.value.get(mathRef) ?? [])]
+        .map((moduleRef) => availableModules.value.get(moduleRef))
+        .filter((module) => module?.isStub)
       addMath(mathRef, component.math, true, component.layout)
       createModuleForMath(mathRef)
-      fillMathModules(mathRef)
+      waiting.forEach(fillModuleValues)
     })
   }
 
@@ -466,18 +470,6 @@ export const useLibraryStore = defineStore('library', () => {
    */
   function fillModuleValues(module) {
     if (module.variables) module.variables = fillBlankValues(module.variables, getMathDefaults(module.mathRef))
-  }
-
-  /**
-   * Fills the blank parameter values of every module on a math from its values (see fillModuleValues).
-   *
-   * @param {string} mathRef
-   */
-  function fillMathModules(mathRef) {
-    for (const moduleRef of availableCollections.value.get(mathRef) ?? []) {
-      const module = availableModules.value.get(moduleRef)
-      if (module) fillModuleValues(module)
-    }
   }
 
   /**

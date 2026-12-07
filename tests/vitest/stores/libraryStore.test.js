@@ -75,6 +75,13 @@ describe('libraryStore math', () => {
       store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
       expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
     })
+
+    it('nor into a saved workspace module when a file with the same math is imported', () => {
+      const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
+      store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
+    })
   })
 
   it('keeps the defaults when separated math is stored again', () => {
