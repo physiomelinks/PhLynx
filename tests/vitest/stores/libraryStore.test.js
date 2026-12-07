@@ -2,12 +2,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CellMLTextParser } from 'cellml-text-editor'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { buildInstance } from '../../../src/services/import/buildWorkflow.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { GHOST_MATH_REF } from '../../../src/utils/constants.js'
+
+const { notify } = vi.hoisted(() => ({ notify: { warning: vi.fn(), info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
+vi.mock('../../../src/utils/notify', () => ({ notify }))
 
 const MATH_REF = 'file:decay'
 const XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
@@ -388,6 +391,19 @@ describe('libraryStore module refs', () => {
     expect(store.availableCollections.has('b.cellml:decay')).toBe(true)
     expect([...store.availableCollections.get('b.cellml:decay')]).toEqual(['decay:fast'])
     expect(store.availableModules.get('decay:default').mathRef).toBe('a.cellml:decay')
+  })
+
+  it('leaves out an entry circulatory_autogen refuses, adds the rest and names it in one warning', () => {
+    const store = useLibraryStore()
+    notify.warning.mockClear()
+    const refused = { ...config('c.cellml', 'bad'), general_ports: [{ port_type: 'p', variables: ['a', 'b'], multi_port: ['sum'] }] }
+    expect(store.addConfigFile('c.json', [config('c.cellml'), refused, config('c.cellml', 'fast')])).toBe(2)
+
+    expect(store.availableModules.has('decay:bad')).toBe(false)
+    expect(notify.warning).toHaveBeenCalledTimes(1)
+    expect(notify.warning.mock.calls[0][0].message).toContain(
+      '1 of c.json\'s entries weren\'t loaded. module config entry (decay, bad): port "p" has a list-form multi_port ["sum"]'
+    )
   })
 })
 

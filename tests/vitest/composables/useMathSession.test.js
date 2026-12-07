@@ -332,7 +332,7 @@ describe('useMathSession', () => {
     it('drops the multiport type of a removed port variable, until undone', async () => {
       ports.value[0].multiportType = ['sum', 'True']
       await editorRef.value.report('edit', 'ode(x, t) = -x;\n', true)
-      expect(ports.value[0]).toMatchObject({ variables: ['x'], multiportType: ['sum'] })
+      expect(ports.value[0]).toMatchObject({ variables: ['x'], multiportType: 'Sum' })
 
       await history.undo()
       expect(ports.value[0]).toMatchObject({ variables: ['x', 'k'], multiportType: ['sum', 'True'] })

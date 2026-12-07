@@ -389,7 +389,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
         dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$")).click()
 
         # The toast gives circulatory_autogen's own message, and the module stays out of the library.
-        expect(page.locator(".p-toast-message").filter(has_text="Loading Configuration Error")).to_contain_text(
+        expect(page.locator(".p-toast-message").filter(has_text="Module Configs Not Loaded")).to_contain_text(
             'module config entry (mixer, simple): port "vessel_port" has a list-form multi_port ["sum"] of length 1, '
             'but 2 variables ["q_in","p"]. The list must have one entry per port variable.')
         page.get_by_placeholder("Search Library…").fill("mixer")

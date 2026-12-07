@@ -1,18 +1,18 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
 import { normaliseConfig, normalisePorts, restorePorts } from '../../../src/utils/config.js'
 import {
-  configMultiport,
   couplingConflicts,
   cycleMultiportType,
   isMultiport,
   multiplyFactor,
   multiportSummary,
   parseMultiport,
-  readMultiport,
+  parseConfigMultiport,
   restorePortVariables,
+  unparseMultiport,
   setMultiport,
   setPortVariables,
   setVariableFactor,
@@ -41,14 +41,19 @@ describe('parseMultiport', () => {
     expect(parseMultiport(list)).not.toBe(list)
   })
 
+  it('reads an all-None list as None, as old workspaces stored a single-connection port', () => {
+    expect(parseMultiport(['None', false])).toBe('None')
+    expect(parseMultiport([null, 'none'])).toBe('None')
+  })
+
   it('keeps a list whose entries all agree as a list', () => {
     expect(parseMultiport(['sum', 'SUM'])).toEqual(['sum', 'SUM'])
     expect(parseMultiport(['True', 'True'])).toEqual(['True', 'True'])
   })
 })
 
-describe('readMultiport', () => {
-  const read = (multi_port, variables = ['a']) => readMultiport({ port_type: 'p', variables, multi_port }, 'entry (t, s)')
+describe('parseConfigMultiport', () => {
+  const read = (multi_port, variables = ['a']) => parseConfigMultiport({ port_type: 'p', variables, multi_port }, 'entry (t, s)')
 
   it.each([
     [undefined, 'None'],
@@ -85,8 +90,8 @@ describe('readMultiport', () => {
   })
 })
 
-describe('configMultiport', () => {
-  const written = (variables, multiportType) => configMultiport({ variables, multiportType })
+describe('unparseMultiport', () => {
+  const written = (variables, multiportType) => unparseMultiport({ variables, multiportType })
 
   it('writes a list as a list, even when its entries agree', () => {
     expect(written(['a', 'b'], ['sum', 'sum'])).toEqual(['sum', 'sum'])
@@ -190,31 +195,18 @@ describe('cycleMultiportType', () => {
     expect(seen).toEqual(['Sum', 'Multiply', 'True'])
   })
 
-  it('changes only the clicked variable, a list then staying a list', () => {
+  it('changes only the clicked variable, storing one value when they agree', () => {
     const p = port(['a', 'b'], 'True')
     cycleMultiportType(p, 'a')
     expect(p.multiportType).toEqual(['sum', 'True'])
     cycleMultiportType(p, 'b')
-    expect(p.multiportType).toEqual(['sum', 'sum'])
-  })
-
-  it('keeps a whole-port value while every variable agrees', () => {
-    const p = port(['a'], 'True')
-    cycleMultiportType(p, 'a')
     expect(p.multiportType).toBe('Sum')
-  })
-
-  it('keeps an all-True list a list, as CA maps it per variable', () => {
-    const p = port(['a', 'b'], ['True', 'sum'])
-    cycleMultiportType(p, 'b')
-    cycleMultiportType(p, 'b')
-    expect(p.multiportType).toEqual(['True', 'True'])
   })
 
   it('gives a new Multiply variable a factor of 1, keeping the others', () => {
     const p = port(['a', 'b'], ['multiply', 'sum'], 2)
     cycleMultiportType(p, 'b')
-    expect(p).toMatchObject({ multiportType: ['multiply', 'multiply'], multiplyFactor: [2, 1] })
+    expect(p).toMatchObject({ multiportType: 'Multiply', multiplyFactor: [2, 1] })
   })
 })
 
@@ -235,14 +227,6 @@ describe('restorePortVariables', () => {
     setPortVariables(p, ['b'])
     cycleMultiportType(p, 'b')
     restorePortVariables(p, earlier)
-    expect(p).toMatchObject({ variables: ['a', 'b'], multiportType: ['sum', 'sum'] })
-  })
-
-  it('puts back a whole-port value as one', () => {
-    const p = port(['a', 'b'], 'Sum')
-    const earlier = { ...p }
-    setPortVariables(p, ['a', 'b', 'c'])
-    restorePortVariables(p, earlier)
     expect(p).toMatchObject({ variables: ['a', 'b'], multiportType: 'Sum' })
   })
 
@@ -262,13 +246,7 @@ describe('setPortVariables', () => {
     setPortVariables(p, ['c', 'a', 'b'])
     expect(p).toMatchObject({ variables: ['c', 'a', 'b'], multiportType: ['True', 'multiply', 'sum'], multiplyFactor: 2 })
     setPortVariables(p, ['b'])
-    expect(p).toMatchObject({ variables: ['b'], multiportType: ['sum'] })
-  })
-
-  it('keeps an all-True list a list through a rename', () => {
-    const p = port(['a', 'b'], ['True', 'True'])
-    setPortVariables(p, ['x', 'b'], (name) => (name === 'x' ? 'a' : name))
-    expect(p.multiportType).toEqual(['True', 'True'])
+    expect(p).toMatchObject({ variables: ['b'], multiportType: 'Sum' })
   })
 
   it('adds a variable as True on a multiport and None otherwise', () => {
@@ -308,6 +286,11 @@ it('round-trips a per-variable multi_port through a bundled config', () => {
   const exitPort = module.ports.find((p) => p.portType === 'exit_ports')
   expect(variableTypes(exitPort)).toEqual(['Sum', 'True'])
   expect(restorePorts(module.ports).exit_ports[0].multi_port).toEqual(['sum', 'True'])
+})
+
+it.each(readdirSync('src/assets/module_configs'))('reads every entry of bundled %s strictly, as the built-in library does', (file) => {
+  const entries = JSON.parse(readFileSync(`src/assets/module_configs/${file}`, 'utf8'))
+  for (const entry of entries) expect(() => normaliseConfig(entry)).not.toThrow()
 })
 
 describe('multi_port lists through a CA module config', () => {
