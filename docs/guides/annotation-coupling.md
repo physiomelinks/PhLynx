@@ -19,7 +19,7 @@ The Instance Editor's **Annotations** tab edits the module's sidecar for you. It
 ![The Annotations tab of the toy pool, annotating c_A as the Na⁺ concentration of the compartment](../assets/images/annotations-tab.png){.align-center width="800px"}
 
 - **Annotations belong to the math, not the instance.** Every instance of the math shares them; the status line says how many (**Shared by 3 instances**).
-- **Module kind** says what the module is: **Compartment** (with the kind of **Space** it is), **Membrane**, **Transporter** (with its UniProt accession or, for one that is no one protein such as a leak current, a transport process: a GO activity or SBO:0000185, offered first as *Transport reaction*) or **None**. The physiology view draws the module from this.
+- **Module kind** says what the module is: **Compartment** (with the kind of **Space** it is), **Membrane**, **Transporter** (with its UniProt accession), **Process** (a transporter that is no one protein, such as a leak current, named by its transport process: a GO activity, or SBO:0000185 offered as *Transport reaction*) or **None**. The physiology view draws the module from this.
 - Each row is a variable, with its **Units**. **All**, **Unannotated** and **Annotated** filter the rows, and **Show constants** adds the constants. The variable of integration is never listed.
   - **What**: the property, such as concentration (`OPB:00340`), molar flow rate (`OPB:00592`) or electrical potential (`OPB:00506`). A property whose units disagree with the variable's units is flagged.
   - **Of what**: the species. Type a name: common species and those other sidecars in the workspace use come first, then ChEBI results [looked up online](#ontology-lookup). You can also paste a ChEBI CURIE or IRI.

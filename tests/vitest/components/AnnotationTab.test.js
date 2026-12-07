@@ -244,38 +244,46 @@ describe('AnnotationTab', () => {
       expect(wrapper.find('[data-test="protein-label"]').text()).toBe('Sodium/potassium pump')
     })
 
-    it('reads a transporter named by a process, and takes a process term once it is valid', async () => {
+    it('reads a transporter named by a process as a process, and takes a process term once it is valid', async () => {
       // The transporter's flow, through a leak with no one protein.
       await mountTab({}, TRANSPORTER.replace(/uniprot:P13866 /g, 'go:0022840 '))
-      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('transporter')
-      const accession = () => wrapper.find('[data-test="uniprot-accession"] input')
-      expect(accession().element.value).toBe('GO:0022840')
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('process')
+      const field = () => wrapper.find('[data-test="uniprot-accession"]')
+      expect(field().find('input').element.value).toBe('GO:0022840')
       expect(rowOf('x').find('[data-test="process"]').attributes('aria-label')).toMatch(/, via decay$/)
 
-      await accession().setValue('not a term')
-      expect(wrapper.find('[data-test="uniprot-accession"]').classes()).toContain('p-invalid')
+      // A protein's accession is not a process term.
+      await field().find('input').setValue('P11168')
+      expect(field().classes()).toContain('p-invalid')
       expect(wrapper.props('draft').componentKind).toBeUndefined()
-      await accession().setValue('sbo:0000185')
+      await field().find('input').setValue('sbo:0000185')
       expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
     })
 
-    it('offers the transport reaction first, and a typed process term before it', async () => {
+    it('saves a process as a transporter, offering a typed term and then the transport reaction', async () => {
       const searchProteins = vi.fn(async () => [])
       await mountTab({ searchProteins })
-      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
-      const accession = wrapper.findComponent('[data-test="uniprot-accession"]')
+      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'process')
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('process')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter' })
+      const field = wrapper.findComponent('[data-test="uniprot-accession"]')
+      expect(field.classes()).toContain('p-invalid')
 
-      accession.vm.$emit('complete', { query: '' })
+      field.vm.$emit('complete', { query: '' })
       await flushPromises()
-      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185'])
+      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185'])
 
-      accession.vm.$emit('complete', { query: 'go:0022840' })
+      field.vm.$emit('complete', { query: 'go:0022840' })
       await flushPromises()
-      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['GO:0022840', 'SBO:0000185'])
+      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(['GO:0022840', 'SBO:0000185'])
       expect(searchProteins).not.toHaveBeenCalled()
 
-      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[1])
+      await field.vm.$emit('update:modelValue', field.props('suggestions')[1])
       expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
+
+      // Back to a protein, the field starts afresh.
+      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
+      expect(wrapper.find('[data-test="uniprot-accession"] input').element.value).toBe('')
     })
 
     it('offers reviewed UniProt entries for the transporter and takes the chosen accession', async () => {
@@ -289,9 +297,9 @@ describe('AnnotationTab', () => {
 
       accession.vm.$emit('complete', { query: 'sglt1' })
       await vi.advanceTimersByTimeAsync(300)
-      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185', 'P13866'])
+      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['P13866'])
 
-      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[1])
+      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[0])
       expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'uniprot:P13866' })
     })
 
