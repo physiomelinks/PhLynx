@@ -84,6 +84,21 @@
         >
           <template #icon><RunIcon class="viewer-run-icon" aria-hidden="true" /></template>
         </Button>
+        <!-- Reruns the results as the model changes, rather than waiting for play. -->
+        <Button
+          v-show="!hidden.has('autoUpdate')"
+          icon="pi pi-sync"
+          :text="!isAutoUpdating"
+          rounded
+          size="small"
+          :severity="isAutoUpdating ? 'primary' : 'secondary'"
+          :aria-pressed="isAutoUpdating"
+          aria-label="Auto-update"
+          v-hint.top="autoUpdateHint"
+          data-testid="viewer-auto-update"
+          @mousedown.stop
+          @click="isAutoUpdating = !isAutoUpdating"
+        />
         <Button
           v-show="!hidden.has('sliders')"
           icon="pi pi-sliders-h"
@@ -271,6 +286,7 @@ import { useOverflowMenu } from '../../composables/useOverflowMenu'
 import { useSimulationCharts } from '../../composables/useSimulationCharts'
 import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT } from '../../services/simulation/plotSelections'
 import { OBS_DATA_PLOT } from '../../services/simulation/protocolPlotGroups'
+import { useAutoUpdate } from '../../composables/useAutoUpdate'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
 import { useSimulationRunner } from '../../composables/useSimulationRunner'
 import { useSliderReruns } from '../../composables/useSliderReruns'
@@ -303,6 +319,11 @@ const { isRunning, isLoading, selectedNodeIds, scopeMode, blockedReason, canPlay
 const { rerunForSliders } = useSliderReruns()
 // Runs the canvas selection once it is chosen, while the box is open.
 useSelectionAutoRun({ isActive: () => state.visible && props.isCanvasShown })
+// With auto-update on, reruns the results as the model changes, while the box is open.
+const { isAutoUpdating } = useAutoUpdate({ isActive: () => state.visible && props.isCanvasShown, canPlay, play })
+const autoUpdateHint = computed(() =>
+  isAutoUpdating.value ? 'Auto-update is on: the results rerun as the model changes' : 'Auto-update: rerun the results as the model changes'
+)
 
 const showSliders = ref(false)
 const isWholeModel = computed({
@@ -455,7 +476,7 @@ function startNewPlot() {
 // The header's buttons that go into the more menu when the window is too narrow for them, the least used first. Play
 // and the scope switch stay, as in the Simulation tab's toolbar.
 const head = ref(null)
-const hideable = computed(() => ['tab', 'track', 'sliders', isEditablePlot.value && 'edit'].filter(Boolean))
+const hideable = computed(() => ['tab', 'track', 'sliders', 'autoUpdate', isEditablePlot.value && 'edit'].filter(Boolean))
 const moreButton = ref(null)
 // Play's button changes to stop and back, but keeps its width. The menu's items, for the buttons hidden, are in the
 // header's order.
@@ -466,6 +487,11 @@ const { hidden, moreItems, moreMenu } = useOverflowMenu(head, hideable, {
       icon: 'pi pi-pencil',
       // Beside the more button, as the menu item it was opened from goes with the menu.
       command: ({ originalEvent }) => plotEditor.value.toggle(originalEvent, moreButton.value?.$el),
+    },
+    autoUpdate: {
+      label: isAutoUpdating.value ? 'Turn auto-update off' : 'Turn auto-update on',
+      icon: 'pi pi-sync',
+      command: () => (isAutoUpdating.value = !isAutoUpdating.value),
     },
     sliders: { label: showSliders.value ? 'Hide the sliders' : 'Show the sliders', icon: 'pi pi-sliders-h', command: () => (showSliders.value = !showSliders.value) },
     track: {
