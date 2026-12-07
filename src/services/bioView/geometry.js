@@ -469,9 +469,13 @@ export function fitCellRect(rect, counts, shape = EPITHELIAL_SHAPE, widths = {},
   const reach = (axis) =>
     Math.max(0, ...folds(axis).map((facet) => Math.max(facet.depth ?? FOLD.depth, foldDepthFor(counts[facet.id] ?? 0)) + CELL_RADIUS + 24))
   // A neck needs its sides long enough for a pocket, its mouth's rounded corners and all, clear of the cell's corners,
-  // and the cell wide enough across it for the channel and both bodies' straight ends either side of it.
+  // and the cell wide enough across it for the channel and both bodies' straight ends either side of it. Several along
+  // a side, a row of bodies, need a pocket each and a body's rounded ends between each and the next.
   const necks = (axis) => (shape.necks ?? []).filter((neck) => EDGES[neck.edge].axis === axis)
-  const notch = (axis) => (necks(axis).length ? 4 * CELL_RADIUS + 2 * FOLD.margin + 2 * NECK.half : 0)
+  const notch = (axis) => {
+    const count = new Set(necks(axis).map((neck) => neck.at)).size
+    return count ? 2 * CELL_RADIUS * (count + 1) + count * (2 * FOLD.margin + 2 * NECK.half) : 0
+  }
   const waist = (axis) => (necks(axis).length ? 2 * (NECK.open + CELL_RADIUS + MEMBRANE_BAND_HALF) : 0)
   return {
     x: rect.x,
@@ -542,9 +546,14 @@ export function leafletPath(width, height, offset = 0, folds = []) {
   // Round the outline as roundedRectPath goes, with each fold's pocket on the way along its side: down one wall,
   // round its end the other way from a corner, and back up the other. Grown outward, a pocket narrows.
   const r = Math.max(0, Math.min(CELL_RADIUS + offset, rect.width / 2, rect.height / 2))
-  const pocket = (edge) => {
-    const fold = folds.find((each) => each.edge === edge)
-    if (!fold) return []
+  // Several along a side, a row of necks' pockets, in the order the outline meets them: it runs the bottom and left
+  // sides back towards their start.
+  const pocket = (edge) =>
+    folds
+      .filter((each) => each.edge === edge)
+      .sort((a, b) => (edge === 'bottom' || edge === 'left' ? b.at - a.at : a.at - b.at))
+      .flatMap((fold) => onePocket(edge, fold))
+  const onePocket = (edge, fold) => {
     if (fold.flat) return flatPocket(width, height, offset, fold)
     const half = Math.max(1, fold.half - offset)
     const end = fold.depth - fold.half
@@ -648,28 +657,37 @@ export function leafletSides(width, height, folds = []) {
   // Each strip in its side's own terms: from how far along the side it starts, how far in, how long, and whether it
   // turns in.
   const strips = sides.flatMap((side) => {
-    const fold = foldAlong(side, folds, width, height)
-    if (!fold) return [{ ...side, from: 0 }]
-    const [low, high] = [fold.at - fold.half, fold.at + fold.half]
-    if (fold.flat) {
-      // A neck's pocket: the side stops at its mouth's rounded corners (see leafletFoldEnds); each body's end runs in
-      // from past its corner to the channel's wall, which runs along between them.
-      const end = { ...side, inward: r, span: fold.depth - r - CHANNEL_CORNER, turned: true }
-      return [
-        { ...side, from: 0, span: low - r },
-        { ...side, from: high + r, span: side.span - high - r },
-        { ...end, from: low },
-        { ...end, from: high },
-        { ...side, from: low + CHANNEL_CORNER, inward: fold.depth, span: high - low - 2 * CHANNEL_CORNER },
-      ]
+    const pockets = foldsAlong(side, folds, width, height)
+    if (!pockets.length) return [{ ...side, from: 0 }]
+    // The side in pieces between the mouths, a neck's stopping at its mouth's rounded corners (see leafletFoldEnds).
+    const pieces = []
+    let at = 0
+    for (const fold of pockets) {
+      const corner = fold.flat ? r : 0
+      pieces.push({ ...side, from: at, span: fold.at - fold.half - corner - at })
+      at = fold.at + fold.half + corner
     }
-    const wall = { ...side, span: fold.depth - fold.half, turned: true }
-    return [
-      { ...side, from: 0, span: low },
-      { ...side, from: high, span: side.span - high },
-      { ...wall, from: low },
-      { ...wall, from: high },
-    ]
+    pieces.push({ ...side, from: at, span: side.span - at })
+    // Then each pocket's walls.
+    const walls = pockets.flatMap((fold) => {
+      const [low, high] = [fold.at - fold.half, fold.at + fold.half]
+      if (fold.flat) {
+        // A neck's pocket: each body's end runs in from past its corner to the channel's wall, which runs along
+        // between them.
+        const end = { ...side, inward: r, span: fold.depth - r - CHANNEL_CORNER, turned: true }
+        return [
+          { ...end, from: low },
+          { ...end, from: high },
+          { ...side, from: low + CHANNEL_CORNER, inward: fold.depth, span: high - low - 2 * CHANNEL_CORNER },
+        ]
+      }
+      const wall = { ...side, span: fold.depth - fold.half, turned: true }
+      return [
+        { ...wall, from: low },
+        { ...wall, from: high },
+      ]
+    })
+    return [...pieces, ...walls]
   })
   return strips
     .filter((strip) => strip.span >= LIPID_PITCH / 2)
@@ -682,22 +700,34 @@ export function leafletSides(width, height, folds = []) {
 }
 
 /**
- * Gives the fold in from a side in the side's own terms: how far along the side, as the outline goes round it,
- * its middle is.
+ * Gives a fold in from a side in the side's own terms: how far along the side, as the outline goes round it, its
+ * middle is.
  *
- * @param {{edge: string, span: number}} side
- * @param {Array<Object>} folds - From foldPocket, which measures from a side's left or top end.
+ * @param {Object} fold - From foldPocket, or neckPocket, which measure from a side's left or top end.
  * @param {number} width
  * @param {number} height
- * @returns {{at: number, half: number, depth: number, flat: boolean}|null}
+ * @returns {{at: number, half: number, depth: number, flat: boolean}}
  */
-function foldAlong(side, folds, width, height) {
-  const fold = folds.find((each) => each.edge === side.edge)
-  if (!fold) return null
+function foldAlong(fold, width, height) {
   const r = cornerRadius(width, height)
   // The outline runs the bottom and left sides back towards their start.
-  const at = { top: fold.at - r, right: fold.at - r, bottom: width - r - fold.at, left: height - r - fold.at }[side.edge]
+  const at = { top: fold.at - r, right: fold.at - r, bottom: width - r - fold.at, left: height - r - fold.at }[fold.edge]
   return { at, half: fold.half, depth: fold.depth, flat: !!fold.flat }
+}
+
+/**
+ * Gives the folds in from a side in the side's own terms (see foldAlong), in the order the outline meets them: one
+ * fold at most, or a row of necks' pockets.
+ *
+ * @param {{edge: string}} side
+ * @param {Array<Object>} folds - From foldPocket, and neckPocket.
+ * @returns {Array<{at: number, half: number, depth: number, flat: boolean}>}
+ */
+function foldsAlong(side, folds, width, height) {
+  return folds
+    .filter((each) => each.edge === side.edge)
+    .map((fold) => foldAlong(fold, width, height))
+    .sort((a, b) => a.at - b.at)
 }
 
 /**
@@ -720,8 +750,11 @@ export function leafletFoldEnds(width, height, folds, offset = 0) {
     bottom: `translate(${width - r} ${height}) rotate(180)`,
     left: `translate(0 ${height - r}) rotate(270)`,
   }
-  return folds.flatMap((each) => {
-    const fold = foldAlong({ edge: each.edge }, folds, width, height)
+  return folds.flatMap((each, index) => {
+    const fold = foldAlong(each, width, height)
+    // Keyed by its side, and where there are several on one side, a row of necks', by which it is after the first.
+    const nth = folds.slice(0, index).filter((other) => other.edge === each.edge).length
+    const name = nth ? `${each.edge}-${nth}` : each.edge
     if (fold.flat) {
       // Round each corner of its mouth, from the side's line to the body's end, as a cell's own corner turns; and each
       // inner corner, from the body's end to the channel's wall, the other way, its outer heads all in one point (none).
@@ -730,7 +763,7 @@ export function leafletFoldEnds(width, height, folds, offset = 0) {
       const [low, high] = [fold.at - fold.half, fold.at + fold.half]
       const wall = fold.depth - CHANNEL_CORNER
       const corner = (key, d, lipids) => ({
-        key: `${each.edge}-${key}`,
+        key: `${name}-${key}`,
         edge: each.edge,
         d,
         transform: sides[each.edge],
@@ -756,7 +789,7 @@ export function leafletFoldEnds(width, height, folds, offset = 0) {
     const end = fold.depth - fold.half
     return [
       {
-        key: each.edge,
+        key: name,
         edge: each.edge,
         d: `M ${fold.at - half} ${end} A ${half} ${half} 0 0 0 ${fold.at + half} ${end}`,
         transform: sides[each.edge],

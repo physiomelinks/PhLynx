@@ -6,7 +6,8 @@ import JSZip from 'jszip'
 import { generateSedmlData } from './sedml'
 import { buildManifestXml, unitsFileLocation } from './omexManifest'
 import { buildSimulationJson } from './simulation'
-import { resolveParamsForIdExport } from '../simulation/paramsForId'
+import { buildStudyManifest, findStudyManifest, STUDY_MANIFEST_FORMAT } from './studyManifest'
+import { PARAMS_FOR_ID_FORMAT, findParamsForIdExtra, resolveParamsForIdExport } from '../simulation/paramsForId'
 
 import { COMBINE_FORMATS, PHLYNX_PROJECT_VERSION, ZIP_SMALLEST } from '../../utils/constants'
 
@@ -44,9 +45,20 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
 
   const reservedLocations = new Set(['manifest.xml', 'document.sedml', cellmlFileName, 'flow-snapshot.json', 'changes.json'])
 
-  // Refreshed from the current sliders below, so it isn't also passed through verbatim from preservedExtras.
+  // Refreshed from the current sliders below, so neither it nor the CSV it replaces is passed through from preservedExtras.
   const paramsForIdExport = resolveParamsForIdExport(simData.parameterScanConfig?.selections, omexStore.preservedExtras)
   if (paramsForIdExport) reservedLocations.add(paramsForIdExport.location)
+  if (paramsForIdExport?.replaces) reservedLocations.add(paramsForIdExport.replaces)
+
+  // The study manifest names the files this export writes, so CUFLynx and circulatory_autogen find the model without
+  // guessing; an imported study's own is replaced by it.
+  const studyManifest = buildStudyManifest({
+    existing: findStudyManifest(omexStore.preservedExtras),
+    model: cellmlFileName,
+    paramsForId: paramsForIdExport?.location ?? findParamsForIdExtra(omexStore.preservedExtras)?.entry.location ?? null,
+    simulationSettings: simData.simulationSettings,
+  })
+  reservedLocations.add(studyManifest.location)
 
   // Each under its own name, the first of a name winning. Reserved, so a copy kept from an imported archive isn't
   // also written from preservedExtras.
@@ -69,8 +81,9 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
     manifestEntries.push({ location: 'simulation.json', format: 'http://purl.org/NET/mediatypes/application/json' })
   }
   if (paramsForIdExport) {
-    manifestEntries.push({ location: paramsForIdExport.location, format: 'text/csv' })
+    manifestEntries.push({ location: paramsForIdExport.location, format: PARAMS_FOR_ID_FORMAT })
   }
+  manifestEntries.push({ location: studyManifest.location, format: STUDY_MANIFEST_FORMAT })
 
   const moduleFiles = (addInfo.moduleFiles ?? []).filter(({ location }) => !reservedLocations.has(location))
   for (const file of moduleFiles) {
@@ -108,8 +121,10 @@ export async function generateOmexArchive(cellmlData, flowSnapshot, simData = {}
   }
 
   if (paramsForIdExport) {
-    zip.file(paramsForIdExport.location, paramsForIdExport.csv)
+    zip.file(paramsForIdExport.location, paramsForIdExport.text)
   }
+
+  zip.file(studyManifest.location, studyManifest.text)
 
   // Each module and annotation file is written as given.
   for (const file of [...moduleFiles, ...annotationFiles]) {

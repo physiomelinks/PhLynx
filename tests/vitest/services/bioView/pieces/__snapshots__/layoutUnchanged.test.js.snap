@@ -668,6 +668,116 @@ exports[`layouts with nothing in a docked compartment > draws the epithelial-cel
 }
 `;
 
+exports[`layouts with nothing in a docked compartment > draws the neuron template where it did 1`] = `
+{
+  "places": {
+    "grip:reach:extracellular": {
+      "kind": "grip",
+      "x": 440,
+      "y": -110,
+    },
+    "pc:axon": {
+      "kind": "link",
+      "rect": {
+        "height": 88,
+        "width": 284,
+        "x": 348,
+        "y": 106,
+      },
+    },
+    "pc:extracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 520,
+        "width": 1100,
+        "x": -110,
+        "y": -110,
+      },
+    },
+    "pc:soma-er": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 30,
+      },
+    },
+    "pc:soma-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 300,
+        "width": 360,
+        "x": 0,
+        "y": 0,
+      },
+    },
+    "pc:varicosity-er": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 200,
+        "x": 650,
+        "y": 80,
+      },
+    },
+    "pc:varicosity-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 200,
+        "width": 260,
+        "x": 620,
+        "y": 50,
+      },
+    },
+  },
+  "rects": {
+    "extracellular": {
+      "height": 520,
+      "width": 1100,
+      "x": -110,
+      "y": -110,
+    },
+    "soma": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "soma-er": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 30,
+    },
+    "soma-membrane": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "varicosity": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+    "varicosity-er": {
+      "height": 88,
+      "width": 200,
+      "x": 650,
+      "y": 80,
+    },
+    "varicosity-membrane": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+  },
+}
+`;
+
 exports[`layouts with nothing in a docked compartment > draws the rod-photoreceptor template where it did 1`] = `
 {
   "places": {

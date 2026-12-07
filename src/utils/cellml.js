@@ -379,6 +379,36 @@ function ensureUnitImported(ctx, unitsName, usedBy) {
 }
 
 /**
+ * Names the instance constants of a flattened model's one parameter list. A constant keeps its own name while no other
+ * takes it; otherwise each of those that would share a name takes its instance's, `<instance>_<name>`, so no two share
+ * one value.
+ *
+ * @param {Array<{instance: string, name: string}>} constants - Each instance's constant, once.
+ * @returns {string[]} Each constant's parameter name, in order.
+ * @throws {Error} When constants already named by their instances would still share a name.
+ */
+export function instanceParameterNames(constants) {
+  const named = constants.map(({ instance, name }) => ({ instance, name, own: name, qualified: `${instance}_${name}` }))
+  for (;;) {
+    const byName = new Map()
+    for (const entry of named) byName.set(entry.own, [...(byName.get(entry.own) ?? []), entry])
+    const clashes = [...byName].filter(([, entries]) => entries.length > 1)
+    if (!clashes.length) return named.map((entry) => entry.own)
+    for (const [name, entries] of clashes) {
+      const unqualified = entries.filter((entry) => entry.own !== entry.qualified)
+      if (!unqualified.length) {
+        const listed = entries.map((entry) => `${entry.instance}.${entry.name}`).join(' and ')
+        throw new Error(`${listed} would both be instance_parameters/${name}: rename one instance or variable.`)
+      }
+      unqualified.forEach((entry) => (entry.own = entry.qualified))
+    }
+  }
+}
+
+/** A node's variable, as a key. */
+const mappingKeyOf = (nodeId, name) => `${nodeId}::${name}`
+
+/**
  * Adds a component for each node, from its math, and a parameter for each value its rows set, importing the units
  * they use. Throws if a row it needs has no value.
  *
@@ -398,15 +428,13 @@ function addInstances(ctx, nodes, boundaryValues, globalParameterComponent, para
     (v.type === 'constant' && !isIgnored(nodeId, v)) ||
     (v.type === 'boundary_condition' && !!boundaryValues.supplied.get(nodeId)?.has(v.name))
 
-  // Count how many nodes use each constant variable name
-  const constantNameRefCount = new Map()
-  for (const node of nodes) {
-    for (const v of node.data.variables ?? []) {
-      if (isSetAsConstant(node.id, v) && !isEmpty(v.value)) {
-        constantNameRefCount.set(v.name, (constantNameRefCount.get(v.name) ?? 0) + 1)
-      }
-    }
-  }
+  // Each instance constant's name in the one parameter list: its own, or its instance's where names would clash.
+  const constants = nodes.flatMap((node) =>
+    (node.data.variables ?? [])
+      .filter((v) => isSetAsConstant(node.id, v) && !isEmpty(v.value))
+      .map((v) => ({ key: mappingKeyOf(node.id, v.name), instance: node.data.name, name: v.name }))
+  )
+  const parameterNames = new Map(instanceParameterNames(constants).map((name, i) => [constants[i].key, name]))
 
   // Values live only in the parameter rows, so one left blank leaves its variable uninitialised.
   const missingValues = []
@@ -494,13 +522,12 @@ function addInstances(ctx, nodes, boundaryValues, globalParameterComponent, para
           missingValues.push(`${node.data.name}.${variable.name()}`)
         } else if (isSetAsConstant(node.id, nodeVariable)) {
           if (!isEmpty(nodeVariable.value)) {
-            const isShared = (constantNameRefCount.get(nodeVariable.name) ?? 0) > 1
             if (nodeVariable.units !== unitsName) {
               ensureUnitImported(ctx, nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
             }
             addVariableToParameterComponent(model, variable, parameterComponent, {
               ...nodeVariable,
-              name: isShared ? `${node.data.name}_${nodeVariable.name}` : nodeVariable.name,
+              name: parameterNames.get(mappingKeyOf(node.id, nodeVariable.name)),
             })
           } else {
             missingValues.push(`${node.data.name}.${variable.name()}`)

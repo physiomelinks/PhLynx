@@ -11,6 +11,7 @@ import { IMPORT_KEYS } from '../../../src/utils/constants.js'
 import { getImportConfig } from '../../../src/utils/import.js'
 import {
   buildBatchSummary,
+  buildNotAddedWarning,
   parseForRole,
   planBatchEntries,
   providesMissingModule,
@@ -292,5 +293,22 @@ describe('buildBatchSummary', () => {
     const summary = buildBatchSummary({ ...base, autoFill: { count: 2, folderName: 'models' } })
 
     expect(summary.message).toContain('Added 1 file and 2 files from connected folder "models".')
+  })
+})
+
+describe('buildNotAddedWarning', () => {
+  it('names every file the dialog could not add, with why, or nothing', () => {
+    expect(buildNotAddedWarning(new Map())).toBeNull()
+    const warning = buildNotAddedWarning(
+      new Map([
+        ['a.ttl', 'No single annotated component'],
+        ['b.ttl', 'No single annotated component'],
+        ['c.ttl', 'Invalid Turtle: x'],
+      ])
+    )
+    expect(warning).toMatchObject({ type: 'warning', title: 'Files Not Imported' })
+    expect(warning.message).toContain('a.ttl')
+    expect(warning.message).toContain('b.ttl')
+    expect(warning.message).toContain('c.ttl — Invalid Turtle: x')
   })
 })

@@ -58,23 +58,32 @@ const holeIn = ({ notch, ...hole }, rect) => {
 }
 
 /**
- * The part of a compartment's rect that is its body, an end of a bridge that pinches its membrane to a neck: up to
- * INNER_INSET short of the channel, whose half on its side it fills with its colour alone; in its own terms. Its skin
- * is drawn there, so a body's artwork stays in the body.
+ * The part of a compartment's rect that is its body, an end of the bridges that pinch its membrane to necks: up to
+ * INNER_INSET short of each channel, whose half on its side it fills with its colour alone; in its own terms. Its skin
+ * is drawn there, so a body's artwork stays in the body. A body between two necks, in a row of three or more, is cut
+ * back at both.
  *
- * @returns {Object|null} Null where it doesn't reach the channel.
+ * @param {Array<Object>} pockets - From neckPocket, all in from one pair of sides.
+ * @returns {Object|null} Null where it doesn't reach a channel.
  */
-function bodyOf(rect, cell, pocket) {
-  const across = isAcross(pocket.edge)
+function bodyOf(rect, cell, pockets) {
+  if (!pockets.length) return null
+  const across = isAcross(pockets[0].edge)
   const [start, length] = across ? ['x', 'width'] : ['y', 'height']
-  const [low, high] = [
-    cell[start] + pocket.at - pocket.half - INNER_INSET,
-    cell[start] + pocket.at + pocket.half + INNER_INSET,
-  ]
   const [from, to] = [rect[start], rect[start] + rect[length]]
-  if (to <= low || from >= high) return null
-  const [a, b] = from + to < low + high ? [from, Math.min(to, low)] : [Math.max(from, high), to]
-  if (b <= a) return null
+  let [a, b] = [from, to]
+  let reaches = false
+  for (const pocket of pockets) {
+    const [low, high] = [
+      cell[start] + pocket.at - pocket.half - INNER_INSET,
+      cell[start] + pocket.at + pocket.half + INNER_INSET,
+    ]
+    if (to <= low || from >= high) continue
+    reaches = true
+    if (from + to < low + high) b = Math.min(b, low)
+    else a = Math.max(a, high)
+  }
+  if (!reaches || b <= a) return null
   const box = { x: 0, y: 0, width: rect.width, height: rect.height }
   return { ...box, [start]: a - from, [length]: b - a }
 }
@@ -270,7 +279,10 @@ export function placeDocked(ctx, compartment) {
     .map((hole) => holeIn(hole, rect))
   if (over.length) cutouts.set(compartment.id, over)
   else cutouts.delete(compartment.id)
-  const body = necked && bodyOf(rect, necked, neckPocket(necked, shapeOf.get(neck.membrane).necks[0]))
+  const pockets = topology.necks
+    .filter((each) => each.membrane === neck?.membrane && topology.endsOf(each.tube).includes(compartment.id))
+    .map((each) => neckPocket(necked, { edge: each.sides[0], at: each.at }))
+  const body = necked && bodyOf(rect, necked, pockets)
   if (body) bodies.set(compartment.id, body)
   // What stands in it, from its corner.
   if (standing.has(compartment.id)) {
