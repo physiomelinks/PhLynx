@@ -48,6 +48,16 @@ def workspace_url(name=CHAIN_WORKSPACE):
     return BASE_URL + "?open=workspace_json#" + workspace_payload(name)
 
 
+def read_workspace(name=CHAIN_WORKSPACE):
+    """Reads a synthetic workspace, for a test to change before opening it with workspace_url_of."""
+    return json.loads(read_synthetic(name))
+
+
+def workspace_url_of(workspace):
+    """The URL that opens a workspace given as a dict."""
+    return BASE_URL + "?open=workspace_json#" + base64.b64encode(gzip.compress(json.dumps(workspace).encode())).decode()
+
+
 # ---------- the app, read and driven from in-page scripts -----------
 
 # Automated browsers skip the isolation service worker unless they opt in (see public/coi-config.js).
@@ -184,12 +194,13 @@ def isolated_page(browser, **context_options):
     return context.new_page()
 
 
-def open_chain(page, isolated=False):
-    """Opens the chain workspace and waits for its three nodes and two edges."""
-    page.goto(workspace_url(), wait_until="commit" if isolated else "load")
+def open_chain(page, isolated=False, workspace=None):
+    """Opens the chain workspace, or a changed copy of it (from read_workspace), and waits for its nodes and edges."""
+    url = workspace_url() if workspace is None else workspace_url_of(workspace)
+    page.goto(url, wait_until="commit" if isolated else "load")
     wait_for_library(page, isolated)
     expect(page.locator(".vue-flow__node")).to_have_count(len(CHAIN_NODES), timeout=APP_READY_TIMEOUT)
-    expect(page.locator(".vue-flow__edge")).to_have_count(2)
+    expect(page.locator(".vue-flow__edge")).to_have_count(2 if workspace is None else len(workspace["flow"]["edges"]))
 
 
 # Whether everything the canvases draw has held its place for some frames: a fit, drag or layout is done.
@@ -269,10 +280,11 @@ def open_simulation_tab(page):
     page.get_by_test_id("context-tab-sim").click()
 
 
-def open_chain_for_simulation(page, select=(), simulator_ready=False):
-    """Opens the chain workspace isolated, so it can simulate, with a short simulation; selects the named instances,
-    the first by a click and the rest by a Cmd/Ctrl-click, and waits for the simulator if asked."""
-    open_chain(page, isolated=True)
+def open_chain_for_simulation(page, select=(), simulator_ready=False, workspace=None):
+    """Opens the chain workspace (or a changed copy, see open_chain) isolated, so it can simulate, with a short
+    simulation; selects the named instances, the first by a click and the rest by a Cmd/Ctrl-click, and waits for the
+    simulator if asked."""
+    open_chain(page, isolated=True, workspace=workspace)
     if simulator_ready:
         page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
     page.evaluate(SHORT_SIMULATION)
@@ -704,6 +716,8 @@ def save_editor(page, editor, removes_couplings=False):
         confirm = page.locator(".p-confirmdialog").filter(has_text="Remove Couplings?")
         expect(confirm).to_be_visible()
         confirm.get_by_role("button", name="Save", exact=True).click()
+        # The editor closes at once; the confirm still fades out over the view.
+        expect(confirm).to_be_hidden()
     expect(editor).to_be_hidden(timeout=30000)
 
 

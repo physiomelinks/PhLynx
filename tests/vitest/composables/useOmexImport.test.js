@@ -60,6 +60,7 @@ function setUp() {
   }
   const diagram = {
     nodes: ref([]),
+    edges: ref([]),
     updateNodeData: vi.fn(),
     fitView: vi.fn(),
     fitViewParams: ref({ padding: 1 }),

@@ -11,16 +11,16 @@ try:
     from .fixtures import (
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
-        pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_test_defaults,
-        wait_for_library, wait_for_run_done,
+        pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
+        use_test_defaults, wait_for_library, wait_for_run_done,
     )
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from fixtures import (
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
-        pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_test_defaults,
-        wait_for_library, wait_for_run_done,
+        pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
+        use_test_defaults, wait_for_library, wait_for_run_done,
     )
 
 
@@ -190,6 +190,41 @@ class TestSimulationTab(unittest.TestCase):
             f"{store_js('simulationSettings')}.parameterScanConfig.selections[0].max === 3"
         )
         page.keyboard.press("Escape")
+
+    def test_slider_tries_a_boundary_condition_nothing_is_connected_to(self):
+        # The chain without source -> relay: relay's input u_in uses its own value, as circulatory_autogen makes it a
+        # constant, while sink's v still comes from relay.
+        workspace = read_workspace()
+        workspace["flow"]["edges"] = [edge for edge in workspace["flow"]["edges"] if edge["source"] != "dndnode_0"]
+        relay = next(each for each in workspace["flow"]["nodes"] if each["data"]["name"] == "relay")
+        next(row for row in relay["data"]["variables"] if row["name"] == "u_in")["value"] = "1"
+        final_relay_y = (
+            f"(() => {{ const store = {RESULTS_STORE}; const name = store.mapping.get('dndnode_1::y');"
+            " return store.results.variables.get(name).values.at(-1) })()"
+        )
+        page = self.page
+        open_chain_for_simulation(page, select=["relay"], workspace=workspace)
+        open_simulation_tab(page)
+        run_selection(page)
+        before = page.evaluate(final_relay_y)
+
+        # A boundary condition a connection supplies is no parameter, so the search doesn't offer it.
+        page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
+        open_slider_search(page)
+        page.get_by_role("combobox", name="Add a slider").fill("v")
+        expect(page.locator(".p-autocomplete-option").first).to_be_visible()
+        expect(page.locator(".p-autocomplete-option[aria-label*='sink/v']")).to_have_count(0)
+
+        pick_path(page, "Add a slider", "relay/u_in")
+        page.get_by_role("slider", name="u_in value").focus()
+        for _ in range(300):
+            page.keyboard.press("ArrowRight")
+        expect(page.locator(".slider-value--changed")).to_have_text("1.06 mM")
+        # The slider asks for a run, which follows the new input.
+        page.wait_for_function(
+            f"{RESULTS_STORE}.status === 'done' && {final_relay_y} > {before!r}",
+            timeout=SIMULATION_TIMEOUT,
+        )
 
     def test_sweeps_a_parameter_of_a_model_with_odes(self):
         page = self.page
