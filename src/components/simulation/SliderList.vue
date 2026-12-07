@@ -137,12 +137,6 @@
 </template>
 
 <script setup>
-/**
- * The parameter sliders of the whole model. A slider's value is tried out in runs without changing the
- * model until it is applied; moving one asks for runs as it moves. Sliders of instances the last run left
- * out are listed apart. While the protocol runs, the sliders are off and keep their values for the time
- * course; adding, removing and changing ranges still work, as they run nothing.
- */
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
@@ -180,16 +174,11 @@ const POSITIONS = 1000
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
-  // The nodes the last run simulated, or null for all of them.
   scopeNodeIds: { type: Array, default: null },
-  // Makes a change that keeps the shown results true (see useSimulation).
   keepCurrent: { type: Function, default: (change) => change() },
-  // With a search to add sliders for constants and global constants across the model.
   withPicker: { type: Boolean, default: false },
-  // Beside a Sweep view, which the sweep's menu can show (see `edit-sweep`).
   hasSweepView: { type: Boolean, default: false },
 })
-// `edit-sweep`: asks the controls to show the Sweep view.
 const emit = defineEmits(['change', 'edit-sweep'])
 
 const libraryStore = useLibraryStore()
@@ -256,7 +245,6 @@ const isSwept = (definition) => resultsStore.isSweepMode && !protocolStore.isAct
  */
 const isOff = (slider) => protocolStore.areSlidersOff || slider.isSwept
 
-// Each definition with its row, or none when the row is gone or can no longer slide.
 const resolved = computed(() =>
   definitions.value.map((definition) => {
     const node = nodesById.value.get(definition.nodeId)
@@ -614,7 +602,6 @@ function openMenu(event, slider) {
  */
 function openRange(slider) {
   rangeSlider.value = { ...slider }
-  // Once the menu's click is over, which would otherwise count as a click outside the editor and close it.
   setTimeout(() => rangePopover.value?.show({ currentTarget: menuAnchor }, menuAnchor), 0)
 }
 </script>
@@ -683,7 +670,6 @@ function openRange(slider) {
   height: 14px;
 }
 
-/* Set up, the sweep's curves take a colour each, as on the run-mode tab. */
 .slider-sweep--on :deep(.sweep-curve--1) {
   stroke: var(--p-red-500);
 }
@@ -717,7 +703,6 @@ function openRange(slider) {
 }
 
 .slider-control {
-  /* Room for the handle at either end, which would otherwise be cropped by the sidebar's edge. */
   margin: 0 16px 4px;
 }
 
