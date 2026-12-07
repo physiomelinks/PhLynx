@@ -245,6 +245,7 @@
                 :connection-supplied="connectionSupplied"
                 :ignored-notices="ignoredNotices"
                 :connection-status="connectionStatus"
+                :config-types="configTypes"
                 :math-references="mathReferences"
                 :suggest-units="suggestUnitsFor"
                 :values-only="isMathLocked"
@@ -487,7 +488,7 @@ import { notify } from '../../utils/notify'
 import { prepareSavedMathInBackground } from '../../services/libcellml/modelQueries'
 import { getEditorTabFormats, getModuleFormat } from '../../services/moduleFormats'
 import { buildElementTable, variableRenames } from '../../services/celldl/elementTable'
-import { renamePortVariables, renameValues } from '../../services/math/reconcileRows'
+import { configuredTypes, renamePortVariables, renameValues } from '../../services/math/reconcileRows'
 import { liveComponentMathInBackground } from '../../services/libcellml/cellmlImport'
 import { sectionLayout } from '../../services/celldl/sectionLayout'
 import { analyzeMathXml } from '../../services/math/analyzeMath'
@@ -625,6 +626,11 @@ function onEditorComponentName(name) {
 const mathEditorRef = ref(null)
 const parameterTableRef = ref(null)
 
+/** The types the node's module config gives its variables, which its rows keep. */
+const configTypes = computed(() =>
+  configuredTypes(store.availableModules.get(nodes.value.find((node) => node.id === props.id)?.data?.moduleRef))
+)
+
 // The math, its analysis and the parameter rows.
 const session = useMathSession({
   history,
@@ -634,12 +640,14 @@ const session = useMathSession({
   beforeInit: () => signEditorState() === savedEditorState.value,
   onInit: rebaselineEditorState,
   isLocked: () => isMathLocked.value,
+  configTypes: () => configTypes.value,
 })
 const {
   isManaged,
   currentModel,
   currentLayout,
   parameterRows,
+  analysis: mathAnalysis,
   editorDefinitions,
   keptVariables,
   variableKinds,
@@ -1026,7 +1034,15 @@ const { isScreenTooSmall, currentWidth } = useWindowTooNarrow(MIN_REQUIRED_WIDTH
 const { getUnitsNotice, connectionStatus, connectionSuppliedNames, ignoredNotices, issueMatchers, issueChips } =
   useParameterIssues({
     store,
-    instance: { id: instanceId, mathRef: instanceMathRef, rows: parameterRows, ports: editablePorts, variableKinds, isMissingUnits },
+    instance: {
+      id: instanceId,
+      mathRef: instanceMathRef,
+      analysis: mathAnalysis,
+      rows: parameterRows,
+      ports: editablePorts,
+      variableKinds,
+      isMissingUnits,
+    },
     canvas: { nodes, edges },
     celldl: { isModule: isCelldlModule, table: celldlTable },
     portChecks: { isBlankPort, isIncompletePort },

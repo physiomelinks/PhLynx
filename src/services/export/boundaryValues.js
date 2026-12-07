@@ -18,6 +18,7 @@
 import { AFFINE_UNIT_CONVERSIONS, VALUE_REQUIRED_TYPES } from '../../utils/constants'
 import { cleanName } from '../../utils/identifiers'
 import { isEmpty, isNumericLiteral } from '../../utils/variables'
+import { findComputedNames } from '../math/reconcileRows'
 import { variableTypes } from '../../utils/multiport'
 import { portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
@@ -133,6 +134,7 @@ function affineOutputKey(source, target) {
  * @returns {{supplied: Map<string, Set<string>>, missing: Map<string, Set<string>>, conflicts: string[],
  *   emptySums: Map<string, Set<string>>, unsupplied: Set<string>, ignored: Map<string, Set<string>>,
  *   bcOnly: Array<{keys: string[], label: string}>, overdetermined: Array<{keys: string[], message: string}>,
+ *   unset: Array<{keys: string[], label: string}>,
  *   driven: Map<string, Map<string, {initialiser: string|null, from: string[]}>>,
  *   drivable: Array<{key: string, nodeId: string, name: string, label: string, from: string[]}>,
  *   status: Map<string, Map<string, {state: string, from: string[]}>>}}
@@ -143,6 +145,8 @@ function affineOutputKey(source, target) {
  *   - `conflicts`: groups given several different values; `unsupplied`: the `nodeId::name` of every boundary
  *     condition in a group nothing else supplies;
  *   - `bcOnly`: groups of boundary conditions coupled only to each other, which nothing computes;
+ *   - `unset`: groups whose `variable` rows nothing sets: their math doesn't compute them, and nothing connected
+ *     computes them or gives them a value. Found only with `getMathAnalysis`, for the math it can analyse;
  *   - `overdetermined`: groups set more than once, by several computed variables or constants with different values,
  *     each with the keys of all its variables;
  *   - `driven`: node id to the CellDL states a `drivesState` coupling sets, each with its initial value's row, which
@@ -152,7 +156,8 @@ function affineOutputKey(source, target) {
  *   - `status`: node id to row name to where the row's variable gets its value, with `from` the `instance.name` labels
  *     of the variables involved. `connected`: a connection supplies it, from those variables; `shares`: the row
  *     supplies the variables it's coupled to; `own`: a boundary condition nothing is connected to uses its own value;
- *     `missing`: such a boundary condition has none; `bcOnly`: coupled only to other boundary conditions;
+ *     `missing`: such a boundary condition has none; `bcOnly`: coupled only to other boundary conditions; `unset`: a
+ *     `variable` nothing sets;
  *     `conflict`: in a group given different values; `overdetermined`: in a group set more than once, with `from` what
  *     else sets it; `drivenInitial`: the initial value of a driven state, with `from` what sets the state. Rows coupled to nothing, other than boundary conditions, and empty
  *     sums have no status.
@@ -228,6 +233,16 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     }
   }
 
+  // What each node's math solves, also implicitly or as its VoI, or null when that isn't known.
+  const mathSolves = new Map(
+    nodes.map((node) => {
+      const analysis = getMathAnalysis && node.data?.mathRef ? getMathAnalysis(node.data.mathRef) : null
+      return [node.id, analysis ? findComputedNames(analysis, node.data.variables ?? []) : null]
+    })
+  )
+  /** Whether a `variable` member's own math solves it; one whose math isn't known is taken to. */
+  const solvesItself = ({ nodeId, row }) => row.type === 'variable' && (mathSolves.get(nodeId)?.has(row.name) ?? true)
+
   // Sum variables nothing is connected to; each sums over nothing, so is computed as 0.
   const emptySums = new Map()
   const addTo = (map, { nodeId, row }) => {
@@ -245,8 +260,8 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
       types.forEach((type, i) => {
         const key = variableKey(node.id, port.variables[i])
         const member = rows.get(key)
-        // A computed row's own math already sets it.
-        if (type !== 'Sum' || computed.has(key) || !member || member.row.type === 'variable') return
+        // A row its own math computes is set by it.
+        if (type !== 'Sum' || computed.has(key) || !member || solvesItself(member)) return
         computed.add(key)
         equations.set(key, new Set(['sum']))
         addTo(emptySums, member)
@@ -293,6 +308,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
       return [node.id, analysis ? new Set([...(analysis.stateVariables ?? []), ...(analysis.assigned ?? [])]) : null]
     })
   )
+  const unset = []
   /** Whether a member's own math sets it, unless a connection drives it. */
   const ownMath = ({ key, nodeId, row }) =>
     !drivenKeys.has(key) && row.type === 'variable' && (mathComputed.get(nodeId)?.has(row.name) ?? true)
@@ -344,7 +360,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     }
 
     // Something computes the group, so no value is used.
-    const suppliers = members.filter(({ key, row }) => !drivenKeys.has(key) && (computed.has(key) || row.type === 'variable'))
+    const suppliers = members.filter((member) => !drivenKeys.has(member.key) && (computed.has(member.key) || solvesItself(member)))
     if (suppliers.length) {
       ignoreValues(members)
       // A member its own math and generated components compute counts once for each.
@@ -373,12 +389,24 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
           setStatus(member, 'connected', from)
           if (!driven.has(member.nodeId)) driven.set(member.nodeId, new Map())
           driven.get(member.nodeId).set(member.row.name, { initialiser: member.row.initialiser ?? null, from })
-        } else if (member.row.type === 'variable') shareWithOthers(member)
+        } else if (member.row.type === 'variable' && solvesItself(member)) shareWithOthers(member)
         else if (computedFrom.has(member.key)) setStatus(member, 'connected', [...computedFrom.get(member.key)].map(labelOf))
         // An empty sum is set to 0, which emptySums reports.
         else if (!computed.has(member.key)) setStatus(member, 'connected', othersOf(member, suppliers))
       }
       continue
+    }
+
+    // A `variable` nothing computes takes a value connected to it, as a boundary condition would; with none, it is unset.
+    const loose = members.filter(({ row }) => row.type === 'variable')
+    if (loose.length) {
+      const givers = members.filter(({ row }) => VALUE_TYPES.has(row.type))
+      if (!givers.length) {
+        unset.push({ keys: loose.map(({ key }) => key), label: listed(loose.map(label)) })
+        loose.forEach((member) => setStatus(member, 'unset', othersOf(member)))
+        continue
+      }
+      loose.forEach((member) => setStatus(member, 'connected', givers.map(label)))
     }
 
     const boundaries = members.filter(({ row }) => row.type === 'boundary_condition')
@@ -461,7 +489,19 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     }
   }
 
-  return { supplied, missing, conflicts, emptySums, unsupplied, ignored, bcOnly, overdetermined, driven, drivable, status }
+  return { supplied, missing, conflicts, emptySums, unsupplied, ignored, bcOnly, overdetermined, unset, driven, drivable, status }
+}
+
+/**
+ * Says which variables nothing sets (resolveBoundaryValues' `unset`), as run and export stop on them.
+ *
+ * @param {Array<{label: string}>} unset
+ * @returns {string}
+ */
+export function unsetMessage(unset) {
+  const one = unset.length === 1 && unset[0].keys.length === 1
+  const [it, bc] = one ? ['it', 'it a boundary condition'] : ['them', 'them boundary conditions']
+  return `Nothing sets ${unset.map(({ label }) => label).join('; ')}: connect ${it} to a module that computes or supplies ${it}, or make ${bc}.`
 }
 
 /**
