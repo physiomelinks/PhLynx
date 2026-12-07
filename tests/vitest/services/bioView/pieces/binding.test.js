@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import {
   boundToPieces,
   layoutPieces,
@@ -12,21 +11,20 @@ import { validatePieces } from '../../../../../src/services/bioView/pieces/model
 import { resolveBioRole } from '../../../../../src/services/bioView/roles.js'
 import { layoutPhysiology } from '../../../../../src/services/bioView/layout.js'
 import { dropSites, nearestSite } from '../../../../../src/services/bioView/drop.js'
+import { nodeOn, template } from '../../../helpers/pieces.js'
 
-const node = (id, site, extra = {}) => ({ id, data: { name: id, bioView: { site, ...extra } } })
-
-const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
-const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
+const cardiomyocyte = template('cardiomyocyte')
+const rod = template('rod-photoreceptor')
 
 describe('boundToPieces', () => {
   it('finds the nodes on each site, in slot order, one only on a one-module site', () => {
     const nodes = [
-      node('b-cytosol', 'pieces/myocyte'),
-      node('a-cytosol', 'pieces/myocyte'),
-      node('ncx', 'pieces/sarcolemma.surface', { order: 1 }),
-      node('nka', 'pieces/sarcolemma.surface', { order: 0 }),
-      node('lost', 'pieces/nowhere'),
-      node('template', 'bt-1/cell'),
+      nodeOn('b-cytosol', 'pieces/myocyte'),
+      nodeOn('a-cytosol', 'pieces/myocyte'),
+      nodeOn('ncx', 'pieces/sarcolemma.surface', { order: 1 }),
+      nodeOn('nka', 'pieces/sarcolemma.surface', { order: 0 }),
+      nodeOn('lost', 'pieces/nowhere'),
+      nodeOn('template', 'bt-1/cell'),
     ]
     const { occupants, bound } = boundToPieces(cardiomyocyte, nodes)
     // The first by name holds a one-module site.
@@ -42,7 +40,7 @@ describe('a module’s role on the pieces', () => {
     resolveBioRole(nodes.find((n) => n.id === id).data, { siteRole: siteRolesOf(pieces, nodes).get(id) })
 
   it('is its site’s role, whatever role is stored', () => {
-    const nodes = [node('nka', 'pieces/sarcolemma.surface', { role: 'cytosolic' }), node('lost', 'pieces/nowhere')]
+    const nodes = [nodeOn('nka', 'pieces/sarcolemma.surface', { role: 'cytosolic' }), nodeOn('lost', 'pieces/nowhere')]
     expect(roleOn(cardiomyocyte, nodes, 'nka')).toMatchObject({ role: 'membraneProtein', source: 'site' })
     // A site the pieces don't offer is no site.
     expect(siteRolesOf(cardiomyocyte, nodes).has('lost')).toBe(false)
@@ -52,7 +50,7 @@ describe('a module’s role on the pieces', () => {
     const { pieces } = validatePieces([
       { id: 'lumen', kind: 'compartment', label: 'Lumen', frame: { x: 0, y: 0, width: 200, height: 120 } },
     ])
-    const nodes = [node('saline', 'pieces/lumen')]
+    const nodes = [nodeOn('saline', 'pieces/lumen')]
     expect(roleOn(pieces, nodes, 'saline').role).toBe('region')
 
     const { rects } = layoutPieces(pieces)
@@ -63,14 +61,14 @@ describe('a module’s role on the pieces', () => {
 
 describe('layoutPieces with modules on the pieces', () => {
   const nodes = [
-    node('cytosol', 'pieces/myocyte', { role: 'cytosol' }),
-    node('sarcolemma-module', 'pieces/sarcolemma', { role: 'membrane' }),
-    node('nka', 'pieces/sarcolemma.surface', { role: 'membraneProtein', order: 0 }),
-    node('ncx', 'pieces/sarcolemma.surface', { role: 'membraneProtein', order: 1 }),
-    node('lcc', 'pieces/t-tubule', { role: 'membraneProtein' }),
-    node('serca', 'pieces/sr-membrane.network', { role: 'membraneProtein' }),
-    node('contraction', 'pieces/myofilaments', { role: 'cytosolic' }),
-    node('ecs', 'pieces/extracellular', { role: 'region' }),
+    nodeOn('cytosol', 'pieces/myocyte', { role: 'cytosol' }),
+    nodeOn('sarcolemma-module', 'pieces/sarcolemma', { role: 'membrane' }),
+    nodeOn('nka', 'pieces/sarcolemma.surface', { role: 'membraneProtein', order: 0 }),
+    nodeOn('ncx', 'pieces/sarcolemma.surface', { role: 'membraneProtein', order: 1 }),
+    nodeOn('lcc', 'pieces/t-tubule', { role: 'membraneProtein' }),
+    nodeOn('serca', 'pieces/sr-membrane.network', { role: 'membraneProtein' }),
+    nodeOn('contraction', 'pieces/myofilaments', { role: 'cytosolic' }),
+    nodeOn('ecs', 'pieces/extracellular', { role: 'region' }),
   ]
   const { places, sites } = layoutPieces(cardiomyocyte, { nodes })
 
@@ -175,7 +173,7 @@ describe('layoutPieces with modules on the pieces', () => {
 
 describe('a tube’s module', () => {
   it('is drawn in its joint, where the two ends touch', () => {
-    const { places } = layoutPieces(rod, { nodes: [node('cng', 'pieces/cilium', { role: 'cytosolic' })] })
+    const { places } = layoutPieces(rod, { nodes: [nodeOn('cng', 'pieces/cilium', { role: 'cytosolic' })] })
     const tube = places.get(pieceKey('cilium'))
     expect(tube).toMatchObject({ kind: 'link', joint: 'bridge', empty: false })
     expect(places.get('cng')).toMatchObject({
@@ -189,7 +187,7 @@ describe('a tube’s module', () => {
 
 describe('layoutPhysiology beside the pieces', () => {
   it('leaves out the nodes the pieces place, so none is drawn twice', () => {
-    const nodes = [node('cytosol', 'pieces/myocyte', { role: 'cytosol' }), { id: 'loose', data: { name: 'loose' } }]
+    const nodes = [nodeOn('cytosol', 'pieces/myocyte', { role: 'cytosol' }), { id: 'loose', data: { name: 'loose' } }]
     const { places } = layoutPhysiology(nodes, new Map(), { placedElsewhere: new Set(['cytosol']) })
     expect(places.has('cytosol')).toBe(false)
     expect(places.get('loose')).toMatchObject({ kind: 'card' })
@@ -197,7 +195,7 @@ describe('layoutPhysiology beside the pieces', () => {
 })
 
 describe('a drop on a process zone', () => {
-  const epithelial = getBuiltInPieceTemplate('epithelial-cell').pieces
+  const epithelial = template('epithelial-cell')
   const middleOf = (places) => {
     const { rect } = places.get(pieceKey('metabolism'))
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
@@ -212,7 +210,7 @@ describe('a drop on a process zone', () => {
   })
 
   it('goes to the cell away from its row of cards once it has one', () => {
-    const nodes = [node('gly', 'pieces/metabolism')]
+    const nodes = [nodeOn('gly', 'pieces/metabolism')]
     const { places, sites } = layoutPieces(epithelial, { nodes })
     const { rect } = places.get(pieceKey('metabolism'))
     const point = { x: rect.x + rect.width - 20, y: rect.y + rect.height - 10 }

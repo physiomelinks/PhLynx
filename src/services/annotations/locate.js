@@ -5,19 +5,6 @@
  */
 
 /**
- * Fragment of an IRI, for readable paths.
- *
- * @param {string} iri
- * @returns {string}
- */
-export function shortName(iri) {
-  if (typeof iri !== 'string') return String(iri)
-  const hash = iri.lastIndexOf('#')
-  if (hash >= 0) return iri.slice(hash + 1)
-  return iri.slice(iri.lastIndexOf('/') + 1)
-}
-
-/**
  * Whether two resolved locations name the same place: the keys are equal and, when the self-located side lists
  * facets, the relative side's facets lie within them.
  *

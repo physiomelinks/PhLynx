@@ -11,7 +11,7 @@
       @focus="isFocused = true"
       @blur="isFocused = false"
     />
-    <div v-if="!model && !isFocused" class="search-placeholder">
+    <div v-if="hint && !model && !isFocused" class="search-placeholder">
       <span>Type</span>
       <kbd>{{ shortcut }}</kbd>
       <span>to search</span>
@@ -22,8 +22,8 @@
 
 <script setup>
 /**
- * The search box the workspace and the docs share: a search icon, a hint naming the shortcut that focuses it while
- * it is empty, and a clear button once it has text. The unscoped styles below also style the result dropdowns the
+ * The app's search box: a search icon, a hint naming the shortcut that focuses it while it is empty (unless `hint`
+ * is false, for boxes with a placeholder instead), and a clear button once it has text. The unscoped styles below also style the result dropdowns the
  * views put beneath it.
  */
 import { ref } from 'vue'
@@ -37,6 +37,8 @@ defineProps({
   /** The key the hint names. */
   shortcut: { type: String, default: '/' },
   label: { type: String, default: 'Search' },
+  /** Whether to show the shortcut hint while the box is empty. */
+  hint: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['clear'])
@@ -101,75 +103,5 @@ defineExpose({ focus, blur })
 
 .search-clear-input:hover {
   color: var(--p-text-color);
-}
-
-/* The result dropdowns beneath the box. */
-.search-match-count {
-  font-size: 12px;
-  color: var(--p-text-muted-color);
-  padding-right: 8px;
-}
-
-.search-suffix-content {
-  display: flex;
-  flex-direction: column;
-  background: var(--p-content-background);
-  border-radius: 4px;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--p-text-color) 15%, transparent);
-  overflow: hidden;
-}
-
-.search-suffix-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 4px 8px;
-}
-
-.search-match-list {
-  list-style: none;
-  margin: 0;
-  padding: 4px;
-  max-height: 168px;
-  overflow-y: auto;
-  border-top: 1px solid var(--p-content-border-color, color-mix(in srgb, var(--p-text-color) 10%, transparent));
-}
-
-.search-match-item {
-  padding: 8px 10px;
-  border-radius: 4px;
-  font-size: 13px;
-  color: var(--p-text-color);
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.search-match-item:hover {
-  background: color-mix(in srgb, var(--p-text-color) 6%, transparent);
-}
-
-.search-match-item.active {
-  background: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
-  color: var(--p-primary-color);
-  font-weight: 600;
-}
-
-.search-match-vars {
-  display: block;
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--p-text-muted-color);
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.search-empty {
-  margin: 0;
-  padding: 4px 2px;
-  font-size: 12px;
-  color: var(--p-text-muted-color);
 }
 </style>

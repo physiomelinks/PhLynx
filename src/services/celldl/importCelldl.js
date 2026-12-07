@@ -3,12 +3,14 @@
  * with import(), as it brings in the converter.
  */
 import { CELLDL_USER_MODULES_FILE, PROTECTED_MATH_REFS } from '../../utils/constants.js'
-import { parseMathRef } from '../../utils/config.js'
 import { cleanName, getUniqueName } from '../../utils/identifiers.js'
+import { mathRefOf, splitMathRef } from '../../utils/namespaces.js'
+import { MODULE_FORMATS } from '../moduleFormats.js'
 import { groupingUnitsAfterSave } from '../userModules.js'
 import { convertCelldl, knownUnitsForModule } from './convert.js'
 import { mintDocumentUri } from './documentUri.js'
 import { undrawnElements, undrawnError } from './drawing.js'
+import { errorIssue } from './issues.js'
 
 /**
  * Names a diagram's component after its file name, in the CellDL user modules grouping, avoiding, ignoring case,
@@ -22,14 +24,14 @@ export function celldlImportNames(filename, libraryStore) {
   const stem = String(filename ?? '').replace(/\.celldl$/i, '')
   const taken = new Set()
   for (const mathRef of [...libraryStore.availableMath.keys(), ...PROTECTED_MATH_REFS]) {
-    const { componentFile, componentName } = parseMathRef(mathRef)
-    if (componentFile === CELLDL_USER_MODULES_FILE || PROTECTED_MATH_REFS.has(mathRef)) taken.add(componentName.toLowerCase())
+    const parts = splitMathRef(mathRef)
+    if (parts && (parts.file === CELLDL_USER_MODULES_FILE || PROTECTED_MATH_REFS.has(mathRef))) taken.add(parts.component.toLowerCase())
   }
 
   const componentName = getUniqueName(cleanName(stem) || 'celldl', {
     has: (name) => taken.has(name.toLowerCase()),
   })
-  return { componentName, mathRef: `${CELLDL_USER_MODULES_FILE}:${componentName}` }
+  return { componentName, mathRef: mathRefOf(CELLDL_USER_MODULES_FILE, componentName) }
 }
 
 /**
@@ -59,7 +61,7 @@ export async function importCelldl(filename, document, libraryStore, { confirmWa
   const components = result.components.filter((component) => component.name === componentName)
   if (!components.length) {
     const message = `The diagram's CellML has no component named ${componentName}`
-    return { ...outcome, errors: [{ message, severity: 'error', stage: 'build' }] }
+    return { ...outcome, errors: [errorIssue(message, 'build')] }
   }
   // Its CellDL tab would fail to open a diagram that converts but doesn't draw its elements.
   const undrawn = undrawnElements(document, Object.keys(result.elements ?? {}))
@@ -69,7 +71,7 @@ export async function importCelldl(filename, document, libraryStore, { confirmWa
   }
 
   libraryStore.setMathSource(mathRef, {
-    format: 'celldl',
+    format: MODULE_FORMATS.celldl.id,
     document,
     documentUri: result.documentUri,
     elements: result.elements,

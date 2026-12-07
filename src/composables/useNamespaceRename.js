@@ -18,13 +18,14 @@ import { detachReactivity } from '../utils/reactivity'
  * Renames a library namespace everywhere it is used: its files and modules, their parameter sets, and the workspace's
  * instances of them, as one undo step.
  *
+ * @param {string} [flowId=FLOW_IDS.MAIN]
  * @returns {{ renameNamespace: (from: string) => Promise<boolean> }}
  */
-export function useNamespaceRename() {
+export function useNamespaceRename(flowId = FLOW_IDS.MAIN) {
   const library = useLibraryStore()
   const parameters = useDefaultParametersStore()
   const history = useFlowHistoryStore()
-  const { nodes } = useVueFlow(FLOW_IDS.MAIN)
+  const { nodes } = useVueFlow(flowId)
   const { prompt } = useConfirmDialog()
 
   /**

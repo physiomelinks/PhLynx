@@ -20,15 +20,7 @@
           @mouseenter="openSubmenu = item.items ? item.label : null"
           @click.stop="item.items ? (openSubmenu = item.label) : select(item)"
         >
-          <component
-            v-if="item.icon && typeof item.icon !== 'string'"
-            :is="item.icon"
-            class="context-menu__icon"
-          />
-          <i
-            v-else-if="item.icon"
-            :class="['context-menu__icon', item.icon]"
-          />
+          <AppIcon v-if="item.icon" :icon="item.icon" class="context-menu__icon" />
           
           <span>{{ item.label }}</span>
           <i v-if="item.items" class="pi pi-angle-right context-menu__arrow" aria-hidden="true" />
@@ -56,6 +48,8 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
 
+import AppIcon from './AppIcon.vue'
+
 const props = defineProps({
   items: {
     type: Array,
@@ -81,6 +75,8 @@ function open(clientX, clientY) {
   y.value = clientY
   openSubmenu.value = null
   isOpen.value = true
+  // A timer left from an earlier opening would close this one early.
+  clearTimeout(closeTimer)
   closeTimer = setTimeout(close, props.closeDelay)
 }
 
@@ -99,6 +95,7 @@ function onMouseEnter() {
 }
 
 function onMouseLeave() {
+  clearTimeout(closeTimer)
   closeTimer = setTimeout(close, props.closeDelay)
 }
 

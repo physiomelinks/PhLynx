@@ -2,7 +2,7 @@ import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import useDragAndDrop from '../../../src/composables/useDnD.js'
+import { useInstanceDrop, useLibraryDrag } from '../../../src/composables/useDnD.js'
 import { buildGhostHandles } from '../../../src/utils/handles.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { useDefaultParametersStore } from '../../../src/stores/defaultParametersStore.js'
@@ -79,7 +79,7 @@ const moduleData = (overrides = {}) => ({
   ...overrides,
 })
 
-describe('useDragAndDrop', () => {
+describe('useLibraryDrag and useInstanceDrop', () => {
   let pending
   let dnd
 
@@ -92,7 +92,7 @@ describe('useDragAndDrop', () => {
     flow.initCallbacks.length = 0
     flow.flowIds.length = 0
     pending = new Set()
-    dnd = useDragAndDrop(pending)
+    dnd = { ...useLibraryDrag(), ...useInstanceDrop(pending) }
   })
 
   describe('createInstanceNode', () => {
@@ -201,7 +201,7 @@ describe('useDragAndDrop', () => {
       })
 
       it('makes no set for a None drop outside the workspace', () => {
-        const macro = useDragAndDrop(new Set(), FLOW_IDS.MACRO)
+        const macro = useInstanceDrop(new Set(), FLOW_IDS.MACRO)
         macro.createInstanceNode(moduleData({ variables: rows(), parameterisation: NO_PARAMETER_SET }), { x: 0, y: 0 })
         expect(created().data).not.toHaveProperty('parameterisation')
         expect(useDefaultParametersStore().setsFor('membrane.cellml:basic')).toHaveLength(2)
@@ -416,6 +416,17 @@ describe('useDragAndDrop', () => {
       expect(dnd.draggedType.value).toBeNull()
     })
 
+    it('endDrag clears the state, for a drop the document never sees', () => {
+      dnd.onDragStart({}, moduleData())
+      dnd.onDragOver({ preventDefault: vi.fn() })
+
+      useLibraryDrag().endDrag()
+
+      expect(dnd.isDragging.value).toBe(false)
+      expect(dnd.isDragOver.value).toBe(false)
+      expect(dnd.draggedType.value).toBeNull()
+    })
+
     it('onDragOver prevents default and sets the drop effect only while dragging', () => {
       const idle = { preventDefault: vi.fn(), dataTransfer: { dropEffect: '' } }
       dnd.onDragOver(idle)
@@ -447,8 +458,14 @@ describe('useDragAndDrop', () => {
 
     it('binds to the main flow by default and to the requested flow otherwise', () => {
       expect(flow.flowIds.at(-1)).toBe(FLOW_IDS.MAIN)
-      useDragAndDrop(new Set(), FLOW_IDS.MACRO)
+      useInstanceDrop(new Set(), FLOW_IDS.MACRO)
       expect(flow.flowIds.at(-1)).toBe(FLOW_IDS.MACRO)
+    })
+
+    it('asks only for the flow it drops on, so the macro builder takes no layout frame from the workspace', () => {
+      flow.flowIds.length = 0
+      useInstanceDrop(new Set(), FLOW_IDS.MACRO)
+      expect(flow.flowIds).toEqual([FLOW_IDS.MACRO])
     })
   })
 

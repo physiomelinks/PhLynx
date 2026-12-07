@@ -4,7 +4,7 @@
  * cell's terms, or a template's) can be added here later.
  */
 
-import { GO } from '../annotations/iris.js'
+import { GO, ownPlaceTerm } from '../annotations/iris.js'
 
 /**
  * Gives the side a sidecar location puts a protein's quantity on.
@@ -15,7 +15,7 @@ import { GO } from '../annotations/iris.js'
  */
 export function sideOf(location) {
   if (!location) return null
-  const go = location.startsWith('self+') ? location.slice('self+'.length) : location
+  const go = ownPlaceTerm(location) ?? location
   if (go === GO.extracellularRegion) return 'outside'
   if (go === GO.cytoplasm) return 'inside'
   if (go === GO.plasmaMembrane || location === 'self') return 'membrane'

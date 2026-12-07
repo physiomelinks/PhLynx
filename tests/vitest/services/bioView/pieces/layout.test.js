@@ -4,52 +4,28 @@ import {
   BUILT_IN_PIECE_TEMPLATES,
   getBuiltInPieceTemplate,
 } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
-import { layoutPieces, pieceKey, routeTube, runAt } from '../../../../../src/services/bioView/pieces/layout.js'
+import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
+import { MEMBRANE_BAND_HALF, NECK, neckPocket, notchPath } from '../../../../../src/services/bioView/geometry.js'
 import {
   CELL_RADIUS,
-  MEMBRANE_BAND_HALF,
-  NECK,
   SLOT_PITCH,
   SYMBOL_WIDTH,
   MIN_CELL,
-  neckPocket,
-  notchPath,
-} from '../../../../../src/services/bioView/geometry.js'
+  LABEL_GAP,
+} from '../../../../../src/services/bioView/metrics.js'
 import { encloseCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { fitToContents, moveFrame, resizeFrame } from '../../../../../src/services/bioView/pieces/moves.js'
-import { LABEL_GAP } from '../../../../../src/services/bioView/metrics.js'
 import { CARD } from '../../../../../src/services/bioView/layout.js'
 import { INNER_INSET } from '../../../../../src/services/bioView/pieces/constants.js'
-import { cellNameBox } from '../../../../../src/services/bioView/speciesLayout.js'
+import { cellNameBox } from '../../../../../src/services/bioView/nameLayout.js'
+import { right, valid } from '../../../helpers/pieces.js'
 
-const laidOut = (raw, options) => {
-  const { pieces, errors } = validatePieces(raw)
-  expect(errors).toEqual([])
-  return layoutPieces(pieces, options)
-}
+const laidOut = (raw, options) => layoutPieces(valid(raw), options)
 const rectOf = (layout, id) => layout.places.get(pieceKey(id)).rect
-const right = (rect) => rect.x + rect.width
 const bottom = (rect) => rect.y + rect.height
 const contains = (outer, inner) =>
   inner.x >= outer.x && inner.y >= outer.y && right(inner) <= right(outer) && bottom(inner) <= bottom(outer)
-
-describe('runAt', () => {
-  const way = [
-    { x: 0, y: 0 },
-    { x: 100, y: 0 },
-    { x: 100, y: -300 },
-  ]
-
-  it('gives the way the stretch nearest a point runs', () => {
-    expect(runAt(way, { x: 50, y: 2 })).toEqual({ vertical: false, reverse: false })
-    expect(runAt(way, { x: 98, y: -150 })).toEqual({ vertical: true, reverse: true })
-  })
-
-  it('takes the longer stretch at a bend', () => {
-    expect(runAt(way, { x: 100, y: 0 })).toEqual({ vertical: true, reverse: true })
-  })
-})
 
 describe('the built-in templates written as pieces', () => {
   it('all validate', () => {
@@ -60,6 +36,7 @@ describe('the built-in templates written as pieces', () => {
       'chemical-synapse',
       'cardiomyocyte',
       'rod-photoreceptor',
+      'neuron',
     ])
   })
 
@@ -74,6 +51,110 @@ describe('the built-in templates written as pieces', () => {
       )
       expect(placed.length + bulks.length + folds.length, template.id).toBe(template.pieces.length)
     }
+  })
+})
+
+describe('what a piece’s place says besides where it is', () => {
+  const FRAME_RESIZE = { mode: 'frame', position: 'bottom-right' }
+
+  it('names a cell’s piece, path, label and zones, and how it is dragged and resized', () => {
+    const layout = laidOut(getBuiltInPieceTemplate('epithelial-cell').pieces)
+    const cell = layout.places.get(pieceKey('plasma-membrane'))
+    expect(cell).toMatchObject({
+      kind: 'cell',
+      instance: 'pieces',
+      piece: 'plasma-membrane',
+      path: 'plasma-membrane',
+      label: 'Epithelial cell',
+      tone: null,
+      drag: 'frame',
+      resize: FRAME_RESIZE,
+    })
+    expect(cell.zones).toEqual([{ rect: rectOf(layout, 'metabolism') }])
+    // Its grips are the pieces' too.
+    expect(layout.places.get('grip:reach:apical-fluid')).toMatchObject({ instance: 'pieces', piece: 'apical-fluid' })
+  })
+
+  it('puts an empty cell’s hint mid-way across, below its zones, and an organelle’s just below its middle', () => {
+    const layout = laidOut(getBuiltInPieceTemplate('epithelial-cell').pieces)
+    const cell = layout.places.get(pieceKey('plasma-membrane'))
+    const zone = rectOf(layout, 'metabolism')
+    expect(cell.hintAt.x).toBe(cell.rect.width / 2)
+    expect(cell.hintAt.y).toBeGreaterThan(bottom(zone) - cell.rect.y)
+    expect(cell.hintAt.y).toBeLessThan(cell.rect.height)
+    const sr = laidOut(getBuiltInPieceTemplate('cardiomyocyte').pieces).places.get(pieceKey('sr-membrane'))
+    expect(sr.hintAt).toEqual({ x: sr.rect.width / 2, y: sr.rect.height / 2 + 10 })
+  })
+
+  it('names a zone’s piece, path and label, says whether someone named it, and how it is dragged and resized', () => {
+    const zone = laidOut(getBuiltInPieceTemplate('epithelial-cell').pieces).places.get(pieceKey('metabolism'))
+    expect(zone).toMatchObject({
+      kind: 'zone',
+      instance: 'pieces',
+      piece: 'metabolism',
+      path: 'metabolism',
+      label: 'Metabolism',
+      named: true,
+      drag: 'frame',
+      resize: FRAME_RESIZE,
+    })
+  })
+
+  it('drags a free compartment by its frame, and one docked along part of a side along it, unresized', () => {
+    const layout = laidOut([
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      {
+        id: 'pm',
+        kind: 'membrane',
+        label: 'PM',
+        encloses: ['cell'],
+        frame: { x: 100, y: 100, width: 420, height: 300 },
+      },
+      { id: 'pool', kind: 'compartment', label: 'Pool', frame: { x: 600, y: 100, width: 200, height: 100 } },
+      {
+        id: 'fluid',
+        kind: 'compartment',
+        label: 'Fluid',
+        docks: [{ on: 'pm', side: 'right', face: 'outside', from: 0.2, to: 0.7 }],
+      },
+    ])
+    const [pool, fluid] = ['pool', 'fluid'].map((id) => layout.places.get(pieceKey(id)))
+    expect(pool).toMatchObject({
+      kind: 'region',
+      instance: 'pieces',
+      piece: 'pool',
+      path: 'pool',
+      site: 'pieces/pool',
+      label: 'Pool',
+      form: 'free',
+      side: null,
+      adjacent: null,
+      drag: 'frame',
+      resize: FRAME_RESIZE,
+    })
+    expect(fluid).toMatchObject({ piece: 'fluid', path: 'fluid', label: 'Fluid', drag: 'slide' })
+    expect(fluid.resize).toBeUndefined()
+    // Docked along a whole side, it isn't dragged at all.
+    const apical = laidOut(getBuiltInPieceTemplate('epithelial-cell').pieces).places.get(pieceKey('apical-fluid'))
+    expect(apical.drag).toBeUndefined()
+    expect(apical.resize).toBeUndefined()
+  })
+
+  it('names a tube’s piece, path, site, label and flow, and tones it as its first end', () => {
+    const link = laidOut(getBuiltInPieceTemplate('rod-photoreceptor').pieces).places.get(pieceKey('cilium'))
+    expect(link).toMatchObject({
+      kind: 'link',
+      instance: 'pieces',
+      piece: 'cilium',
+      path: 'cilium',
+      site: 'pieces/cilium',
+      label: 'Connecting cilium',
+      flow: 'bridge',
+      empty: true,
+      tone: 'violet',
+    })
+    // Its module's room, which is all of it at a neck.
+    expect(link.zone).toEqual(link.rect)
   })
 })
 
@@ -311,56 +392,6 @@ describe('layoutPieces', () => {
       { x: 600, y: 50 },
       { x: 600, y: 300 },
     ])
-  })
-})
-
-describe('routeTube', () => {
-  const a = { x: 0, y: 0, width: 100, height: 100 }
-
-  it('runs straight across where the two face each other', () => {
-    expect(routeTube(a, { x: 300, y: 50, width: 100, height: 100 })).toEqual([
-      { x: 100, y: 75 },
-      { x: 300, y: 75 },
-    ])
-    expect(routeTube(a, { x: 20, y: 300, width: 100, height: 100 })).toEqual([
-      { x: 60, y: 100 },
-      { x: 60, y: 300 },
-    ])
-    expect(routeTube({ x: 300, y: 0, width: 100, height: 100 }, a)).toEqual([
-      { x: 300, y: 50 },
-      { x: 100, y: 50 },
-    ])
-  })
-
-  it('bends once where they don’t, the bend inside neither', () => {
-    const b = { x: 300, y: 300, width: 100, height: 100 }
-    expect(routeTube(a, b)).toEqual([
-      { x: 100, y: 50 },
-      { x: 350, y: 50 },
-      { x: 350, y: 300 },
-    ])
-    expect(routeTube(b, a)).toEqual([
-      { x: 300, y: 350 },
-      { x: 50, y: 350 },
-      { x: 50, y: 100 },
-    ])
-  })
-
-  it('goes through the bends it is given, square at each', () => {
-    const b = { x: 300, y: 300, width: 100, height: 100 }
-    const points = routeTube(a, b, [
-      { x: 200, y: 50 },
-      { x: 200, y: 350 },
-    ])
-    expect(points).toEqual([
-      { x: 100, y: 50 },
-      { x: 200, y: 50 },
-      { x: 200, y: 350 },
-      { x: 300, y: 350 },
-    ])
-    for (let i = 1; i < points.length; i++) {
-      expect(points[i].x === points[i - 1].x || points[i].y === points[i - 1].y).toBe(true)
-    }
   })
 })
 
@@ -900,6 +931,45 @@ describe('a bridge that pinches its membrane to a neck', () => {
       ['bottom', 0.4 * m.width, m.height / 2 - NECK.open],
     ])
     expect(built.places.get(pieceKey('a')).cutouts).toHaveLength(2)
+  })
+
+  it('pinches a row of three to two necks, the middle body cut back at both, each bridge in its own channel', () => {
+    const dock = (side, from, to) => ({ on: 'm', side, face: 'inside', from, to })
+    const row = [
+      { id: 'a', kind: 'compartment', label: 'A', docks: [dock('top', 0, 0.3), dock('bottom', 0, 0.3), dock('left')] },
+      { id: 'b', kind: 'compartment', label: 'B', docks: [dock('top', 0.3, 0.7), dock('bottom', 0.3, 0.7)] },
+      { id: 'c', kind: 'compartment', label: 'C', docks: [dock('top', 0.7, 1), dock('bottom', 0.7, 1), dock('right')] },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'M',
+        encloses: ['a', 'b', 'c'],
+        frame: { x: 0, y: 0, width: 1200, height: 400 },
+      },
+      { id: 'ab', kind: 'tube', label: 'AB', ends: ['a', 'b'], flux: 'bridge' },
+      { id: 'bc', kind: 'tube', label: 'BC', ends: ['b', 'c'], flux: 'bridge' },
+    ]
+    const built = laidOut(row)
+    const m = rectOf(built, 'm')
+    expect(built.places.get(pieceKey('m')).necks.map(({ edge, at }) => [edge, at])).toEqual([
+      ['top', 0.3 * m.width],
+      ['bottom', 0.3 * m.width],
+      ['top', 0.7 * m.width],
+      ['bottom', 0.7 * m.width],
+    ])
+    // The middle body stops short of both channels.
+    const b = rectOf(built, 'b')
+    const body = built.places.get(pieceKey('b')).body
+    expect(body.x + b.x).toBe(m.x + 0.3 * m.width + NECK.half + INNER_INSET)
+    expect(body.x + body.width + b.x).toBe(m.x + 0.7 * m.width - NECK.half - INNER_INSET)
+    // Each bridge's room is centred in its own channel.
+    for (const [id, at] of [
+      ['ab', 0.3],
+      ['bc', 0.7],
+    ]) {
+      const zone = built.places.get(pieceKey(id)).zone
+      expect(zone.x + zone.width / 2).toBe(m.x + at * m.width)
+    }
   })
 
   it('runs the bridge down through the waist of a pair one above the other', () => {

@@ -1,40 +1,25 @@
 import { computed, ref, shallowRef } from 'vue'
 
 import { NOTICES_URL, feedNoticeIds, isUsableFeed, noticesFor } from '../services/notices'
+import { appVersion } from '../utils/appVersion'
+import { STORAGE_KEYS, readJson, writeJson, writeStored } from '../utils/storage'
 
 const READ_KEY = 'phlynx-notices-read'
-const CACHE_KEY = 'phlynx-notices-cache'
+const CACHE_KEY = STORAGE_KEYS.noticesCache
 /** A feed is not fetched again within this long of the last attempt. */
 const REFRESH_INTERVAL_MS = 60 * 60 * 1000
 /** A feed longer than this is shown but not kept, so it cannot fill the storage the workspace shares. */
 const MAX_CACHED_CHARS = 200_000
 
-const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : ''
-
-function readStored(key) {
-  try {
-    return JSON.parse(window.localStorage.getItem(key))
-  } catch (e) {
-    // localStorage unavailable (e.g. private browsing) or unreadable
-    return null
-  }
-}
-
-function store(key, value) {
-  try {
-    window.localStorage.setItem(key, value)
-  } catch (e) {
-    // ignore storage errors
-  }
-}
+const version = appVersion()
 
 function loadCachedFeed() {
-  const cached = readStored(CACHE_KEY)
+  const cached = readJson(CACHE_KEY)
   return isUsableFeed(cached) ? cached : null
 }
 
 function loadReadIds() {
-  const stored = readStored(READ_KEY)
+  const stored = readJson(READ_KEY)
   return new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : [])
 }
 
@@ -44,13 +29,13 @@ const readIds = ref(loadReadIds())
 /** Bumped on each fetch, so notices published or expired since the last one are picked up. */
 const checkedAt = ref(Date.now())
 
-const notices = computed(() => noticesFor(feed.value, { version: appVersion, now: checkedAt.value }))
+const notices = computed(() => noticesFor(feed.value, { version, now: checkedAt.value }))
 const unreadIds = computed(() => notices.value.filter((notice) => !readIds.value.has(notice.id)).map((n) => n.id))
 const unreadCount = computed(() => unreadIds.value.length)
 
 function saveReadIds(ids) {
   readIds.value = ids
-  store(READ_KEY, JSON.stringify([...ids]))
+  writeJson(READ_KEY, [...ids])
 }
 
 /** Marks every notice now shown as read. */
@@ -70,7 +55,7 @@ async function fetchFeed() {
   if (!isUsableFeed(fetched)) return
 
   feed.value = fetched
-  if (body.length <= MAX_CACHED_CHARS) store(CACHE_KEY, body)
+  if (body.length <= MAX_CACHED_CHARS) writeStored(CACHE_KEY, body)
 
   // Forget the notices the feed no longer holds, so the read list does not grow for ever.
   const known = feedNoticeIds(fetched)

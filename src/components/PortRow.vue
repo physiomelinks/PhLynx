@@ -182,14 +182,14 @@ const lockTitle = computed(() => fromAnnotationTitle(props.port))
 const rowClass = computed(() => {
   if (props.isConnected) return 'row--connected'
   if (props.isTakenElsewhere) {
-    return props.port.multiportType && props.port.multiportType !== 'None' ? 'row--taken-multi' : 'row--taken'
+    return isMultiport(props.port) ? 'row--taken-multi' : 'row--taken'
   }
   return 'row--free'
 })
 
 const handleClass = computed(() => {
   if (props.isConnected) return 'handle--connected'
-  if (props.isTakenElsewhere && props.port?.multiportType === 'None') {
+  if (props.isTakenElsewhere && !isMultiport(props.port)) {
     return 'handle--taken'
   }
   return 'handle--free'

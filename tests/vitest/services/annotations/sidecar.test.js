@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 import {
   SIDECAR_BASE_IRI,
@@ -8,9 +6,8 @@ import {
   parseSidecars,
 } from '../../../../src/services/annotations/sidecar.js'
 import { isMolarFlow, splitSubject } from '../../../../src/services/annotations/iris.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
 
-const TOY = resolve(__dirname, '../../fixtures/annotations/toy')
-const read = (name) => readFileSync(resolve(TOY, name), 'utf8')
 const byVariable = (sidecar) => Object.fromEntries(sidecar.variables.map((entry) => [entry.variable, entry]))
 
 const PREFIXES = `@prefix bqbiol: <http://biomodels.net/biology-qualifiers/> .
@@ -27,12 +24,12 @@ const POOL_HEAD = `${PREFIXES}m:pool bqbiol:is sbo:0000290 .
 local:entity_self bqbiol:is sbo:0000290 .
 `
 /** Parses Turtle against the toy pool math. */
-const parsePool = (text, cellml = read('pool.cellml')) => parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml })
+const parsePool = (text, cellml = readToy('pool.cellml')) => parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml })
 
 
 describe('parseSidecar', () => {
   it('reads a compartment: self-located properties', async () => {
-    const sidecar = await parseSidecar(read('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: read('pool.cellml') })
+    const sidecar = await parseSidecar(readToy('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: readToy('pool.cellml') })
     expect(sidecar.warnings).toEqual([])
     expect(sidecar).toMatchObject({ mathRef: 'pool.cellml:pool', file: 'pool.cellml', componentName: 'pool' })
     expect(sidecar.component).toMatchObject({ kind: 'compartment', is: ['SBO:0000290'], isVersionOf: [] })
@@ -49,8 +46,18 @@ describe('parseSidecar', () => {
     expect(variables.area).toMatchObject({ property: 'OPB:00295', species: [], location: 'self+GO:0005886' })
   })
 
+  it('reads the module’s own entity in the namespace of a file named otherwise, as a module library names them', async () => {
+    const text = readToy('pool.ttl').replace('@prefix local: <./pool.ttl#>', '@prefix local: <./pool_v02_annotations.ttl#>')
+    const sidecar = await parsePool(text)
+    expect(sidecar.warnings).toEqual([])
+    const variables = byVariable(sidecar)
+    expect(variables.c_A).toMatchObject({ property: 'OPB:00340', species: ['CHEBI:29101'], location: 'self' })
+    expect(variables.volume.entity.self).toBe(true)
+    expect(variables.area).toMatchObject({ location: 'self+GO:0005886' })
+  })
+
   it('reads a membrane', async () => {
-    const sidecar = await parseSidecar(read('wall.ttl'), { mathRef: 'wall.cellml:wall', cellml: read('wall.cellml') })
+    const sidecar = await parseSidecar(readToy('wall.ttl'), { mathRef: 'wall.cellml:wall', cellml: readToy('wall.cellml') })
     expect(sidecar.warnings).toEqual([])
     expect(sidecar.component.kind).toBe('membrane')
     const variables = byVariable(sidecar)
@@ -60,9 +67,9 @@ describe('parseSidecar', () => {
   })
 
   it('reads a transporter written with alternative IRI forms and a CellML id subject', async () => {
-    const sidecar = await parseSidecar(read('porter.ttl'), {
+    const sidecar = await parseSidecar(readToy('porter.ttl'), {
       mathRef: 'porter.cellml:porter',
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     expect(sidecar.warnings).toEqual([])
     expect(sidecar.component).toMatchObject({
@@ -100,8 +107,8 @@ describe('parseSidecar', () => {
   })
 
   it('reads a variable by its id under the name the math now gives it', async () => {
-    const renamed = read('pool.cellml').replace('name="c_A"', 'name="conc_A"')
-    const sidecar = await parseSidecar(read('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: renamed })
+    const renamed = readToy('pool.cellml').replace('name="c_A"', 'name="conc_A"')
+    const sidecar = await parseSidecar(readToy('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: renamed })
     expect(sidecar.warnings).toEqual([])
     expect(byVariable(sidecar).conc_A).toMatchObject({ id: 'v4rjndoly', property: 'OPB:00340' })
   })
@@ -109,7 +116,7 @@ describe('parseSidecar', () => {
   it('reads no variable from a <component>.<variable> subject', async () => {
     const sidecar = await parseSidecar(
       `${POOL_HEAD}m:pool.c_A bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf local:entity_self .`,
-      { mathRef: 'pool.cellml:pool', cellml: read('pool.cellml') }
+      { mathRef: 'pool.cellml:pool', cellml: readToy('pool.cellml') }
     )
     expect(sidecar.variables).toEqual([])
     const messages = sidecar.warnings.map((warning) => warning.message)
@@ -117,35 +124,35 @@ describe('parseSidecar', () => {
   })
 
   it('derives the mathRef from the subjects when none is given', async () => {
-    const sidecar = await parseSidecar(read('wall.ttl'))
+    const sidecar = await parseSidecar(readToy('wall.ttl'))
     expect(sidecar.mathRef).toBe('wall.cellml:wall')
   })
 
   it('reads named local entities, which are never taken for the component', async () => {
-    const sidecar = await parseSidecar(read('pool.ttl'))
+    const sidecar = await parseSidecar(readToy('pool.ttl'))
     expect(sidecar.mathRef).toBe('pool.cellml:pool')
-    const withMath = await parseSidecar(read('pool.ttl'), { cellml: read('pool.cellml') })
+    const withMath = await parseSidecar(readToy('pool.ttl'), { cellml: readToy('pool.cellml') })
     expect(withMath.warnings).toEqual([])
     expect(byVariable(withMath).area).toMatchObject({ location: 'self+GO:0005886' })
     expect(byVariable(withMath).area.entity).toEqual({ self: false, is: ['GO:0005886'], isPartOf: 'self' })
   })
 
   it('reads a blank-node entity the same way as a named one', async () => {
-    const named = await parseSidecar(read('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: read('pool.cellml') })
-    const text = read('pool.ttl').replace(
+    const named = await parseSidecar(readToy('pool.ttl'), { mathRef: 'pool.cellml:pool', cellml: readToy('pool.cellml') })
+    const text = readToy('pool.ttl').replace(
       'bqbiol:isPropertyOf local:entity_v4rjndoly .\n' +
         'local:entity_v4rjndoly bqbiol:is chebi:29101 ;\n    bqbiol:isPartOf local:entity_self .',
       'bqbiol:isPropertyOf [ bqbiol:is chebi:29101 ; bqbiol:isPartOf local:entity_self ] .'
     )
     expect(text).not.toContain('entity_v4rjndoly')
-    const blank = await parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml: read('pool.cellml') })
+    const blank = await parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml: readToy('pool.cellml') })
     expect(blank.warnings).toEqual([])
     expect(blank.variables).toEqual(named.variables)
   })
 
   it('reads a blank-node process the same way as a named one', async () => {
-    const named = await parsePool(read('pool.ttl'))
-    const text = read('pool.ttl').replace(
+    const named = await parsePool(readToy('pool.ttl'))
+    const text = readToy('pool.ttl').replace(
       'bqbiol:isPropertyOf local:process_v82dsevh3 .\nlocal:process_v82dsevh3 semsim:hasSinkParticipant ' +
         '[ semsim:hasPhysicalEntityReference local:Na_self ] .',
       'bqbiol:isPropertyOf [ semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference ' +
@@ -161,7 +168,7 @@ describe('parseSidecar', () => {
   it('accepts a GO location given as bqbiol:isPartOf', async () => {
     const sidecar = await parseSidecar(
       `${POOL_HEAD}m:v4rjndoly bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf [ bqbiol:is chebi:29101 ; bqbiol:isPartOf go:0005737 ] .`,
-      { mathRef: 'pool.cellml:pool', cellml: read('pool.cellml') }
+      { mathRef: 'pool.cellml:pool', cellml: readToy('pool.cellml') }
     )
     expect(sidecar.warnings).toEqual([])
     expect(sidecar.variables[0]).toMatchObject({ species: ['CHEBI:29101'], location: 'GO:0005737' })
@@ -212,14 +219,14 @@ m:v82dsevh3 bqbiol:isVersionOf opb:00592 ; bqbiol:isPropertyOf [
   })
 
   it('reads the module itself as self, though a transporter is part of the plasma membrane', async () => {
-    const porter = read('porter.ttl').replace(
+    const porter = readToy('porter.ttl').replace(
       'm:vay4adytm bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00506> ;\n' +
         '    bqbiol:isPropertyOf [ bqbiol:is <http://purl.obolibrary.org/obo/GO_0005886> ] .',
       'm:vay4adytm bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00506> ;\n' +
         '    bqbiol:isPropertyOf local:entity_self .'
     )
     expect(porter).toContain('isPropertyOf local:entity_self .')
-    const sidecar = await parseSidecar(porter, { mathRef: 'porter.cellml:porter', cellml: read('porter.cellml') })
+    const sidecar = await parseSidecar(porter, { mathRef: 'porter.cellml:porter', cellml: readToy('porter.cellml') })
     expect(sidecar.warnings).toEqual([])
     expect(byVariable(sidecar).u).toMatchObject({ location: 'self', species: [] })
     expect(byVariable(sidecar).u.entity.self).toBe(true)
@@ -227,7 +234,7 @@ m:v82dsevh3 bqbiol:isVersionOf opb:00592 ; bqbiol:isPropertyOf [
   })
 
   it('reads entities several variables share the same as the older entities of one variable each', async () => {
-    const lean = await parsePool(read('pool.ttl'))
+    const lean = await parsePool(readToy('pool.ttl'))
     const older = await parsePool(`${POOL_HEAD}
 m:v4rjndoly bqbiol:isVersionOf opb:00340 ;
     bqbiol:isPropertyOf local:entity_v4rjndoly .
@@ -262,19 +269,19 @@ local:entity_v1l1fufqx bqbiol:is go:0005886 ;
   })
 
   it('still reads an older side-car whose flows are density flow rates, OPB:00593', async () => {
-    const older = await parsePool(read('pool.ttl').replace('opb:00592', 'opb:00593'))
+    const older = await parsePool(readToy('pool.ttl').replace('opb:00592', 'opb:00593'))
     expect(older.warnings).toEqual([])
     expect(byVariable(older).v_A).toMatchObject({ property: 'OPB:00593', species: ['CHEBI:29101'], location: 'self' })
     expect(isMolarFlow(byVariable(older).v_A.property)).toBe(true)
   })
 
   it('reads a compartment’s space kind, which no role depends on', async () => {
-    const text = read('pool.ttl').replace(
+    const text = readToy('pool.ttl').replace(
       'local:entity_self bqbiol:is sbo:0000290 .',
       'local:entity_self bqbiol:is sbo:0000290 ; bqbiol:isVersionOf go:0005576 .'
     )
     const spaced = await parsePool(text)
-    const plain = await parsePool(read('pool.ttl'))
+    const plain = await parsePool(readToy('pool.ttl'))
     expect(spaced.warnings).toEqual([])
     expect(spaced.component.spaceKind).toBe('GO:0005576')
     expect(plain.component.spaceKind).toBeNull()
@@ -290,7 +297,7 @@ m:unknown_id bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf local:entity_sel
 m:stray bqbiol:is chebi:29101 .`,
       {
         mathRef: 'pool.cellml:pool',
-        cellml: read('pool.cellml').replace(
+        cellml: readToy('pool.cellml').replace(
           '<variable name="t"',
           '<variable id="vnoprop01" name="no_property"/><variable id="vnoloc001" name="no_location"/>' +
             '<variable id="vodd00001" name="odd"/><variable name="t"'
@@ -372,11 +379,11 @@ m:v4rjndoly bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf [ semsim:hasSinkP
   })
 
   it('warns when local:entity_self is missing or disagrees with the component', async () => {
-    const missing = await parsePool(read('pool.ttl').replace('local:entity_self bqbiol:is sbo:0000290 .', ''))
+    const missing = await parsePool(readToy('pool.ttl').replace('local:entity_self bqbiol:is sbo:0000290 .', ''))
     expect(missing.warnings.map((warning) => warning.message)).toEqual([
       'local:entity_self does not say what the module is.',
     ])
-    const other = await parsePool(read('pool.ttl').replace('local:entity_self bqbiol:is sbo:0000290', 'local:entity_self bqbiol:is go:0005886'))
+    const other = await parsePool(readToy('pool.ttl').replace('local:entity_self bqbiol:is sbo:0000290', 'local:entity_self bqbiol:is go:0005886'))
     expect(other.warnings.map((warning) => warning.message)).toEqual([
       'local:entity_self and the component disagree on what the module is.',
     ])
@@ -389,18 +396,18 @@ m:v4rjndoly bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf [ semsim:hasSinkP
     expect(broken.variables).toEqual([])
     expect(broken.warnings[0].message).toMatch(/Could not parse/)
 
-    const noComponent = await parseSidecar(read('pool.ttl'), { mathRef: 'pool.cellml:tank' })
+    const noComponent = await parseSidecar(readToy('pool.ttl'), { mathRef: 'pool.cellml:tank' })
     expect(noComponent.component).toBeNull()
     expect(noComponent.warnings.map((w) => w.message)).toContain("No component subject '#tank' found.")
 
-    const otherFile = await parseSidecar(read('pool.ttl'), { mathRef: 'tank.cellml:pool' })
+    const otherFile = await parseSidecar(readToy('pool.ttl'), { mathRef: 'tank.cellml:pool' })
     expect(otherFile.warnings[0].message).toMatch(/not 'tank\.cellml'/)
   })
 
   it('keys several sidecars by mathRef', async () => {
     const sidecars = await parseSidecars([
-      { text: read('pool.ttl'), mathRef: 'pool.cellml:pool' },
-      { text: read('wall.ttl') },
+      { text: readToy('pool.ttl'), mathRef: 'pool.cellml:pool' },
+      { text: readToy('wall.ttl') },
     ])
     expect([...sidecars.keys()]).toEqual(['pool.cellml:pool', 'wall.cellml:wall'])
   })
@@ -418,7 +425,7 @@ describe('helpers', () => {
 })
 
 describe('places that are none of the three every cell has', () => {
-  const duct = () => parseSidecar(read('duct.ttl'), { mathRef: 'duct.cellml:duct', cellml: read('duct.cellml') })
+  const duct = () => parseSidecar(readToy('duct.ttl'), { mathRef: 'duct.cellml:duct', cellml: readToy('duct.cellml') })
   const located = (sidecar) => Object.fromEntries(sidecar.variables.map((entry) => [entry.variable, [entry.location, entry.from ?? null]]))
 
   it('reads any GO term a species is part of as where the species is, named or bare', async () => {
@@ -434,9 +441,9 @@ describe('places that are none of the three every cell has', () => {
 
   it('reads one beside a species in the same entity, but not a GO term that is all an entity is', async () => {
     const beside = await parsePool(`${POOL_HEAD}m:v4y7hdahd bqbiol:isVersionOf opb:OPB_00340 ;
-    bqbiol:isPropertyOf [ bqbiol:is chebi:29101 , go:0001750 ] .`.replace('m:v4y7hdahd', `m:${read('pool.cellml').match(/variable id="([^"]+)" name="c_A"/)[1]}`))
+    bqbiol:isPropertyOf [ bqbiol:is chebi:29101 , go:0001750 ] .`.replace('m:v4y7hdahd', `m:${readToy('pool.cellml').match(/variable id="([^"]+)" name="c_A"/)[1]}`))
     expect(beside.variables[0].location).toBe('GO:0001750')
-    const alone = await parsePool(`${POOL_HEAD}m:${read('pool.cellml').match(/variable id="([^"]+)" name="c_A"/)[1]} bqbiol:isVersionOf opb:OPB_00340 ;
+    const alone = await parsePool(`${POOL_HEAD}m:${readToy('pool.cellml').match(/variable id="([^"]+)" name="c_A"/)[1]} bqbiol:isVersionOf opb:OPB_00340 ;
     bqbiol:isPropertyOf [ bqbiol:is go:0001750 ] .`)
     expect(alone.variables[0]?.location ?? null).toBeNull()
   })

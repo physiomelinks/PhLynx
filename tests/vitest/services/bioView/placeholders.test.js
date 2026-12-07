@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { isPlaceholder, isPlaceholderNameFor, placeholderName } from '../../../../src/services/bioView/placeholders.js'
-import { NEW_INSTANCE_MODULE_REF } from '../../../../src/utils/constants.js'
+import { NEW_MODULE_REF } from '../../../../src/utils/constants.js'
 
-const node = (moduleRef = NEW_INSTANCE_MODULE_REF) => ({ id: 'n', data: { moduleRef } })
+const node = (moduleRef = NEW_MODULE_REF) => ({ id: 'n', data: { moduleRef } })
 
 describe('placeholders', () => {
   it('are new modules joined only by placement', () => {

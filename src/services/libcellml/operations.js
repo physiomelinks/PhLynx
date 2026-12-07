@@ -13,15 +13,15 @@ import { addProtocolClock, addProtocolDrivers } from '../simulation/protocolDriv
 import {
   areModelsEquivalent,
   combineComponentModels,
-  extractComponentsFromCellmlString,
   extractVoiAndParametersFromModel,
   generateFlattenedModel,
   getModelComponentNames,
   hoistEncapsulatedComponents,
   isCellML,
-  loadParametersFromCellML,
   processCellMLData,
 } from '../../utils/cellml'
+import { extractComponentsFromCellmlString } from '../../utils/cellml/components'
+import { loadParametersFromCellML } from '../../utils/cellml/parameters'
 import { libraryFromSnapshot } from './librarySnapshot'
 
 /**

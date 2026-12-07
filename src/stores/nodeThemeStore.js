@@ -12,36 +12,12 @@ import {
   LOCAL_THEME_PREFIX,
   WORKSPACE_THEME_PREFIX,
 } from '../utils/nodeThemes'
+import { STORAGE_KEYS, readJson, readStored, writeJson, writeStored } from '../utils/storage'
 
 const ACTIVE_KEY = 'phlynx-node-theme'
 const LOCAL_KEY = 'phlynx-node-themes-local'
-const CACHE_KEY = 'phlynx-node-themes-cache'
+const CACHE_KEY = STORAGE_KEYS.nodeThemesCache
 const FETCH_TIMEOUT_MS = 10000
-
-function readJson(key) {
-  try {
-    const raw = window.localStorage.getItem(key)
-    return raw === null ? null : JSON.parse(raw)
-  } catch (e) {
-    return null // localStorage unavailable (e.g. private browsing) or unreadable
-  }
-}
-
-function writeJson(key, value) {
-  try {
-    window.localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value))
-  } catch (e) {
-    // ignore storage errors
-  }
-}
-
-function readActiveId() {
-  try {
-    return window.localStorage.getItem(ACTIVE_KEY)
-  } catch (e) {
-    return null
-  }
-}
 
 function readLocalThemes() {
   const stored = readJson(LOCAL_KEY)
@@ -70,7 +46,7 @@ export const useNodeThemeStore = defineStore('nodeThemes', () => {
   const remoteThemes = ref([])
   const localThemes = ref(readLocalThemes())
   /** The theme last chosen in this browser. */
-  const preferredThemeId = ref(readActiveId() || DEFAULT_THEME.id)
+  const preferredThemeId = ref(readStored(ACTIVE_KEY) || DEFAULT_THEME.id)
   const activeThemeId = ref(preferredThemeId.value)
   /**
    * The theme a loaded workspace carried, as saved, when no theme here matches it. It is never kept
@@ -186,7 +162,7 @@ export const useNodeThemeStore = defineStore('nodeThemes', () => {
     activeThemeId.value = id
     if (isWorkspaceThemeId(id)) return
     preferredThemeId.value = id
-    writeJson(ACTIVE_KEY, id)
+    writeStored(ACTIVE_KEY, id)
   }
 
   /**

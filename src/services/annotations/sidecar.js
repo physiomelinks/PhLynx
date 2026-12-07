@@ -15,10 +15,14 @@ import {
   SBO,
   SEMSIM,
   canonicalCurie,
+  curieAsName,
   hasPrefix,
   isFlowProperty,
+  ownPlaceLocation,
+  ownPlaceTerm,
   splitSubject,
 } from './iris.js'
+import { splitMathRef, mathRefOf } from '../../utils/namespaces'
 
 export const SIDECAR_BASE_IRI = 'https://phlynx.invalid/modules/'
 
@@ -74,6 +78,24 @@ export function selfEntityIri(component) {
 }
 
 /**
+ * The IRI of the module's own entity in a sidecar: 'local:entity_self' in the namespace PhLynx writes,
+ * '<component>.ttl#', or else in the file's own, whatever it is named (a module library's
+ * '<module>_annotations.ttl#', say), when the file has one such entity.
+ *
+ * @param {Array<{value: string}>} named - The sidecar's named subjects.
+ * @param {string|null} componentName
+ * @returns {string|null}
+ */
+function findSelfIri(named, componentName) {
+  const expected = componentName ? selfEntityIri(componentName) : null
+  const own = [...new Set(named.map((term) => term.value))].filter(
+    (iri) => isLocalResource(iri) && splitSubject(iri)?.fragment === 'entity_self'
+  )
+  if (expected && (own.includes(expected) || own.length !== 1)) return expected
+  return own[0] ?? expected
+}
+
+/**
  * Whether an IRI names something an annotation file defines: its file is a .ttl or .rdf, not the math.
  *
  * @param {string} iri
@@ -93,7 +115,7 @@ const SIDE_NAMES = { [GO.extracellularRegion]: 'outside', [GO.cytoplasm]: 'insid
  * @returns {string}
  */
 export function sideName(curie) {
-  return SIDE_NAMES[curie] ?? `side_${curie.replace(/[^A-Za-z0-9]/g, '_')}`
+  return SIDE_NAMES[curie] ?? `side_${curieAsName(curie)}`
 }
 
 /**
@@ -223,7 +245,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
   const warnings = []
   const warn = (subject, message) => warnings.push(subject ? { subject, message } : { message })
 
-  const [expectedFile, expectedComponent] = mathRef ? mathRef.split(':') : [null, null]
+  const { file: expectedFile = null, component: expectedComponent = null } = splitMathRef(mathRef) ?? {}
   const named = graph.subjectsOf().filter((term) => term.termType === 'NamedNode')
   const parts = new Map(named.map((term) => [term.value, splitSubject(term.value)]))
 
@@ -243,12 +265,12 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
 
   const file = componentSubject ? parts.get(componentSubject.value).file : expectedFile
   const componentName = componentSubject ? parts.get(componentSubject.value).fragment : expectedComponent
-  const resolvedMathRef = mathRef ?? (file && componentName ? `${file}:${componentName}` : null)
+  const resolvedMathRef = mathRef ?? (file && componentName ? mathRefOf(file, componentName) : null)
   if (expectedFile && file && file !== expectedFile) {
     warn(componentSubject?.value, `The component's file '${file}' is not '${expectedFile}'.`)
   }
 
-  const selfIri = componentName ? selfEntityIri(componentName) : null
+  const selfIri = findSelfIri(named, componentName)
   let component = null
   if (componentSubject) {
     const is = graph.objects(componentSubject, BQBIOL.is).map((term) => canonicalCurie(term.value))
@@ -483,11 +505,28 @@ function readPlace(graph, placeTerm, selfIri) {
   if (placeTerm.value === selfIri) return 'self'
   const isNode = placeTerm.termType === 'BlankNode' || isLocalResource(placeTerm.value)
   if (!isNode) return canonicalCurie(placeTerm.value)
+  const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
+  if (ownTerm) return ownPlaceLocation(ownTerm)
   const go = graph.objects(placeTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
-  const partOfSelf = graph.objects(placeTerm, BQBIOL.isPartOf).some((object) => object.value === selfIri)
   if (go.length !== 1 || !isGoPlace(go[0])) return termKey(placeTerm)
-  if (partOfSelf) return `self+${go[0]}`
   return graph.objects(placeTerm, BQBIOL.isPartOf).length ? termKey(placeTerm) : go[0]
+}
+
+/**
+ * The GO term of a place of the module's own: a node the sidecar defines, such as 'local:place_<id>', that is one
+ * GO cellular component and part of the module.
+ *
+ * @param {Object} graph
+ * @param {Object} term - What an entity is bqbiol:isPartOf.
+ * @param {Set<string>} selfIris - The module's own IRIs.
+ * @returns {string|null} The GO CURIE; null when the term is not such a place.
+ */
+export function ownPlaceTermOf(graph, term, selfIris) {
+  const isNode = term.termType === 'BlankNode' || (term.termType === 'NamedNode' && isLocalResource(term.value))
+  if (!isNode || selfIris.has(term.value)) return null
+  const is = graph.objects(term, BQBIOL.is)
+  if (is.length !== 1 || !isGoPlace(canonicalCurie(is[0].value))) return null
+  return graph.objects(term, BQBIOL.isPartOf).some((object) => selfIris.has(object.value)) ? canonicalCurie(is[0].value) : null
 }
 
 /**
@@ -518,7 +557,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   const unknown = is.filter((curie) => !species.includes(curie) && !goTerms.includes(curie))
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
-  const isOwnPlace = isPartOf?.startsWith('self+')
+  const isOwnPlace = ownPlaceTerm(isPartOf) !== null
   if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf)) {
     warn(`Unrecognised bqbiol:isPartOf ${isPartOf}.`)
   }
@@ -529,7 +568,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
     location = isPartOf
     if (goTerms.length) warn(`The GO term ${goTerms[0]} and bqbiol:isPartOf ${isPartOf} disagree.`)
   } else if (isPartOf === 'self') {
-    location = goTerms.length ? `self+${goTerms[0]}` : 'self'
+    location = goTerms.length ? ownPlaceLocation(goTerms[0]) : 'self'
   } else {
     location = goTerms[0] ?? (isGoPlace(isPartOf) ? isPartOf : null)
     if (goTerms.length && isGoPlace(isPartOf) && isPartOf !== goTerms[0]) {

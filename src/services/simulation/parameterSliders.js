@@ -5,6 +5,7 @@
  * SimSettingsDialog also edits and the OMEX export writes for web OpenCOR.
  */
 import { isSetAsConstant, resolveBoundaryValues, storeOptions } from '../export/boundaryValues'
+import { globalKey, variableKey } from '../../utils/variableKeys'
 
 /**
  * Makes the test of whether a row can have a slider, resolving the workspace's connections once. An initial value
@@ -68,7 +69,7 @@ export function createSliderDefinition(node, row, getGlobalConstant) {
   const defaultValue = pickDefaultValue(row, getGlobalConstant)
   const bounds = computeScanBounds(defaultValue)
   return {
-    key: `${node.id}::${row.name}`,
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -115,7 +116,25 @@ export function removeSlider(scanConfig, key) {
  * @returns {string}
  */
 export function sliderValueKey(definition) {
-  return definition.type === 'global_constant' ? `global::${definition.parameterName}` : definition.key
+  return definition.type === 'global_constant' ? globalKey(definition.parameterName) : definition.key
+}
+
+/**
+ * Groups items by the slider value their definitions share, in the order each value is first met: sliders on one
+ * global constant from several instances share one value.
+ *
+ * @param {Array<Object>} items - Slider definitions, or things holding them.
+ * @param {(item: Object) => Object} [definitionOf] - An item's definition; the item itself by default.
+ * @returns {Array<{valueKey: string, items: Array<Object>}>}
+ */
+export function groupBySliderValue(items, definitionOf = (item) => item) {
+  const byValue = new Map()
+  for (const item of items) {
+    const valueKey = sliderValueKey(definitionOf(item))
+    if (!byValue.has(valueKey)) byValue.set(valueKey, { valueKey, items: [] })
+    byValue.get(valueKey).items.push(item)
+  }
+  return [...byValue.values()]
 }
 
 /**

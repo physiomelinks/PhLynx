@@ -2,8 +2,9 @@
  * Gets a module's math from a live conversion's CellML, as saving the diagram would store it: its component, with its
  * values moved out (separateParameters).
  */
-import { extractComponentsFromCellmlString } from '../../utils/cellml.js'
+import { extractComponentsFromCellmlString } from '../../utils/cellml/components.js'
 import { separateParameters } from '../math/separateParameters.js'
+import { namedOrOnly } from '../../utils/misc.js'
 
 /**
  * Gets the named component of converted CellML as a module's math, or the only one when the conversion had no name.
@@ -15,8 +16,6 @@ import { separateParameters } from '../math/separateParameters.js'
 export function liveComponentMath(cellml, componentName) {
   const components = extractComponentsFromCellmlString(cellml).xml
   if (!components?.length) return null
-  const component = componentName
-    ? components.find((candidate) => candidate.name === componentName)
-    : components.length === 1 && components[0]
+  const component = namedOrOnly(components, componentName)
   return component ? separateParameters(component.math).math : null
 }

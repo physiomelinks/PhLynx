@@ -10,12 +10,24 @@
  */
 
 import { DEFAULT_FOLD_AT, SIDES } from './constants.js'
+import { isAcross } from '../rects.js'
 
 /** A topology per validated list of pieces, which is frozen and so known by its identity. */
 const known = new WeakMap()
 
 /** The path of a stretch of membrane. */
 export const spanPath = (membrane, span) => `${membrane}.${span}`
+
+/**
+ * The membrane and span a site path names, as spanPath writes it.
+ *
+ * @param {string} path - A piece's id, or '<membrane>.<span>'.
+ * @returns {{id: string, span: string|undefined}} span: undefined for a piece's own path.
+ */
+export function parseSpanPath(path) {
+  const [id, span] = path.split('.')
+  return { id, span }
+}
 
 /**
  * Whether a dock covers a point along its side; the far end of a side belongs to the dock that reaches it.
@@ -337,8 +349,8 @@ function buildTopology(pieces) {
   const kindOf = (path) => (spanByPath.has(path) ? 'span' : byId.get(path)?.kind)
 
   /**
-   * The pairs of offered sites that are neighbours: [a, b, how b lies to a, how a lies to b, context]. Built as
-   * template sites' neighbours were, so today's connection rules read them unchanged.
+   * The pairs of offered sites that are neighbours: [a, b, how b lies to a, how a lies to b, context], in the shape
+   * the connection rules read.
    */
   const pairs = []
   const pair = (a, b, toA, toB, context = {}) => {
@@ -387,13 +399,8 @@ function buildTopology(pieces) {
   function neckOf(tube) {
     const [a, b] = tube.ends.map((id) => byId.get(id))
     if (a?.kind !== 'compartment' || b?.kind !== 'compartment' || a === b) return null
-    /** The membrane a compartment is docked inside of on every dock, each to one of its sides. */
-    const within = ({ docks = [] }) =>
-      docks.length &&
-      docks.every((dock) => dock.face === 'inside' && dock.side && dock.on === docks[0].on) &&
-      byId.get(docks[0].on)?.kind === 'membrane'
-        ? docks[0].on
-        : null
+    /** The membrane a compartment is docked inside of on every dock. */
+    const within = (compartment) => dockFormOf(compartment, byId).within
     const membraneId = within(a)
     if (!membraneId || within(b) !== membraneId) return null
     const folded = new Set(
@@ -424,11 +431,16 @@ function buildTopology(pieces) {
     }
     return null
   }
-  /** The necks bridges pinch membranes to (see neckOf): one at most per membrane, the first tube's. */
+  /**
+   * The necks bridges pinch membranes to (see neckOf): along a membrane, one at most at a point, the first tube's, and
+   * all in from the first's pair of sides, so a row of bodies is joined by a channel between each and the next.
+   */
   const necks = []
   for (const tube of ofKind('tube')) {
     const neck = tube.flux === 'bridge' && neckOf(tube)
-    if (neck && !necks.some((each) => each.membrane === neck.membrane)) necks.push(Object.freeze(neck))
+    const clashes = (each) =>
+      each.membrane === neck.membrane && (each.at === neck.at || each.sides[0] !== neck.sides[0])
+    if (neck && !necks.some(clashes)) necks.push(Object.freeze(neck))
   }
 
   /**
@@ -482,8 +494,6 @@ function buildTopology(pieces) {
       byId.get(membraneId)?.kind === 'membrane' ? outsideAt(byId.get(membraneId), side, at) : [],
     /** @type {ReadonlyArray<{tube: string, membrane: string, sides: string[], at: number}>} See neckOf. */
     necks: Object.freeze(necks),
-    /** @param {string} zoneId @returns {string|null} The compartment a process zone is within. */
-    withinOf: (zoneId) => (byId.get(zoneId)?.kind === 'zone' ? byId.get(zoneId).compartment : null),
     /** @param {string} tubeId @returns {[string, string]|null} The compartments it joins, upstream first. */
     endsOf: (tubeId) => (byId.get(tubeId)?.kind === 'tube' ? [...byId.get(tubeId).ends] : null),
     /** @param {string} foldId @returns {string[]} The lumen of a fold: what lies outside its walls. */
@@ -492,7 +502,6 @@ function buildTopology(pieces) {
     enclosureOf: (compartmentId) => enclosedBy.get(compartmentId) ?? null,
     /** @param {string} membraneId @returns {string|null} The compartment filling it that no side is docked to. */
     bulkOf: (membraneId) => bulks.get(membraneId) ?? null,
-    isWithin,
     depthOf,
     tubeGroupOf,
     junctionNeighbours,
@@ -519,7 +528,6 @@ export function dockShapeOf(compartment, byId) {
     const onSide = docks.find((dock) => kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside')
     if (onFold && onSide) return 'gap'
     const [a, b] = docks
-    const isAcross = (side) => side === 'top' || side === 'bottom'
     const areSides = docks.every((dock) => kindOf(dock) === 'membrane' && dock.side)
     if (areSides && a.on !== b.on && isAcross(a.side) === isAcross(b.side)) return 'gap'
   }
@@ -529,6 +537,38 @@ export function dockShapeOf(compartment, byId) {
       (dock) => dock.on === docks[0].on && kindOf(dock) === 'membrane' && dock.side && dock.face === 'outside',
     )
   return isRing ? 'ring' : null
+}
+
+/**
+ * How a docked compartment is docked, read the same way wherever it matters. A validated dock has a side exactly
+ * where it is to a membrane (the other kind it can be to is a fold), so a dock with a side is one to a membrane.
+ *
+ * @param {Object} compartment
+ * @param {Map<string, Object>} byId - The pieces, by id.
+ * @returns {{shape: 'gap'|'ring'|null, host: string|null, face: 'inside'|'outside'|null, sides: Set<string>,
+ *   within: string|null, spread: boolean, band: boolean, whole: boolean}} shape: see dockShapeOf; host: what every
+ *   dock is to, where that is one piece; face: the face every dock is on, where that is one; sides: the membrane
+ *   sides it is docked to; within: the membrane it is docked inside of on every dock; spread: whether every dock is
+ *   out from a membrane's side; band: spread, from one side (of one membrane or of several); whole: whether every
+ *   dock runs along its whole side.
+ */
+export function dockFormOf(compartment, byId) {
+  const docks = compartment?.docks ?? []
+  const [first] = docks
+  const host = first && docks.every((dock) => dock.on === first.on) ? first.on : null
+  const face = first && docks.every((dock) => dock.face === first.face) ? first.face : null
+  const sides = new Set(docks.map((dock) => dock.side).filter(Boolean))
+  const spread = docks.length > 0 && docks.every((dock) => dock.side && dock.face === 'outside')
+  return {
+    shape: dockShapeOf(compartment, byId),
+    host,
+    face,
+    sides,
+    within: host && face === 'inside' && byId.get(host)?.kind === 'membrane' ? host : null,
+    spread,
+    band: spread && sides.size === 1,
+    whole: docks.every((dock) => (dock.from ?? 0) === 0 && (dock.to ?? 1) === 1),
+  }
 }
 
 /**
