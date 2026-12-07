@@ -15,7 +15,7 @@ import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { extractSimDataFromSedml } from '../services/import/sedml'
 import { extractSimDataFromSimulationJson } from '../services/import/simulation'
 import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
-import { putSlider } from '../services/simulation/parameterSliders'
+import { putSlider, slidableTest } from '../services/simulation/parameterSliders'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
 import { DEFAULT_CELLML_FILE_NAME } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
@@ -31,7 +31,7 @@ import { notify } from '../utils/notify'
  *   `defaultParametersStore`.
  * @param {Object} options.loaders - `loadCellMLData`, `loadParametersData` and `loadFlowSnapshot` (from
  *   useLibraryLoaders), `loadFromCellML`, and `loadFromInstanceArray`.
- * @param {Object} options.diagram - The workspace diagram: `nodes` (a ref), `updateNodeData`, `fitView`,
+ * @param {Object} options.diagram - The workspace diagram: `nodes` and `edges` (refs), `updateNodeData`, `fitView`,
  *   `fitViewParams` (a ref), `rebuildNodeEdgeIndex`, `recomputeMissingCouplings` and `snapshotFlowState`.
  * @param {Object} options.driving - From useAnnotationDrivenEdges: `prepareDriving` and `driveEdgesNow`.
  * @returns {{processImportedOmexArchive: Function}}
@@ -41,6 +41,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
   const { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray } = loaders
   const {
     nodes,
+    edges,
     updateNodeData,
     fitView,
     fitViewParams,
@@ -194,7 +195,8 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       const title = location.split('/').at(-1)
       try {
         const parsed = parseParamsForId(payload, location)
-        const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant)
+        const isSlidable = slidableTest(nodes.value, edges.value, libraryStore)
+        const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant, isSlidable)
         const { selections } = resolved
         if (selections.length) {
           let scanConfig = simulationSettingsStore.parameterScanConfig

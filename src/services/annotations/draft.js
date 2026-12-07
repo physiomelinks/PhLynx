@@ -4,7 +4,8 @@
  * from. A draft never changes; each edit returns a new one, without edits that match the sidecar.
  */
 
-import { canonicalCurie, isFlowProperty } from './iris.js'
+import { canonicalCurie, hasPrefix, isFlowProperty } from './iris.js'
+import { isTransporterTerm } from './sidecar.js'
 import { buildVariableSubject } from './sidecarEdit.js'
 
 /**
@@ -131,18 +132,21 @@ export function setDraftEntry(draft, sidecar, variable, entry) {
 }
 
 /**
- * Gets the module's kind and UniProt accession as the draft leaves them.
+ * Gets the module's kind and the term it is named by, as the draft leaves them.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
- * @returns {{ componentKind: string|null, transporter: string|null }}
+ * @returns {{ componentKind: string|null, transporter: string|null }} transporter: a transporter's uniprot CURIE or
+ *   process term (see isTransporterTerm), else null.
  */
 export function getDraftKind(draft, sidecar) {
   if (draft.componentKind !== undefined) {
     return { componentKind: draft.componentKind, transporter: draft.transporter ?? null }
   }
   const componentKind = sidecar?.component?.kind ?? null
-  const transporter = sidecar?.component?.is?.find((curie) => curie.startsWith('uniprot:')) ?? null
+  // Its protein before a process term, as componentKind reads them.
+  const is = sidecar?.component?.is ?? []
+  const transporter = is.find((curie) => hasPrefix(curie, 'uniprot')) ?? is.find(isTransporterTerm) ?? null
   return { componentKind, transporter: componentKind === 'transporter' ? transporter : null }
 }
 
@@ -164,22 +168,35 @@ export function draftEditOptions(draft, variables = draft.variables) {
 }
 
 /**
- * Sets the module's kind and, for a transporter, its UniProt accession.
+ * Sets the module's kind and, for a transporter, the term it is named by.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
  * @param {string|null} componentKind
- * @param {string|null} [transporter] - A uniprot CURIE.
+ * @param {string|null} [transporter] - A uniprot CURIE or process term (see isTransporterTerm); undefined keeps the
+ *   sidecar's, and null clears it, after which the transporter cannot be saved without another (see
+ *   isTransporterCleared).
  * @returns {Object} The new draft.
  */
-export function setDraftKind(draft, sidecar, componentKind, transporter = null) {
+export function setDraftKind(draft, sidecar, componentKind, transporter) {
   const saved = getDraftKind(createAnnotationDraft(), sidecar)
-  const accession = componentKind === 'transporter' ? transporter : null
-  if (saved.componentKind === componentKind && (componentKind !== 'transporter' || !accession || saved.transporter === accession)) {
+  const isTransporter = componentKind === 'transporter'
+  // Null only clears a term the sidecar has.
+  const term = isTransporter && (transporter || saved.transporter) ? transporter : undefined
+  if (saved.componentKind === componentKind && (term === undefined || term === saved.transporter)) {
     return { ...draft, componentKind: undefined, transporter: undefined }
   }
-  return { ...draft, componentKind, transporter: accession ?? undefined }
+  return { ...draft, componentKind, transporter: term }
 }
+
+/**
+ * Whether the draft clears a transporter's term, as emptying its field or switching between a protein and a process
+ * does: it then has none to save.
+ *
+ * @param {Object} draft
+ * @returns {boolean}
+ */
+export const isTransporterCleared = (draft) => draft.componentKind === 'transporter' && draft.transporter === null
 
 /**
  * Gets a compartment's space kind as the draft leaves it: the GO cellular component the user chose, or null.

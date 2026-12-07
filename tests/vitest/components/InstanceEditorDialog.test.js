@@ -3253,6 +3253,20 @@ local:sink_vdecayx01 semsim:hasPhysicalEntityReference local:entity_self .
     expect(wrapper.emitted('confirm')).toBeUndefined()
   })
 
+  it('does not save a transporter whose saved protein was cleared, rather than keeping it', async () => {
+    const protein = SIDECAR.replaceAll('sbo:0000290', 'uniprot:P11168').replace(
+      '@prefix m:',
+      '@prefix uniprot: <https://identifiers.org/uniprot/> .\n@prefix m:'
+    )
+    useLibraryStore().setModuleAnnotations(MATH_REF, protein)
+    const tab = await openTab()
+    expect(tab.props('sidecar').component.kind).toBe('transporter')
+    await editDraft(tab, (draft, sidecar) => setDraftKind(draft, sidecar, 'transporter', null))
+
+    await clickButton('Save')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+  })
+
   it('asks before clearing an annotation whose port is connected', async () => {
     const xPort = {
       portType: 'general_ports',

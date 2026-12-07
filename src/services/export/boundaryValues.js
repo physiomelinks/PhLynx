@@ -505,6 +505,21 @@ export function unsetMessage(unset) {
 }
 
 /**
+ * Checks whether export sets a row's value as an instance constant: a constant nothing it is connected to supplies,
+ * or a boundary condition that uses its own value. As in circulatory_autogen, only these are parameters a run or a
+ * params_for_id file can vary.
+ *
+ * @param {ReturnType<typeof resolveBoundaryValues>} boundaryValues
+ * @param {string} nodeId
+ * @param {Object} row
+ * @returns {boolean}
+ */
+export function isSetAsConstant({ ignored, supplied }, nodeId, row) {
+  if (row.type === 'constant') return !ignored.get(nodeId)?.has(row.name)
+  return row.type === 'boundary_condition' && !!supplied.get(nodeId)?.has(row.name)
+}
+
+/**
  * Gets resolveBoundaryValues' options from the library: which math is drawn in CellDL, so its states are stores, and
  * the units values may be given in.
  *
