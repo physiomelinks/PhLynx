@@ -21,6 +21,7 @@ function setUp({ nodes = [] } = {}) {
     addUnitsFile: vi.fn(),
     addConfigFile: vi.fn(() => 2),
     assignGlobalConstant: vi.fn(),
+    getGlobalConstant: vi.fn(),
     setMathSource: vi.fn(),
     addMath: vi.fn(),
   }
@@ -74,7 +75,7 @@ describe('useLibraryLoaders', () => {
   })
 
   it('puts parameter rows on the instances they name and the globals they set', async () => {
-    const node = { id: 'n1', data: { name: 'heart', variables: [variable('V'), variable('R')] } }
+    const node = { id: 'n1', data: { name: 'heart', variables: [variable('V'), { ...variable('R'), type: 'global_constant' }] } }
     const { loadParameterRows, libraryStore } = setUp({ nodes: [node] })
     const rows = [
       { variable_name: 'V_heart', units: 'm', value: '5', data_reference: '' },
@@ -82,7 +83,7 @@ describe('useLibraryLoaders', () => {
     ]
     const result = await loadParameterRows(rows, 'p.csv')
     expect(node.data.variables[0].value).toBe('5')
-    expect(libraryStore.assignGlobalConstant).toHaveBeenCalledWith('R', '7', 'm', 'ref')
+    expect(libraryStore.assignGlobalConstant).toHaveBeenCalledWith('R', '7', 'm', 'ref', true)
     expect(result).toEqual({ ok: true, count: 2 })
   })
 

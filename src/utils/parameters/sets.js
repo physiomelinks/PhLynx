@@ -23,17 +23,23 @@ export function pickedRef(sets, chosenRef, defaultRef) {
 
 /**
  * Gives the index of the config a library card shows until one is chosen: the first, in library order, whose default
- * parameterisation is loaded for its math, so a drag seeds the instance with it; else the first.
+ * parameterisation is loaded for its math, so a drag seeds the instance with it; else the first made from a config (it
+ * has ports or a default parameterisation), so a drag brings its ports rather than the math's bare module; else the
+ * first.
  *
- * @param {Array<{mathRef: string, defaultParameterisation?: string}>} modules - The card's configs.
+ * @param {Array<{mathRef: string, defaultParameterisation?: string, ports?: Array}>} modules - The card's configs.
  * @param {(mathRef: string, paramRef: string) => unknown} getSet - Gives the set loaded under a math and ref, if any.
  * @returns {number}
  */
 export function preferredModuleIndex(modules, getSet) {
-  const index = modules.findIndex(
+  const seeded = modules.findIndex(
     (module) => module.defaultParameterisation && getSet(module.mathRef, module.defaultParameterisation)
   )
-  return Math.max(index, 0)
+  if (seeded >= 0) return seeded
+  return Math.max(
+    modules.findIndex((module) => module.defaultParameterisation || module.ports?.length),
+    0
+  )
 }
 
 /**

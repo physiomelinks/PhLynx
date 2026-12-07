@@ -79,6 +79,24 @@ export function selfEntityIri(component) {
 }
 
 /**
+ * The IRI of the module's own entity in a sidecar: 'local:entity_self' in the namespace PhLynx writes,
+ * '<component>.ttl#', or else in the file's own, whatever it is named (a module library's
+ * '<module>_annotations.ttl#', say), when the file has one such entity.
+ *
+ * @param {Array<{value: string}>} named - The sidecar's named subjects.
+ * @param {string|null} componentName
+ * @returns {string|null}
+ */
+function findSelfIri(named, componentName) {
+  const expected = componentName ? selfEntityIri(componentName) : null
+  const own = [...new Set(named.map((term) => term.value))].filter(
+    (iri) => isLocalResource(iri) && splitSubject(iri)?.fragment === 'entity_self'
+  )
+  if (expected && (own.includes(expected) || own.length !== 1)) return expected
+  return own[0] ?? expected
+}
+
+/**
  * Whether an IRI names something an annotation file defines: its file is a .ttl or .rdf, not the math.
  *
  * @param {string} iri
@@ -253,7 +271,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
     warn(componentSubject?.value, `The component's file '${file}' is not '${expectedFile}'.`)
   }
 
-  const selfIri = componentName ? selfEntityIri(componentName) : null
+  const selfIri = findSelfIri(named, componentName)
   let component = null
   if (componentSubject) {
     const is = graph.objects(componentSubject, BQBIOL.is).map((term) => canonicalCurie(term.value))
