@@ -798,9 +798,12 @@ describe('AnnotationTab placement and held flows', () => {
 
   const holdBox = () => wrapper.findComponent('[data-test="hold-constant-checkbox"]')
 
-  it('asks for the instance to be placed until it is', async () => {
+  it('says an unplaced instance couples with what it is connected to, until it is placed', async () => {
     await mountPool()
-    expect(wrapper.find('[data-test="unplaced-hint"]').text()).toContain('Place this instance in the physiology view')
+    const hint = wrapper.find('[data-test="unplaced-hint"]').text()
+    expect(hint).toContain('couple with the instances it is connected to')
+    // A pool of no kind of space is asked for one.
+    expect(hint).toContain('Set its kind of space')
     await wrapper.setProps({ isPlaced: true })
     expect(wrapper.find('[data-test="unplaced-hint"]').exists()).toBe(false)
   })
