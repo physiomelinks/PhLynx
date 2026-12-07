@@ -7,7 +7,7 @@ import JSZip from 'jszip'
 import { nextTick } from 'vue'
 
 import { drivenSummary } from '../services/annotations/edgeCouplings'
-import { readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
+import { readPreservedEntries, registerArchiveUnits } from '../services/import/omex'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
 import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
@@ -61,14 +61,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const manifestFile = archive.file('manifest.xml')
     const manifestXml = manifestFile ? await manifestFile.async('string') : ''
 
-    const archiveEntries = await readArchiveEntries(archive, result)
-
-    const criticalLocations = [
-      result.files?.cellml,
-      result.files?.simulationJson,
-      result.files?.sedml,
-      result.files?.flowSnapshot,
-    ].filter(Boolean)
+    const preservedExtras = await readPreservedEntries(archive, result)
 
     const cellmlFile = archive.file(result.files?.cellml)
 
@@ -194,8 +187,6 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
 
     await nextTick()
     await fitView(fitViewParams.value)
-
-    const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
 
     const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
     if (paramsForIdExtra) {

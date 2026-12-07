@@ -2,7 +2,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
-import { importOmexFile } from '../../../../src/services/import/omex.js'
+import { importOmexFile, readPreservedEntries } from '../../../../src/services/import/omex.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
+import { useOmexStore } from '../../../../src/stores/omexStore.js'
 import { readArchiveStudy, registerStudyLibrary } from '../../../../src/services/import/omexStudy.js'
 import { useDefaultParametersStore } from '../../../../src/stores/defaultParametersStore.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
@@ -116,5 +118,26 @@ describe('CUFLynx study archives', () => {
     expect(pump.mathRef).toBe('target/pump_v01_modules.cellml:pump')
     expect(defaultParameters.getSet(pump.mathRef, 'default').values.get('k').value).toBe('1')
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
+  })
+
+  it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
+    const zip = await studyArchive()
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const omexStore = useOmexStore()
+    omexStore.setArchive({ cellmlFileName: result.files.cellml, extras: await readPreservedEntries(zip, result) })
+    // As a saved workspace stores and reloads it.
+    omexStore.loadState(JSON.parse(JSON.stringify(omexStore.getState())))
+
+    const blob = await generateOmexArchive({ blob: new Blob([MODEL]) }, '{}', {}, { cellmlFileName: 'target.cellml', extractedData: {} })
+    const exported = await JSZip.loadAsync(await blob.arrayBuffer())
+    const manifest = await exported.file('manifest.xml').async('string')
+
+    const kept = zip.file(/.*/).map((file) => file.name).filter((location) => location.endsWith('.json') || location.startsWith('workflow/'))
+    expect(kept).toContain('workflow/calibration_workflow.json')
+    expect(kept).toContain('workflow/modules/cell/pump/versions/v01/pump_v01_modules.cellml')
+    for (const location of kept) {
+      expect(await exported.file(location)?.async('string'), location).toBe(await zip.file(location).async('string'))
+      expect(manifest, location).toMatch(new RegExp(`location="(\\./)?${location.replace(/[.]/g, '\\.')}"`))
+    }
   })
 })
