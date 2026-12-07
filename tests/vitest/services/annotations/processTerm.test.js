@@ -55,7 +55,7 @@ describe('a sidecar whose component is a transport process', () => {
     for (const curie of [GO.cytoplasm, GO.extracellularRegion, GO.plasmaMembrane, SBO.physicalCompartment, 'uniprot:P11168']) {
       expect(isProcessTerm(curie)).toBe(false)
     }
-    expect(componentKind(['GO:0022840'])).toBe('transport')
+    expect(componentKind(['GO:0022840'])).toBe('transporter')
     // A protein, membrane or compartment term still says what the module is.
     expect(componentKind(['uniprot:P11168', 'GO:0022840'])).toBe('transporter')
     expect(componentKind([GO.plasmaMembrane])).toBe('membrane')
@@ -63,7 +63,7 @@ describe('a sidecar whose component is a transport process', () => {
 
   it('is read as the component, so the annotations import keeps the file', async () => {
     for (const term of ['go:0022840', 'sbo:0000185']) {
-      expect(await readSidecarComponent(leak(term))).toMatchObject({ mathRef: MATH_REF, kind: 'transport' })
+      expect(await readSidecarComponent(leak(term))).toMatchObject({ mathRef: MATH_REF, kind: 'transporter' })
     }
     const [field] = getImportConfig(IMPORT_KEYS.TURTLE).fields
     const file = new File([leak()], 'leak.ttl')
@@ -75,7 +75,7 @@ describe('a sidecar whose component is a transport process', () => {
   it('parses without warnings, as a membrane protein whose flows run into the cytoplasm and outside', async () => {
     const sidecar = await parseSidecar(leak(), { mathRef: MATH_REF, cellml: CELLML })
     expect(sidecar.warnings).toEqual([])
-    expect(sidecar.component.kind).toBe('transport')
+    expect(sidecar.component.kind).toBe('transporter')
     expect(resolveBioRole({ name: 'leak' }, { sidecar }).role).toBe('membraneProtein')
   })
 
@@ -106,28 +106,31 @@ describe('a sidecar whose component is a transport process', () => {
     ])
   })
 
-  it('is set in the editor: SBO:0000185 unless a term is given, in the plasma membrane', async () => {
+  it('is set in the editor as a transporter’s term, in the plasma membrane', async () => {
     const pool = leak('sbo:0000290').replace('    bqbiol:isPartOf go:0005886 .', '    .')
-    const set = await editSidecar(pool, MATH_REF, { componentKind: 'transport' })
+    const set = await editSidecar(pool, MATH_REF, { componentKind: 'transporter', transporter: SBO.transportReaction })
     const read = await parseSidecar(set, { mathRef: MATH_REF, cellml: CELLML })
-    expect(read.component).toMatchObject({ kind: 'transport', is: [SBO.transportReaction] })
+    expect(read.component).toMatchObject({ kind: 'transporter', is: [SBO.transportReaction] })
     expect(read.warnings).toEqual([])
     expect(set).toMatch(/local:entity_self[^.]*bqbiol:isPartOf go:0005886/)
 
-    const named = await editSidecar(set, MATH_REF, { componentKind: 'transport', transporter: 'GO:0022840' })
+    const named = await editSidecar(set, MATH_REF, { componentKind: 'transporter', transporter: 'GO:0022840' })
     expect((await parseSidecar(named, { mathRef: MATH_REF })).component.is).toEqual(['GO:0022840'])
-    // Without a term, a transport keeps the one it has.
-    const kept = await editSidecar(named, MATH_REF, { componentKind: 'transport' })
+    // Without a term, a transporter keeps the one it has.
+    const kept = await editSidecar(named, MATH_REF, { componentKind: 'transporter' })
     expect((await parseSidecar(kept, { mathRef: MATH_REF })).component.is).toEqual(['GO:0022840'])
   })
 
-  it('gives the draft its process term, as a transporter’s accession', async () => {
+  it('gives the draft its process term, as a transporter’s accession, after a protein', async () => {
     const sidecar = await parseSidecar(leak(), { mathRef: MATH_REF, cellml: CELLML })
-    expect(getDraftKind(createAnnotationDraft(), sidecar)).toEqual({ componentKind: 'transport', transporter: 'GO:0022840' })
-    const draft = setDraftKind(createAnnotationDraft(), sidecar, 'transport', SBO.transportReaction)
-    expect(getDraftKind(draft, sidecar)).toEqual({ componentKind: 'transport', transporter: SBO.transportReaction })
+    expect(getDraftKind(createAnnotationDraft(), sidecar)).toEqual({ componentKind: 'transporter', transporter: 'GO:0022840' })
+    const draft = setDraftKind(createAnnotationDraft(), sidecar, 'transporter', SBO.transportReaction)
+    expect(getDraftKind(draft, sidecar)).toEqual({ componentKind: 'transporter', transporter: SBO.transportReaction })
     // Choosing the term it already has leaves nothing to save.
-    expect(setDraftKind(draft, sidecar, 'transport', 'GO:0022840').componentKind).toBeUndefined()
+    expect(setDraftKind(draft, sidecar, 'transporter', 'GO:0022840').componentKind).toBeUndefined()
+    // A protein names it before a process term.
+    const both = { component: { kind: 'transporter', is: ['GO:0022840', 'uniprot:P11168'] } }
+    expect(getDraftKind(createAnnotationDraft(), both).transporter).toBe('uniprot:P11168')
   })
 })
 

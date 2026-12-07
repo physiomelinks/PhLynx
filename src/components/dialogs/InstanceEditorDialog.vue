@@ -463,6 +463,7 @@ import {
   signDraft,
 } from '../../services/annotations/draft'
 import { hasPrefix } from '../../services/annotations/iris'
+import { isTransporterTerm } from '../../services/annotations/sidecar'
 import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
 import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
 import { spreadConfig } from '../../services/configSpread'
@@ -1553,16 +1554,17 @@ async function findWorkspaceSpecies() {
  * @param {Object} draft - The Annotations tab's draft, under the saved math's names (see renameDraftVariables).
  * @param {(message: string) => void} [onWarning] - Told of other triples the edit drops (see editSidecar).
  * @returns {Promise<string>}
- * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no accession.
+ * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no protein or
+ *   process.
  */
 async function buildAnnotationText(mathRef, math, draft, onWarning) {
   let text = draft.imported?.text ?? store.getModuleAnnotations(props.mathRef) ?? ''
   if (text && mathRef !== props.mathRef) text = await renameSidecar(text, props.mathRef, mathRef)
   const { componentKind, transporter } = getDraftKind(draft, null)
   const base = draftBaseSidecar(draft, instanceSidecar.value)
-  const hasSavedAccession = (base?.component?.is ?? []).some((curie) => hasPrefix(curie, 'uniprot'))
+  const hasSavedAccession = (base?.component?.is ?? []).some(isTransporterTerm)
   if (componentKind === 'transporter' && !transporter && !hasSavedAccession) {
-    throw new Error('a transporter needs a UniProt accession.')
+    throw new Error('a transporter needs a UniProt accession or a transport process.')
   }
   return editSidecar(text, mathRef, {
     ...draftEditOptions(draft),

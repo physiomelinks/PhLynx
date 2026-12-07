@@ -24,7 +24,7 @@ import { parseRdf } from './rdf.js'
 import {
   SIDECAR_BASE_IRI,
   isKindCurie,
-  OWN_TERM,
+  isTransporterTerm,
   isProcessNode,
   isSideFragment,
   readSidecar,
@@ -451,8 +451,8 @@ function buildAnnotation(subject, entry, id, module) {
 }
 
 /**
- * Edits a sidecar: sets the component's kind, and 'local:entity_self''s to match, a transporter's or transport's in
- * the plasma membrane, and replaces each edited variable's annotation (see buildAnnotation). Entities are shared, so each is
+ * Edits a sidecar: sets the component's kind, and 'local:entity_self''s to match, a transporter's in the plasma
+ * membrane, and replaces each edited variable's annotation (see buildAnnotation). Entities are shared, so each is
  * written once and goes when no variable uses it any more; the sides in use say what space they are, and unused
  * ones go. Only CURIEs are written; other terms, other predicates and unedited subjects are kept, and a replaced
  * node's other triples move to its successor.
@@ -460,11 +460,11 @@ function buildAnnotation(subject, entry, id, module) {
  * @param {string|null} text - The sidecar Turtle, or empty for a new sidecar.
  * @param {string} mathRef - 'file:component'.
  * @param {Object} edit
- * @param {'compartment'|'membrane'|'transporter'|'transport'|null} [edit.componentKind] - Left as is when
- *   undefined; null removes the kind term.
- * @param {string} [edit.transporter] - The term a transporter or transport is named by: a transporter's UniProt
- *   CURIE, a transport's process term (see isProcessTerm). Without it the module keeps its own terms of that sort,
- *   a transport with none gets SBO:0000185, and the other kind terms go.
+ * @param {'compartment'|'membrane'|'transporter'|null} [edit.componentKind] - Left as is when undefined; null
+ *   removes the kind term.
+ * @param {string} [edit.transporter] - The term a transporter is named by: its protein's UniProt CURIE, or its
+ *   transport process (see isTransporterTerm); without it a transporter keeps its terms of those sorts and drops the
+ *   other kind terms.
  * @param {string|null} [edit.spaceKind] - A compartment's kind of space, the GO cellular component
  *   'local:entity_self' is a version of; null removes it. Left as is when undefined, unless the kind changes from
  *   a compartment.
@@ -558,12 +558,11 @@ function editKindTerms(change, { component, self, componentKind, transporter, si
     )
   let kindTerms = kindTriples(component).map((t) => t.object.value)
   if (componentKind !== undefined) {
-    // A transporter's or transport's own term: given, else the one it has; a new transport is SBO's transport reaction.
-    const isOwnTerm = OWN_TERM[componentKind]
-    const kept = isOwnTerm && !transporter ? kindTriples(component).filter((t) => isOwnTerm(canonicalCurie(t.object.value))) : []
-    const kindTerm = isOwnTerm
-      ? (transporter ?? (componentKind === 'transport' && !kept.length ? SBO.transportReaction : null))
-      : KIND_TERMS[componentKind]
+    // A transporter's own term: given, else the one it has.
+    const isTransporter = componentKind === 'transporter'
+    const isKept = (t) => isTransporter && !transporter && isTransporterTerm(canonicalCurie(t.object.value))
+    const kept = kindTriples(component).filter(isKept)
+    const kindTerm = isTransporter ? transporter : KIND_TERMS[componentKind]
     for (const t of kindTriples(component)) if (!kept.includes(t)) removed.add(t)
     if (kindTerm) added.push(triple(component, BQBIOL.is, buildTermNode(kindTerm)))
     kindTerms = [...(kindTerm ? [buildTermNode(kindTerm).value] : []), ...kept.map((t) => t.object.value)]
@@ -592,7 +591,7 @@ function editSelfPlaces(change, { self, kind, componentKind, spaceKind }) {
     for (const t of current) removed.add(t)
     for (const curie of curies) added.push(triple(self, predicate, buildTermNode(curie)))
   }
-  if (kind === 'transporter' || kind === 'transport') setSelfPlaces(BQBIOL.isPartOf, [GO.plasmaMembrane])
+  if (kind === 'transporter') setSelfPlaces(BQBIOL.isPartOf, [GO.plasmaMembrane])
   else if (componentKind !== undefined) setSelfPlaces(BQBIOL.isPartOf, [])
   const leavesCompartment = componentKind !== undefined && componentKind !== 'compartment'
   if (spaceKind !== undefined || leavesCompartment) {

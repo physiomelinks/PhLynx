@@ -50,7 +50,6 @@ function goLocationsOf(sidecar) {
 function fromSidecar(sidecar) {
   switch (sidecar.component?.kind) {
     case 'transporter':
-    case 'transport':
       return 'membraneProtein'
     case 'membrane':
       return 'membrane'

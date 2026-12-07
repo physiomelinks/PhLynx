@@ -244,19 +244,38 @@ describe('AnnotationTab', () => {
       expect(wrapper.find('[data-test="protein-label"]').text()).toBe('Sodium/potassium pump')
     })
 
-    it('reads a transport’s flows and takes its process term once it is valid', async () => {
-      // The transporter's flow, through a leak with no protein.
+    it('reads a transporter named by a process, and takes a process term once it is valid', async () => {
+      // The transporter's flow, through a leak with no one protein.
       await mountTab({}, TRANSPORTER.replace(/uniprot:P13866 /g, 'go:0022840 '))
-      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('transport')
-      const term = () => wrapper.find('[data-test="process-term"]')
-      expect(term().element.value).toBe('GO:0022840')
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('transporter')
+      const accession = () => wrapper.find('[data-test="uniprot-accession"] input')
+      expect(accession().element.value).toBe('GO:0022840')
       expect(rowOf('x').find('[data-test="process"]').attributes('aria-label')).toMatch(/, via decay$/)
 
-      await term().setValue('not a term')
-      expect(term().classes()).toContain('p-invalid')
+      await accession().setValue('not a term')
+      expect(wrapper.find('[data-test="uniprot-accession"]').classes()).toContain('p-invalid')
       expect(wrapper.props('draft').componentKind).toBeUndefined()
-      await term().setValue('sbo:0000185')
-      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transport', transporter: 'SBO:0000185' })
+      await accession().setValue('sbo:0000185')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
+    })
+
+    it('offers the transport reaction first, and a typed process term before it', async () => {
+      const searchProteins = vi.fn(async () => [])
+      await mountTab({ searchProteins })
+      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
+      const accession = wrapper.findComponent('[data-test="uniprot-accession"]')
+
+      accession.vm.$emit('complete', { query: '' })
+      await flushPromises()
+      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185'])
+
+      accession.vm.$emit('complete', { query: 'go:0022840' })
+      await flushPromises()
+      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['GO:0022840', 'SBO:0000185'])
+      expect(searchProteins).not.toHaveBeenCalled()
+
+      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[1])
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
     })
 
     it('offers reviewed UniProt entries for the transporter and takes the chosen accession', async () => {
@@ -270,9 +289,9 @@ describe('AnnotationTab', () => {
 
       accession.vm.$emit('complete', { query: 'sglt1' })
       await vi.advanceTimersByTimeAsync(300)
-      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['P13866'])
+      expect(accession.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185', 'P13866'])
 
-      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[0])
+      await accession.vm.$emit('update:modelValue', accession.props('suggestions')[1])
       expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'uniprot:P13866' })
     })
 
