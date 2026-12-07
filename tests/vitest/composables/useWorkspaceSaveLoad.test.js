@@ -9,7 +9,7 @@ const clearWorkspace = vi.hoisted(() => vi.fn())
 
 vi.mock('../../../src/utils/notify', () => ({ notify }))
 vi.mock('../../../src/utils/save', async (importOriginal) => ({ ...(await importOriginal()), ...save }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent }) }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace }) }))
 vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({}) }))
 
@@ -27,8 +27,8 @@ import { useSimulationSettingsStore } from '../../../src/stores/simulationSettin
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore'
 import { PHLYNX_PROJECT_IDENTIFIER, PHLYNX_PROJECT_VERSION } from '../../../src/utils/constants'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
-import { TOY_PLACEMENTS, loadToyNodes } from '../services/annotations/toyNodes.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { TOY_PLACEMENTS, loadToyNodes } from '../helpers/toy/toyNodes.js'
+import { readToy } from '../helpers/toy/toyModel.js'
 
 const FLOW = { nodes: [{ id: 'n1', position: { x: 1, y: 2 } }], edges: [], viewport: { x: 5, y: 6, zoom: 2 } }
 const COLLECTIONS = [['parts.cellml', ['modA', 'modB']]]
@@ -88,6 +88,12 @@ describe('onSaveConfirm', () => {
     const [name, blob] = save.legacyDownload.mock.calls[0]
     expect(name).toBe('my-model.json')
     expect(blob.type).toBe('application/json')
+    expect(trackEvent).toHaveBeenCalledWith('save_action', {
+      category: 'Save',
+      action: 'save_workflow',
+      label: 'File: my-model.json',
+      file_type: 'json',
+    })
 
     const saved = await readBlob(blob)
     expect(saved.id).toBe(PHLYNX_PROJECT_IDENTIFIER)
@@ -100,6 +106,23 @@ describe('onSaveConfirm', () => {
     expect(saved.parameters.sets.map(([key]) => key)).toEqual(['NKA.cellml:NKA:NKA'])
   })
 
+  it('shows and records a failed download as the native save does, leaving the workspace unsaved', async () => {
+    save.legacyDownload.mockImplementationOnce(() => {
+      throw new Error('blocked')
+    })
+    await view.onSaveConfirm('my-model')
+
+    expect(notify.error).toHaveBeenCalledWith({ title: 'Error Saving Workflow', message: 'blocked' })
+    expect(trackEvent).toHaveBeenCalledWith('save_action', {
+      category: 'Save',
+      action: 'save_workflow',
+      label: 'Error: blocked',
+      file_type: 'json',
+    })
+    expect(notify.success).not.toHaveBeenCalled()
+    expect(useSessionMetadataStore().lastSaveName).not.toBe('my-model')
+  })
+
   it('notifies and remembers the name', async () => {
     await view.onSaveConfirm('my-model')
 
@@ -107,13 +130,20 @@ describe('onSaveConfirm', () => {
     expect(useSessionMetadataStore().lastSaveName).toBe('my-model')
   })
 
-  it('falls back to the last save name for the file but stores the empty name given', async () => {
+  it('falls back to the last save name, and keeps it', async () => {
     const session = useSessionMetadataStore()
     session.setLastSaveName('earlier')
     await view.onSaveConfirm('')
 
     expect(save.legacyDownload.mock.calls[0][0]).toBe('earlier.json')
-    expect(session.lastSaveName).toBe('')
+    expect(session.lastSaveName).toBe('earlier')
+  })
+
+  it('remembers the name without its extension', async () => {
+    await view.onSaveConfirm('my-model.json')
+
+    expect(save.legacyDownload.mock.calls[0][0]).toBe('my-model.json')
+    expect(useSessionMetadataStore().lastSaveName).toBe('my-model')
   })
 })
 
@@ -126,7 +156,7 @@ describe('handleSaveWorkspace', () => {
     expect(save.saveFileHandle).toHaveBeenCalledWith('earlier.json', expect.any(Array))
   })
 
-  it('writes the workspace to the picked file and records its name', async () => {
+  it('writes the workspace to the picked file and records its name without the extension', async () => {
     fillStores()
     const handle = { name: 'picked.json' }
     save.saveFileHandle.mockResolvedValue({ status: true, handle })
@@ -138,7 +168,7 @@ describe('handleSaveWorkspace', () => {
     const saved = await readBlob(blob)
     expect(saved.id).toBe(PHLYNX_PROJECT_IDENTIFIER)
     expect(saved.store.availableCollections).toEqual(COLLECTIONS)
-    expect(useSessionMetadataStore().lastSaveName).toBe('picked.json')
+    expect(useSessionMetadataStore().lastSaveName).toBe('picked')
     expect(notify.success).toHaveBeenCalledWith({ title: 'Workflow saved!' })
     expect(trackEvent).toHaveBeenCalledWith('save_action', {
       category: 'Save',
@@ -177,7 +207,7 @@ describe('handleSaveWorkspace', () => {
 
     expect(notify.error).toHaveBeenCalledWith({ title: 'Error Saving Workflow', message: 'disk full' })
     expect(notify.success).not.toHaveBeenCalled()
-    expect(useSessionMetadataStore().lastSaveName).not.toBe('picked.json')
+    expect(useSessionMetadataStore().lastSaveName).not.toMatch(/^picked/)
     expect(trackEvent).toHaveBeenCalledWith('save_action', {
       category: 'Save',
       action: 'save_workflow',
@@ -186,13 +216,17 @@ describe('handleSaveWorkspace', () => {
     })
   })
 
-  it('does not await the write, so a user abort inside it (resolves true) still reads as saved', async () => {
+  it('reads a write the user aborts (resolves true) as cancelled, not saved', async () => {
     save.saveFileHandle.mockResolvedValue({ status: true, handle: { name: 'picked.json' } })
     save.writeFileHandle.mockResolvedValue(true)
-    await view.handleSaveWorkspace()
+    useSessionMetadataStore().setLastSaveName('earlier')
 
-    expect(notify.success).toHaveBeenCalledWith({ title: 'Workflow saved!' })
+    expect(await view.handleSaveWorkspace()).toBe('cancelled')
+
+    expect(notify.success).not.toHaveBeenCalled()
     expect(notify.error).not.toHaveBeenCalled()
+    expect(trackEvent).not.toHaveBeenCalled()
+    expect(useSessionMetadataStore().lastSaveName).toBe('earlier')
   })
 })
 

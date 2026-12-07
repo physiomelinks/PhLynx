@@ -33,26 +33,6 @@ export function facingSides(source, target) {
 }
 
 /**
- * The middle of one side of a box.
- *
- * @param {{ x: number, y: number, width: number, height: number }} rect
- * @param {'top'|'bottom'|'left'|'right'} side
- * @returns {{ x: number, y: number }}
- */
-export function sideAnchor(rect, side) {
-  switch (side) {
-    case 'top':
-      return { x: rect.x + rect.width / 2, y: rect.y }
-    case 'bottom':
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height }
-    case 'left':
-      return { x: rect.x, y: rect.y + rect.height / 2 }
-    default:
-      return { x: rect.x + rect.width, y: rect.y + rect.height / 2 }
-  }
-}
-
-/**
  * Sides to try for a free handle, the facing one first, then its neighbours, the far side last.
  *
  * @param {'top'|'bottom'|'left'|'right'} side

@@ -87,25 +87,18 @@
     </div>
 
     <!-- Last, as Add plot is. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="withPicker && isAdding" ref="pickerEl" class="slider-picker">
-      <VariablePathPicker
-        :index="index"
+    <AddFromSearch
+      v-if="withPicker && isAdding"
+      ref="pickerEl"
+      :index="index"
       :filter="(entry) => isSlidableEntry(entry) && !sliderKeys.has(entry.key)"
-      :describe="describeSlidable"
-        placeholder="Add a slider…"
-        aria-label="Add a slider"
-        @pick="addSlider"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the slider search"
-        @click="isAdding = false"
-      />
-    </div>
+      :describe="describeEntry"
+      placeholder="Add a slider…"
+      aria-label="Add a slider"
+      close-label="Close the slider search"
+      @pick="addSlider"
+      @close="isAdding = false"
+    />
     <Button
       v-else-if="withPicker"
       label="Add slider"
@@ -160,7 +153,7 @@ import Popover from 'primevue/popover'
 import Slider from 'primevue/slider'
 
 import { useNodeDataHistory } from '../../composables/useNodeDataHistory'
-import VariablePathPicker from './VariablePathPicker.vue'
+import AddFromSearch from './AddFromSearch.vue'
 import SweepIcon from '../icons/SweepIcon.vue'
 import {
   createSliderDefinition,
@@ -168,15 +161,18 @@ import {
   putSlider,
   removeSlider,
   slidableTest,
+  groupBySliderValue,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
-import { createFamily, createSweep, familyValues } from '../../services/simulation/sweep'
-import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
+import { formatValue } from '../../services/simulation/chartStyle'
+import { createFamily, createSweep, familyValues, isSameParameter, withoutFamily } from '../../services/simulation/sweep'
+import { buildVariableIndex, describeEntry, GLOBAL_COMPONENT } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useProtocolStore } from '../../stores/protocolStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { FLOW_IDS } from '../../utils/constants'
+import { variableRowOf } from '../../utils/variables'
 
 // The slider moves over whole positions across the range, since its fractional steps are unreliable.
 const POSITIONS = 1000
@@ -187,7 +183,7 @@ const props = defineProps({
   scopeNodeIds: { type: Array, default: null },
   // Makes a change that keeps the shown results true (see useSimulation).
   keepCurrent: { type: Function, default: (change) => change() },
-  // With a search to add sliders for the model's parameters (see slidableTest).
+  // With a search to add sliders for constants and global constants across the model.
   withPicker: { type: Boolean, default: false },
   // Beside a Sweep view, which the sweep's menu can show (see `edit-sweep`).
   hasSweepView: { type: Boolean, default: false },
@@ -207,8 +203,7 @@ const definitions = computed(() => settingsStore.parameterScanConfig?.selections
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
 // Whether a row is a parameter of the model, so a slider can vary it.
 const isSlidable = computed(() => slidableTest(props.nodes, edges.value, libraryStore))
-const isSlidableEntry = (entry) =>
-  isSlidable.value(entry.nodeId, nodesById.value.get(entry.nodeId)?.data.variables?.find((row) => row.name === entry.rowName))
+const isSlidableEntry = (entry) => isSlidable.value(entry.nodeId, variableRowOf(nodesById.value.get(entry.nodeId), entry.rowName))
 // The global constants the run's instances use: a global's slider counts for the run when any of them does.
 const globalsInScope = computed(() => {
   if (!props.scopeNodeIds) return null
@@ -229,17 +224,6 @@ function inScope(definition) {
   if (definition.type === 'global_constant') return globalsInScope.value.has(definition.parameterName)
   return props.scopeNodeIds.includes(definition.nodeId)
 }
-
-/**
- * Tells whether a sweep's parameter, or its curves', is a slider's: a global constant is one parameter, whichever
- * instance named it.
- *
- * @param {Object} definition
- * @param {Object} target - The sweep or its family.
- * @returns {boolean}
- */
-const isSameParameter = (definition, target) =>
-  target.type === 'global_constant' ? definition.type === 'global_constant' && definition.parameterName === target.parameterName : definition.key === target.key
 
 /**
  * Tells what the sweep set up does with a slider's parameter: sweeps it, draws a curve per value of it, or nothing.
@@ -274,7 +258,7 @@ const isOff = (slider) => protocolStore.areSlidersOff || slider.isSwept
 const resolved = computed(() =>
   definitions.value.map((definition) => {
     const node = nodesById.value.get(definition.nodeId)
-    const row = node?.data?.variables?.find((candidate) => candidate.name === definition.parameterName)
+    const row = variableRowOf(node, definition.parameterName)
     const isGlobal = definition.type === 'global_constant'
     return {
       definition,
@@ -286,38 +270,35 @@ const resolved = computed(() =>
 )
 
 // One slider per value: sliders on one global constant from several instances share theirs.
-const sliders = computed(() => {
-  const byValue = new Map()
-  for (const { definition, node, row, componentLabel } of resolved.value) {
-    if (!row) continue
-    const valueKey = sliderValueKey(definition)
-    const entry = byValue.get(valueKey)
-    if (entry) {
-      entry.definitions.push(definition)
-      entry.inScope ||= inScope(definition)
-      continue
-    }
-    const hasRange = Number.isFinite(definition.min) && Number.isFinite(definition.max) && definition.max > definition.min
-    const override = resultsStore.sliderValues.get(valueKey)
-    byValue.set(valueKey, {
-      ...definition,
-      definitions: [definition],
-      node,
-      componentLabel,
-      valueKey,
-      hasRange,
-      inScope: inScope(definition),
-      positionStep: definition.step && hasRange ? Math.max(1, Math.round((definition.step / (definition.max - definition.min)) * POSITIONS)) : 1,
-      // Unchanged, a slider shows the model's value as runs use it.
-      value: override ?? pickDefaultValue(row, libraryStore.getGlobalConstant),
-      isChanged: override !== undefined,
-      // The sweep sets its parameter at each of its values, in place of the slider's.
-      isSwept: isSwept(definition),
-      sweepRole: sweepRoleOf(definition),
+const sliders = computed(() =>
+  groupBySliderValue(
+    resolved.value.filter(({ row }) => row),
+    ({ definition }) => definition
+  )
+    .map(({ valueKey, items }) => {
+      const [{ definition, node, row, componentLabel }] = items
+      const definitions = items.map((item) => item.definition)
+      const hasRange = Number.isFinite(definition.min) && Number.isFinite(definition.max) && definition.max > definition.min
+      const override = resultsStore.sliderValues.get(valueKey)
+      return {
+        ...definition,
+        definitions,
+        node,
+        componentLabel,
+        valueKey,
+        hasRange,
+        inScope: definitions.some(inScope),
+        positionStep: definition.step && hasRange ? Math.max(1, Math.round((definition.step / (definition.max - definition.min)) * POSITIONS)) : 1,
+        // Unchanged, a slider shows the model's value as runs use it.
+        value: override ?? pickDefaultValue(row, libraryStore.getGlobalConstant),
+        isChanged: override !== undefined,
+        // The sweep sets its parameter at each of its values, in place of the slider's.
+        isSwept: isSwept(definition),
+        sweepRole: sweepRoleOf(definition),
+      }
     })
-  }
-  return [...byValue.values()].filter((slider) => slider.inScope)
-})
+    .filter((slider) => slider.inScope)
+)
 const elsewhere = computed(() => {
   const shown = new Set(sliders.value.flatMap((slider) => slider.definitions.map((definition) => definition.key)))
   return resolved.value
@@ -336,24 +317,11 @@ const isAdding = ref(false)
 async function startAdding() {
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 const index = computed(() => (props.withPicker ? buildVariableIndex(props.nodes, { scopeNodeIds: props.scopeNodeIds, mapping: resultsStore.mapping }) : []))
 const sliderKeys = computed(() => new Set(definitions.value.map((definition) => sliderValueKey(definition))))
-
-/**
- * Notes whether a constant was in the last run, and what the model makes the same as it.
- *
- * @param {Object} entry
- * @returns {string|null}
- */
-function describeSlidable(entry) {
-  const notes = []
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
-}
 
 /**
  * Adds a slider for a picked constant, starting at the model's value unless it joins a global constant's
@@ -363,7 +331,7 @@ function describeSlidable(entry) {
  */
 function addSlider(entry) {
   const node = nodesById.value.get(entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   const definition = createSliderDefinition(node, row, libraryStore.getGlobalConstant)
   const valueKey = sliderValueKey(definition)
@@ -418,7 +386,6 @@ function fromPosition(slider, position) {
  * @param {number|null} value
  * @returns {string}
  */
-const formatValue = (value) => (Number.isFinite(value) ? Number(value.toPrecision(4)).toString() : '–')
 
 /**
  * Sets a slider's value, or puts it back to the model's with null, and asks for a run.
@@ -527,7 +494,7 @@ function sweepButtonLabel(slider) {
  * @returns {Object|null}
  */
 function sweepOfSlider(slider) {
-  const row = slider.node?.data?.variables?.find((candidate) => candidate.name === slider.parameterName)
+  const row = variableRowOf(slider.node, slider.parameterName)
   if (!row) return null
   const built = createSweep(slider.node, row, libraryStore.getGlobalConstant)
   return slider.hasRange ? { ...built, from: slider.min, to: slider.max } : built
@@ -540,7 +507,7 @@ function sweepOfSlider(slider) {
  * @returns {Object|null}
  */
 function familyOfSlider(slider) {
-  const row = slider.node?.data?.variables?.find((candidate) => candidate.name === slider.parameterName)
+  const row = variableRowOf(slider.node, slider.parameterName)
   if (!row) return null
   const family = createFamily(slider.node, row, libraryStore.getGlobalConstant)
   if (!slider.hasRange) return family
@@ -553,13 +520,7 @@ function familyOfSlider(slider) {
  *
  * @param {Object|null} next
  */
-function setSweep(next) {
-  settingsStore.setSimulationSettings({ ...settingsStore.simulationSettings, sweep: next })
-  if (next) {
-    protocolStore.isProtocolMode = false
-    resultsStore.isSweepMode = true
-  }
-}
+const setSweep = (next) => resultsStore.setSweep(next, { isRunNext: true })
 
 /**
  * Sweeps a slider's parameter at once when nothing is swept yet; otherwise offers what to do with it.
@@ -593,10 +554,7 @@ const sweepMenuItems = computed(() => {
       {
         label: 'Draw one curve',
         icon: 'pi pi-minus',
-        command: () => {
-          const { family: _family, ...rest } = sweep.value
-          setSweep(rest)
-        },
+        command: () => setSweep(withoutFamily(sweep.value)),
       },
     ].filter(Boolean)
   }
@@ -665,17 +623,6 @@ function openRange(slider) {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.slider-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.slider-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .slider-add-button {
@@ -799,11 +746,6 @@ function openRange(slider) {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-}
-
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
 }
 
 .slider-missing {

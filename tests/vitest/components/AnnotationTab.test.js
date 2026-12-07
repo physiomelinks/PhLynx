@@ -1,6 +1,4 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,7 +9,8 @@ import { LookupUnavailableError } from '../../../src/services/ontology/ols.js'
 import { rememberTerms, resetTermCache } from '../../../src/services/ontology/termCache.js'
 import { notify } from '../../../src/utils/notify.js'
 import { createMemoryStorage } from '../helpers/memoryStorage.js'
-import { readToy } from '../services/annotations/toyModel.js'
+import { readToy } from '../helpers/toy/toyModel.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 vi.mock('../../../src/utils/notify.js', () => {
   const notify = vi.fn()
@@ -84,7 +83,7 @@ afterEach(() => {
  */
 async function mountTab(props = {}, text = SIDECAR) {
   const sidecar = await parseSidecar(text, { mathRef: MATH_REF, cellml: CELLML })
-  wrapper = mount(AnnotationTab, {
+  wrapper = mountWithPrime(AnnotationTab, {
     props: {
       rows: ROWS,
       variableKinds: KINDS,
@@ -96,7 +95,7 @@ async function mountTab(props = {}, text = SIDECAR) {
       'onUpdate:draft': (draft) => wrapper.setProps({ draft }),
       ...props,
     },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
   })
   await flushPromises()
   return wrapper
@@ -133,6 +132,66 @@ local:entity_vdecayx01 bqbiol:is chebi:29101 ; bqbiol:isPartOf go:0005737 .
   )
 
 describe('AnnotationTab', () => {
+  describe('suggestions', () => {
+    const part = (units, prefix = 0, exponent = 1) => ({ units, prefix, exponent, multiplier: 1 })
+    const unitDefinitions = new Map([
+      ['mM', [part('mole', -3), part('litre', 0, -1)]],
+      ['mol_per_s', [part('mole'), part('second', 0, -1)]],
+      ['pL', [part('litre', -12)]],
+    ])
+    const marker = (name) => rowOf(name).find('[data-test="suggested"]')
+
+    it('fills the empty rows the first time the tab shows, marked, leaving annotated rows alone', async () => {
+      await mountTab({ unitDefinitions })
+      expect(entryOf('J')).toBeUndefined()
+      expect(wrapper.find('[data-test="suggest"]').exists()).toBe(false)
+
+      await wrapper.setProps({ active: true })
+      expect(entryOf('J')).toEqual({ property: 'OPB:00592', species: [], location: 'self', from: null })
+      expect(entryOf('x')).toBeUndefined()
+      expect(marker('J').attributes('aria-label')).toMatch(/^Suggested from its units, name: mol_per_s is a molar flow; No side suffix/)
+      expect(marker('x').exists()).toBe(false)
+      expect(wrapper.find('[data-test="suggestions"]').text()).toContain('Suggested 1 row.')
+
+      // Editing a row makes it the user's.
+      await edit('J', 'species', [NA])
+      expect(marker('J').exists()).toBe(false)
+      expect(wrapper.find('[data-test="suggestions"]').exists()).toBe(false)
+    })
+
+    it('clears what is still as suggested, and suggests again on asking', async () => {
+      await mountTab({ unitDefinitions })
+      await wrapper.setProps({ active: true })
+      expect(entryOf('J')).toMatchObject({ property: 'OPB:00592' })
+      await wrapper.find('[data-test="clear-suggestions"]').trigger('click')
+      expect(wrapper.props('draft').variables.has('J')).toBe(false)
+      expect(marker('J').exists()).toBe(false)
+
+      await wrapper.find('[data-test="suggest"]').trigger('click')
+      expect(entryOf('J')).toMatchObject({ property: 'OPB:00592', location: 'self' })
+    })
+
+    it('suggests the module kind when it has none, and moves suggested places with a new kind', async () => {
+      const kindless = SIDECAR.replace(/^m:decay [^\n]*\n/m, '').replace(/^local:entity_self [^\n]*\n/m, '')
+      const rows = [...ROWS, { name: 'W', units: 'pL', type: 'constant' }]
+      const kinds = new Map([...KINDS, ['W', 'constant']])
+      await mountTab({ unitDefinitions, rows, variableKinds: kinds }, kindless)
+      await wrapper.setProps({ active: true })
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('compartment')
+      expect(wrapper.find('[data-test="suggestions"]').text()).toContain('the module kind (concentration states and a volume)')
+      expect(entryOf('W')).toMatchObject({ property: 'OPB:00154', location: 'self' })
+
+      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
+      expect(entryOf('J')).toMatchObject({ property: 'OPB:00592', location: null })
+      expect(entryOf('W')).toMatchObject({ property: 'OPB:00154', location: null })
+    })
+
+    it('names a placed module’s sides after the spaces there', async () => {
+      await mountTab({ sideNames: { 'GO:0005737': 'Enterocyte cytosol' } }, TRANSPORTER)
+      expect(cell('x', 'whose').props('options').map(({ label }) => label)).toContain('Cytoplasm · Enterocyte cytosol')
+    })
+  })
+
   describe('rows', () => {
     it('lists one row per variable in math order, not the VoI, and constants only when asked', async () => {
       await mountTab()
@@ -347,7 +406,18 @@ describe('AnnotationTab', () => {
       expect(labels('J')).not.toContain('Chemical amount density flow rate')
     })
 
-    it('takes a species only for a property of one, and drops it for any other', async () => {
+    it('lets a current name the ion that carries it, keeping it when the current becomes a molar flow', async () => {
+      await mountTab()
+      await edit('x', 'what', 'OPB:00318')
+      expect(cell('x', 'species').props('disabled')).toBe(false)
+      expect(cell('x', 'species').props('placeholder')).toBe('')
+      expect(entryOf('x')).toMatchObject({ property: 'OPB:00318', species: ['CHEBI:29101'] })
+
+      await edit('x', 'what', 'OPB:00592')
+      expect(entryOf('x')).toMatchObject({ property: 'OPB:00592', species: ['CHEBI:29101'] })
+    })
+
+    it('takes a species only for a property that may name one, and drops it for any other', async () => {
       await mountTab()
       expect(cell('J', 'species').props('disabled')).toBe(true)
       expect(cell('x', 'species').props('disabled')).toBe(false)
@@ -451,7 +521,7 @@ describe('AnnotationTab', () => {
   })
 
   describe('a flow', () => {
-    it('has a From only on a flow row, starting empty, from the other side', async () => {
+    it('has a From only on a flow row, a transporter’s filled from the other side of its membrane', async () => {
       await mountTab()
       await edit('J', 'what', 'OPB:00340')
       expect(rowOf('J').find('[data-test="from"]').exists()).toBe(false)
@@ -466,14 +536,17 @@ describe('AnnotationTab', () => {
 
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
       await edit('J', 'whose', 'GO:0005737')
-      expect(cell('J', 'from').props('modelValue')).toBeNull()
+      expect(cell('J', 'from').props('modelValue')).toBe('GO:0005576')
       expect(cell('J', 'from').props('options').map(({ value }) => value)).toEqual(['GO:0005576', '__other-place__'])
 
-      await edit('J', 'from', 'GO:0005576')
-      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
-      // Flowing into the source drops it.
+      // Flowing into its source turns it round.
       await edit('J', 'whose', 'GO:0005576')
-      expect(entryOf('J')).toMatchObject({ location: 'GO:0005576', from: null })
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005576', from: 'GO:0005737' })
+      await edit('J', 'from', null)
+      await edit('J', 'whose', 'GO:0005886')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005886', from: null })
+      await edit('J', 'from', 'GO:0005737')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005886', from: 'GO:0005737' })
     })
 
     it('shows the process on hover, naming the mediator by its protein once known', async () => {
@@ -715,9 +788,9 @@ describe('AnnotationTab placement and held flows', () => {
     const cellml = readToy('pool.cellml')
     const text = readToy('pool.ttl')
     const sidecar = await parseSidecar(text, { mathRef: 'pool.cellml:pool', cellml })
-    wrapper = mount(AnnotationTab, {
+    wrapper = mountWithPrime(AnnotationTab, {
       props: { rows: POOL_ROWS, sidecar, sidecarText: text, cellml, draft: createAnnotationDraft(), mathRef: 'pool.cellml:pool', ...props },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+      global: { directives: { tooltip: {}, hint: {} } },
     })
     await flushPromises()
     return wrapper
@@ -779,6 +852,32 @@ describe('AnnotationTab placement and held flows', () => {
       expect(rowOf('J').find('[data-test="place-search"]').exists()).toBe(false)
       const own = cell('J', 'whose').props('options').find(({ value }) => value === 'GO:0001750')
       expect(own.isUnusual).toBe(false)
+    })
+
+    it('says the lookup is unavailable when the search fails', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => {
+        throw new LookupUnavailableError('offline')
+      })
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      const search = cell('J', 'place-search')
+      search.vm.$emit('complete', { query: 'outer seg' })
+      await vi.advanceTimersByTimeAsync(400)
+      await flushPromises()
+      const notice = search.vm.$slots.empty().map((node) => node.children).join('')
+      expect(notice).toBe('Online lookup unavailable')
+    })
+
+    it('is not searched for once the tab has closed', async () => {
+      vi.useFakeTimers()
+      const searchPlaces = vi.fn(async () => [OUTER])
+      await mountTab({ searchPlaces })
+      await edit('J', 'whose', '__other-place__')
+      cell('J', 'place-search').vm.$emit('complete', { query: 'outer seg' })
+      wrapper.unmount()
+      await vi.advanceTimersByTimeAsync(400)
+      expect(searchPlaces).not.toHaveBeenCalled()
     })
 
     it('can be where a flow comes from, too', async () => {

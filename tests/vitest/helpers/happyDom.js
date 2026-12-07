@@ -1,3 +1,5 @@
+import { Window } from 'happy-dom'
+
 /**
  * happy-dom's selector engine never matches tag names containing an underscore
  * (`querySelectorAll('map_variables')` is always empty), unlike browsers. Route
@@ -47,5 +49,25 @@ export function deferSelectionChange(doc = document) {
   }
   return () => {
     doc.dispatchEvent = dispatch
+  }
+}
+
+/**
+ * Runs `run` with happy-dom's DOMParser, XMLSerializer and Node in place of the globals a `node` environment test set
+ * up (xmldom's, usually), for code such as flattening that needs a fuller DOM, and puts the originals back after.
+ *
+ * @template T
+ * @param {() => Promise<T> | T} run
+ * @returns {Promise<T>}
+ */
+export async function withHappyDom(run) {
+  const window = new Window()
+  const saved = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer, Node: globalThis.Node }
+  Object.assign(globalThis, { DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer, Node: window.Node })
+  try {
+    return await run()
+  } finally {
+    Object.assign(globalThis, saved)
+    await window.happyDOM.close()
   }
 }

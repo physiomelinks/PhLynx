@@ -4,9 +4,8 @@
  * along a side needs.
  */
 
-import { EMPTY_SPAN, FOLD, foldPocket } from '../geometry.js'
-
-const isAcross = (side) => side === 'top' || side === 'bottom'
+import { EMPTY_SPAN, FOLD_MOUTH_HALF, foldPocket } from '../geometry.js'
+import { isAcross } from '../rects.js'
 
 /**
  * The stretch of a side round the mouth of each fold in from it, closed to compartments docked inside the membrane:
@@ -26,7 +25,7 @@ export function foldMouths(pieces, membraneId, side, rect, only) {
   const folds = only
     ? [only]
     : pieces.filter((piece) => piece.kind === 'fold' && piece.membrane === membraneId && piece.side === side)
-  const half = FOLD.width / 2 + FOLD.clearance
+  const half = FOLD_MOUTH_HALF
   return folds
     .map((fold) => {
       const { at } = foldPocket(rect, { fold: side, at: fold.at, depth: fold.depth })

@@ -1,33 +1,26 @@
-// @vitest-environment happy-dom
 import { computed, reactive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges: ref([]),
-    getSelectedNodes: computed(() => nodes.value),
-    getSelectedEdges: computed(() => []),
-    userSelectionActive: ref(false),
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: () => undefined,
-    updateNodeData: (id, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = options.replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges: ref([]) }),
+      getSelectedNodes: computed(() => nodes.value),
+      getSelectedEdges: computed(() => []),
+      userSelectionActive: ref(false),
+    }),
+  }
+})
 
 const { default: ContextSidebar } = await import('../../../src/components/ContextSidebar.vue')
 
@@ -43,7 +36,7 @@ async function waitForRows() {
 
 /** Mounts the sidebar on the Params tab and waits for its rows. */
 async function mountOnParams() {
-  wrapper = mount(ContextSidebar, { global: { plugins: [PrimeVue], stubs: { DataTable: { render: () => null }, NodeColourPanel: true }, directives: { tooltip: {}, hint: {} } } })
+  wrapper = mountWithPrime(ContextSidebar, { global: { stubs: { DataTable: { render: () => null }, NodeColourPanel: true }, directives: { tooltip: {}, hint: {} } } })
   wrapper.vm.isCollapsed = false
   wrapper.vm.activeTabId = 'params'
   await waitForRows()
@@ -133,6 +126,25 @@ describe('ContextSidebar global constant parameters', () => {
     ]
   })
 
+  it('clears only the search box whose clear button is clicked', async () => {
+    await mountOnParams()
+    wrapper.vm.globalConstantSearch = 'g'
+    wrapper.vm.parameterSearch = 'k'
+    await flushPromises()
+    const searchBox = (label) => wrapper.findAllComponents({ name: 'SearchField' }).find((box) => box.props('label') === label)
+
+    searchBox('Search parameters').vm.$emit('clear')
+    expect(wrapper.vm.parameterSearch).toBe('')
+    expect(wrapper.vm.globalConstantSearch).toBe('g')
+
+    wrapper.vm.parameterSearch = 'k'
+    wrapper.vm.activeTabId = 'global'
+    await flushPromises()
+    searchBox('Search constants').vm.$emit('clear')
+    expect(wrapper.vm.globalConstantSearch).toBe('')
+    expect(wrapper.vm.parameterSearch).toBe('k')
+  })
+
   it('updates the shared value when edited, and undo puts it back', async () => {
     const libraryStore = useLibraryStore()
     await mountOnParams()
@@ -187,9 +199,9 @@ describe('ContextSidebar opening and closing', () => {
 
   /** Mounts the sidebar closed, as it starts. */
   async function mountCollapsed() {
-    wrapper = mount(ContextSidebar, {
+    wrapper = mountWithPrime(ContextSidebar, {
       props: { initialWidth: 320 },
-      global: { plugins: [PrimeVue], stubs: { DataTable: { render: () => null }, NodeColourPanel: true, BioPropertiesPanel: true, SimulationPanel: true }, directives: { tooltip: {}, hint: {} } },
+      global: { stubs: { DataTable: { render: () => null }, NodeColourPanel: true, BioPropertiesPanel: true, SimulationPanel: true }, directives: { tooltip: {}, hint: {} } },
     })
     await flushPromises()
   }

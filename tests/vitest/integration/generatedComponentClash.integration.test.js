@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -7,7 +6,8 @@ import { reconcileRows } from '../../../src/services/math/reconcileRows.js'
 import { parseCellMLConnections } from '../../../src/services/import/parseCellmlConnections.js'
 import { mapInspectionModules } from '../../../src/services/simulation/variableMapping.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
-import { generateFlattenedModel, loadParametersFromCellML } from '../../../src/utils/cellml.js'
+import { generateFlattenedModel } from '../../../src/utils/cellml.js'
+import { loadParametersFromCellML } from '../../../src/utils/cellml/parameters.js'
 import { patchUnderscoreTagSelectors } from '../helpers/happyDom.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 

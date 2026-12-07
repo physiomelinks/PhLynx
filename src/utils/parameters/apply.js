@@ -9,21 +9,22 @@
  *   that change, listed in `changed`.
  * @typedef {{name: string, value: string, units: string, data_reference: string}} GlobalValue
  */
-import { escapeHtml } from '../importBatch'
-import { applyParameterValues } from '../parameters'
-import { seedVariables } from './seed'
+import { escapeHtml } from '../escape'
+import { applyParameterValues } from './applyValues'
+import { paramWithValue, seedVariables } from './seed'
 import { otherSetUsers } from './instanceSet'
+import { plural, listWithMore } from '../text'
 
 /** Most names a report line lists. */
 const MAX_LISTED = 5
 
 /**
- * Gives a Param as `applyParameterValues` takes it, or undefined while it needs a value.
+ * A row's value as its text, trimmed; '' for none.
  *
- * @param {Param|undefined} param
- * @returns {{value: string, data_reference: string}|undefined}
+ * @param {*} value
+ * @returns {string}
  */
-const valueOf = (param) => (param && param.value !== null ? param : undefined)
+const trimmedValue = (value) => String(value ?? '').trim()
 
 /**
  * Applies parameter values to one node's rows, warning where units differ.
@@ -34,15 +35,15 @@ const valueOf = (param) => (param && param.value !== null ? param : undefined)
  */
 function applyToNode(node, params, changes) {
   for (const row of node.data.variables) {
-    const param = valueOf(params.get(row.name.trim()))
+    const param = paramWithValue(params.get(row.name.trim()))
     if (param && param.units && row.units && param.units !== row.units.trim()) {
       changes.warnings.push(`${node.data.name}.${row.name.trim()} units ${param.units} ≠ ${row.units.trim()}`)
     }
   }
-  const result = applyParameterValues(node.data.variables, (name) => valueOf(params.get(name)))
+  const result = applyParameterValues(node.data.variables, (name) => paramWithValue(params.get(name)))
   if (result.updated || result.skipped.length) changes.variablesById.set(node.id, result.variables)
   node.data.variables.forEach((row, index) => {
-    const from = String(row.value ?? '').trim()
+    const from = trimmedValue(row.value)
     const to = result.variables[index].value
     if (to !== from) changes.changed.push({ nodeId: node.id, nodeName: node.data.name, name: row.name.trim(), from, to })
   })
@@ -97,8 +98,8 @@ export function planSetsForNodes(nodes, targets) {
     if (variables === node.data.variables) continue
     changes.variablesById.set(node.id, variables)
     node.data.variables.forEach((row, index) => {
-      const from = String(row.value ?? '').trim()
-      const to = String(variables[index].value ?? '').trim()
+      const from = trimmedValue(row.value)
+      const to = trimmedValue(variables[index].value)
       if (to !== from) changes.changed.push({ nodeId: node.id, nodeName: node.data.name, name: row.name.trim(), from, to })
     })
   }
@@ -149,7 +150,7 @@ export function planGlobals(globals, getGlobalConstant, usedNames = null) {
     const global = { name, value: param.value, units: param.units, data_reference: param.data_reference }
     const current = getGlobalConstant(name)
     if (!current) added.push(global)
-    else if (String(current.value ?? '').trim() !== param.value) changed.push({ ...global, from: String(current.value ?? '') })
+    else if (trimmedValue(current.value) !== param.value) changed.push({ ...global, from: String(current.value ?? '') })
   }
   return { added, changed }
 }
@@ -168,7 +169,7 @@ export function planSetApply(rows, set) {
   const changes = []
   const next = rows.map((row, index) => {
     const after = seeded[index]
-    const from = String(row.value ?? '').trim()
+    const from = trimmedValue(row.value)
     if (after === row || (row.type === 'global_constant' && from !== '')) return row
     if (after.value !== from) changes.push({ name: row.name.trim(), from, to: after.value })
     return after
@@ -219,8 +220,7 @@ export const setApplyConfirmation = (paramRef, changes) => ({
  * @returns {string}
  */
 function listed(names) {
-  const shown = names.slice(0, MAX_LISTED).join(', ')
-  return names.length > MAX_LISTED ? `${shown} and ${names.length - MAX_LISTED} more` : shown
+  return listWithMore(names, MAX_LISTED)
 }
 
 /**
@@ -230,7 +230,7 @@ function listed(names) {
  * @returns {string}
  */
 const useLabel = ({ ref, nodeName, count }) =>
-  `${nodeName}${nodeName === ref ? '' : ` from ${ref}`} (${count} value${count === 1 ? '' : 's'})`
+  `${nodeName}${nodeName === ref ? '' : ` from ${ref}`} (${plural(count, 'value')})`
 
 /**
  * Says how many sets wait for the configs that link them to their math, and which.
@@ -257,7 +257,7 @@ function waitingLine(refs) {
  * @param {Array<{mathRef: string, ref: string, warnings: string[]}>} [links] - Sets linked as configs arrived.
  * @param {{count?: number, uses?: SetUse[], defaultOnly?: string[], kept?: string[]}|null} [applied] - What applying
  *   the linked sets to their instances did.
- * @returns {{type: string, title: string, message: string, duration: number}|null} Null for no files.
+ * @returns {{type: string, title: string, message: string, html: true, duration: number}|null} Null for no files.
  */
 export function buildParametersReport(results, links = [], applied = null) {
   const lines = []
@@ -273,7 +273,7 @@ export function buildParametersReport(results, links = [], applied = null) {
   if (linked.length) lines.push(`Parameter sets: ${listed(linked.map(({ mathRef, ref }) => `${ref} (${mathRef})`))}`)
   if (count) {
     const to = uses.length ? ` to ${listed(uses.map(useLabel))}` : ''
-    lines.push(`Applied ${count} value${count === 1 ? '' : 's'}${to}.`)
+    lines.push(`Applied ${plural(count, 'value')}${to}.`)
   }
   if (defaultOnly.length) {
     lines.push(`Library defaults only, as no instance of their math is named after them: ${listed(defaultOnly)}.`)
@@ -291,7 +291,7 @@ export function buildParametersReport(results, links = [], applied = null) {
   if (warnings.length > MAX_LISTED * 2) lines.push(`…and ${warnings.length - MAX_LISTED * 2} more warnings`)
   if (!lines.length) {
     const names = listed(results.map((result) => result.fileName))
-    return names ? { type: 'info', title: 'Parameters Not Loaded', message: escapeHtml(`No new parameters were added from ${names}.`), duration: 3000 } : null
+    return names ? { type: 'info', title: 'Parameters Not Loaded', message: escapeHtml(`No new parameters were added from ${names}.`), html: true, duration: 3000 } : null
   }
 
   const anyOk = results.some((result) => result.ok)
@@ -309,5 +309,5 @@ export function buildParametersReport(results, links = [], applied = null) {
       : type === 'warning'
         ? `${done} with Warnings`
         : done
-  return { type, title, message: lines.map(escapeHtml).join('<br>'), duration: type === 'success' ? 3000 : 8000 }
+  return { type, title, message: lines.map(escapeHtml).join('<br>'), html: true, duration: type === 'success' ? 3000 : 8000 }
 }

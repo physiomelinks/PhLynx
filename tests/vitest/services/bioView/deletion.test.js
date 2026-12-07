@@ -13,36 +13,31 @@ import {
   planDeletion,
 } from '../../../../src/services/bioView/deletion.js'
 import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
-import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces } from '../../../../src/services/bioView/pieces/layout.js'
 import { useFlowHistoryStore } from '../../../../src/stores/historyStore.js'
+import { asList } from '../../helpers/fakeVueFlow.js'
+import { nodeOn, template } from '../../helpers/pieces.js'
 
 const nodes = ref([])
 const edges = ref([])
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  // Applies the change types the composable produces, the way vue-flow would.
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    addNodes: (added) => nodes.value.push(...toIds(added)),
-    removeNodes: (ids) => (nodes.value = nodes.value.filter((node) => !toIds(ids).includes(node.id))),
-    addEdges: (added) => edges.value.push(...toIds(added)),
-    removeEdges: (ids) => (edges.value = edges.value.filter((edge) => !toIds(ids).includes(edge.id))),
-    applyNodeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
-      }),
-    applyEdgeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
-      }),
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    // Applies the change types the composable produces, the way vue-flow would.
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges }),
+      applyNodeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
+        }),
+      applyEdgeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
+        }),
+    }),
+  }
+})
 
 const node = (id, selected = false) => ({ id, selected, position: { x: 0, y: 0 }, data: { name: id } })
 const edge = (source, target) => ({ id: `${source}--${target}`, source, target })
@@ -76,7 +71,7 @@ describe('deleteInstances', () => {
 
   // vue-flow's removeNodes: the connected edges' removal first, then the nodes', each to its listener.
   const removeNodes = (gone) => {
-    const list = toIds(gone)
+    const list = asList(gone)
     const connected = edges.value.filter((e) => list.includes(e.source) || list.includes(e.target))
     if (connected.length) onEdgeChange(connected.map((e) => ({ type: 'remove', id: e.id })))
     onNodeChange(list.map((id) => ({ type: 'remove', id })))
@@ -133,7 +128,7 @@ describe('deleteConnection', () => {
 })
 
 describe('planDeletion on a cell with no single inside', () => {
-  const rod = validatePieces(getBuiltInPieceTemplate('rod-photoreceptor').pieces).pieces
+  const rod = validatePieces(template('rod-photoreceptor')).pieces
 
   it('leaves the segments standing where they were drawn when the membrane goes alone, their bridge a flow', () => {
     const rects = layoutPieces(rod).rects
@@ -157,7 +152,7 @@ describe('planDeletion on a cell with no single inside', () => {
   })
 
   it('names a fold that goes with its membrane', () => {
-    const cardiomyocyte = validatePieces(getBuiltInPieceTemplate('cardiomyocyte').pieces).pieces
+    const cardiomyocyte = validatePieces(template('cardiomyocyte')).pieces
     expect(planDeletion(cardiomyocyte, [], { pieces: ['sarcolemma'] }).alongWith).toContain('t-tubule')
   })
 
@@ -180,14 +175,13 @@ describe('planDeletion', () => {
     { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'], sides: { top: [{ id: 'apical', label: 'Apical' }] } },
     { id: 'link', kind: 'tube', label: 'Link', ends: ['bath', 'cell'] },
   ]).pieces
-  const on = (id, site) => ({ id, data: { name: id, bioView: { site } } })
   const nodes = [
-    on('saline', 'pieces/bath'),
-    on('cytosol', 'pieces/cell'),
-    on('wall', 'pieces/pm'),
-    on('pump', 'pieces/pm.apical'),
-    on('conduit', 'pieces/link'),
-    on('stale', 'pieces/nowhere'),
+    nodeOn('saline', 'pieces/bath'),
+    nodeOn('cytosol', 'pieces/cell'),
+    nodeOn('wall', 'pieces/pm'),
+    nodeOn('pump', 'pieces/pm.apical'),
+    nodeOn('conduit', 'pieces/link'),
+    nodeOn('stale', 'pieces/nowhere'),
     { id: 'loose', data: { name: 'loose' } },
   ]
 

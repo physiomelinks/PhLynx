@@ -1,11 +1,10 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import MultiSelect from 'primevue/multiselect'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 
 import PortVariableSelect from '../../../src/components/PortVariableSelect.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const OPTIONS = [{ name: 'v' }, { name: 'q' }, { name: 'u' }]
 
@@ -18,9 +17,9 @@ let wrapper
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountSelect(props = {}) {
-  wrapper = mount(PortVariableSelect, {
+  wrapper = mountWithPrime(PortVariableSelect, {
     props: { port: reactive({ variables: [], multiportType: 'None' }), options: OPTIONS, ...props },
-    global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
     attachTo: document.body,
   })
   return wrapper

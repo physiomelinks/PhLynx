@@ -4,6 +4,7 @@ import {
   buildParameterOverrides,
   computeScanBounds,
   createSliderDefinition,
+  groupBySliderValue,
   pickDefaultValue,
   putSlider,
   removeSlider,
@@ -118,5 +119,22 @@ describe('parameter sliders', () => {
     const overrides = buildParameterOverrides(definitions, new Map([['n1::k', 3], ['global::R', 9], ['gone::x', 1]]))
     expect([...overrides.rows]).toEqual([['n1::k', 3]])
     expect([...overrides.globals]).toEqual([['R', 9]])
+  })
+})
+
+describe('groupBySliderValue', () => {
+  it('groups a global constant’s sliders from several instances, in the order first met', () => {
+    const a = { key: 'a.k', type: 'constant', parameterName: 'k' }
+    const r1 = { key: 'a.R', type: 'global_constant', parameterName: 'R' }
+    const r2 = { key: 'b.R', type: 'global_constant', parameterName: 'R' }
+    expect(groupBySliderValue([r1, a, r2])).toEqual([
+      { valueKey: sliderValueKey(r1), items: [r1, r2] },
+      { valueKey: 'a.k', items: [a] },
+    ])
+  })
+
+  it('reads the definitions from the items it is given', () => {
+    const r = { definition: { key: 'a.R', type: 'global_constant', parameterName: 'R' } }
+    expect(groupBySliderValue([r], (item) => item.definition)[0].items).toEqual([r])
   })
 })

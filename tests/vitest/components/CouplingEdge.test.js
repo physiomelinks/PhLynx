@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import { getSmoothStepPath } from '@vue-flow/core'
@@ -6,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useEdgeDragOffsets } from '../../../src/composables/useEdgeDragOffsets.js'
-import { setEdgeRoute } from '../../../src/composables/useEdgeRouteEditing.js'
+import { setEdgeRoute } from '../../../src/services/routing/edgeRoutes.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { ARROW_SIZES, EDGE_WIDTHS } from '../../../src/utils/constants.js'

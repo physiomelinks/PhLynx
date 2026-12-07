@@ -3,7 +3,8 @@
  * as web OpenCOR lists `component/variable`. Each entry says whether it can be plotted or given a slider.
  */
 import { isPlottableRow } from './plotSelections'
-import { mappingKey } from './variableMapping'
+import { globalKey, variableKey } from '../../utils/variableKeys'
+import { variableRowOf } from '../../utils/variables'
 
 // The component global constants are flattened into, which names them in a path.
 export const GLOBAL_COMPONENT = 'global_parameters'
@@ -29,13 +30,24 @@ export const isInspectionNodeId = (nodeId) => typeof nodeId === 'string' && node
 export const readInspectionOutputId = (nodeId) => (isInspectionNodeId(nodeId) ? nodeId.slice(INSPECTION_NODE_PREFIX.length) : null)
 
 /**
+ * The instance part of a plotted variable's label: the inspection modules, the instance's name, or 'missing
+ * instance' once it has gone.
+ *
+ * @param {string} nodeId
+ * @param {Map<string, Object>} nodesById
+ * @returns {string}
+ */
+export const componentLabelOf = (nodeId, nodesById) =>
+  isInspectionNodeId(nodeId) ? INSPECTION_COMPONENT : nodesById.get(nodeId)?.data?.name ?? 'missing instance'
+
+/**
  * Gets the inspection module a plotted variable's node id stands for.
  *
  * @param {string} nodeId
  * @param {Array<Object>} inspectionModules
  * @returns {Object|null}
  */
-export const findInspectionModule = (nodeId, inspectionModules) =>
+const findInspectionModule = (nodeId, inspectionModules) =>
   isInspectionNodeId(nodeId) ? inspectionModules?.find((module) => module.id === nodeId.slice(INSPECTION_NODE_PREFIX.length)) ?? null : null
 
 /**
@@ -56,7 +68,7 @@ export function inspectionPlotTarget(module) {
  * @param {Object} selection - A plotConfig selection.
  * @returns {string}
  */
-export const indexKeyOf = (selection) => (selection.type === 'global_constant' ? `global::${selection.variableName}` : selection.key)
+export const indexKeyOf = (selection) => (selection.type === 'global_constant' ? globalKey(selection.variableName) : selection.key)
 
 /**
  * Gets the node and row an index entry plots: an instance's, or an inspection module's stand-in.
@@ -70,7 +82,7 @@ export function resolvePlotTarget(entry, nodes, inspectionModules = []) {
   const module = findInspectionModule(entry.nodeId, inspectionModules)
   if (module) return inspectionPlotTarget(module)
   const node = nodes.find((candidate) => candidate.id === entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   return node && row ? { node, row } : null
 }
 
@@ -98,14 +110,14 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
     if (!component) continue
     for (const row of node.data.variables ?? []) {
       if (!row?.name) continue
-      const key = mappingKey(node.id, row.name)
+      const key = variableKey(node.id, row.name)
       if (row.type === 'global_constant') {
         // Listed once; the first instance using it stands for it, as a slider needs one.
         const existing = globals.get(row.name)
         if (existing) existing.inScope ||= inScope(node.id)
         else {
           globals.set(row.name, {
-            key: `global::${row.name}`,
+            key: globalKey(row.name),
             path: `${GLOBAL_COMPONENT}/${row.name}`,
             component: GLOBAL_COMPONENT,
             name: row.name,
@@ -142,7 +154,7 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
   const inspections = (inspectionModules ?? []).map((module) => {
     const { node, row } = inspectionPlotTarget(module)
     return {
-      key: `${node.id}::${row.name}`,
+      key: variableKey(node.id, row.name),
       path: `${INSPECTION_COMPONENT}/${module.name}`,
       component: INSPECTION_COMPONENT,
       name: module.name,
@@ -170,6 +182,21 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
     for (const entry of group) entry.equivalents = group.filter((other) => other !== entry).map((other) => other.path)
   }
   return all.sort((a, b) => a.path.localeCompare(b.path))
+}
+
+/**
+ * A picker entry's note: the caller's own notes first, then whether it was in the last run and what the model makes
+ * the same as it.
+ *
+ * @param {Object} entry - From buildVariableIndex.
+ * @param {Array<string>} [notes] - Noted first, such as the plot it is on.
+ * @returns {string|null} Null with nothing to note.
+ */
+export function describeEntry(entry, notes = []) {
+  const all = [...notes]
+  if (!entry.inScope) all.push('Not in the last run')
+  if (entry.equivalents.length) all.push(`≡ ${entry.equivalents.join(', ')}`)
+  return all.length ? all.join(' · ') : null
 }
 
 /**

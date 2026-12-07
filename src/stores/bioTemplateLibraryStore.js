@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { bareTemplateId, freeLocalId, isLocalTemplateId } from '../services/bioView/localIds'
+import { bareTemplateId, freeLocalId, isLocalTemplateId, sameApartFromId } from '../services/bioView/localIds'
 import { BUILT_IN_PIECE_TEMPLATES } from '../services/bioView/pieces/builtInTemplates'
 import { validatePiecesTemplate, writtenTemplate } from '../services/bioView/pieces/model'
+import { readJson, writeJson } from '../utils/storage'
 
 /** Where the user's own templates are kept, in localStorage. */
 export const LOCAL_TEMPLATES_KEY = 'phlynx-bio-pieces-templates-local'
@@ -13,12 +14,7 @@ export const NOT_KEPT_WARNING = 'It could not be kept on this device, so it will
 
 /** @returns {Array<Object>} The user's templates kept on this device; invalid or repeated ones are skipped. */
 function readLocalTemplates() {
-  let stored
-  try {
-    stored = JSON.parse(window.localStorage.getItem(LOCAL_TEMPLATES_KEY) ?? '[]')
-  } catch {
-    return [] // localStorage unavailable (e.g. private browsing) or unreadable
-  }
+  const stored = readJson(LOCAL_TEMPLATES_KEY, [])
   if (!Array.isArray(stored)) return []
   const kept = new Map()
   for (const raw of stored) {
@@ -33,16 +29,8 @@ function readLocalTemplates() {
  * @returns {boolean} Whether they were kept; false when localStorage is full or unavailable.
  */
 function writeLocalTemplates(templates) {
-  try {
-    window.localStorage.setItem(LOCAL_TEMPLATES_KEY, JSON.stringify(templates.map(writtenTemplate)))
-    return true
-  } catch {
-    return false
-  }
+  return writeJson(LOCAL_TEMPLATES_KEY, templates.map(writtenTemplate))
 }
-
-/** Whether two templates are the same apart from their ids. */
-const sameTemplate = (a, b) => JSON.stringify({ ...a, id: '' }) === JSON.stringify({ ...b, id: '' })
 
 /**
  * The templates the physiology view can be built from: the built-ins, then the user's own, kept on this device with
@@ -72,7 +60,7 @@ export const useBioTemplateLibraryStore = defineStore('bioTemplateLibrary', () =
     const bare = typeof raw?.id === 'string' ? bareTemplateId(raw.id) : undefined
     const { template, errors, warnings } = validatePiecesTemplate(bare ? { ...raw, id: bare } : raw)
     if (!template) return { template: null, errors, warnings }
-    const known = localTemplates.value.find((local) => sameTemplate(local, template))
+    const known = localTemplates.value.find((local) => sameApartFromId(local, template))
     if (known) return { template: known, errors, warnings }
     const id = freeLocalId(
       template.id,

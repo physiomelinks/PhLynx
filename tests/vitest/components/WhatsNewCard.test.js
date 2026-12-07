@@ -1,8 +1,8 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const KEY = 'phlynx-last-version'
 const PAGE = '/docs/getting-started/whats-new'
@@ -23,7 +23,7 @@ async function mountCard({ path = '/', delay = 0 } = {}) {
   })
   await router.push(path)
   await router.isReady()
-  const wrapper = mount(WhatsNewCard, { props: { delay }, global: { plugins: [PrimeVue, router] } })
+  const wrapper = mountWithPrime(WhatsNewCard, { props: { delay }, global: { plugins: [router] } })
   await flushPromises()
   return { wrapper, router, ...useWhatsNew() }
 }

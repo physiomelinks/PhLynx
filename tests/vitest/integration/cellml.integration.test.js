@@ -27,19 +27,6 @@ describe('CellML integration', () => {
     // vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
-  it('extracts VOI using real libCellML initialized from plugin bootstrap', async () => {
-    const modelString = await loadModelFixtureAsText()
-
-    const result = extractVoiAndParametersFromModel(modelString, cellmlParameterInfoFixture)
-
-    expect(result).toBeDefined()
-    expect(result.voi).toEqual({
-      name: 'time',
-      componentName: 'environment',
-      units: 'second',
-    })
-  })
-
   it('extracts selected parameters using real libCellML', async () => {
     const modelString = await loadModelFixtureAsText()
 

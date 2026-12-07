@@ -2,6 +2,7 @@
   <!-- An annotated port's meaning as read-only chips; hovering or clicking shows the full annotation -->
   <span
     v-bind="$attrs"
+    data-testid="annotation-chips"
     :class="['annotation-chips', { 'annotation-chips--muted': muted, 'annotation-chips--wrap': limit === Infinity }]"
     role="button"
     tabindex="0"

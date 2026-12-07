@@ -1,5 +1,3 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 import { parseRdf } from '../../../../src/services/annotations/rdf.js'
 import { SIDECAR_BASE_IRI, parseSidecar } from '../../../../src/services/annotations/sidecar.js'
@@ -9,15 +7,14 @@ import {
   listOtherTriples,
   renameSidecar,
 } from '../../../../src/services/annotations/sidecarEdit.js'
+import { readToy } from '../../helpers/toy/toyModel.js'
 
-const TOY = resolve(__dirname, '../../fixtures/annotations/toy')
-const read = (name) => readFileSync(resolve(TOY, name), 'utf8')
 const TOYS = ['pool', 'porter', 'wall']
-const POOL = read('pool.cellml')
+const POOL = readToy('pool.cellml')
 
 /** Parses a sidecar against its toy math, keyed by variable. */
 async function readToySidecar(text, name, mathRef = `${name}.cellml:${name}`) {
-  const sidecar = await parseSidecar(text, { mathRef, cellml: read(`${name}.cellml`) })
+  const sidecar = await parseSidecar(text, { mathRef, cellml: readToy(`${name}.cellml`) })
   return { ...sidecar, byVariable: Object.fromEntries(sidecar.variables.map((entry) => [entry.variable, entry])) }
 }
 
@@ -27,12 +24,12 @@ const withoutBlankLabels = (variables) =>
 
 /** The objects of the triples editSidecar keeps as written in a porter sidecar. */
 async function otherObjects(text) {
-  const triples = await listOtherTriples(text, 'porter.cellml:porter', { cellml: read('porter.cellml') })
+  const triples = await listOtherTriples(text, 'porter.cellml:porter', { cellml: readToy('porter.cellml') })
   return triples.map((t) => t.object.value)
 }
 
 /** The toy porter with its named flow in the older form: nodes named after the variable id, and a mediator. */
-const OLDER_PORTER = read('porter.ttl').replace(
+const OLDER_PORTER = readToy('porter.ttl').replace(
   /local:process_flux_in semsim:[^]*?bqbiol:isPartOf local:inside \.\n/,
   `local:process_flux_in semsim:hasSourceParticipant local:source_flux_in ;
     semsim:hasSinkParticipant local:sink_flux_in ;
@@ -54,8 +51,8 @@ async function countTriples(text) {
 
 describe('editSidecar', () => {
   it.each(TOYS)('round-trips the toy %s sidecar unchanged without edits', async (name) => {
-    const text = read(`${name}.ttl`)
-    const written = await editSidecar(text, `${name}.cellml:${name}`, { cellml: read(`${name}.cellml`) })
+    const text = readToy(`${name}.ttl`)
+    const written = await editSidecar(text, `${name}.cellml:${name}`, { cellml: readToy(`${name}.cellml`) })
     const before = await readToySidecar(text, name)
     const after = await readToySidecar(written, name)
     expect(after.warnings).toEqual(before.warnings)
@@ -67,7 +64,7 @@ describe('editSidecar', () => {
   })
 
   it('replaces only the edited variable, writing CURIEs', async () => {
-    const written = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       variables: new Map([['c_A', { property: 'OPB:00340', species: ['CHEBI:29103'], location: 'GO:0005737' }]]),
       cellml: POOL,
     })
@@ -84,9 +81,9 @@ describe('editSidecar', () => {
   })
 
   it.each(['pool', 'wall'])('writes the toy %s sidecar the same however often it is set', async (name) => {
-    const text = read(`${name}.ttl`)
+    const text = readToy(`${name}.ttl`)
     const mathRef = `${name}.cellml:${name}`
-    const cellml = read(`${name}.cellml`)
+    const cellml = readToy(`${name}.cellml`)
     const written = await editSidecar(text, mathRef, { cellml })
     const { variables } = await readToySidecar(text, name)
     const edits = Object.fromEntries(
@@ -98,9 +95,9 @@ describe('editSidecar', () => {
   })
 
   it('writes the toy porter sidecar the same once set, its sources and blank-node process included', async () => {
-    const text = read('porter.ttl')
+    const text = readToy('porter.ttl')
     const mathRef = 'porter.cellml:porter'
-    const cellml = read('porter.cellml')
+    const cellml = readToy('porter.cellml')
     const before = await readToySidecar(text, 'porter')
     const edits = Object.fromEntries(
       before.variables.map(({ variable, property, species, location, from }) => [
@@ -129,7 +126,7 @@ describe('editSidecar', () => {
     const written = await editSidecar('', 'wall.cellml:wall', {
       componentKind: 'membrane',
       variables: { u: { property: 'OPB:00506', species: ['CHEBI:29101'], location: 'self' } },
-      cellml: read('wall.cellml'),
+      cellml: readToy('wall.cellml'),
     })
     expect(written).toContain('@prefix local: <./wall.ttl#> .')
     expect(written).toContain(
@@ -142,13 +139,13 @@ describe('editSidecar', () => {
   })
 
   it('turns an edited blank-node entity into a named one, keeping its other triples', async () => {
-    const text = read('wall.ttl').replace(
+    const text = readToy('wall.ttl').replace(
       'm:vxscicnbc bqbiol:isVersionOf opb:00506 ;\n    bqbiol:isPropertyOf local:entity_self .',
       'm:vxscicnbc bqbiol:isVersionOf opb:00506 ;\n    bqbiol:isPropertyOf [ bqbiol:is go:0005886 ; <http://purl.org/dc/terms/description> "note" ] .'
     )
     const written = await editSidecar(text, 'wall.cellml:wall', {
       variables: { u: { property: 'OPB:00506', species: [], location: 'GO:0005886' } },
-      cellml: read('wall.cellml'),
+      cellml: readToy('wall.cellml'),
     })
     expect(written).toContain(
       'local:plasma_membrane bqbiol:is go:0005886 ;\n    dcterms:description "note" .'
@@ -162,7 +159,7 @@ describe('editSidecar', () => {
   it('writes one entity for the variables that share a species and place, and drops it once none does', async () => {
     const K_SELF = { species: ['CHEBI:29103'], location: 'self' }
     const warnings = []
-    const written = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       variables: { c_A: { property: 'OPB:00340', ...K_SELF }, v_A: { property: 'OPB:00592', ...K_SELF } },
       cellml: POOL,
       onWarning: (message) => warnings.push(message),
@@ -184,7 +181,7 @@ describe('editSidecar', () => {
       Object.entries(locations).map(([variable, location]) => [variable, { property: 'OPB:00340', species: ['CHEBI:29101'], location }])
     )
     variables.area = { property: 'OPB:00295', species: [], location: 'self' }
-    const written = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })
     const { byVariable } = await readToySidecar(written, 'pool')
     for (const [variable, location] of Object.entries(locations)) expect(byVariable[variable].location).toBe(location)
     expect(byVariable.area.entity.self).toBe(true)
@@ -195,7 +192,7 @@ describe('editSidecar', () => {
     const edit = (text, variables) => editSidecar(text, 'pool.cellml:pool', { variables, cellml: POOL })
 
     it('is part of the shared place, local:membrane, so no node is both the species and the GO term', async () => {
-      const written = await edit(read('pool.ttl'), { c_A: MEMBRANE_NA })
+      const written = await edit(readToy('pool.ttl'), { c_A: MEMBRANE_NA })
       expect(written).toContain(
         'local:Na_membrane bqbiol:is chebi:29101 ;\n    bqbiol:isPartOf local:membrane .\n' +
           'local:membrane bqbiol:is go:0005886 ;\n    bqbiol:isPartOf local:entity_self .'
@@ -211,7 +208,7 @@ describe('editSidecar', () => {
     })
 
     it('reads the older single entity the same and rewrites it with a place', async () => {
-      const older = read('pool.ttl').replace(
+      const older = readToy('pool.ttl').replace(
         'bqbiol:isPropertyOf local:Na_self .\n',
         'bqbiol:isPropertyOf local:entity_v4rjndoly .\n' +
           'local:entity_v4rjndoly bqbiol:is chebi:29101 , go:0005886 ;\n    bqbiol:isPartOf local:entity_self .\n'
@@ -219,13 +216,13 @@ describe('editSidecar', () => {
       const before = await readToySidecar(older, 'pool')
       expect(before.byVariable.c_A).toMatchObject(MEMBRANE_NA)
       const written = await edit(older, { c_A: MEMBRANE_NA })
-      expect(written).toBe(await edit(read('pool.ttl'), { c_A: MEMBRANE_NA }))
+      expect(written).toBe(await edit(readToy('pool.ttl'), { c_A: MEMBRANE_NA }))
       expect(written).not.toContain('chebi:29101 , go:0005886')
       expect(written).not.toContain('entity_v4rjndoly')
     })
 
     it('drops the place when the location or annotation changes', async () => {
-      const placed = await edit(read('pool.ttl'), { c_A: MEMBRANE_NA })
+      const placed = await edit(readToy('pool.ttl'), { c_A: MEMBRANE_NA })
       const moved = await edit(placed, { c_A: { ...MEMBRANE_NA, location: 'GO:0005737' } })
       expect(moved).not.toContain('Na_membrane')
       expect(moved).toContain('local:Na_in bqbiol:is chebi:29101 ;\n    bqbiol:isPartOf local:inside .')
@@ -238,7 +235,7 @@ describe('editSidecar', () => {
     })
 
     it('keeps what else a shared place holds while it is used, and warns when it goes', async () => {
-      const placed = (await edit(read('pool.ttl'), { c_A: MEMBRANE_NA })).replace(
+      const placed = (await edit(readToy('pool.ttl'), { c_A: MEMBRANE_NA })).replace(
         'local:membrane bqbiol:is go:0005886 ;',
         'local:membrane bqbiol:is go:0005886 ;\n    <http://purl.org/dc/terms/description> "note" ;'
       )
@@ -263,7 +260,7 @@ describe('editSidecar', () => {
 
     it('keeps a link to a local node that is not a place of the module’s own', async () => {
       const handWritten =
-        read('pool.ttl').replace(
+        readToy('pool.ttl').replace(
           'bqbiol:isPropertyOf local:Na_self .\n',
           'bqbiol:isPropertyOf local:entity_v4rjndoly .\nlocal:entity_v4rjndoly bqbiol:is chebi:29101 ;\n' +
             '    bqbiol:isPartOf local:entity_self , local:vesicle .\n'
@@ -280,7 +277,7 @@ describe('editSidecar', () => {
     })
 
     it('shares a flow’s source place with the rest of the module', async () => {
-      const written = await edit(read('pool.ttl'), {
+      const written = await edit(readToy('pool.ttl'), {
         v_A: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'self', from: 'self+GO:0005886' },
       })
       expect(written).toContain(
@@ -296,7 +293,7 @@ describe('editSidecar', () => {
     })
 
     it('leaves a place on its own and a species in a GO place as they were', async () => {
-      const written = await edit(read('pool.ttl'), {
+      const written = await edit(readToy('pool.ttl'), {
         area: { property: 'OPB:00295', species: [], location: 'self+GO:0005886' },
         volume: { property: 'OPB:00340', species: ['CHEBI:29101'], location: 'GO:0005886' },
       })
@@ -306,7 +303,7 @@ describe('editSidecar', () => {
   })
 
   it('clears a variable and keeps a partial entry', async () => {
-    const written = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       variables: { volume: null, area: { property: 'OPB:00295', species: [], location: null } },
       cellml: POOL,
     })
@@ -321,7 +318,7 @@ describe('editSidecar', () => {
 m:v4y7hdahd <http://purl.org/dc/terms/description> "inside" .
 m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
 `
-    const text = `${read('porter.ttl')}${extra}`
+    const text = `${readToy('porter.ttl')}${extra}`
     const written = await editSidecar(text, 'porter.cellml:porter', {
       componentKind: 'transporter',
       transporter: 'uniprot:P11168',
@@ -329,7 +326,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
         c_A_i: { property: 'OPB:00340', species: ['CHEBI:29103'], location: 'GO:0005737' },
         u: { property: 'OPB:00506', species: [], location: 'GO:0005886' },
       },
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     const { component, byVariable } = await readToySidecar(written, 'porter')
     expect(component).toMatchObject({ kind: 'transporter', is: ['uniprot:P11168'], isVersionOf: ['GO:0005412'] })
@@ -342,11 +339,11 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('writes a transporter flow as a process from its source, with no mediator', async () => {
-    const written = await editSidecar(read('porter.ttl'), 'porter.cellml:porter', {
+    const written = await editSidecar(readToy('porter.ttl'), 'porter.cellml:porter', {
       variables: {
         v_A_i: { property: 'OPB:00592', species: ['CHEBI:29103'], location: 'GO:0005737', from: 'GO:0005576' },
       },
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     const { byVariable, warnings } = await readToySidecar(written, 'porter')
     expect(warnings).toEqual([])
@@ -368,9 +365,9 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
 
   it('writes the source a flow is given, or none, never one of its own', async () => {
     const edit = (from) =>
-      editSidecar(read('porter.ttl'), 'porter.cellml:porter', {
+      editSidecar(readToy('porter.ttl'), 'porter.cellml:porter', {
         variables: { v_A_o: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'GO:0005576', from } },
-        cellml: read('porter.cellml'),
+        cellml: readToy('porter.cellml'),
       })
     const none = await readToySidecar(await edit(null), 'porter')
     expect(none.warnings).toEqual([])
@@ -387,7 +384,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('writes a compartment’s flow sink-only with no mediator, into itself or a species in it', async () => {
-    const written = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       variables: {
         v_A: { property: 'OPB:00592', species: [], location: 'self' },
         area: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'self' },
@@ -409,18 +406,18 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('removes a flow’s process when it becomes a level, and its whole annotation when cleared', async () => {
-    const level = await editSidecar(read('porter.ttl'), 'porter.cellml:porter', {
+    const level = await editSidecar(readToy('porter.ttl'), 'porter.cellml:porter', {
       variables: { v_A_i: { property: 'OPB:00340', species: ['CHEBI:29101'], location: 'GO:0005737' } },
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     expect(level).not.toMatch(/(process|sink|source|mediator)_flux_in|entity_flux_in_source/)
     expect(level).toContain('m:flux_in bqbiol:isVersionOf opb:00340 ;\n    bqbiol:isPropertyOf local:Na_in .')
     expect(level).not.toContain('Na_out')
     expect((await readToySidecar(level, 'porter')).warnings).toEqual([])
 
-    const cleared = await editSidecar(read('porter.ttl'), 'porter.cellml:porter', {
+    const cleared = await editSidecar(readToy('porter.ttl'), 'porter.cellml:porter', {
       variables: { v_A_i: null, v_A_o: null },
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     expect(cleared).not.toContain('flux_in')
     expect(cleared).not.toContain('v4xc6r3hg')
@@ -435,10 +432,10 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   const PROCESS_GO = 'bqbiol:isVersionOf <http://identifiers.org/GO:0005412>'
 
   it('keeps what else a process holds, such as its GO term, when its flow is edited', async () => {
-    const text = read('porter.ttl').replace(PROCESS_END, `${PROCESS_END.slice(0, -2)} ;\n    ${PROCESS_GO} .`)
+    const text = readToy('porter.ttl').replace(PROCESS_END, `${PROCESS_END.slice(0, -2)} ;\n    ${PROCESS_GO} .`)
     const written = await editSidecar(text, 'porter.cellml:porter', {
       variables: { v_A_i: { property: 'OPB:00592', species: ['CHEBI:29103'], location: 'GO:0005737' } },
-      cellml: read('porter.cellml'),
+      cellml: readToy('porter.cellml'),
     })
     expect(written).toContain(
       'local:process_flux_in semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:K_in ] ;\n' +
@@ -448,17 +445,17 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     expect(warnings).toEqual([])
     expect(byVariable.v_A_i.process.isVersionOf).toEqual(['GO:0005412'])
 
-    const others = await listOtherTriples(text, 'porter.cellml:porter', { cellml: read('porter.cellml') })
+    const others = await listOtherTriples(text, 'porter.cellml:porter', { cellml: readToy('porter.cellml') })
     expect(others.some((t) => t.object.value === 'http://identifiers.org/GO:0005412' && t.subject.value.endsWith('process_flux_in'))).toBe(true)
     expect(others.some((t) => t.predicate.value.startsWith('http://bime.uw.edu/semsim/'))).toBe(false)
   })
 
   describe('when a flow stops being one', () => {
-    const WITH_GO = read('porter.ttl').replace(PROCESS_END, `${PROCESS_END.slice(0, -2)} ;\n    ${PROCESS_GO} .`)
+    const WITH_GO = readToy('porter.ttl').replace(PROCESS_END, `${PROCESS_END.slice(0, -2)} ;\n    ${PROCESS_GO} .`)
     const toLevel = (text, onWarning) =>
       editSidecar(text, 'porter.cellml:porter', {
         variables: { v_A_i: { property: 'OPB:00340', species: ['CHEBI:29101'], location: 'GO:0005737' } },
-        cellml: read('porter.cellml'),
+        cellml: readToy('porter.cellml'),
         onWarning,
       })
 
@@ -473,7 +470,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
 
     it('warns of nothing when its process held only what the editor writes', async () => {
       const warnings = []
-      await toLevel(read('porter.ttl'), (message) => warnings.push(message))
+      await toLevel(readToy('porter.ttl'), (message) => warnings.push(message))
       expect(warnings).toEqual([])
     })
 
@@ -489,11 +486,11 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('keeps an entity with unknown triples when its variable is cleared', async () => {
-    const text = read('wall.ttl').replace(
+    const text = readToy('wall.ttl').replace(
       'm:vxscicnbc bqbiol:isVersionOf opb:00506 ;\n    bqbiol:isPropertyOf local:entity_self .',
       'm:vxscicnbc bqbiol:isVersionOf opb:00506 ;\n    bqbiol:isPropertyOf [ bqbiol:is go:0005886 ; <http://purl.org/dc/terms/description> "note" ] .'
     )
-    const written = await editSidecar(text, 'wall.cellml:wall', { variables: { u: null }, cellml: read('wall.cellml') })
+    const written = await editSidecar(text, 'wall.cellml:wall', { variables: { u: null }, cellml: readToy('wall.cellml') })
     expect(written).toContain('"note"')
     expect(written).not.toContain('opb:00506')
     expect(written).not.toContain('go:0005886 ;')
@@ -503,7 +500,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     const written = await editSidecar('', 'wall.cellml:wall', {
       componentKind: 'membrane',
       variables: { u: { property: 'OPB:00506', species: [], location: 'self' } },
-      cellml: read('wall.cellml'),
+      cellml: readToy('wall.cellml'),
     })
     expect(written).toContain('m:wall bqbiol:is go:0005886 .')
     expect(written).toContain('m:vxscicnbc bqbiol:isVersionOf opb:00506')
@@ -514,13 +511,13 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('changes the component kind, and local:entity_self’s with it, and removes it with null', async () => {
-    const membrane = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', { componentKind: 'membrane' })
+    const membrane = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { componentKind: 'membrane' })
     expect((await readToySidecar(membrane, 'pool')).component.is).toEqual(['GO:0005886'])
     expect(membrane).toContain('m:pool bqbiol:is go:0005886 .\nlocal:entity_self bqbiol:is go:0005886 .')
     expect((await readToySidecar(membrane, 'pool')).warnings).toEqual([])
-    const none = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', { componentKind: null })
+    const none = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { componentKind: null })
     expect(none).not.toContain('sbo:')
-    const transporter = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const transporter = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       componentKind: 'transporter',
       transporter: 'uniprot:P11168',
     })
@@ -530,18 +527,18 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('puts a transporter in the plasma membrane on any save, once', async () => {
-    const older = read('porter.ttl').replace(
+    const older = readToy('porter.ttl').replace(
       ' ;\n    bqbiol:isPartOf <http://purl.obolibrary.org/obo/GO_0005886> .',
       ' .'
     )
-    const written = await editSidecar(older, 'porter.cellml:porter', { cellml: read('porter.cellml') })
+    const written = await editSidecar(older, 'porter.cellml:porter', { cellml: readToy('porter.cellml') })
     expect(written).toContain('local:entity_self bqbiol:is uniprot:Q0TOY1 ;\n    bqbiol:isPartOf go:0005886 .')
-    expect(await editSidecar(written, 'porter.cellml:porter', { cellml: read('porter.cellml') })).toBe(written)
+    expect(await editSidecar(written, 'porter.cellml:porter', { cellml: readToy('porter.cellml') })).toBe(written)
     expect(await otherObjects(written)).toEqual(['http://identifiers.org/GO:0005412'])
   })
 
   it('keeps a place of local:entity_self other than the plasma membrane when the kind changes', async () => {
-    const placed = read('pool.ttl').replace(
+    const placed = readToy('pool.ttl').replace(
       'local:entity_self bqbiol:is sbo:0000290 .',
       'local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isPartOf go:0005576 .'
     )
@@ -560,7 +557,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     const edit = (text, options) => editSidecar(text, 'pool.cellml:pool', { cellml: POOL, ...options })
 
     it('writes the kind chosen on local:entity_self, reads it back and removes it with null', async () => {
-      const cytoplasm = await edit(read('pool.ttl'), { spaceKind: 'GO:0005737' })
+      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
       expect(cytoplasm).toContain('local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .')
       const sidecar = await readToySidecar(cytoplasm, 'pool')
       expect(sidecar.warnings).toEqual([])
@@ -572,25 +569,25 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
       const extracellular = await edit(cytoplasm, { spaceKind: 'GO:0005576' })
       expect((await readToySidecar(extracellular, 'pool')).component.spaceKind).toBe('GO:0005576')
       expect(extracellular).not.toContain('go:0005737')
-      expect(await edit(cytoplasm, { spaceKind: null })).toBe(await edit(read('pool.ttl'), {}))
-      expect((await readToySidecar(read('pool.ttl'), 'pool')).component.spaceKind).toBeNull()
+      expect(await edit(cytoplasm, { spaceKind: null })).toBe(await edit(readToy('pool.ttl'), {}))
+      expect((await readToySidecar(readToy('pool.ttl'), 'pool')).component.spaceKind).toBeNull()
     })
 
     it('is never written for another kind, and goes when the module stops being a compartment', async () => {
-      const wall = await editSidecar(read('wall.ttl'), 'wall.cellml:wall', { spaceKind: 'GO:0005737' })
+      const wall = await editSidecar(readToy('wall.ttl'), 'wall.cellml:wall', { spaceKind: 'GO:0005737' })
       expect(wall).not.toContain('isVersionOf go:0005737')
-      const cytoplasm = await edit(read('pool.ttl'), { spaceKind: 'GO:0005737' })
+      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
       expect(await edit(cytoplasm, { componentKind: 'membrane' })).not.toContain('go:0005737')
     })
   })
 
   describe('a space next to the module', () => {
     const edit = (text, variables) =>
-      editSidecar(text, 'porter.cellml:porter', { variables, cellml: read('porter.cellml') })
+      editSidecar(text, 'porter.cellml:porter', { variables, cellml: readToy('porter.cellml') })
     const OUTSIDE_NA = { property: 'OPB:00340', species: ['CHEBI:29101'], location: 'GO:0005576' }
 
     it('is one named side every variable there shares, which the space’s own quantity is borne by', async () => {
-      const written = await edit(read('porter.ttl'), {
+      const written = await edit(readToy('porter.ttl'), {
         c_A_o: OUTSIDE_NA,
         u: { property: 'OPB:00154', species: [], location: 'GO:0005576' },
       })
@@ -604,21 +601,34 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
       expect(byVariable.c_A_o).toMatchObject({ species: ['CHEBI:29101'], location: 'GO:0005576' })
       expect(byVariable.u).toMatchObject({ species: [], location: 'GO:0005576' })
       expect(await edit(written, { c_A_o: OUTSIDE_NA })).toBe(written)
-      expect(await editSidecar(written, 'porter.cellml:porter', { cellml: read('porter.cellml') })).toBe(written)
+      expect(await editSidecar(written, 'porter.cellml:porter', { cellml: readToy('porter.cellml') })).toBe(written)
       expect(await otherObjects(written)).toEqual(['http://identifiers.org/GO:0005412'])
     })
 
     it('reads the same as a bare GO term, and is written in place of one', async () => {
-      const bare = await readToySidecar(read('porter.ttl'), 'porter')
-      const written = await edit(read('porter.ttl'), { c_A_o: OUTSIDE_NA })
+      const bare = await readToySidecar(readToy('porter.ttl'), 'porter')
+      const written = await edit(readToy('porter.ttl'), { c_A_o: OUTSIDE_NA })
       const named = await readToySidecar(written, 'porter')
       const project = ({ property, species, location, from }) => ({ property, species, location, from })
       expect(project(named.byVariable.c_A_o)).toEqual(project(bare.byVariable.c_A_o))
       expect(written).not.toContain('<http://identifiers.org/GO:0005576>')
     })
 
+    it('carries a current by its ion from one side into the other, sharing the sides’ species entities', async () => {
+      const current = { property: 'OPB:00318', species: ['CHEBI:29101'], location: 'GO:0005737', from: 'GO:0005576' }
+      const written = await edit(readToy('porter.ttl'), { j_A: current })
+      expect(written).toMatch(
+        /local:process_vp3vtnv5k semsim:hasSourceParticipant \[ semsim:hasPhysicalEntityReference local:Na_out \] ;\n {4}semsim:hasSinkParticipant \[ semsim:hasPhysicalEntityReference local:Na_in \] \./
+      )
+      expect(written.match(/^local:Na_in /gm)).toHaveLength(1)
+      expect(written).not.toContain('local:plasma_membrane')
+      const { byVariable, warnings } = await readToySidecar(written, 'porter')
+      expect(byVariable.j_A).toMatchObject(current)
+      expect(warnings).toEqual([])
+    })
+
     it('goes when nothing is there any more, and keeps the plasma membrane its GO term', async () => {
-      const written = await edit(read('porter.ttl'), {
+      const written = await edit(readToy('porter.ttl'), {
         v_A_i: null,
         j_A: { property: 'OPB:00318', species: [], location: 'GO:0005886' },
       })
@@ -629,38 +639,38 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
   })
 
   it('gives an older sidecar without local:entity_self one on any edit', async () => {
-    const text = read('wall.ttl').replace('local:entity_self bqbiol:is go:0005886 .\n', '')
+    const text = readToy('wall.ttl').replace('local:entity_self bqbiol:is go:0005886 .\n', '')
     expect((await readToySidecar(text, 'wall')).warnings).toHaveLength(1)
-    const written = await editSidecar(text, 'wall.cellml:wall', { cellml: read('wall.cellml') })
+    const written = await editSidecar(text, 'wall.cellml:wall', { cellml: readToy('wall.cellml') })
     expect(written).toContain('local:entity_self bqbiol:is go:0005886 .')
     expect((await readToySidecar(written, 'wall')).warnings).toEqual([])
   })
 
   it('drops the other kind terms for a transporter with no accession yet, keeping its UniProt terms', async () => {
-    const pool = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', { componentKind: 'transporter' })
+    const pool = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { componentKind: 'transporter' })
     expect(pool).not.toContain('sbo:')
-    const porter = await editSidecar(read('porter.ttl'), 'porter.cellml:porter', { componentKind: 'transporter' })
+    const porter = await editSidecar(readToy('porter.ttl'), 'porter.cellml:porter', { componentKind: 'transporter' })
     expect((await readToySidecar(porter, 'porter')).component.kind).toBe('transporter')
   })
 
   it('throws on a term that is not a known CURIE', async () => {
     const variables = { c_A: { property: 'OPB:00340', species: ['sodium'], location: 'GO:0005737' } }
-    await expect(editSidecar(read('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })).rejects.toThrow(
+    await expect(editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })).rejects.toThrow(
       /not a known CURIE/
     )
   })
 
   it('throws on a newly annotated variable without an id, and clears one with nothing to clear', async () => {
     const variables = { t: { property: 'OPB:00402', species: [], location: 'self' } }
-    await expect(editSidecar(read('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })).rejects.toThrow(
+    await expect(editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { variables, cellml: POOL })).rejects.toThrow(
       "the variable 't' has no id."
     )
-    const cleared = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', { variables: { t: null }, cellml: POOL })
-    expect(await countTriples(cleared)).toBe(await countTriples(read('pool.ttl')))
+    const cleared = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { variables: { t: null }, cellml: POOL })
+    expect(await countTriples(cleared)).toBe(await countTriples(readToy('pool.ttl')))
   })
 
   it('throws on a variable edit without the math, which its id subjects need', async () => {
-    await expect(editSidecar(read('pool.ttl'), 'pool.cellml:pool', { variables: { c_A: null } })).rejects.toThrow(
+    await expect(editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { variables: { c_A: null } })).rejects.toThrow(
       'the math is needed'
     )
   })
@@ -668,7 +678,7 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
 
 describe('renameSidecar', () => {
   it('moves the subjects to the new math, where its variables keep their ids under new names', async () => {
-    const written = await renameSidecar(read('pool.ttl'), 'pool.cellml:pool', 'tank.cellml:tank')
+    const written = await renameSidecar(readToy('pool.ttl'), 'pool.cellml:pool', 'tank.cellml:tank')
     expect(written).toContain('@prefix m: <./tank.cellml#> .')
     expect(written).toContain('@prefix local: <./tank.ttl#> .')
     expect(written).toContain('local:Na_self')
@@ -683,22 +693,22 @@ describe('renameSidecar', () => {
   })
 
   it('keeps id-based subjects and named entities under the new file', async () => {
-    const written = await renameSidecar(read('porter.ttl'), 'porter.cellml:porter', 'pump.cellml:porter')
+    const written = await renameSidecar(readToy('porter.ttl'), 'porter.cellml:porter', 'pump.cellml:porter')
     expect(written).toContain('@prefix m: <./pump.cellml#> .')
     expect(written).toContain('m:flux_in')
     expect(written).toContain('local:process_flux_in')
     expect(written).toContain('m:vay4adytm')
-    expect(await countTriples(written)).toBe(await countTriples(read('porter.ttl')))
+    expect(await countTriples(written)).toBe(await countTriples(readToy('porter.ttl')))
   })
 
   it('renames a process after a renamed id, leaving the shared entities as they are', async () => {
     const ids = new Map([['flux_in', 'vnewflux1'], ['vp3vtnv5k', 'vnewcharg']])
-    const written = await renameSidecar(read('porter.ttl'), 'porter.cellml:porter', 'porter.cellml:porter', { ids })
+    const written = await renameSidecar(readToy('porter.ttl'), 'porter.cellml:porter', 'porter.cellml:porter', { ids })
     expect(written).not.toMatch(/flux_in|vp3vtnv5k/)
     expect(written).toContain('local:process_vnewflux1 semsim:hasSourceParticipant')
     expect(written).toContain('local:process_vnewcharg semsim:hasSinkParticipant')
     expect(written).toContain('local:Na_in bqbiol:is obo:CHEBI_29101 ;\n    bqbiol:isPartOf local:inside .')
-    const math = read('porter.cellml')
+    const math = readToy('porter.cellml')
       .replace('id="flux_in"', 'id="vnewflux1"')
       .replace('id="vp3vtnv5k"', 'id="vnewcharg"')
     const sidecar = await parseSidecar(written, { mathRef: 'porter.cellml:porter', cellml: math })
@@ -714,7 +724,7 @@ describe('renameSidecar', () => {
     for (const name of ['process', 'sink', 'source', 'mediator', 'entity']) expect(written).toContain(`local:${name}_vnewflux1`)
     expect(written).toContain('local:entity_vnewflux1_source')
     expect(written).toContain('local:entity_self')
-    const math = read('porter.cellml').replace('id="flux_in"', 'id="vnewflux1"').replace('id="vp3vtnv5k"', 'id="vnewcharg"')
+    const math = readToy('porter.cellml').replace('id="flux_in"', 'id="vnewflux1"').replace('id="vp3vtnv5k"', 'id="vnewcharg"')
     const sidecar = await parseSidecar(written, { mathRef: 'porter.cellml:porter', cellml: math })
     expect(sidecar.warnings).toEqual([])
     expect(sidecar.variables.find((entry) => entry.variable === 'v_A_i')).toMatchObject({ from: 'GO:0005576' })
@@ -722,13 +732,13 @@ describe('renameSidecar', () => {
 
   it('leaves the sides as they are, the module’s and named after no id, moving them with the module', async () => {
     const ids = new Map([['flux_in', 'vnewflux1'], ['outside', 'vother']])
-    const written = await renameSidecar(read('porter.ttl'), 'porter.cellml:porter', 'channel.cellml:channel', { ids })
+    const written = await renameSidecar(readToy('porter.ttl'), 'porter.cellml:porter', 'channel.cellml:channel', { ids })
     expect(written).toContain('@prefix local: <./channel.ttl#> .')
     expect(written).toContain('local:outside bqbiol:is obo:GO_0005576 .\nlocal:inside bqbiol:is go:0005737 .')
     expect(written).toContain('local:Na_out bqbiol:is obo:CHEBI_29101 ;\n    bqbiol:isPartOf local:outside .')
     expect(written).toContain('local:Na_in bqbiol:is obo:CHEBI_29101 ;\n    bqbiol:isPartOf local:inside .')
     expect(written).toContain('local:process_vnewflux1')
-    const math = read('porter.cellml').replace('name="porter"', 'name="channel"').replace('id="flux_in"', 'id="vnewflux1"')
+    const math = readToy('porter.cellml').replace('name="porter"', 'name="channel"').replace('id="flux_in"', 'id="vnewflux1"')
     const sidecar = await parseSidecar(written, { mathRef: 'channel.cellml:channel', cellml: math })
     expect(sidecar.warnings).toEqual([])
     expect(sidecar.variables.find((entry) => entry.variable === 'v_A_i')).toMatchObject({
@@ -738,7 +748,7 @@ describe('renameSidecar', () => {
   })
 
   it('keeps the names of the shared places and entities, which name no id', async () => {
-    const placed = await editSidecar(read('pool.ttl'), 'pool.cellml:pool', {
+    const placed = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
       variables: {
         c_A: { property: 'OPB:00340', species: ['CHEBI:29101'], location: 'self+GO:0005886' },
         v_A: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'self', from: 'self+GO:0005886' },
@@ -774,31 +784,31 @@ describe('buildVariableSubject', () => {
 
 describe('listOtherTriples', () => {
   it.each(TOYS)('finds nothing editSidecar would replace in the toy %s sidecar', async (name) => {
-    const text = read(`${name}.ttl`)
+    const text = readToy(`${name}.ttl`)
     const mathRef = `${name}.cellml:${name}`
-    const others = await listOtherTriples(text, mathRef, { cellml: read(`${name}.cellml`) })
+    const others = await listOtherTriples(text, mathRef, { cellml: readToy(`${name}.cellml`) })
     const cleared = await editSidecar(text, mathRef, {
       componentKind: null,
       variables: Object.fromEntries((await readToySidecar(text, name)).variables.map(({ variable }) => [variable, null])),
-      cellml: read(`${name}.cellml`),
+      cellml: readToy(`${name}.cellml`),
     })
     expect(others.length).toBe(await countTriples(cleared))
   })
 
   it('lists other predicates and terms, and nothing for an empty sidecar', async () => {
-    const text = `${read('pool.ttl')}\n<./pool.cellml#pool> <http://purl.org/dc/terms/description> "A pool" .\n`
+    const text = `${readToy('pool.ttl')}\n<./pool.cellml#pool> <http://purl.org/dc/terms/description> "A pool" .\n`
     const others = await listOtherTriples(text, 'pool.cellml:pool')
     expect(others.map((t) => t.object.value)).toContain('A pool')
     expect(await listOtherTriples('', 'pool.cellml:pool')).toEqual([])
   })
 
   describe('a place that is none of the usual ones', () => {
-    const DUCT = read('duct.cellml')
+    const DUCT = readToy('duct.cellml')
     const located = (sidecar) => Object.fromEntries(sidecar.variables.map((entry) => [entry.variable, [entry.location, entry.from ?? null]]))
 
     it('is written as a side of its own, named for its term, and read back the same', async () => {
       const mathRef = 'pool.cellml:pool'
-      const text = read('pool.ttl')
+      const text = readToy('pool.ttl')
       const { variables } = await readToySidecar(text, 'pool')
       const c = variables.find((entry) => entry.variable === 'c_A')
       const edited = await editSidecar(text, mathRef, {
@@ -816,11 +826,11 @@ describe('listOtherTriples', () => {
 
     it('keeps a flow between two such places as it is rewritten', async () => {
       const mathRef = 'duct.cellml:duct'
-      const before = await parseSidecar(read('duct.ttl'), { mathRef, cellml: DUCT })
+      const before = await parseSidecar(readToy('duct.ttl'), { mathRef, cellml: DUCT })
       const edits = Object.fromEntries(
         before.variables.map(({ variable, property, species, location, from }) => [variable, { property, species, location, from }])
       )
-      const written = await editSidecar(read('duct.ttl'), mathRef, { variables: edits, cellml: DUCT })
+      const written = await editSidecar(readToy('duct.ttl'), mathRef, { variables: edits, cellml: DUCT })
       const after = await parseSidecar(written, { mathRef, cellml: DUCT })
       expect(located(after)).toEqual(located(before))
       expect(located(after).v_A_a).toEqual(['GO:0001750', 'GO:0001917'])

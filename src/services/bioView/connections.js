@@ -5,6 +5,7 @@
 
 import { annotationChips } from '../annotations/display.js'
 import { isAnnotatedPort, portDisplayName } from '../../utils/portIdentity.js'
+import { nodeNamesById } from '../../utils/nodes.js'
 
 /**
  * A coupled port as the menu shows it: its name, and its annotation's species and property when annotated.
@@ -31,7 +32,7 @@ export function portSummary(port) {
  *   couplings: Array<{ outgoing: boolean, mine: Object, theirs: Object }> }>}
  */
 export function connectionsOf(id, nodes, edges) {
-  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const names = nodeNamesById(nodes)
   const byOther = new Map()
   for (const edge of edges) {
     const outgoing = edge.source === id

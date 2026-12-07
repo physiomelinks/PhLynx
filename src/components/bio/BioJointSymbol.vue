@@ -27,7 +27,7 @@
       />
     </g>
     <template v-else-if="drawn === 'flow'">
-      <path :d="lumen" class="bio-joint-symbol__lumen" :style="tone && { fill: `color-mix(in srgb, var(--p-${tone}-200) 40%, transparent)` }" />
+      <path :d="lumen" class="bio-joint-symbol__lumen" :style="tone && { fill: `color-mix(in srgb, ${toneColour(tone)} 40%, transparent)` }" />
       <path :d="wall(WALL / 2, neck)" class="bio-joint-symbol__wall" />
       <path :d="wall(height - WALL / 2, height - neck)" class="bio-joint-symbol__wall" />
       <!-- A chevron either side of its neck, clear of the handle there, pointing the way it flows -->
@@ -69,6 +69,7 @@
 import { computed } from 'vue'
 import BioSymbol from './BioSymbol.vue'
 import { getSkin } from '../../services/bioView/skinRegistry'
+import { toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
   /** 'flow' between tubes; 'junction', a gap junction between cells; 'bridge' or 'diffusion', an open way. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildVariableIndex, findInspectionModule, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
+import { buildVariableIndex, componentLabelOf, describeEntry, indexKeyOf, readInspectionOutputId, resolvePlotTarget, searchVariableIndex } from '../../../../src/services/simulation/variableIndex.js'
 
 const NODES = [
   {
@@ -108,8 +108,6 @@ describe('inspection modules', () => {
     const { node, row } = resolvePlotTarget(entry, [], MODULES)
     expect(node.id).toBe('inspection:inspection-1')
     expect(row).toMatchObject({ name: 'Total current', units: 'nA' })
-    expect(findInspectionModule(node.id, MODULES)).toBe(MODULES[0])
-    expect(findInspectionModule('dndnode_0', MODULES)).toBeNull()
   })
 })
 
@@ -117,5 +115,22 @@ describe('readInspectionOutputId', () => {
   it("gives the inspection module an inspection node id stands for, and null for an instance's", () => {
     expect(readInspectionOutputId('inspection:m1')).toBe('m1')
     expect(readInspectionOutputId('node-1')).toBeNull()
+  })
+})
+
+describe('describeEntry', () => {
+  it('notes an entry out of the last run and its equivalents, after the caller’s own notes', () => {
+    expect(describeEntry({ inScope: true, equivalents: [] })).toBeNull()
+    expect(describeEntry({ inScope: false, equivalents: ['b/x', 'c/x'] })).toBe('Not in the last run · ≡ b/x, c/x')
+    expect(describeEntry({ inScope: true, equivalents: [] }, ['On Plot 1'])).toBe('On Plot 1')
+  })
+})
+
+describe('componentLabelOf', () => {
+  it('names the instance, the inspection modules, or a missing instance', () => {
+    const nodesById = new Map([['a', { id: 'a', data: { name: 'heart' } }]])
+    expect(componentLabelOf('a', nodesById)).toBe('heart')
+    expect(componentLabelOf('gone', nodesById)).toBe('missing instance')
+    expect(componentLabelOf('inspection:x', nodesById)).toBe('inspection_modules')
   })
 })

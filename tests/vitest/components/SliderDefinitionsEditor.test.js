@@ -1,11 +1,10 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import SliderDefinitionsEditor from '../../../src/components/simulation/SliderDefinitionsEditor.vue'
 import VariablePathPicker from '../../../src/components/simulation/VariablePathPicker.vue'
 import { slidableTest } from '../../../src/services/simulation/parameterSliders.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = [{ id: 'n1', data: { name: 'channel', variables: [{ name: 'g', type: 'constant', units: 'siemens', value: '2' }] } }]
 
@@ -16,7 +15,7 @@ const addButton = () => wrapper.findAll('button').find((button) => button.text()
 
 describe('SliderDefinitionsEditor', () => {
   it('adds a slider from the Add slider button, then tucks the search away', async () => {
-    wrapper = mount(SliderDefinitionsEditor, {
+    wrapper = mountWithPrime(SliderDefinitionsEditor, {
       props: {
         nodes,
         scanConfig: { selections: [] },
@@ -24,7 +23,7 @@ describe('SliderDefinitionsEditor', () => {
         isSlidable: slidableTest(nodes, []),
         'onUpdate:scanConfig': (next) => wrapper.setProps({ scanConfig: next }),
       },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+      global: { directives: { tooltip: {}, hint: {} } },
     })
     expect(wrapper.findComponent(VariablePathPicker).exists()).toBe(false)
 
