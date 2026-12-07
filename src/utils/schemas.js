@@ -1,4 +1,9 @@
-import { validateComponentEntry, validateModuleArray, validateSupermoduleEntry } from '../schemas/physiome_schemas/validators'
+import {
+  validateComponentEntry,
+  validateModuleArray,
+  validateParameters,
+  validateSupermoduleEntry,
+} from '../schemas/physiome_schemas/validators'
 
 /** The physiome_schemas version vendored in src/schemas/physiome_schemas (CA, CUFLynx and physiome-modules pin one). */
 export const PHYSIOME_SCHEMAS = { tag: 'v0.1.0', commit: 'f71da7f95c7c0cf78210af2c1917b55a2ab9b2f0' }
@@ -26,13 +31,17 @@ const PATTERN_RULES = {
   '^\\s*[-+]?(\\d+\\.?\\d*|\\.\\d+)([eE][-+]?\\d+)?\\s*$': 'a number',
 }
 
-/** `/entrance_ports/0/variables/2` as `entrance_ports[0].variables[2]`. */
-function fieldOf(instancePath) {
-  return instancePath
+/**
+ * `/entrance_ports/0/variables/2` as `entrance_ports[0].variables[2]`; with `asPath`, `/heart/lv/E_A` as `heart/lv/E_A`,
+ * as parameters are named.
+ */
+function fieldOf(instancePath, asPath = false) {
+  const parts = instancePath
     .split('/')
     .slice(1)
     .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
-    .reduce((text, part) => (/^\d+$/.test(part) ? `${text}[${part}]` : text ? `${text}.${part}` : part), '')
+  if (asPath) return parts.join('/')
+  return parts.reduce((text, part) => (/^\d+$/.test(part) ? `${text}[${part}]` : text ? `${text}.${part}` : part), '')
 }
 
 function valueAt(data, instancePath) {
@@ -48,7 +57,7 @@ const show = (value) => (typeof value === 'string' ? `"${value}"` : JSON.stringi
  * One sentence per problem Ajv found in one entry or record. An anyOf or oneOf that failed is one problem (its
  * alternatives' errors are dropped), and so is a `not` that names older keys.
  */
-function describe(errors, data) {
+function describe(errors, data, asPath = false) {
   const alternatives = errors.filter((e) => e.keyword === 'anyOf' || e.keyword === 'oneOf').map((e) => e.instancePath)
   const underAlternative = (e) =>
     alternatives.some((path) => e.keyword !== 'anyOf' && e.keyword !== 'oneOf' && (e.instancePath === path || e.instancePath.startsWith(`${path}/`)))
@@ -59,7 +68,7 @@ function describe(errors, data) {
   )
 
   const sentences = outermost.map((e) => {
-    const field = fieldOf(e.instancePath)
+    const field = fieldOf(e.instancePath, asPath)
     const value = valueAt(data, e.instancePath)
     const at = field ? `${field} ` : ''
     switch (e.keyword) {
@@ -83,6 +92,8 @@ function describe(errors, data) {
         return `${at}has ${value.length} items, not ${e.keyword === 'minItems' ? 'at least' : 'at most'} ${e.params.limit}`
       case 'minLength':
         return `${at}is empty`
+      case 'propertyNames':
+        return `${field ? `${field} has` : 'has'} a key "${e.params.propertyName}" it can't have`
       case 'additionalProperties':
         return `${field ? `${field} has` : 'has'} a key "${e.params.additionalProperty}" it can't have`
       case 'anyOf':
@@ -128,13 +139,14 @@ function arrayRecordProblems(records) {
 }
 
 /**
- * The problems physiome_schemas finds in a module config or module array, one line per problem naming the entry or
- * record it is in, or [] when the file passes.
- * @param {'config'|'array'} kind
+ * The problems physiome_schemas finds in a module config, module array or parameters file, one line per problem
+ * naming the entry or record it is in (a parameter by its path), or [] when the file passes.
+ * @param {'config'|'array'|'parameters'} kind
  * @param {unknown} data - The parsed file.
  * @returns {string[]}
  */
 export function schemaProblems(kind, data) {
+  if (kind === 'parameters') return validateParameters(data) ? [] : describe(validateParameters.errors, data, true)
   if (!Array.isArray(data)) return ['is not a list']
   const noun = kind === 'config' ? 'entry' : 'record'
   const byIndex = kind === 'config' ? new Map(data.map((entry, index) => [index, configEntryProblems(entry)])) : arrayRecordProblems(data)
@@ -143,14 +155,16 @@ export function schemaProblems(kind, data) {
 
 /**
  * Throws when physiome_schemas refuses the file, naming its first few problems.
- * @param {'config'|'array'} kind
+ * @param {'config'|'array'|'parameters'} kind
  * @param {unknown} data
- * @param {string} fileLabel - How the error names the file, e.g. 'This module config'.
+ * @param {string} [fileLabel] - How the error names the file, e.g. 'This module config'; without it the message
+ *   starts "doesn't follow", for a caller that names the file itself.
  */
 export function assertSchema(kind, data, fileLabel) {
   const problems = schemaProblems(kind, data)
   if (!problems.length) return
   const listed = problems.slice(0, MAX_LISTED).join('; ')
   const more = problems.length > MAX_LISTED ? `; and ${problems.length - MAX_LISTED} more` : ''
-  throw new Error(`${fileLabel} doesn't follow physiome_schemas ${PHYSIOME_SCHEMAS.tag}, which circulatory_autogen reads: ${listed}${more}.`)
+  const subject = fileLabel ? `${fileLabel} ` : ''
+  throw new Error(`${subject}doesn't follow physiome_schemas ${PHYSIOME_SCHEMAS.tag}, which circulatory_autogen reads: ${listed}${more}.`)
 }

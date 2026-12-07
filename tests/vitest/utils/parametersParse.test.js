@@ -8,6 +8,7 @@ import {
   parseParametersJson,
   reconcileWithConfig,
 } from '../../../src/utils/parameters/parse.js'
+import { PHYSIOME_SCHEMAS } from '../../../src/utils/schemas.js'
 import { readParameterResource } from '../helpers/resources.js'
 
 const configOf = (name) => normaliseConfig(JSON.parse(readParameterResource(name))[0])
@@ -46,7 +47,7 @@ describe('parseParametersJson', () => {
 
   it('leaves blank and EMPTY_MUST_BE_FILLED values to be filled, and counts them', async () => {
     const file = await parseParametersJson(
-      json({ global: { F: leaf('') }, a: leaf('EMPTY_MUST_BE_FILLED'), b: leaf(null), c: leaf(2) }),
+      json({ global: { F: leaf('') }, a: leaf('EMPTY_MUST_BE_FILLED'), b: leaf(''), c: leaf(2) }),
       'x.json'
     )
     expect(['a', 'b', 'c'].map((name) => file.values.get(name).value)).toEqual([null, null, '2'])
@@ -82,6 +83,22 @@ describe('parseParametersJson', () => {
     const error = await parseParametersJson(text, 'x.json').catch((err) => err)
     expect(error.message).toBe(message)
     expect(error.unrelated).toBeUndefined()
+  })
+
+  const refusal = `doesn't follow physiome_schemas ${PHYSIOME_SCHEMAS.tag}, which circulatory_autogen reads: `
+  it.each([
+    [json({ K_1: { ...leaf(1), origin: 'guessed' } }), 'K_1/origin is "guessed", not one of "measured", "inherited", "set_by_hand", "derived", "calibrated"'],
+    [json({ cell: { K_1: { ...leaf(1), origin: 'set_by_hand' } } }), 'cell/K_1 has no "reason"'],
+    [json({ K_1: { value: 1, units: 5 } }), 'K_1/units is 5, not string'],
+    [json({ K_1: leaf(null) }), 'K_1/value is null, not number or string'],
+  ])('refuses what physiome_schemas refuses: %s', async (text, problem) => {
+    const error = await parseParametersJson(text, 'x.json').catch((err) => err)
+    expect(error.message).toBe(`${refusal}${problem}.`)
+  })
+
+  it('reads a value set by hand with its reason, and a number given as text', async () => {
+    const file = await parseParametersJson(json({ K_1: { ...leaf('1e-3'), origin: 'set_by_hand', reason: 'fits the trace' } }), 'x.json')
+    expect(file.values.get('K_1').value).toBe('1e-3')
   })
 })
 

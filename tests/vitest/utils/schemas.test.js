@@ -45,17 +45,24 @@ describe('vendored physiome_schemas', () => {
     }
   })
 
-  it("passes every module config and module array PhLynx ships or writes in its tests' snapshots", () => {
+  it("passes every module config, module array and parameters file PhLynx ships or writes in its tests' snapshots", () => {
     const dirs = ['src/assets/module_configs', 'tests/resources', 'tests/vitest/fixtures'].map((dir) => path.join(repoRoot, dir))
     const checked = []
     for (const file of dirs.flatMap((dir) => [...jsonFiles(dir)])) {
-      const kind = /modules?_config\.json$/.test(file) ? 'config' : /module_array\.json$/.test(file) ? 'array' : null
+      const kind = /modules?_config\.json$/.test(file)
+        ? 'config'
+        : /module_array\.json$/.test(file)
+          ? 'array'
+          : /_parameters\.json$/.test(file)
+            ? 'parameters'
+            : null
       if (!kind) continue
       checked.push(path.relative(repoRoot, file))
       expect({ file, problems: schemaProblems(kind, JSON.parse(fs.readFileSync(file, 'utf8'))) }).toEqual({ file, problems: [] })
     }
     expect(checked).toContain('tests/vitest/fixtures/ca_export/small_module_config.json')
     expect(checked).toContain('tests/vitest/fixtures/ca_export/small_module_array.json')
+    expect(checked).toContain('tests/vitest/fixtures/ca_export/small_parameters.json')
   })
 })
 

@@ -13,6 +13,7 @@
  * @property {string[]} warnings
  */
 import { GLOBAL_CONSTANT_TYPE } from '../constants'
+import { assertSchema } from '../schemas'
 
 /** The JSON schema version read. */
 export const PARAMETERS_SCHEMA_VERSION = 1
@@ -208,6 +209,9 @@ export async function parseParametersJson(input, fileName = input?.name ?? '') {
     const ignored = readEntries(loose).size
     if (ignored) file.warnings.push(`${ignored} ${ignored === 1 ? 'entry' : 'entries'} outside any instance ignored`)
   }
+  // The rest of physiome_schemas' rules (origin, reason, value types), checked as written: the parse above keeps
+  // numbers as their text.
+  assertSchema('parameters', JSON.parse(text))
   return withUnfilledWarning(file)
 }
 
