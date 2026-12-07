@@ -36,8 +36,9 @@ export const SPECIES_ALIASES = [
 /** Each pinned species' label by CURIE, for the label provider. */
 export const SPECIES_LABELS = new Map(SPECIES_ALIASES.map(({ curie, label }) => [curie, label]))
 
-// Each pinned species' token by CURIE.
-const SPECIES_TOKENS = new Map(SPECIES_ALIASES.map(({ curie, token }) => [curie, token]))
+// Short ASCII names for the pinned species, which name the entities a sidecar shares, e.g. 'local:Na_in', and which
+// variable names spell them with.
+export const SPECIES_TOKENS = new Map(SPECIES_ALIASES.map(({ curie, token }) => [curie, token]))
 
 /**
  * A species' short name for local node names: the pinned table's, e.g. 'Na', else its CURIE as 'CHEBI_29101'.
