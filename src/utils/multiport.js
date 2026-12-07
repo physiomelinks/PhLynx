@@ -222,7 +222,10 @@ function setTypes(port, types, factors) {
   }
 }
 
-/** Whether a port takes several connections, which its variables are then True, Sum or Multiply. */
+/**
+ * Whether a port takes several connections, which its variables are then True, Sum or Multiply. An unknown string
+ * counts as 'None', unlike isSingleConnection (utils/edges.js), which counts any value but 'None' as a multiport.
+ */
 export const isMultiport = (port) => Array.isArray(port.multiportType) || parseMultiport(port.multiportType) !== 'None'
 
 /** Makes a port take several connections, every variable True, or one, every variable None. */

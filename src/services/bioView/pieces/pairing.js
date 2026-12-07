@@ -6,13 +6,10 @@
  * which may be empty.
  */
 
-import { SIZES } from './drops.js'
 import { addCompartment } from './edits.js'
 import { boundToPieces, layoutPieces, pieceNames, pieceSiteRef } from './layout.js'
-
-export { pieceNames }
 import { topologyOf } from './topology.js'
-import { LIMITS } from './constants.js'
+import { LIMITS, SIZES } from './constants.js'
 import { isPlaceholderNameFor } from '../placeholders.js'
 import { GAP } from '../layout.js'
 
@@ -39,15 +36,6 @@ export function owedSites(pieces, nodes) {
     .sites.filter((site) => isPieceModule(site) && !occupants.get(site.path)?.length)
     .map(({ path, role, label, piece }) => ({ path, role, label, piece }))
 }
-
-/**
- * The paths of the sites of compartments, membranes and tubes that have no module on them (see owedSites).
- *
- * @param {ReadonlyArray<Object>} pieces - Validated.
- * @param {Array<{id: string, data?: Object}>} nodes
- * @returns {string[]}
- */
-export const modulesOwed = (pieces, nodes) => owedSites(pieces, nodes).map((site) => site.path)
 
 /**
  * The compartments, membranes and tubes whose module is among the nodes going, which go with it.
@@ -88,9 +76,18 @@ export const pieceNameOf = (pieces, nodes, id) => pieceNames(pieces, nodes)(id) 
  * @returns {Array<Object>} Copies of the pieces renamed, the rest as they are.
  */
 export function piecesByModuleName(pieces, nodes) {
+  if (!pieces.length) return []
+  // Each piece's modules, as modulesOf finds them, from one look at what is bound where.
+  const { occupants } = boundToPieces(pieces, nodes)
+  const modules = new Map()
+  for (const site of topologyOf(pieces).sites.filter(isPieceModule)) {
+    modules.set(site.piece, [...(modules.get(site.piece) ?? []), ...(occupants.get(site.path) ?? [])])
+  }
+  const nodeById = new Map()
+  for (const node of nodes) if (!nodeById.has(node.id)) nodeById.set(node.id, node)
   return pieces.map((piece) => {
-    const [module] = modulesOf(pieces, nodes, [piece.id])
-    const name = module && nodes.find((node) => node.id === module)?.data?.name
+    const [module] = modules.get(piece.id) ?? []
+    const name = module && nodeById.get(module)?.data?.name
     if (!name || isPlaceholderNameFor(name, piece.label)) return piece
     const label = name.replace(/_/g, ' ').trim().slice(0, LIMITS.label)
     return label ? { ...piece, label } : piece

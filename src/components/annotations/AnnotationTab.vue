@@ -126,6 +126,33 @@
         </span>
       </div>
 
+      <div v-if="suggested.size || suggestedKind" class="annotation-tab__suggestions" role="status" data-test="suggestions">
+        <i class="pi pi-lightbulb" aria-hidden="true" />
+        <span>
+          {{ suggestionSummary }}
+          Check each before saving; editing a row makes it yours.
+        </span>
+        <Button
+          label="Clear suggestions"
+          text
+          size="small"
+          severity="secondary"
+          data-test="clear-suggestions"
+          @click="clearSuggestions"
+        />
+      </div>
+      <div v-else-if="active && hasEmptyRows" class="annotation-tab__suggestions annotation-tab__suggestions--idle">
+        <Button
+          label="Suggest annotations"
+          icon="pi pi-lightbulb"
+          text
+          size="small"
+          severity="secondary"
+          data-test="suggest"
+          @click="suggest"
+        />
+      </div>
+
       <Message
         v-if="moduleTermProblems.length"
         severity="warn"
@@ -236,7 +263,13 @@
           <tr
             v-for="row in shownRows"
             :key="row.name"
-            :class="['annotation-row', { 'annotation-row--incomplete': row.port.kind === 'incomplete' }]"
+            :class="[
+              'annotation-row',
+              {
+                'annotation-row--incomplete': row.port.kind === 'incomplete',
+                'annotation-row--suggested': suggested.has(row.name),
+              },
+            ]"
             :data-variable="row.name"
           >
             <td class="annotation-table__check">
@@ -255,6 +288,13 @@
                 class="pi pi-exclamation-triangle annotation-row__term-warning"
                 :aria-label="row.termProblems.join('; ')"
                 data-test="term-warning"
+              />
+              <i
+                v-if="suggested.has(row.name)"
+                v-tooltip.top="suggestionText(row.name)"
+                class="pi pi-lightbulb annotation-row__suggested"
+                :aria-label="suggestionText(row.name)"
+                data-test="suggested"
               />
               <span class="annotation-row__name-text">{{ row.name }}</span>
               <span class="annotation-row__units-suffix" aria-hidden="true">{{ row.units }}</span>
@@ -291,7 +331,7 @@
                 fluid
                 size="small"
                 :delay="120"
-                :disabled="!takesSpecies(row.entry?.property)"
+                :disabled="!allowsSpecies(row.entry?.property)"
                 :placeholder="takesSpecies(row.entry?.property) && !row.entry.species.length ? 'Species' : ''"
                 :aria-label="`Of what for ${row.name}`"
                 data-test="species"
@@ -318,21 +358,8 @@
             <td class="annotation-row__whose">
               <AutoComplete
                 v-if="isSearchingPlace(row, 'location')"
-                :model-value="placeQuery"
-                :suggestions="placeSuggestions"
-                option-label="label"
-                fluid
-                size="small"
-                autofocus
-                :delay="250"
-                placeholder="Search GO places…"
-                :aria-label="`Search for the place of ${row.name}`"
-                data-test="place-search"
-                @update:model-value="(value) => (placeQuery = typeof value === 'string' ? value : '')"
-                @complete="(event) => findPlaces(event.query)"
-                @option-select="(event) => choosePlace(row, 'location', event.value)"
+                v-bind="placeSearchProps(row, 'location')"
                 @keydown.esc.stop="placeSearch = null"
-                @blur="closePlaceSearch"
               >
                 <template #option="{ option }">
                   <div class="annotation-place-option">
@@ -345,8 +372,8 @@
               <Select
                 v-else
                 :model-value="row.entry?.location ?? null"
-                :options="locationOptionsOf(row)"
-                :title="optionLabel(locationOptionsOf(row), row.entry?.location)"
+                :options="row.locationOptions"
+                :title="optionLabel(row.locationOptions, row.entry?.location)"
                 option-label="label"
                 option-value="value"
                 placeholder="—"
@@ -362,28 +389,15 @@
                     <i class="pi pi-exclamation-triangle annotation-row__unusual" aria-hidden="true" />
                     <span class="annotation-row__sr-only">{{ unusualLocationOf(row, value).label }}</span>
                   </template>
-                  <template v-else>{{ optionLabel(locationOptionsOf(row), value) ?? placeholder }}</template>
+                  <template v-else>{{ optionLabel(row.locationOptions, value) ?? placeholder }}</template>
                 </template>
               </Select>
             </td>
             <td class="annotation-row__from">
               <AutoComplete
                 v-if="isSearchingPlace(row, 'from')"
-                :model-value="placeQuery"
-                :suggestions="placeSuggestions"
-                option-label="label"
-                fluid
-                size="small"
-                autofocus
-                :delay="250"
-                placeholder="Search GO places…"
-                :aria-label="`Search for the place before ${row.name}`"
-                data-test="place-search"
-                @update:model-value="(value) => (placeQuery = typeof value === 'string' ? value : '')"
-                @complete="(event) => findPlaces(event.query)"
-                @option-select="(event) => choosePlace(row, 'from', event.value)"
+                v-bind="placeSearchProps(row, 'from')"
                 @keydown.esc.stop="placeSearch = null"
-                @blur="closePlaceSearch"
               >
                 <template #option="{ option }">
                   <div class="annotation-place-option">
@@ -396,11 +410,11 @@
               <Select
                 v-else-if="row.isFlow"
                 :model-value="row.entry.from ?? null"
-                :options="fromOptionsOf(row)"
-                :title="optionLabel(fromOptionsOf(row), row.entry.from)"
+                :options="row.fromOptions"
+                :title="optionLabel(row.fromOptions, row.entry.from)"
                 option-label="label"
                 option-value="value"
-                :disabled="!fromOptionsOf(row).length"
+                :disabled="!row.fromOptions.length"
                 placeholder="—"
                 show-clear
                 size="small"
@@ -449,8 +463,8 @@
 /**
  * The instance editor's Annotations tab: the module's kind, and a table of its variables in math order whose cells
  * say what each one is, of what and whose, as a draft the editor saves with the instance. The sidecar belongs to the
- * math, so every instance of it shares it. Nothing is filled in for the user: bulk edits apply chosen values to
- * ticked rows only.
+ * math, so every instance of it shares it. The first time it shows, empty rows are filled with suggestions from
+ * units, names, equations and placement, marked until edited; bulk edits apply chosen values to ticked rows only.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -466,6 +480,7 @@ import { locationText, subjectText } from '../../services/annotations/display'
 import {
   classifyAnnotationRow,
   draftBaseSidecar,
+  draftEditOptions,
   getDraftEntry,
   getDraftKind,
   getDraftSpaceKind,
@@ -475,16 +490,32 @@ import {
   setDraftKind,
   setDraftSpaceKind,
 } from '../../services/annotations/draft'
-import { GO, GO_LOCATIONS, OPB, canonicalCurie, hasPrefix, isFlowProperty, takesSpecies } from '../../services/annotations/iris'
+import {
+  GO,
+  GO_LOCATIONS,
+  OPB,
+  allowsSpecies,
+  canonicalCurie,
+  hasPrefix,
+  isFlowProperty,
+  takesSpecies,
+} from '../../services/annotations/iris'
 import { displayLabel } from '../../services/annotations/labels'
 import { aggregatorVariables } from '../../services/annotations/heldConstant'
 import { isCompleteAnnotation } from '../../services/annotations/match'
 import { parseSidecar } from '../../services/annotations/sidecar'
 import { editSidecar, listOtherTriples } from '../../services/annotations/sidecarEdit'
 import { propertyUnitsProblem } from '../../services/annotations/propertyUnits'
+import { suggestAnnotations } from '../../services/annotations/suggest'
 import { parseSpeciesTerm, searchSpecies } from '../../services/annotations/species'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { createDebouncedSearch, lookupTerm, searchCellularComponents, searchChebi } from '../../services/ontology/ols'
+import {
+  createDebouncedSearch,
+  isAbortError,
+  lookupTerm,
+  searchCellularComponents,
+  searchChebi,
+} from '../../services/ontology/ols'
 import { ensureCachedLabelSource, isObsoleteTerm } from '../../services/ontology/termCache'
 import { searchUniprot } from '../../services/ontology/uniprot'
 import {
@@ -497,10 +528,10 @@ import {
   unknownTermProblem,
   variableTerms,
 } from '../../services/annotations/termIds'
-import { escapeHtml } from '../../utils/importBatch'
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -542,6 +573,12 @@ const props = defineProps({
   isPlaced: { type: Boolean, default: false },
   // Whether the instance's summed flows are held at 0 (annotationOverlay.heldConstant).
   heldConstant: { type: Boolean, default: false },
+  // Whether the tab is showing: suggestions fill its empty rows the first time it is.
+  active: { type: Boolean, default: false },
+  // Other parsed side-cars in the workspace, whose species teach the names suggestions read.
+  workspaceSidecars: { type: Array, default: () => [] },
+  // What the spaces either side of a placed module are, by GO term, e.g. { 'GO:0005737': 'Enterocyte cytosol' }.
+  sideNames: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits(['update:draft', 'update:heldConstant'])
@@ -639,6 +676,10 @@ const SELF_NAMES = {
   none: 'this module',
 }
 
+/** The choice, last in a place's list, that opens the search for any other GO cellular component. */
+const OTHER_PLACE = '__other-place__'
+const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
+
 // The sides a flow may come from; the place it flows into is left out.
 const FROM_OPTIONS = [
   { value: GO.cytoplasm, label: 'Cytoplasm' },
@@ -699,7 +740,10 @@ const accession = computed(() => parseAccession(accessionText.value))
 function setKind(value) {
   const componentKind = value === 'none' ? null : value
   const transporter = componentKind === 'transporter' ? accession.value : null
-  emit('update:draft', setDraftKind(props.draft, base.value, componentKind, transporter))
+  suggestedKind.value = null
+  const draft = setDraftKind(props.draft, base.value, componentKind, transporter)
+  // The places suggested for the old kind follow the new one.
+  emit('update:draft', suggested.value.size ? fillSuggestions(draft, { replace: true }) : draft)
 }
 
 const spaceKindValue = computed(() => getDraftSpaceKind(props.draft, base.value) ?? 'none')
@@ -785,12 +829,17 @@ const mathOrder = computed(() => {
 })
 
 const selfName = computed(() => SELF_NAMES[kindValue.value])
-const kindLocations = computed(() => LOCATION_OPTIONS[kindValue.value])
+// The kind's places, a placed module's sides named after the spaces there.
+const withSideNames = (options) =>
+  options.map((option) =>
+    props.sideNames[option.value] ? { ...option, label: `${option.label} · ${props.sideNames[option.value]}` } : option
+  )
+const kindLocations = computed(() => withSideNames(LOCATION_OPTIONS[kindValue.value]))
 const isSelfLocation = (location) => !!location && (location === 'self' || location.startsWith('self+'))
 
 /** A place as the table reads it, e.g. 'cytoplasm' or 'this compartment'. */
 function placeName(location) {
-  const option = kindLocations.value.find(({ value }) => value === location)
+  const option = LOCATION_OPTIONS[kindValue.value].find(({ value }) => value === location)
   return option ? option.label.toLowerCase() : locationText(location, selfName.value)
 }
 
@@ -904,6 +953,9 @@ const annotationRows = computed(() =>
         unitsProblem: entry?.property ? unitsProblem(entry.property, row.units) : null,
         terms,
         termProblems: termProblemsOf(terms),
+        // Each cell reads these several times per render.
+        locationOptions: locationOptionsOf(entry),
+        fromOptions: isFlow ? fromOptionsOf(entry) : [],
       }
     })
     .filter((row) => row.role !== 'voi')
@@ -937,6 +989,15 @@ const listedRows = computed(() =>
 
 const annotatedCount = computed(() => listedRows.value.filter((row) => row.entry).length)
 
+const hasEmptyRows = computed(() => annotationRows.value.some((row) => !row.entry))
+
+const suggestionSummary = computed(() => {
+  const rows = suggested.value.size ? `Suggested ${plural(suggested.value.size, 'row')}` : ''
+  const kindText = suggestedKind.value ? `the module kind (${suggestedKind.value.why.toLowerCase()})` : ''
+  if (rows && kindText) return `${rows} and ${kindText}.`
+  return rows ? `${rows}.` : `Suggested ${kindText}.`
+})
+
 const shownRows = computed(() =>
   listedRows.value.filter((row) => {
     if (filter.value === 'annotated') return !!row.entry
@@ -947,7 +1008,7 @@ const shownRows = computed(() =>
 
 // ── Cell edits ──────────────────────────────────────────────────────────────
 /**
- * A row's entry with a change, keeping it consistent: species only for a property of a species, and a source only
+ * A row's entry with a change, keeping it consistent: species only for a property that may name one, and a source only
  * for a flow into a side other than the source. Null once it says nothing.
  *
  * @param {Object|null} entry
@@ -956,7 +1017,7 @@ const shownRows = computed(() =>
  */
 function changedEntry(entry, change) {
   const next = { property: null, species: [], location: null, from: null, ...entry, ...change }
-  if (!takesSpecies(next.property)) next.species = []
+  if (!allowsSpecies(next.property)) next.species = []
   const keepsFrom = isFlowProperty(next.property) && next.location && !isSelfLocation(next.location)
   if (!keepsFrom || next.from === next.location) next.from = null
   return isAnnotatedEntry(next) ? next : null
@@ -971,8 +1032,97 @@ function draftEntries(edits) {
   let draft = props.draft
   for (const [name, entry] of edits) draft = setDraftEntry(draft, base.value, name, entry)
   touched.value = new Set([...touched.value, ...edits.map(([name]) => name)])
+  dropSuggested(edits.map(([name]) => name))
   emit('update:draft', draft)
 }
+
+// ── Suggestions ─────────────────────────────────────────────────────────────
+// The rows filled by a suggestion and not edited since, with what each rests on; and the suggested module kind.
+const suggested = ref(new Map())
+const suggestedKind = ref(null)
+let hasSuggested = false
+
+const BASIS_TEXT = { units: 'units', name: 'name', equations: 'equations', topology: 'placement' }
+
+/** A suggested row's reasons, for its marker's tooltip. */
+const suggestionText = (name) => {
+  const suggestion = suggested.value.get(name)
+  if (!suggestion) return ''
+  const basis = suggestion.basis.map((key) => BASIS_TEXT[key]).join(', ')
+  return `Suggested from its ${basis}: ${suggestion.why.join('; ')}. Edit any cell to make it yours.`
+}
+
+function dropSuggested(names) {
+  if (!names.some((name) => suggested.value.has(name))) return
+  const next = new Map(suggested.value)
+  for (const name of names) next.delete(name)
+  suggested.value = next
+}
+
+/**
+ * Fills a draft's empty rows with suggestions, and the module's kind when it has none.
+ *
+ * @param {Object} draft
+ * @param {{ replace?: boolean }} [options] - replace refills the rows still as suggested, e.g. for a new kind.
+ * @returns {Object} The new draft.
+ */
+function fillSuggestions(draft, { replace = false } = {}) {
+  const sidecar = draftBaseSidecar(draft, props.sidecar)
+  const refill = replace ? suggested.value : new Map()
+  const annotated = new Set(
+    props.rows.map((row) => row.name).filter((name) => !refill.has(name) && getDraftEntry(draft, sidecar, name))
+  )
+  const current = getDraftKind(draft, sidecar).componentKind
+  const result = suggestAnnotations({
+    rows: props.rows,
+    kinds: props.variableKinds,
+    cellml: props.cellml,
+    componentName: props.mathRef.split(':').pop(),
+    componentKind: current,
+    unitDefinitions: units.value.definitions,
+    annotated,
+    sidecars: [sidecar, ...props.workspaceSidecars],
+  })
+  let next = draft
+  if (!current && result.componentKind) {
+    next = setDraftKind(next, sidecar, result.componentKind.kind)
+    suggestedKind.value = result.componentKind
+  }
+  const marks = new Map()
+  for (const name of refill.keys()) if (!result.variables.has(name)) next = setDraftEntry(next, sidecar, name, null)
+  for (const [name, { entry, why, basis }] of result.variables) {
+    next = setDraftEntry(next, sidecar, name, entry)
+    marks.set(name, { why, basis })
+  }
+  suggested.value = marks
+  return next
+}
+
+/** Fills the empty rows with suggestions. */
+function suggest() {
+  emit('update:draft', fillSuggestions(props.draft))
+}
+
+/** Clears every row still as suggested, and a suggested module kind. */
+function clearSuggestions() {
+  let draft = props.draft
+  for (const name of suggested.value.keys()) draft = setDraftEntry(draft, base.value, name, null)
+  if (suggestedKind.value) draft = setDraftKind(draft, base.value, null)
+  suggested.value = new Map()
+  suggestedKind.value = null
+  emit('update:draft', draft)
+}
+
+// Suggests once, the first time the tab shows rows.
+watch(
+  () => props.active && props.rows.length > 0,
+  (isReady) => {
+    if (!isReady || hasSuggested) return
+    hasSuggested = true
+    suggest()
+  },
+  { immediate: true }
+)
 
 const editRow = (row, change) => draftEntries([[row.name, changedEntry(row.entry, change)]])
 
@@ -999,9 +1149,6 @@ function setSpecies(row, items) {
 }
 
 // ── Places beyond the usual ones ────────────────────────────────────────────
-/** The choice, last in a place's list, that opens the search for any other GO cellular component. */
-const OTHER_PLACE = '__other-place__'
-const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
 /** The cell searching for a place: { row, field }, field 'location' or 'from'. */
 const placeSearch = ref(null)
 const placeQuery = ref('')
@@ -1052,8 +1199,57 @@ function choosePlace(row, field, item) {
 /** Closes the search as its field is left, once a pick made with the pointer has landed. */
 const closePlaceSearch = () => setTimeout(() => (placeSearch.value = null), 150)
 
-const setLocation = (row, location) => (location === OTHER_PLACE ? openPlaceSearch(row, 'location') : editRow(row, { location: location ?? null }))
-const setFrom = (row, from) => (from === OTHER_PLACE ? openPlaceSearch(row, 'from') : editRow(row, { from: from ?? null }))
+/**
+ * The place-search box that replaces a row's Whose or From cell while it is searched.
+ *
+ * @param {{ name: string }} row
+ * @param {'location'|'from'} field
+ * @returns {Object} Its props and listeners.
+ */
+const placeSearchProps = (row, field) => ({
+  modelValue: placeQuery.value,
+  suggestions: placeSuggestions.value,
+  optionLabel: 'label',
+  fluid: true,
+  size: 'small',
+  autofocus: true,
+  delay: 250,
+  placeholder: 'Search GO places…',
+  'aria-label': `Search for the place ${field === 'location' ? 'of' : 'before'} ${row.name}`,
+  'data-test': 'place-search',
+  'onUpdate:modelValue': (value) => (placeQuery.value = typeof value === 'string' ? value : ''),
+  onComplete: (event) => findPlaces(event.query),
+  onOptionSelect: (event) => choosePlace(row, field, event.value),
+  onBlur: closePlaceSearch,
+})
+
+const setLocation = (row, location) =>
+  location === OTHER_PLACE ? openPlaceSearch(row, 'location') : editRow(row, withOtherSide(row, { location: location ?? null }))
+const setFrom = (row, from) =>
+  from === OTHER_PLACE ? openPlaceSearch(row, 'from') : editRow(row, withOtherSide(row, { from: from ?? null }))
+
+// The other side of the membrane a transporter sits in.
+const OTHER_SIDE = { [GO.cytoplasm]: GO.extracellularRegion, [GO.extracellularRegion]: GO.cytoplasm }
+
+/**
+ * A transporter's flow crosses its membrane, so choosing one side of a flow fills the other when it is empty or the
+ * same side.
+ *
+ * @param {{ entry: Object|null }} row
+ * @param {{ location?: string|null, from?: string|null }} change
+ * @returns {Object} The change, with the other side when it follows.
+ */
+function withOtherSide(row, change) {
+  const entry = row.entry ?? {}
+  if (kindValue.value !== 'transporter' || !isFlowProperty(entry.property)) return change
+  if ('location' in change && OTHER_SIDE[change.location] && (!entry.from || entry.from === change.location)) {
+    return { ...change, from: OTHER_SIDE[change.location] }
+  }
+  if ('from' in change && OTHER_SIDE[change.from] && (!entry.location || entry.location === change.from)) {
+    return { ...change, location: OTHER_SIDE[change.from] }
+  }
+  return change
+}
 
 /** The label of the option with this value, for a cell's title; undefined when there is none. */
 const optionLabel = (options, value) => options.find((option) => option.value === value)?.label
@@ -1063,11 +1259,11 @@ const speciesItemsOf = (row) => (row.entry?.species ?? []).map((curie) => ({ cur
 /**
  * The places a row may choose: its kind's, then the one it has if the kind doesn't offer it.
  *
- * @param {{ entry: Object|null }} row
+ * @param {Object|null} entry - The row's draft entry.
  * @returns {Array<{ value: string, label: string }>}
  */
-function locationOptionsOf(row) {
-  const location = row.entry?.location
+function locationOptionsOf(entry) {
+  const location = entry?.location
   if (!location || kindLocations.value.some(({ value }) => value === location)) return [...kindLocations.value, OTHER_PLACE_OPTION]
   // One of the usual places that this kind of module doesn't usually have is flagged; a place searched for is not.
   const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location)
@@ -1084,18 +1280,18 @@ function locationOptionsOf(row) {
  * @returns {{ name: string, label: string }|undefined}
  */
 const unusualLocationOf = (row, value) =>
-  locationOptionsOf(row).find((option) => option.isUnusual && option.value === value)
+  row.locationOptions.find((option) => option.isUnusual && option.value === value)
 
 /**
  * The sides a flow row may come from: the other side to the one it flows into; none into the module itself.
  *
- * @param {{ entry: Object }} row
+ * @param {Object} entry - The flow row's draft entry.
  * @returns {Array<{ value: string, label: string }>}
  */
-function fromOptionsOf(row) {
-  const { location, from } = row.entry
+function fromOptionsOf(entry) {
+  const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
-  const usual = FROM_OPTIONS.filter(({ value }) => value !== location)
+  const usual = withSideNames(FROM_OPTIONS.filter(({ value }) => value !== location))
   // The place it has, if it is one that was searched for.
   const own = from && !usual.some(({ value }) => value === from) ? [{ value: from, label: capitalise(placeName(from)) }] : []
   return [...usual, ...own, OTHER_PLACE_OPTION]
@@ -1156,7 +1352,7 @@ function applyBulk(field, value) {
     if (field === 'clear') edits.push([row.name, null])
     else if (field === 'what') edits.push([row.name, changedEntry(row.entry, { property: value })])
     else if (field === 'whose') edits.push([row.name, changedEntry(row.entry, { location: value })])
-    else if (takesSpecies(row.entry?.property)) edits.push([row.name, changedEntry(row.entry, { species: [value] })])
+    else if (allowsSpecies(row.entry?.property)) edits.push([row.name, changedEntry(row.entry, { species: [value] })])
     else skipped++
   }
   if (edits.length) draftEntries(edits)
@@ -1167,7 +1363,6 @@ function applyBulk(field, value) {
   bulkNote.value = `${done}${skip}.`
 }
 
-const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 // ── Species ─────────────────────────────────────────────────────────────────
 const speciesSuggestions = ref([])
@@ -1250,6 +1445,7 @@ async function resolvePastedSpecies(curie, query) {
 onBeforeUnmount(() => {
   remoteSpeciesSearch.cancel()
   remoteProteinSearch.cancel()
+  remotePlaceSearch.cancel()
 })
 
 // ── Import and export ───────────────────────────────────────────────────────
@@ -1283,7 +1479,7 @@ async function importFile(file) {
   const sidecar = await parseSidecar(text, { mathRef: props.mathRef, cellml: props.cellml || undefined })
   const problems = sidecar.warnings.map((warning) => warning.message)
   if (sidecar.unreadable) {
-    notify.error({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+    notify.error({ title: 'Import', message: problems.join('\n') })
     return
   }
   const unresolved = sidecar.unresolved?.length ?? 0
@@ -1292,7 +1488,7 @@ async function importFile(file) {
   touched.value = new Set()
   selected.value = new Set()
   emit('update:draft', importDraftSidecar(text, sidecar))
-  if (problems.length) notify.warning({ title: 'Import', message: problems.map(escapeHtml).join('<br>') })
+  if (problems.length) notify.warning({ title: 'Import', message: problems.join('\n') })
 }
 
 /**
@@ -1305,11 +1501,8 @@ async function buildExportText() {
   const ids = variableIdsOf(props.cellml)
   const edits = [...props.draft.variables].filter(([name, entry]) => ids.has(name) || entry === null)
   const leftOut = props.draft.variables.size - edits.length
-  const { componentKind, transporter } = getDraftKind(props.draft, null)
   const text = await editSidecar(baseText.value ?? '', props.mathRef, {
-    ...(props.draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: props.draft.spaceKind,
-    variables: new Map(edits),
+    ...draftEditOptions(props.draft, new Map(edits)),
     cellml: props.cellml || undefined,
   })
   return { text, leftOut }
@@ -1323,10 +1516,10 @@ async function exportSidecar() {
     if (leftOut) {
       const count = plural(leftOut, 'new annotation')
       const message = `${count} left out: save the instance first to give the variables ids.`
-      notify.warning({ title: 'Export', message: escapeHtml(message) })
+      notify.warning({ title: 'Export', message })
     }
   } catch (error) {
-    notify.error({ title: 'Export', message: escapeHtml(`Could not export the annotations: ${error.message}`) })
+    notify.error({ title: 'Export', message: `Could not export the annotations: ${error.message}` })
   }
 }
 
@@ -1780,6 +1973,31 @@ defineExpose({ importFile })
 }
 
 /* Leads the name, so a long name can't push it out of sight */
+.annotation-row__suggested {
+  margin-right: 0.25rem;
+  color: var(--p-primary-color);
+  font-size: 0.875rem;
+}
+
+.annotation-row--suggested td {
+  background: color-mix(in srgb, var(--p-primary-color) 6%, transparent);
+}
+
+.annotation-tab__suggestions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--p-border-radius-sm, 4px);
+  background: color-mix(in srgb, var(--p-primary-color) 8%, transparent);
+  font-size: 0.8125rem;
+}
+
+.annotation-tab__suggestions--idle {
+  background: none;
+  padding: 0;
+}
+
 .annotation-row__term-warning {
   margin-right: 0.25rem;
   color: var(--p-orange-500);

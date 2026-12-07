@@ -13,19 +13,30 @@ const PACKAGES = ['@celldl/editor', '@physiomelinks/bg2cellml']
 /** `import … from '<pkg>'`, `import '<pkg>'` or `export … from '<pkg>'`, for a package or its subpaths. */
 const STATIC_IMPORT = new RegExp(
   String.raw`^\s*(?:import|export)\s+(?:[^'"()]*?\bfrom\s+)?['"](?:${PACKAGES.map((name) => name.replace('/', '\\/')).join('|')})(?:\/[^'"]*)?['"]`,
-  'm'
+  'm',
 )
 
 /** Every source file under `dir`, relative to src. */
-function sourceFiles(dir = SRC) {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) return sourceFiles(full)
-    return /\.(js|mjs|ts|vue)$/.test(entry.name) ? [path.relative(SRC, full).split(path.sep).join('/')] : []
-  })
+async function sourceFiles(dir = SRC) {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true })
+  const nested = await Promise.all(
+    entries.map((entry) => {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) return sourceFiles(full)
+      return /\.(js|mjs|ts|vue)$/.test(entry.name) ? [path.relative(SRC, full).split(path.sep).join('/')] : []
+    }),
+  )
+  return nested.flat()
 }
 
-describe('CellDL packages are only imported dynamically', () => {
+/** The files, relative to src, that import a CellDL package statically; read in parallel, not one at a time. */
+async function staticImporters(files) {
+  const texts = await Promise.all(files.map((file) => fs.promises.readFile(path.join(SRC, file), 'utf8')))
+  return files.filter((_, i) => STATIC_IMPORT.test(texts[i]))
+}
+
+// Reading every source file can take seconds when they aren't cached and the rest of the suite is running.
+describe('CellDL packages are only imported dynamically', { timeout: 30_000 }, () => {
   it('recognises static imports, not dynamic ones', () => {
     expect(STATIC_IMPORT.test("import { CellDLEditor } from '@celldl/editor'")).toBe(true)
     expect(STATIC_IMPORT.test("import '@celldl/editor/style.css'")).toBe(true)
@@ -35,17 +46,13 @@ describe('CellDL packages are only imported dynamically', () => {
     expect(STATIC_IMPORT.test("defineAsyncComponent(() => import('@celldl/editor'))")).toBe(false)
   })
 
-  it('has no static import of them outside the CellDL service and components', () => {
-    const offenders = sourceFiles()
-      .filter((file) => !ALLOWED.some((dir) => file.startsWith(dir)))
-      .filter((file) => STATIC_IMPORT.test(fs.readFileSync(path.join(SRC, file), 'utf8')))
-    expect(offenders).toEqual([])
+  it('has no static import of them outside the CellDL service and components', async () => {
+    const files = (await sourceFiles()).filter((file) => !ALLOWED.some((dir) => file.startsWith(dir)))
+    expect(await staticImporters(files)).toEqual([])
   })
 
-  it('has none in the CellDL service either', () => {
-    const offenders = sourceFiles(path.join(SRC, 'services/celldl')).filter((file) =>
-      STATIC_IMPORT.test(fs.readFileSync(path.join(SRC, file), 'utf8'))
-    )
-    expect(offenders).toEqual([])
+  it('has none in the CellDL service either', async () => {
+    const files = await sourceFiles(path.join(SRC, 'services/celldl'))
+    expect(await staticImporters(files)).toEqual([])
   })
 })

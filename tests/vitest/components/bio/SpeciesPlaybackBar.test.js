@@ -1,7 +1,4 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import Tooltip from 'primevue/tooltip'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -9,6 +6,7 @@ import SpeciesPlaybackBar from '../../../../src/components/bio/SpeciesPlaybackBa
 import { setChartZoom } from '../../../../src/services/simulation/chartZoom.js'
 import { useSimulationResultsStore } from '../../../../src/stores/simulationResultsStore.js'
 import { useVoiCursorStore } from '../../../../src/stores/voiCursorStore.js'
+import { mountWithPrime } from '../../helpers/mounting.js'
 
 // The popover's content is shown only once opened, and then teleported: mounted in place here.
 const Popover = { template: '<div><slot /></div>', emits: ['show'], methods: { toggle() {} } }
@@ -24,8 +22,8 @@ beforeEach(() => {
     voi: { name: 't', unit: 's', values: Float64Array.from([0, 1, 2, 3, 4]) },
     variables: new Map(),
   }
-  wrapper = mount(SpeciesPlaybackBar, {
-    global: { plugins: [PrimeVue], directives: { tooltip: Tooltip }, stubs: { Popover } },
+  wrapper = mountWithPrime(SpeciesPlaybackBar, {
+    global: { directives: { tooltip: Tooltip }, stubs: { Popover } },
   })
 })
 afterEach(() => wrapper.unmount())
@@ -85,7 +83,7 @@ describe('the species playback bar', () => {
     expect(cursor.isFollowed).toBe(true)
     wrapper.unmount()
     expect(cursor.isFollowed).toBe(false)
-    wrapper = mount(SpeciesPlaybackBar, { global: { plugins: [PrimeVue], directives: { tooltip: Tooltip }, stubs: { Popover } } })
+    wrapper = mountWithPrime(SpeciesPlaybackBar, { global: { directives: { tooltip: Tooltip }, stubs: { Popover } } })
   })
 
   it('reads every point out to the same length, so the bar keeps its width, and goes back to the start', async () => {

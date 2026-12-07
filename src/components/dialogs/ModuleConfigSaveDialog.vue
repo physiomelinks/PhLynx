@@ -1,30 +1,25 @@
 <template>
-  <Dialog
-    :visible="modelValue"
+  <ChoiceDialog
+    v-model="visible"
     header="Save Module Config"
-    modal
-    :draggable="false"
-    :style="{ width: '440px' }"
-    :appendTo="'body'"
-    @update:visible="(visible) => !visible && handleCancel()"
-    @mousedown.stop
-    @wheel.stop
+    @save="handleConfirm"
+    @cancel="emit('cancel')"
   >
-    <form class="config-form" @submit.prevent="handleConfirm">
-      <p class="config-message">
+    <form class="choice-form" @submit.prevent="handleConfirm">
+      <p class="choice-message">
         This instance's ports or variables no longer match <strong>{{ moduleRefLabel(matchRef || moduleRef) }}</strong>.
       </p>
 
-      <div v-if="canUpdate" class="config-option">
+      <div v-if="canUpdate" class="choice-option">
         <RadioButton v-model="choice" input-id="module-config-update" value="update" />
         <label for="module-config-update">
           Overwrite {{ moduleRefLabel(moduleRef) }}
           <small class="hint-text">{{ updateHint }}</small>
         </label>
       </div>
-      <p v-else class="config-message">Its math differs from {{ moduleRefLabel(moduleRef) }}'s, so it needs a config of its own.</p>
+      <p v-else class="choice-message">Its math differs from {{ moduleRefLabel(moduleRef) }}'s, so it needs a config of its own.</p>
 
-      <div class="config-option">
+      <div class="choice-option">
         <RadioButton v-if="canUpdate" v-model="choice" input-id="module-config-new" value="new" />
         <label for="module-config-new">
           Create new config
@@ -32,27 +27,21 @@
         </label>
       </div>
     </form>
-
-    <template #footer>
-      <div class="dialog-footer">
-        <Button label="Cancel" text @click="handleCancel" />
-        <Button label="Save" @click="handleConfirm" />
-      </div>
-    </template>
-  </Dialog>
+  </ChoiceDialog>
 </template>
 
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import Button from 'primevue/button'
-import Dialog from 'primevue/dialog'
 import RadioButton from 'primevue/radiobutton'
 
+import ChoiceDialog from './ChoiceDialog.vue'
 import { moduleRefLabel } from '../../utils/namespaces'
+import { plural } from '../../utils/text'
+
+const visible = defineModel({ type: Boolean, default: false })
 
 const props = defineProps({
-  modelValue: { type: Boolean, default: false },
   /** The instance's module, `<type>:<subtype>`. */
   moduleRef: { type: String, required: true },
   /** The module the instance no longer matches, when not moduleRef (math saved as a new component). */
@@ -65,18 +54,18 @@ const props = defineProps({
   newRef: { type: String, required: true },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
+const emit = defineEmits(['confirm', 'cancel'])
 
 const choice = ref('new')
 
 const updateHint = computed(() => {
   const count = props.otherCount
   if (count === 0) return 'No other instances use it; instances added from it later take the change.'
-  return `Also changes the ${count} other instance${count !== 1 ? 's' : ''} using it, keeping their values.`
+  return `Also changes the ${plural(count, 'other instance')} using it, keeping their values.`
 })
 
 watch(
-  () => props.modelValue,
+  visible,
   (isVisible) => {
     if (isVisible) choice.value = 'new'
   },
@@ -85,46 +74,6 @@ watch(
 
 function handleConfirm() {
   emit('confirm', choice.value === 'new' ? { action: 'new', moduleRef: props.newRef } : { action: 'update' })
-  emit('update:modelValue', false)
-}
-
-function handleCancel() {
-  emit('cancel')
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
-
-<style scoped>
-.config-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.config-message {
-  margin: 0;
-  color: var(--p-text-muted-color);
-}
-
-.config-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-}
-
-.config-option label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-}
-
-.hint-text {
-  color: var(--p-text-muted-color);
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.75rem;
-}
-</style>

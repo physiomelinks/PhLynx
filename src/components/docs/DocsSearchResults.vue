@@ -10,7 +10,7 @@
     <p v-else-if="!isReady" class="docs-search-results-status">Searching…</p>
     <template v-else>
       <p class="docs-search-results-status">
-        {{ results.length }} result{{ results.length !== 1 ? 's' : '' }}<template v-if="pageCount > 1">
+        {{ plural(results.length, 'result') }}<template v-if="pageCount > 1">
           across {{ pageCount }} pages</template
         >
       </p>
@@ -23,16 +23,10 @@
             <span v-if="result.section.anchor">{{ result.section.page }}</span>
           </div>
           <RouterLink :to="sectionLocation(result.section)" class="docs-search-result-link">
-            <template v-for="(part, i) in result.headingSegments" :key="i">
-              <mark v-if="part.match" class="docs-search-mark">{{ part.text }}</mark>
-              <template v-else>{{ part.text }}</template>
-            </template>
+            <DocsMarkedText :parts="result.headingSegments" />
           </RouterLink>
           <p v-if="result.snippet.length" class="docs-search-result-snippet">
-            <template v-for="(part, i) in result.snippet" :key="i">
-              <mark v-if="part.match" class="docs-search-mark">{{ part.text }}</mark>
-              <template v-else>{{ part.text }}</template>
-            </template>
+            <DocsMarkedText :parts="result.snippet" />
           </p>
         </li>
       </ol>
@@ -52,9 +46,11 @@
  */
 import { computed, ref, watchEffect } from 'vue'
 
+import DocsMarkedText from './DocsMarkedText.vue'
 import { useDocsSearch } from '../../composables/useDocsSearch'
 import { docsPage } from '../../utils/docsMenu'
 import { sectionLocation } from '../../utils/docsSearch'
+import { plural } from '../../utils/text'
 
 const props = defineProps({
   query: { type: String, default: '' },

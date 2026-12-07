@@ -15,6 +15,7 @@ const ORDER = [
   'chemical-synapse',
   'cardiomyocyte',
   'rod-photoreceptor',
+  'neuron',
 ]
 
 /**
@@ -23,7 +24,7 @@ const ORDER = [
  * @param {Object<string, *>} modules - Parsed files keyed by path, as import.meta.glob gives them.
  * @returns {Array<Object>} Frozen templates, in ORDER and then by name.
  */
-export function loadBuiltInPieceTemplates(modules) {
+function loadBuiltInPieceTemplates(modules) {
   const templates = []
   for (const [path, module] of Object.entries(modules)) {
     const { template, errors } = validatePiecesTemplate(module?.default ?? module)

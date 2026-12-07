@@ -1,4 +1,4 @@
-import { DEFAULT_LIBRARY_MANIFEST, DEFAULT_LIBRARY_REF, DEFAULT_LIBRARY_SOURCE } from '../services/moduleLibrary'
+import { DEFAULT_LIBRARY_MANIFEST, DEFAULT_LIBRARY_REF, DEFAULT_LIBRARY_SOURCE } from '../services/library/moduleLibrary'
 
 const MAX_TEXT_SETTING_LENGTH = 500
 

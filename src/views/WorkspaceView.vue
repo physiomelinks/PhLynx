@@ -1,6 +1,6 @@
 <template>
   <div class="app-layout-container">
-    <header class="app-header">
+    <header class="app-header" data-testid="app-toolbar">
       <div class="file-uploads">
         <div class="file-io-buttons">
           <!-- Hidden File Input for Workspace Load -->
@@ -57,7 +57,7 @@
             severity="danger"
             aria-label="Clear workspace"
             v-hint.bottom="'Clear workspace'"
-            @click="handleClearWorkspace"
+            @click="clearWorkspace()"
             :style="{ marginLeft: appSettings.toolbarCleanUp ? '10px' : 0 }"
             :disabled="!hasWorkspaceContent"
           />
@@ -73,7 +73,7 @@
               severity="secondary"
               aria-label="Undo"
               v-hint.bottom="'Undo'"
-              @click="handleUndo"
+              @click="historyStore.undo()"
               :disabled="!historyStore.canUndo"
             />
 
@@ -85,7 +85,7 @@
               severity="secondary"
               aria-label="Redo"
               v-hint.bottom="'Redo'"
-              @click="handleRedo"
+              @click="historyStore.redo()"
               style="margin-left: 10px"
               :disabled="!historyStore.canRedo"
             />
@@ -95,54 +95,18 @@
             <Divider v-if="toolbarDividers.addHandles" layout="vertical" style="margin: 0 15px" />
 
             <Button
+              v-for="({ side, icon }, index) in ADD_HANDLE_BUTTONS"
+              :key="side"
               iconOnly
+              :style="index ? 'margin-left: 5px' : undefined"
               variant="text"
               severity="secondary"
-              aria-label="Add left handle"
-              v-hint.bottom="'Add left handle'"
+              :aria-label="`Add ${side} handle`"
+              v-hint.bottom="`Add ${side} handle`"
               :disabled="!somethingSelected"
-              @click="addHandle('left')"
+              @click="addHandle(side)"
             >
-              <AddHandleLeft />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add top handle"
-              v-hint.bottom="'Add top handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('top')"
-            >
-              <AddHandleTop />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add right handle"
-              v-hint.bottom="'Add right handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('right')"
-            >
-              <AddHandleRight />
-            </Button>
-
-            <Button
-              iconOnly
-              style="margin-left: 5px"
-              variant="text"
-              severity="secondary"
-              aria-label="Add bottom handle"
-              v-hint.bottom="'Add bottom handle'"
-              :disabled="!somethingSelected"
-              @click="addHandle('bottom')"
-            >
-              <AddHandleBottom />
+              <component :is="icon" />
             </Button>
           </template>
 
@@ -156,6 +120,7 @@
             variant="text"
             severity="info"
             aria-label="Open macro builder"
+            data-testid="toolbar-macro-builder"
             v-hint.bottom="'Open macro builder'"
             @click="onOpenMacroBuilderDialog"
           />
@@ -170,7 +135,7 @@
             :disabled="!somethingAvailable"
             aria-label="Configure simulation settings"
             v-hint.bottom="'Configure simulation settings'"
-            @click="onOpenSimSettingsDialog"
+            @click="openSimSettingsDialog()"
           >
             <SimulationSettingsIcon />
           </Button>
@@ -193,6 +158,7 @@
           <!-- Import Dropdown / SplitButton -->
           <SplitButton
             v-if="appSettings.toolbarImport"
+            data-testid="toolbar-import"
             text
             size="small"
             :model="importMenuItems"
@@ -208,16 +174,8 @@
             <template #icon>
               <ImportIcon />
             </template>
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
 
@@ -241,16 +199,8 @@
             <template #icon>
               <ExportIcon />
             </template>
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
 
@@ -273,16 +223,8 @@
                   : `Send to ${currentSendMode.label}`,
             }"
           >
-            <!-- Dropdown Menu Item Icons -->
             <template #item="{ item, props }">
-              <a class="p-menuitem-link" v-ripple v-bind="props.action">
-                <!-- If icon is a Vue component -->
-                <component :is="item.icon" v-if="typeof item.icon !== 'string'" class="p-menuitem-icon" />
-                <!-- If icon is a PrimeIcon class string -->
-                <span v-else :class="[item.icon, 'p-menuitem-icon']"></span>
-
-                <span class="p-menuitem-text">{{ item.label }}</span>
-              </a>
+              <MenuItemWithIcon :item="item" :action="props.action" />
             </template>
           </SplitButton>
         </div>
@@ -358,7 +300,6 @@
         class="workbench-main"
         :style="{
           '--library-panel-width': libraryPanelWidth + 'px',
-          '--context-sidebar-width': contextSidebarWidth + 'px',
           '--context-panel-cover': contextPanelCover + 'px',
         }"
       >
@@ -396,9 +337,9 @@
               <Tag v-if="parsedQuery.mode === 'var'" value="var" severity="secondary" rounded />
               <span v-if="matchCount !== null" class="search-match-count">
                 <template v-if="parsedQuery.mode === 'var'">
-                  {{ matchCount }} instance{{ matchCount !== 1 ? 's' : '' }}
+                  {{ plural(matchCount, 'instance') }}
                 </template>
-                <template v-else>{{ matchCount }} match{{ matchCount !== 1 ? 'es' : '' }}</template>
+                <template v-else>{{ plural(matchCount, 'match', 'matches') }}</template>
               </span>
               <div v-if="matchCount >= 1" class="search-nav-buttons">
                 <Button
@@ -464,7 +405,7 @@
           <Toast
             v-if="!isUrlLoading"
             position="top-right"
-            :style="{ top: `${toastTop}px`, right: `${contextPanelCover + 25}px` }"
+            :style="{ top: `${TOAST_TOP}px`, right: `${contextPanelCover + 25}px` }"
           >
             <template #message="slotProps">
               <div class="p-toast-message-text" style="flex: 1">
@@ -530,7 +471,6 @@
                 :selected="props.selected"
                 @open-instance-editor="onOpenInstanceEditorDialog"
                 @open-context-menu="onNodeContextMenu"
-                :ref="(el) => (nodeRefs[props.id] = el)"
               />
             </template>
             <Workbench>
@@ -572,9 +512,6 @@
       />
     </div>
   </div>
-
-  <!-- PrimeVue Confirmation Dialog Service component -->
-  <ConfirmDialog />
 
   <InstanceEditorDialog
     v-model="instanceEditorDialogVisible"
@@ -623,7 +560,6 @@
   <SettingsDialog v-model="settingsDialogVisible" />
 
   <ImportDialog
-    ref="importDialogRef"
     v-model="importDialogVisible"
     :config="currentImportConfig"
     @confirm="onImportConfirm"
@@ -649,17 +585,15 @@ export default {
 </script>
 
 <script setup>
-import { computed, h, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, markRaw, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { useVueFlow, VueFlow } from '@vue-flow/core'
 import { useRoute } from 'vue-router'
 
 import Button from 'primevue/button'
 import SplitButton from 'primevue/splitbutton'
-import JSZip from 'jszip'
 import Divider from 'primevue/divider'
 import SearchField from '../components/SearchField.vue'
 import Tag from 'primevue/tag'
-import ConfirmDialog from 'primevue/confirmdialog'
 import BioFlow from '../components/bio/BioFlow.vue'
 import ViewModeToggle from '../components/bio/ViewModeToggle.vue'
 import { useViewModeStore } from '../stores/viewModeStore'
@@ -671,9 +605,11 @@ import { Controls, ControlButton } from '@vue-flow/controls'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
-import { getUndoRedoAction, useFlowHistory } from '../composables/useFlowHistory'
+import { useFlowHistory } from '../composables/useFlowHistory'
 import { useConnect } from '../composables/useConnect'
 import { useCellmlDrop } from '../composables/useCellmlDrop'
+import { useNodeEdgeIndex } from '../composables/useNodeEdgeIndex'
+import { useOpenDialogs } from '../composables/useOpenDialogs'
 import { useCelldlImport } from '../composables/useCelldlImport'
 import { useAnnotationDrivenEdges } from '../composables/useAnnotationDrivenEdges'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -682,33 +618,30 @@ import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
 import { useOmexStore } from '../stores/omexStore'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 
-import { importOmexFile, extractOmexArchive, readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
-import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
-import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
-import { withAnnotationData } from '../services/annotations/nodeData'
-import { drivenSummary } from '../services/annotations/edgeCouplings'
-import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
-import { putSlider } from '../services/simulation/parameterSliders'
+import { importOmexFile } from '../services/import/omex'
 
-import useDragAndDrop from '../composables/useDnD'
+import { useInstanceDrop, useLibraryDrag } from '../composables/useDnD'
 import { useHandleManagement } from '../composables/useHandleManagement'
 import { useInstanceSave } from '../composables/useInstanceSave'
 import { useSidecarImport } from '../composables/useSidecarImport'
 import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 import { useParametersImport } from '../composables/useParametersImport'
 import { useLinkedSetsReport } from '../composables/useLinkedSetsReport'
+import { useLibraryLoaders } from '../composables/useLibraryLoaders'
+import { useOmexImport } from '../composables/useOmexImport'
+import { useImportRunner } from '../composables/useImportRunner'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArray'
 import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
 import { createUrlLoaders } from '../services/urlLoaders'
-import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
-import { prepareCellmlImport } from '../services/import/prepareCellml'
-import { configNamespace, incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
-import { namespaceOfFileKey } from '../utils/namespaces'
-import { useGtm } from '../composables/useGtm'
+import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
+import { loadModuleLibrary } from '../services/library/moduleLibrary'
+import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
+import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { installUnloadGuard, registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
+import { registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
+import { installUnloadGuard } from '../utils/unloadGuard'
 import { useImportExportSend } from '../composables/useImportExportSend'
 
 import LibraryArea from '../components/LibraryArea.vue'
@@ -720,21 +653,21 @@ import { useWhatsNew } from '../composables/useWhatsNew'
 import Workbench from '../components/WorkbenchArea.vue'
 import CouplingEdge from '../components/CouplingEdge.vue'
 import InstanceNode from '../components/InstanceNode.vue'
-import ImportDialog from '../components/ImportDialog.vue'
-import ModuleReplacementDialog from '../components/ModuleReplacementDialog.vue'
-import SaveDialog from '../components/SaveDialog.vue'
-import MacroBuilderDialog from '../components/MacroBuilderDialog.vue'
-import SimSettingsDialog from '../components/SimSettingsDialog.vue'
-import ProtocolDialog from '../components/ProtocolDialog.vue'
+import ImportDialog from '../components/dialogs/ImportDialog.vue'
+import ModuleReplacementDialog from '../components/dialogs/ModuleReplacementDialog.vue'
+import SaveDialog from '../components/dialogs/SaveDialog.vue'
+import MacroBuilderDialog from '../components/dialogs/MacroBuilderDialog.vue'
+import SimSettingsDialog from '../components/dialogs/SimSettingsDialog.vue'
+import ProtocolDialog from '../components/dialogs/ProtocolDialog.vue'
 import SimulationFloatingViewer from '../components/simulation/SimulationFloatingViewer.vue'
 import { setWorkspaceMounted } from '../router/workspaceMount'
-import EdgeConnectionDialog from '../components/EdgeConnectionDialog.vue'
+import EdgeConnectionDialog from '../components/dialogs/EdgeConnectionDialog.vue'
 import FlowMiniMap from '../components/FlowMiniMap.vue'
-import SettingsDialog from '../components/SettingsDialog.vue'
+import SettingsDialog from '../components/dialogs/SettingsDialog.vue'
 import HelperLines from '../components/HelperLines.vue'
 import PaneContextMenu from '../components/PaneContextMenu.vue'
-import { routeEdgesAroundModules, setEdgeRoute } from '../composables/useEdgeRouteEditing'
-import InstanceEditorDialog from '../components/InstanceEditorDialog.vue'
+import { routeEdgesAroundModules, setEdgeRoute } from '../services/routing/edgeRoutes'
+import InstanceEditorDialog from '../components/dialogs/InstanceEditorDialog.vue'
 import CelldlEditorHost from '../components/celldl/CelldlEditorHost.vue'
 import CreateInspectionModuleDialog from '../components/dialogs/CreateInspectionModule.vue'
 import ContextSidebar from '../components/ContextSidebar.vue'
@@ -743,14 +676,14 @@ import AddHandleBottom from '../components/icons/AddHandles/AddHandleBottom.vue'
 import AddHandleLeft from '../components/icons/AddHandles/AddHandleLeft.vue'
 import AddHandleTop from '../components/icons/AddHandles/AddHandleTop.vue'
 import AddHandleRight from '../components/icons/AddHandles/AddHandleRight.vue'
+import MenuItemWithIcon from '../components/MenuItemWithIcon.vue'
 import DustpanBrush from '../components/icons/DustpanBrush.vue'
 import SimulationSettingsIcon from '../components/icons/SimulationSettingsIcon.vue'
 import ImportIcon from '../components/icons/ImportIcon.vue'
 import ExportIcon from '../components/icons/ExportIcon.vue'
 
-import { useScreenshot } from '../services/useScreenshot'
-import { useMacroGenerator } from '../services/generate/generateWorkflow'
-import { separateNodeParameters } from '../services/workspaceMigrator'
+import { useImageExport } from '../composables/useImageExport'
+import { useMacroGenerator } from '../composables/useMacroGenerator'
 import { loadWorkspaceFile } from '../services/workspaceFile'
 import { useWorkspaceSaveLoad } from '../composables/useWorkspaceSaveLoad'
 import { useSimulation } from '../composables/useSimulation'
@@ -762,52 +695,45 @@ import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
 import { useWorkspaceSearch } from '../composables/useWorkspaceSearch'
 import { SEARCH_MODES, variableKindLabel } from '../utils/workspaceSearch'
 import { scopeFlowObject } from '../services/simulation/scopedModel'
-import { collectSnapshotMath, getSnapshotMathSource } from '../services/flowSnapshotMath'
-import { relayoutNodes } from '../services/layouts/physics'
-import { extractSimData as extractSimDataFromSedml } from '../services/import/sedml'
-import { extractSimData as extractSimDataFromSimulationJson } from '../services/import/simulation'
-import { buildInstance } from '../services/import/buildWorkflow'
+import { collectSnapshotMath } from '../services/flowSnapshotMath'
+import { relayoutNodes } from '../services/layouts/cytoscape'
 
 import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
-import { readModuleLibrary } from '../services/moduleLibrary'
 import { useClearWorkspace } from '../composables/useClearWorkspace'
-import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
-import { deleteInstances, deletionMessage, isDeleteKey, planDeletion } from '../services/bioView/deletion'
-import { owedSites, pieceNameOf, piecesOrphanedBy, piecesOwed } from '../services/bioView/pieces/pairing'
-import { topologyOf } from '../services/bioView/pieces/topology'
+import { useWorkspaceClipboard } from '../composables/useWorkspaceClipboard'
+import { getUndoRedoAction, runShortcuts, shouldIgnoreShortcut } from '../utils/keyboard'
+import { isDeleteKey } from '../services/bioView/deletion'
 import { usePlacementLinks } from '../composables/usePlacementLinks'
 import { usePiecePairing } from '../composables/usePiecePairing'
-import { pieceSiteRef } from '../services/bioView/pieces/layout'
-import { placeholderName } from '../services/bioView/placeholders'
-import { getId as getNextNodeId } from '../utils/nodes'
+import { useBioBridge } from '../composables/useBioBridge'
 import { useColorScheme } from '../composables/useColorScheme'
 import { useAppSettings } from '../composables/useAppSettings'
 import { shownToolbarDividers } from '../utils/appSettings'
 import { useNodeThemeStore } from '../stores/nodeThemeStore'
 import { categoryColour } from '../utils/nodeThemes'
 import { cyrb53, takeInputFile } from '../utils/misc'
-import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
-import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
-import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
 import {
   DEFAULT_PROJECT_NAME,
   edgeLineOptions,
   FLOW_IDS,
-  IMPORT_KEYS,
-  NEW_INSTANCE_MODULE_REF,
-  NUM_GHOST_HANDLES_TOP_BOT,
-  NUM_GHOST_HANDLES_LEFT_RIGHT,
   PANEL_RESIZE_HANDLE_WIDTH,
   PHLYNX_PROJECT_VERSION,
 } from '../utils/constants'
 import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
-import { applyParameterValues, applyParametersToNodes, globalParameters, skippedParametersMessage } from '../utils/parameters'
-import { buildParametersReport } from '../utils/parameters/apply'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
 import { saveWithDialog, stripExtension } from '../utils/save'
+import { plural } from '../utils/text'
+
+/** The toolbar's add-handle buttons, in order. */
+const ADD_HANDLE_BUTTONS = [
+  { side: 'left', icon: AddHandleLeft },
+  { side: 'top', icon: AddHandleTop },
+  { side: 'right', icon: AddHandleRight },
+  { side: 'bottom', icon: AddHandleBottom },
+]
 
 const workspaceFileInput = ref(null)
 
@@ -837,7 +763,7 @@ const fitViewParams = computed(() => ({
 
 const SEARCH_BAR_TOP = 150
 const TOAST_GAP_BELOW_SEARCH_BAR = 16
-const toastTop = computed(() => SEARCH_BAR_TOP + TOAST_GAP_BELOW_SEARCH_BAR)
+const TOAST_TOP = SEARCH_BAR_TOP + TOAST_GAP_BELOW_SEARCH_BAR
 
 const {
   addEdges,
@@ -870,14 +796,8 @@ const route = useRoute()
 
 const pendingHistoryNodes = new Set()
 
-const {
-  onDragOver: onDragOverModule,
-  onDrop: onDropModule,
-  onDragLeave,
-  isDragOver,
-  buildInstanceNode,
-  createInstanceNode,
-} = useDragAndDrop(pendingHistoryNodes)
+const { onDragOver: onDragOverModule, onDragLeave, isDragOver } = useLibraryDrag()
+const { onDrop: onDropModule, buildInstanceNode, createInstanceNode } = useInstanceDrop(pendingHistoryNodes)
 
 const {
   activateHandle,
@@ -907,42 +827,10 @@ const { importSidecars } = useSidecarImport(FLOW_IDS.MAIN)
 /** The physiological view, while shown: its own dialogs hold the workspace's shortcuts too. */
 const bioFlowRef = ref(null)
 
-const dialogVisible = computed(() => {
-  return (
-    !!bioFlowRef.value?.isDialogOpen ||
-    saveDialogVisible.value ||
-    importDialogVisible.value ||
-    exportDialogVisible.value ||
-    replacementDialogVisible.value ||
-    macroBuilderDialogVisible.value ||
-    simSettingsDialog.visible ||
-    protocolDialog.visible ||
-    settingsDialogVisible.value ||
-    edgeConnectionDialogVisible.value ||
-    instanceEditorDialogVisible.value ||
-    inspectionModuleDialogVisible.value
-  )
-})
-
-const notifyMultiFileResults = (
-  results,
-  { successTitle, partialTitle = 'Partial Import', failTitle = 'Import Failed' }
-) => {
-  const succeeded = results.filter((r) => r.ok)
-  const failed = results.length - succeeded.length
-  const fileWord = (n) => `${n} file${n !== 1 ? 's' : ''}`
-
-  if (succeeded.length > 0 && failed === 0) {
-    notify.success({ title: successTitle, message: `Loaded from ${fileWord(succeeded.length)}.` })
-  } else if (succeeded.length > 0) {
-    notify.warning({
-      title: partialTitle,
-      message: `Loaded from ${fileWord(succeeded.length)}. ${fileWord(failed)} failed.`,
-    })
-  } else {
-    notify.error({ title: failTitle, message: `Failed to load all ${fileWord(failed)}.` })
-  }
-}
+// Whether any of the workspace's dialogs is open, which holds its shortcuts: each dialog's visible flag is made by
+// dialogFlag, or tracked where it is kept elsewhere.
+const { dialogFlag, trackDialog, isAnyOpen: dialogVisible } = useOpenDialogs()
+trackDialog(() => !!bioFlowRef.value?.isDialogOpen)
 
 const libraryStore = useLibraryStore()
 const sessionMetadataStore = useSessionMetadataStore()
@@ -961,79 +849,6 @@ const { editPieces } = usePlacementLinks({
   disconnectInstances: () => disconnectBioInstances,
 })
 
-/**
- * Whether the diagram's selection holds a compartment's, membrane's or tube's module, which is that piece: its Delete
- * then takes the piece and everything on it too (see deleteDiagramSelection), not the diagram's own.
- */
-const deletesPieces = computed(() => {
-  if (!bioPiecesStore.pieces.length) return false
-  const selected = getSelectedNodes.value
-  if (!selected.some((node) => node.data?.bioView?.site)) return false
-  return piecesOrphanedBy(bioPiecesStore.pieces, nodes.value, selected.map((node) => node.id)).length > 0
-})
-
-/**
- * Deletes the diagram's selection as the physiology view's Delete does: the modules, the compartments, membranes and
- * tubes they are, everything that goes with those, and the modules on all of it, asking once when that takes more
- * than was selected; the selected connections too. One undo step.
- *
- * @returns {Promise<void>}
- */
-async function deleteDiagramSelection() {
-  const pieces = bioPiecesStore.pieces
-  const plan = planDeletion(pieces, nodes.value, { instances: getSelectedNodes.value.map((node) => node.id) })
-  if (plan.errors.length) {
-    notify.error({ title: 'Could not delete the selection', message: plan.errors.join(' ') })
-    return
-  }
-  const message = deletionMessage(plan, {
-    pieceName: (id) => pieceNameOf(pieces, nodes.value, id),
-    nodeName: (id) => findNode(id)?.data?.name ?? id,
-  })
-  if (message) {
-    const answer = await choose({
-      header: 'Delete selection?',
-      message,
-      severity: 'warning',
-      acceptLabel: 'Delete',
-      rejectLabel: 'Cancel',
-    })
-    if (answer !== 'accept') return
-  }
-  const edgeIds = getSelectedEdges.value.map((edge) => edge.id)
-  await deleteInstances(
-    plan.going.filter((id) => findNode(id)),
-    {
-      removeNodes,
-      history: historyStore,
-      before: async () => {
-        if (edgeIds.length) removeEdges(edgeIds)
-      },
-      after: () => (plan.next ? editPieces(plan.next, 'bio-pieces-remove') : null),
-    }
-  )
-}
-
-/**
- * Pastes what was copied, as the clipboard does, giving each copy of a compartment's module a compartment of its own
- * in the paste's step: a copy is never on the piece its original is (see nodeDataForCopy), and a compartment's module
- * is always a compartment. A copy of a membrane's or tube's module is a card until it is put on one.
- *
- * @param {boolean} [atMouse=false]
- * @returns {Promise<void>}
- */
-async function pasteWithPieces(atMouse = false) {
-  const pasted = await pasteSelection(atMouse)
-  const compartments = new Set(
-    topologyOf(bioPiecesStore.pieces)
-      .sites.filter((site) => site.kind === 'single' && ['region', 'cytosol'].includes(site.role))
-      .map((site) => pieceSiteRef(site.path))
-  )
-  const ids = (pasted ?? [])
-    .filter(({ id, from }) => compartments.has(from?.data?.bioView?.site) && !findNode(id)?.data?.bioView?.site)
-    .map(({ id }) => id)
-  if (ids.length) pairing.giveCompartments(ids)
-}
 /** The library tab shown. Build pieces go on the physiology view, so leaving it goes back to the modules. */
 const libraryTab = ref('modules')
 watch(
@@ -1060,8 +875,7 @@ function miniMapNodeColour(node) {
 }
 const { loadFromInstanceArray } = useLoadFromInstanceArray({ fitViewParams })
 const { loadFromCellML } = useLoadFromCellML({ fitViewParams })
-const { capture, error: captureError } = useScreenshot()
-const { trackEvent } = useGtm()
+const { trackEvent } = useGA4()
 const { clearWorkspace } = useClearWorkspace()
 
 const helperLineHorizontal = ref(null)
@@ -1073,24 +887,25 @@ const alignment = ref('edge')
 let markLibraryReady
 const libraryReady = new Promise((resolve) => (markLibraryReady = resolve))
 const instanceEditorDefaultTab = ref('parameters')
-const instanceEditorDialogVisible = ref(false)
-const saveDialogVisible = ref(false)
-const importDialogVisible = ref(false)
-const exportDialogVisible = ref(false)
-const replacementDialogVisible = ref(false)
-const macroBuilderDialogVisible = ref(false)
+const instanceEditorDialogVisible = dialogFlag()
+const saveDialogVisible = dialogFlag()
+const importDialogVisible = dialogFlag()
+const exportDialogVisible = dialogFlag()
+const replacementDialogVisible = dialogFlag()
+const macroBuilderDialogVisible = dialogFlag()
 const { state: simSettingsDialog, open: openSimSettingsDialog } = useSimSettingsDialog()
 const { state: protocolDialog } = useProtocolDialog()
-const settingsDialogVisible = ref(false)
-const edgeConnectionDialogVisible = ref(false)
-const inspectionModuleDialogVisible = ref(false)
+trackDialog(() => simSettingsDialog.visible)
+trackDialog(() => protocolDialog.visible)
+const settingsDialogVisible = dialogFlag()
+const edgeConnectionDialogVisible = dialogFlag()
+const inspectionModuleDialogVisible = dialogFlag()
 const editingInspectionModule = ref(null)
 const edgeDialogSourceNode = ref({})
 const edgeDialogTargetNode = ref({})
 const edgeDialogActiveEdge = ref({})
 const edgeDialogSubgraph = ref(new Map())
 const edgeDialogOrdinals = ref({ sourceIndex: 0, targetIndex: 0 })
-const importDialogRef = ref(null)
 
 const currentEditingNode = ref({
   name: '',
@@ -1225,10 +1040,6 @@ function zoomToNode(nodeId) {
   )
 }
 
-function handleClearWorkspace() {
-  clearWorkspace()
-}
-
 function updateHelperLines(changes, nodes) {
   helperLineHorizontal.value = undefined
   helperLineVertical.value = undefined
@@ -1254,6 +1065,8 @@ const addHandle = async (side) => {
   }
 }
 
+const { rebuildNodeEdgeIndex, indexAddEdge, indexRemoveEdge, buildEdgeSubgraph } = useNodeEdgeIndex(edges, findEdge)
+
 const suppressedEdgeIds = new Set()
 
 const { onNodeChange, onEdgeChange } = useFlowHistory({
@@ -1277,90 +1090,54 @@ const { connectNodes } = useConnect({
   recordEdit,
 })
 
+const {
+  deletesPieces,
+  deleteDiagramSelection,
+  pasteWithPieces,
+  createBioInstance,
+  connectBioInstances,
+  disconnectBioInstances,
+  fillLoadedPieces,
+} = useBioBridge({
+  diagram: { nodes, edges, findNode, getSelectedNodes, getSelectedEdges, removeNodes, removeEdges },
+  instances: { createInstanceNode, buildInstanceNode, connectNodes, pasteSelection },
+  driving: { recordEdit, findIncidentEdgeIds, prepareDriving, findNodesToDrive, driveEdgesNow },
+  stores: { libraryStore, bioPiecesStore, historyStore },
+  pieces: { pairing, editPieces },
+  choose,
+})
+
 const screenshotDisabled = computed(() => nodes.value.length === 0 && vueFlowRef.value !== null)
 
-const loadCellMLData = async (
-  content,
-  filename,
-  { notify: shouldNotify = true, trackEvents = true, replaceUnits = true } = {}
-) => {
-  const result = await processCellMLDataInBackground(content)
+const {
+  loadCellMLData,
+  loadParametersData,
+  notifyParametersReport,
+  loadParameterRows,
+  loadConfigData,
+  loadFlowSnapshot,
+} = useLibraryLoaders({
+  stores: { libraryStore, historyStore, sessionMetadataStore, defaultParametersStore },
+  diagram: { nodes, addNodes, addEdges, clearWorkspace },
+  parameters: { retryCsvAsModule, importParameterFile, applyLinkedSets },
+  trackEvent,
+})
 
-  if (result.type === 'success') {
-    const componentCount = result.components?.length ?? 0
-    const unitsCount = result.units.count
-
-    // Register math with the store
-    if (componentCount > 0) {
-      libraryStore.addMathFile(filename, result.components)
-    }
-
-    // Register units with the store
-    if (unitsCount > 0) {
-      libraryStore.addUnitsFile(
-        {
-          componentFile: filename,
-          model: result.units.model,
-        },
-        { replace: replaceUnits }
-      )
-    }
-
-    if (trackEvents) {
-      trackEvent('cellml_load_action', {
-        category: 'CellML',
-        action: 'load_cellml_file',
-        label: `Modules: ${componentCount}, Units: ${unitsCount}`,
-        file_type: 'cellml',
-      })
-    }
-
-    if (shouldNotify) {
-      if (componentCount > 0 && unitsCount > 0) {
-        notify.success({
-          title: 'CellML File Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} and ${unitsCount} unit${
-            unitsCount !== 1 ? 's' : ''
-          } from ${filename}.`,
-        })
-      } else if (componentCount > 0) {
-        notify.success({
-          title: 'CellML Components Loaded',
-          message: `Loaded ${componentCount} component${componentCount !== 1 ? 's' : ''} from ${filename}.`,
-        })
-      } else if (unitsCount > 0) {
-        notify.success({
-          title: 'CellML Units Loaded',
-          message: `Loaded ${unitsCount} unit${unitsCount !== 1 ? 's' : ''} from ${filename}.`,
-        })
-      } else {
-        notify.info({
-          title: 'CellML File Loaded',
-          message: `${filename} contained no components or unit definitions.`,
-        })
-      }
-    }
-
-    return { ok: true, componentCount: componentCount, unitsCount: unitsCount }
-  } else {
-    if (trackEvents) {
-      trackEvent('cellml_load_action', {
-        category: 'CellML',
-        action: 'load_cellml_file',
-        label: `Error: encountered ${result.issues.length} error(s)`,
-        file_type: 'cellml',
-      })
-    }
-    if (shouldNotify) {
-      notify.error({
-        title: 'CellML Load Error',
-        message: `${result.issues.length} issue${result.issues.length !== 1 ? 's' : ''} found in ${filename}.`,
-      })
-    }
-    console.error('CellML import issues:', result.issues)
-    return { ok: false, componentCount: 0, unitsCount: 0 }
-  }
-}
+const { processImportedOmexArchive } = useOmexImport({
+  libraryReady,
+  stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
+  loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
+  diagram: {
+    nodes,
+    updateNodeData,
+    fitView,
+    fitViewParams,
+    rebuildNodeEdgeIndex,
+    recomputeMissingCouplings,
+    snapshotFlowState,
+  },
+  driving: { prepareDriving, driveEdgesNow },
+})
 
 const { loadCelldlFiles } = useCelldlImport({ confirm })
 
@@ -1388,571 +1165,15 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
     ),
 })
 
-/**
- * Loads a parsed parameters file: a parameterisation into the default sets, a model file by instance, and a
- * `<variable>_<instance>` CSV (or its rows) onto the nodes it names.
- *
- * @returns {Promise<{fileName: string, ok: boolean, count: number}>} With the stored sets and warnings for the report.
- */
-const loadParametersData = async (content, filename, options = {}) => {
-  const file = Array.isArray(content) ? { rows: content } : retryCsvAsModule(content ?? { rows: [] })
-  if (file.rows) return { fileName: filename, ...(await loadParameterRows(file.rows, filename, options)) }
-
-  const { notify: shouldNotify = true, record = true, namespace } = options
-  let result
-  try {
-    result = await importParameterFile(file, filename, { record, namespace })
-  } catch (error) {
-    result = { fileName: filename, ok: false, count: 0, error: error.message }
-  }
-  if (shouldNotify) await notifyParametersReport([result])
-  return result
-}
-
-/**
- * Shows one report for loaded parameter files, with the sets linked as configs arrived, once those are offered to the
- * instances named after them.
- *
- * @param {Array<Object>} results - From loadParametersData.
- */
-async function notifyParametersReport(results) {
-  const links = defaultParametersStore.takeRecentLinks()
-  const applied = links.length ? await applyLinkedSets(links) : null
-  const report = buildParametersReport(results, links, applied)
-  if (report) notify(report)
-}
-
-const loadParameterRows = async (content, filename, { notify: shouldNotify = true, trackEvents = true } = {}) => {
-  try {
-    const variableCatalogue = new Set(nodes.value.flatMap((node) => node.data.variables.map((v) => v.name.trim())))
-
-    // A loaded value never changes a row's type; a computed row's value isn't applied.
-    const { variablesById, updated: totalLocal, skipped } = applyParametersToNodes(nodes.value, Array.from(content))
-    for (const node of nodes.value) {
-      if (variablesById.has(node.id)) node.data.variables = variablesById.get(node.id)
-    }
-
-    const globalConstants = globalParameters(Array.from(content), variableCatalogue)
-
-    globalConstants.forEach((p) => {
-      libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
-    })
-
-    const totalGlobal = globalConstants.length
-
-    const totalUpdated = totalLocal + totalGlobal
-
-    // Told even when a batch load quiets its other messages, as these values are dropped.
-    if (skipped.length) {
-      notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skipped) })
-    }
-
-    if (shouldNotify && totalUpdated > 0) {
-      if (trackEvents) {
-        trackEvent('parameters_load_action', {
-          category: 'Parameters',
-          action: 'load_parameters',
-          label: `Parameters: ${totalUpdated}`,
-          file_type: 'csv',
-        })
-      }
-      notify.success({
-        title: 'Parameters Loaded',
-        message: `Loaded ${totalUpdated} parameters from ${filename}.`,
-      })
-    } else if (shouldNotify && totalUpdated === 0) {
-      notify.info({
-        title: 'Parameters Not Loaded',
-        message: `No new parameters were added from ${filename}.`,
-      })
-    }
-    return { ok: totalUpdated > 0, count: totalUpdated }
-  } catch (err) {
-    if (shouldNotify) {
-      if (trackEvents) {
-        trackEvent('parameters_load_action', {
-          category: 'Parameters',
-          action: 'load_parameters',
-          label: `Error: ${err.message}`,
-          file_type: 'csv',
-        })
-      }
-      notify.error({
-        title: 'Loading Parameters Error',
-        message: `Failed to load parameters from ${filename}.`,
-      })
-    }
-    return { ok: false, count: 0 }
-  }
-}
-
-const loadConfigData = async (content, filename, { notify: shouldNotify = true, replace = false, namespace } = {}) => {
-  try {
-    const added = libraryStore.addConfigFile(filename, content, { replace, ...(namespace !== undefined && { namespace }) })
-    if (shouldNotify && added > 0) {
-      notify.success({
-        title: 'Configurations Loaded',
-        message: `Loaded ${added} configurations from ${filename}.`,
-      })
-    } else if (shouldNotify && added === 0) {
-      notify.info({
-        title: 'Configurations Not Loaded',
-        message: `No new configurations were added from ${filename}.`,
-      })
-    }
-    return { ok: added > 0, count: added }
-  } catch (err) {
-    if (shouldNotify) {
-      notify.error({
-        title: 'Loading Configuration Error',
-        message: `Failed to load configurations from ${filename}.`,
-      })
-    }
-    return { ok: false, count: 0 }
-  }
-}
-
-async function loadFlowSnapshot(fileName, flowSnapshot, parameterData = {}, { notify: shouldNotify = true } = {}) {
-  if (!flowSnapshot || !flowSnapshot.nodeData || !flowSnapshot.edges) {
-    notify.error({
-      title: 'Invalid Flow Snapshot',
-      message: 'The provided flow snapshot is missing required nodes or edges data.',
-    })
-    return
-  }
-
-  const snapshotMathLibrary =
-    flowSnapshot.mathLibrary && typeof flowSnapshot.mathLibrary === 'object' ? flowSnapshot.mathLibrary : {}
-
-  let nodeNameToIdMap = new Map()
-  const globalValues = new Map()
-  const skippedParameters = []
-  // Convert nodeData to nodes format expected by the workspace.
-  const nodes = flowSnapshot.nodeData.map((snapshotNode) => {
-    let node = snapshotNode
-    // Update variables with parameter data if available.
-    if (parameterData[node.data.name]) {
-      const paramVars = parameterData[node.data.name]
-      const result = applyParameterValues(node.data.variables, (name) =>
-        paramVars.find((p) => p.name.trimEnd() === name)
-      )
-      node.data.variables = result.variables
-      skippedParameters.push(...result.skipped.map((name) => ({ nodeName: node.data.name, name })))
-    }
-    // Resolve math from the snapshot math library. Older snapshots keep values in the math, which
-    // move into the node's rows here.
-    let nodeMathFromSnapshot =
-      node.data?.mathHash in snapshotMathLibrary ? snapshotMathLibrary[node.data.mathHash] : undefined
-    if (nodeMathFromSnapshot) {
-      const separated = separateNodeParameters([node], [[node.data.mathRef, nodeMathFromSnapshot]])
-      node = separated.nodes[0]
-      nodeMathFromSnapshot = separated.mathEntries[0][1]
-      for (const [name, entry] of separated.globalValues) if (!globalValues.has(name)) globalValues.set(name, entry)
-    }
-
-    // Check node math is the same as the math in the library store
-    const nodeMath = libraryStore.availableMath.get(node.data.mathRef)
-    if (nodeMath) {
-      if (nodeMathFromSnapshot && nodeMath !== nodeMathFromSnapshot) {
-        notify.warning({
-          title: 'Math Mismatch',
-          message: `The math for node "${node.data.name}" does not match the math in the library store. The library version will be used.`,
-        })
-      }
-      // Remove imported math payloads from runtime node data once the store value is authoritative.
-      delete node.data.mathHash
-    } else {
-      // Put math from the snapshot into the library store.
-      if (nodeMathFromSnapshot) {
-        libraryStore.setMathSource(node.data.mathRef, getSnapshotMathSource(flowSnapshot, node.data.mathHash))
-        libraryStore.addMath(node.data.mathRef, nodeMathFromSnapshot)
-      }
-      delete node.data.mathHash
-    }
-    return node
-  })
-
-  // Clear the current workspace before loading the new snapshot without creating
-  // an extra history step for the reset itself; the imported graph is then added
-  // as one batched history action.
-  await clearWorkspace({ recordHistory: false })
-
-  historyStore.startBatch()
-  try {
-    const newNodes = nodes.map((node) => {
-      nodeNameToIdMap.set(node.data.name, node.id)
-      const allHandles = normaliseHandleSlots([
-        ...node.data.handles,
-        ...buildGhostHandles(NUM_GHOST_HANDLES_TOP_BOT, NUM_GHOST_HANDLES_LEFT_RIGHT, node.data.handles),
-      ])
-
-      const instance = buildInstance(node.id, node.data.name, node.type, node.data, allHandles, node.position)
-      // Its placement and reservoir state, which buildInstance doesn't know about.
-      withAnnotationData(instance.data, node.data)
-      return instance
-    })
-
-    addNodes(newNodes)
-    addEdges(flowSnapshot.edges)
-    const currentLastSaveName = sessionMetadataStore.lastSaveName
-    sessionMetadataStore.setLastSaveName(stripExtension(fileName))
-    historyStore.addCommand({
-      type: 'update-name',
-      undo: () => {
-        sessionMetadataStore.setLastSaveName(currentLastSaveName)
-      },
-      redo: () => {
-        sessionMetadataStore.setLastSaveName(stripExtension(fileName))
-      },
-    })
-  } finally {
-    historyStore.endBatch()
-  }
-
-  notify.success({
-    title: 'Flow Snapshot Loaded',
-    message: 'The flow snapshot has been successfully loaded into the workspace.',
-  })
-  if (skippedParameters.length) {
-    notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skippedParameters) })
-  }
-
-  // globalValues: global constant values taken out of older math, for the caller to seed.
-  return { nodeNameToIdMap, globalValues }
-}
-
-/**
- * Builds the workspace from an imported OMEX archive.
- *
- * @returns {Promise<string|null>} From drivenSummary: how many connections now use annotation ports.
- */
-async function processImportedOmexArchive(archivePayload, result, fileName) {
-  await libraryReady
-  const archive = await JSZip.loadAsync(archivePayload)
-  const manifestFile = archive.file('manifest.xml')
-  const manifestXml = manifestFile ? await manifestFile.async('string') : ''
-
-  const archiveEntries = await readArchiveEntries(archive, result)
-
-  const criticalLocations = [
-    result.files?.cellml,
-    result.files?.simulationJson,
-    result.files?.sedml,
-    result.files?.flowSnapshot,
-  ].filter(Boolean)
-
-  const cellmlFile = archive.file(result.files?.cellml)
-
-  // A CellML file is required for PhLynx to function properly, this should be validated before this point.
-  // We will not do nothing if the CellML file is missing, but we will notify the user.
-  if (!cellmlFile) {
-    notify.error({
-      title: 'Missing CellML File',
-      message: `The CellML file ${result.files?.cellml} is missing from the OMEX archive. PhLynx will not be able to load this OMEX archive.`,
-    })
-    return
-  }
-
-  const cellmlContent = await cellmlFile.async('string')
-  // Before the workspace loads, so its units resolve from the archive's own units files.
-  await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
-  let nodeNameToIdMap = new Map()
-  if (result.files?.flowSnapshot) {
-    // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
-    const flowSnapshotFile = archive.file(result.files.flowSnapshot)
-    if (flowSnapshotFile) {
-      const flowSnapshot = JSON.parse(await flowSnapshotFile.async('string'))
-
-      const parameters = await loadParametersFromCellMLInBackground(cellmlContent)
-      const loaded = await loadFlowSnapshot(fileName, flowSnapshot, parameters.parameters, { notify: false })
-      nodeNameToIdMap = loaded?.nodeNameToIdMap
-
-      for (const p of parameters.globalParameters) {
-        libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
-      }
-      // After the CellML globals, and without overwriting, so a global the CellML doesn't set keeps
-      // its value from older math.
-      for (const [name, { value, units, data_reference }] of loaded?.globalValues ?? []) {
-        libraryStore.assignGlobalConstant(name, value, units, data_reference)
-      }
-    }
-  } else if (result.files?.study) {
-    // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
-    // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
-    const study = await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
-    await registerStudyLibrary(study, {
-      loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
-      libraryStore,
-      defaultParameters: defaultParametersStore,
-    })
-    await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
-    if (study.parameters) {
-      // The study's globals win over those the parameterisations seeded, without asking.
-      for (const [name, { value, units, data_reference }] of study.parameters.globals) {
-        libraryStore.assignGlobalConstant(name, value, units, data_reference, true)
-      }
-      const applied = await loadParametersData({ ...study.parameters, globals: new Map() }, study.parametersName, {
-        notify: false,
-        record: false,
-      })
-      study.warnings.push(...(applied.warnings ?? []))
-    }
-    if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
-  } else {
-    // Last, and not great, scenario: if we don't have a flow snapshot or module configuration, we can still load the CellML file to build the workspace.
-    const importedCellml = await prepareCellmlImport(cellmlContent, result.files.cellml)
-    const cellmlPayload = parseCellMLConnections(importedCellml, result.files.cellml)
-    await loadCellMLData(importedCellml, result.files.cellml, { notify: false })
-    const parameters = await loadParametersFromCellMLInBackground(importedCellml)
-    if (!(await loadFromCellML(cellmlPayload, result.files.cellml, parameters))) {
-      throw new Error(`${result.files.cellml} has no modules to place.`)
-    }
-  }
-
-  if (result.files?.simulationJson) {
-    const simJsonFile = archive.file(result.files.simulationJson)
-    if (simJsonFile) {
-      const simData = await extractSimDataFromSimulationJson(await simJsonFile.async('string'), {
-        notify: false,
-        nodeNameToIdMap,
-      })
-
-      if (simData?.plotConfig) {
-        simulationSettingsStore.setPlotConfig(simData.plotConfig)
-      }
-
-      if (simData?.parameterScanConfig) {
-        // Map parameter scan config nodeId and key to use the nodeId from the instance of the node in the workspace.
-        const currentParameterScanConfig = simulationSettingsStore.parameterScanConfig
-        simulationSettingsStore.setParameterScanConfig({
-          ...currentParameterScanConfig,
-          ...simData.parameterScanConfig,
-        })
-      }
-    }
-  }
-
-  if (result.files?.sedml) {
-    const sedmlFile = archive.file(result.files.sedml)
-    if (sedmlFile) {
-      const simulationSettings = await extractSimDataFromSedml(await sedmlFile.async('string'), result.files.sedml, {
-        notify: false,
-      })
-      const currentSimulationSettings = simulationSettingsStore.simulationSettings
-      simulationSettingsStore.setSimulationSettings({
-        ...currentSimulationSettings,
-        ...simulationSettings,
-      })
-    }
-  }
-
-  // The module side-cars go back to the library; a saved workspace's nodes came back with their ports.
-  restoreOmexAnnotations(result.annotations, { libraryStore })
-  if (!result.files?.flowSnapshot) {
-    const restoredPorts = await buildRestoredPorts(nodes.value, result.annotations?.sidecars, libraryStore)
-    restoredPorts.forEach((ports, nodeId) => updateNodeData(nodeId, { ports }))
-  }
-
-  // Connections between placed nodes with annotated ports couple through them, as on workspace load.
-  await prepareDriving()
-  const driven = drivenSummary(driveEdgesNow())
-
-  // Rebuild the edge index so the EdgeConnectionDialog subgraph is correct.
-  rebuildNodeEdgeIndex()
-  recomputeMissingCouplings()
-
-  await nextTick(fitView(fitViewParams.value))
-
-  const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
-
-  const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
-  if (paramsForIdExtra) {
-    try {
-      const rows = parseParamsForId(paramsForIdExtra.entry.payload)
-      const { selections, warnings } = resolveParamsForIdRows(rows, nodes.value, libraryStore.getGlobalConstant)
-      if (selections.length) {
-        let scanConfig = simulationSettingsStore.parameterScanConfig
-        for (const selection of selections) scanConfig = putSlider(scanConfig, selection)
-        simulationSettingsStore.setParameterScanConfig(scanConfig)
-      }
-      if (warnings.length) {
-        notify.warning({
-          title: 'params_for_id.csv',
-          message: `${selections.length} slider(s) imported. ${warnings.join(' ')}`,
-        })
-      }
-    } catch (error) {
-      notify.warning({ title: 'params_for_id.csv', message: error.message })
-    }
-  }
-
-  omexStore.setHash(cyrb53(snapshotFlowState()))
-  omexStore.setArchive({
-    archiveName: fileName,
-    archiveType: result.fileType,
-    cellmlFileName: result.files?.cellml || DEFAULT_CELLML_FILE_NAME,
-    manifestXml,
-    extras: preservedExtras,
-  })
-  return driven
-}
-
-/**
- * Runs an import from the import dialog, reporting the parameter sets its configs link once it ends.
- *
- * @param {Map<string, Map<string, Object>>} importPayload - Files by field.
- * @param {(text: string) => void} updateProgress
- */
-const onImportConfirm = (importPayload, updateProgress) =>
-  holdLinkReports(() => runImportConfirm(importPayload, updateProgress))
-
-async function runImportConfirm(importPayload, updateProgress) {
-  // The built-in library loads in the libCellML worker: imports land after it, and CellDL converts against its units.
-  await libraryReady
-  if (currentImportMode.value.key === IMPORT_KEYS.INSTANCE_ARRAY) {
-    const instanceArrayFiles = importPayload.get(IMPORT_KEYS.INSTANCE_ARRAY)
-    const [[instanceArrayKey, instanceData]] = instanceArrayFiles
-    const instances = instanceData.payload
-    // The namespace the dialog settled for a loose instance array, else its own; its parameter sets go there too.
-    const namespace = instanceData.namespace ?? namespaceOfFileKey(instanceArrayKey) ?? undefined
-    const parametersFiles = importPayload.get(IMPORT_KEYS.PARAMETER)
-
-    if (!instances || instances.length === 0) {
-      notify.warning({
-        title: 'Import Aborted',
-        message: 'No instance data provided',
-      })
-      return
-    }
-
-    try {
-      // Parameterisations go to the default sets before the instances are built from them; values by instance after.
-      const parameterResults = []
-      const files = [...(parametersFiles ?? [])]
-      const isModuleFile = ([, data]) => data?.payload?.kind === 'module'
-      for (const [filename, data] of files.filter(isModuleFile)) {
-        parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false, namespace }))
-      }
-
-      await loadFromInstanceArray(
-        { instances },
-        (current, total, statusMessage) => {
-          if (updateProgress) {
-            updateProgress(`${statusMessage || 'Loading instance array...'} (${current}/${total})`)
-          }
-        },
-        { preferredNamespace: namespace || null }
-      )
-
-      for (const [filename, data] of files.filter((entry) => !isModuleFile(entry))) {
-        parameterResults.push(await loadParametersData(data.payload, filename, { notify: false, record: false }))
-      }
-      rebuildNodeEdgeIndex()
-      // With no parameter files, still reports the sets the configs linked.
-      await notifyParametersReport(parameterResults)
-
-      notify.success({
-        title: 'Import Complete',
-        message: 'Workflow built successfully!',
-      })
-    } catch (error) {
-      notify.error({
-        title: 'Import Failed',
-        message: error.message,
-      })
-    }
-  } else if (currentImportMode.value.key === IMPORT_KEYS.CELLML_FILE) {
-    const entries = [...importPayload.get(IMPORT_KEYS.CELLML_FILE)].map(([name, data]) => ({
-      name,
-      path: data?.path,
-      content: data?.payload,
-    }))
-    await loadCellMLFiles(entries)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.CELLDL_FILE) {
-    const entries = [...importPayload.get(IMPORT_KEYS.CELLDL_FILE)].map(([name, data]) => ({
-      name,
-      content: data?.payload,
-    }))
-    await loadCelldlFiles(entries)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.MODULE_CONFIG) {
-    const multiFile = importPayload.size > 1
-    const configFiles = [...importPayload.get(IMPORT_KEYS.MODULE_CONFIG)]
-    const deps = { store: libraryStore, prompt, choose }
-    const plan = await planNamespaceImport(
-      configFiles.map(([key]) => key),
-      {
-        ...deps,
-        incomingFor: (mapKey) => ({
-          configFiles: configFiles
-            .filter(([key]) => mapKey(key) !== null)
-            .map(([key, data]) => ({ key: mapKey(key), configs: data?.payload })),
-        }),
-      }
-    )
-    const results = []
-    for (const [key, data] of configFiles) {
-      if (plan.isSkipped(key)) continue
-      // A loose config goes to the namespace holding its math, asking only when several do.
-      const namespace = await configNamespace(key, data?.payload, deps, plan)
-      if (namespace === null) continue
-      results.push(
-        await loadConfigData(data?.payload, plan.mapKey(key), {
-          notify: !multiFile,
-          replace: plan.isReplaced(key),
-          namespace,
-        })
-      )
-    }
-    if (multiFile) {
-      notifyMultiFileResults(results, { successTitle: 'Configurations Loaded' })
-    }
-  } else if (currentImportMode.value.key === IMPORT_KEYS.PARAMETER) {
-    // `<variable>_<instance>` CSVs one at a time; the parameterisations together, so the instances they change are
-    // confirmed once, as one undo step.
-    const files = importPayload.get(IMPORT_KEYS.PARAMETER)
-    const results = []
-    const sets = []
-    for (const [filename, data] of files) {
-      const content = data?.payload
-      const file = Array.isArray(content) ? { rows: content } : retryCsvAsModule(content ?? { rows: [] })
-      if (file.rows) {
-        results.push({ fileName: filename, ...(await loadParameterRows(file.rows, filename, { notify: files.size === 1 })) })
-      } else sets.push({ file, fileName: filename })
-    }
-    if (sets.length) {
-      try {
-        results.push(...(await importParameterFiles(sets)))
-      } catch (error) {
-        results.push(...sets.map(({ fileName }) => ({ fileName, ok: false, count: 0, error: error.message })))
-      }
-    }
-    if (files.size > 1 || sets.length) await notifyParametersReport(results)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.TURTLE) {
-    const files = [...importPayload.get(IMPORT_KEYS.TURTLE)].map(([name, data]) => ({ name, ...data?.payload }))
-    await importSidecars(files)
-  } else if (currentImportMode.value.key === IMPORT_KEYS.OMEX) {
-    try {
-      const archivePayload = await extractOmexArchive(importPayload, updateProgress)
-      const result = await importOmexFile(archivePayload.omex, updateProgress)
-
-      const driven = await processImportedOmexArchive(archivePayload.omex, result, archivePayload.name)
-
-      notify.success({
-        title: 'OMEX Import Complete',
-        message: driven ? `Workflow built successfully! ${driven}` : 'Workflow built successfully!',
-      })
-    } catch (error) {
-      notify.error({
-        title: 'OMEX Import Failed',
-        message: error.message,
-      })
-    }
-  }
-
-  if (importDialogRef.value) {
-    importDialogRef.value.finishLoading()
-  }
-}
+const { onImportConfirm } = useImportRunner({
+  importMode: currentImportMode,
+  libraryReady,
+  loaders: { loadParametersData, loadParameterRows, loadConfigData, notifyParametersReport, processImportedOmexArchive },
+  files: { loadFromInstanceArray, loadCellMLFiles, loadCelldlFiles, importSidecars },
+  parameters: { retryCsvAsModule, importParameterFiles, holdLinkReports },
+  namespaces: { libraryStore, prompt, choose },
+  rebuildNodeEdgeIndex,
+})
 
 function onOpenInstanceEditorDialog(eventPayload, tab = eventPayload.defaultTab ?? 'parameters') {
   currentEditingNode.value = {
@@ -1964,10 +1185,6 @@ function onOpenInstanceEditorDialog(eventPayload, tab = eventPayload.defaultTab 
 
 function onOpenMacroBuilderDialog() {
   macroBuilderDialogVisible.value = true
-}
-
-function onOpenSimSettingsDialog() {
-  openSimSettingsDialog()
 }
 
 function onOpenSettingsDialog() {
@@ -1992,13 +1209,12 @@ async function onInstanceEditConfirm(save) {
   }
   notify.success({
     title: 'CellML Updated',
-    message: `Updated ${updatedCount} node${updatedCount !== 1 ? 's' : ''} to ${save.mathRef.split(':').pop()}.`,
+    message: `Updated ${plural(updatedCount, 'node')} to ${save.mathRef.split(':').pop()}.`,
   })
 }
 
-const nodeRefs = ref({})
 
-async function onMacroBuilderGenerate(data) {
+function onMacroBuilderGenerate(data) {
   handleMacroGeneration(data)
   macroBuilderDialogVisible.value = false
 }
@@ -2015,59 +1231,9 @@ function handleMacroGeneration(macroPayload) {
   processMacroGeneration(macroPayload, { x: centerX, y: centerY })
 }
 
-const nodeEdgeIndex = ref(new Map())
 
-function rebuildNodeEdgeIndex() {
-  const map = new Map()
-
-  for (const edge of edges.value) {
-    if (!map.has(edge.source)) map.set(edge.source, new Set())
-    if (!map.has(edge.target)) map.set(edge.target, new Set())
-
-    map.get(edge.source).add(edge.id)
-    map.get(edge.target).add(edge.id)
-  }
-
-  nodeEdgeIndex.value = map
-}
-
-function indexAddEdge(edge) {
-  const index = nodeEdgeIndex.value
-
-  if (!index.has(edge.source)) index.set(edge.source, new Set())
-  if (!index.has(edge.target)) index.set(edge.target, new Set())
-
-  index.get(edge.source).add(edge.id)
-  index.get(edge.target).add(edge.id)
-}
-
-function indexRemoveEdge(change) {
-  const edge = findEdge(change.id)
-  const source = edge?.source ?? change.source
-  const target = edge?.target ?? change.target
-  const index = nodeEdgeIndex.value
-
-  index.get(source)?.delete(change.id)
-  index.get(target)?.delete(change.id)
-
-  if (index.get(source)?.size === 0) index.delete(source)
-  if (index.get(target)?.size === 0) index.delete(target)
-}
-
-// Extract subgraph (1 degree of separation from the active edge).
-function buildEdgeSubgraph(activeEdge) {
-  const adjacentIds = new Set([
-    ...(nodeEdgeIndex.value.get(activeEdge.source) || []),
-    ...(nodeEdgeIndex.value.get(activeEdge.target) || []),
-  ])
-
-  const edgeSubgraph = new Map()
-  for (const edgeId of adjacentIds) {
-    const edge = findEdge(edgeId)
-    if (edge) edgeSubgraph.set(edgeId, detachReactivity(edge))
-  }
-  return edgeSubgraph
-}
+// An edge's route handles open its connections on a double-click too, as the edge does (see CouplingEdge).
+provide('openEdgeConnections', (edgeId) => onEdgeDoubleClick({ edge: findEdge(edgeId) }))
 
 function onEdgeDoubleClick({ edge }) {
   const sourceNode = findNode(edge.source)
@@ -2149,7 +1315,7 @@ function onOpenInspectionModuleDialog(module = null) {
 
 function handleCreateInspectionModule(payload) {
   const variableCount = payload.variables.length
-  const variableLabel = `${variableCount} variable${variableCount === 1 ? '' : 's'}`
+  const variableLabel = plural(variableCount, 'variable')
 
   if (payload.id) {
     inspectionModuleStore.updateModule(payload.id, payload)
@@ -2170,8 +1336,12 @@ const contextMenuRef = ref(null)
 const contextSidebarRef = ref(null)
 // The floating viewer's way back to the Simulation tab, and out of the canvas's way.
 const floatingViewer = useFloatingViewer()
-floatingViewer.setTabOpener(() => contextSidebarRef.value?.showTab('sim'))
-floatingViewer.setSidebarCollapser(() => contextSidebarRef.value?.collapse())
+const forgetTabOpener = floatingViewer.setTabOpener(() => contextSidebarRef.value?.showTab('sim'))
+const forgetSidebarCollapser = floatingViewer.setSidebarCollapser(() => contextSidebarRef.value?.collapse())
+onUnmounted(() => {
+  forgetTabOpener()
+  forgetSidebarCollapser()
+})
 const { run: runSimulation } = useSimulation()
 const simulationResultsStore = useSimulationResultsStore()
 
@@ -2194,7 +1364,7 @@ const paneContextMenuItems = [
   },
   {
     label: 'Clear Workspace',
-    action: () => handleClearWorkspace(),
+    action: () => clearWorkspace(),
   },
 ]
 
@@ -2312,99 +1482,10 @@ function simulateFromNode(id) {
 }
 
 function createNewInstanceAtPosition(clientX, clientY) {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
+  const module = libraryStore.newInstanceModule
 
   const position = screenToFlowCoordinate({ x: clientX, y: clientY })
   createInstanceNode(module, position)
-}
-
-/** Where an instance made outside the diagram goes in it: right of the other instances, out of their way. */
-function besideInstances() {
-  // Nodes made a moment ago aren't measured yet, so they count at a card's usual width.
-  const width = (node) => node.dimensions?.width || 220
-  return nodes.value.length
-    ? {
-        x: Math.max(...nodes.value.map((node) => node.position.x + width(node))) + 120,
-        y: Math.min(...nodes.value.map((node) => node.position.y)),
-      }
-    : { x: 0, y: 0 }
-}
-
-/**
- * Adds an instance made in the physiological view. In the diagram it goes right of the other
- * instances, out of their way; where it goes in the physiological view is its bioView.
- *
- * @param {Object} moduleData - A library module.
- * @param {Object} bioView - { position } for one put loose; { site } for one made on a site of the pieces; empty
- *   for one then bound to a site.
- * @param {{ name?: string|null }} [options] - name: its instance name, free and sanitised, for the one it would be
- *   given.
- * @returns {string} The new node's id.
- */
-function createBioInstance(moduleData, bioView, { name = null } = {}) {
-  const extra = { bioView, ...(name && { name }) }
-  const { nodeId } = createInstanceNode(moduleData, besideInstances(), [], extra, { centre: false })
-  // Placed where it is meant to stay, so history mustn't re-centre the add once it is measured.
-  historyStore.lastChangeWasAddSetter(false)
-  return nodeId
-}
-
-/**
- * Joins instances by the links a physiological view drop makes, each edge coupled as its link is (see
- * linkCouplings). Run inside the drop's history batch; the edges land in it before this resolves.
- *
- * @param {Array<{from: string, to: string, kind: string}>} links - Node ids, from siteLinks.
- * @returns {Promise<number>} How many edges were added.
- */
-async function connectBioInstances(links) {
-  let added = 0
-  for (const { from, to, kind } of links) {
-    if (await connectNodes({ source: from, target: to }, { link: kind })) added += 1
-  }
-  // The edge changes are recorded on the next tick.
-  await nextTick()
-  // The nodes' places changed, so their other edges between annotated nodes couple anew.
-  await driveEdgesAt([...new Set(links.flatMap(({ from, to }) => [from, to]))])
-  return added
-}
-
-/**
- * Removes the edges a physiological view move left behind (see staleLinks), recorded like any edge removal, and
- * re-derives the couplings of the edges left at their ends, whose places changed. Run inside the move's history
- * batch.
- *
- * @param {Array<string>} edgeIds
- * @returns {Promise<void>}
- */
-async function disconnectBioInstances(edgeIds) {
-  const gone = edges.value.filter((edge) => edgeIds.includes(edge.id))
-  if (!gone.length) return
-  removeEdges(gone.map((edge) => edge.id))
-  // The removal is recorded on the next tick, and each end's handle turns ghost a tick or two after it: wait them
-  // all out, so they land in the move's step and one undo takes the whole move back.
-  await new Promise((resolve) => setTimeout(resolve, 0))
-  await driveEdgesAt([...new Set(gone.flatMap(({ source, target }) => [source, target]))])
-}
-
-/**
- * Re-derives the couplings of the edges at some nodes, whose places may have changed, as a recorded edit (see
- * driveEdgesByAnnotations). Run it inside a history batch to make it part of one undo step.
- *
- * @param {Array<string>} nodeIds
- * @returns {Promise<void>}
- */
-async function driveEdgesAt(nodeIds) {
-  const edgeIds = findIncidentEdgeIds(nodeIds)
-  if (!edgeIds.length) return
-  await prepareDriving()
-  await recordEdit({
-    type: 'add-annotated-ports',
-    // Driving an edge may add ports at its far end too.
-    nodeIds: [...new Set([...nodeIds, ...findNodesToDrive(edgeIds)])],
-    keys: ['ports'],
-    edgeIds,
-    apply: () => driveEdgesNow({ edgeIds }),
-  })
 }
 
 function handleAutoLayout() {
@@ -2442,6 +1523,7 @@ async function onExportConfirm(fileName, handle) {
     const result = await saveWithDialog(blob, handle, finalName, exportMode.suffix)
 
     notification.close()
+    if (!result.success) return
 
     const exportMessage = exportMode.successMessage
       ? await exportMode.successMessage(blob, finalName)
@@ -2557,41 +1639,6 @@ function snapshotFlowState(nodeIds = null) {
   })
 }
 
-/**
- * Pairs the pieces and modules of a workspace just loaded, outside the history, as none is ever without the other
- * (see pieces/pairing.js), so a workspace saved before then opens whole: each compartment's module on no piece is
- * given a compartment, and each compartment, membrane and tube with no module a new, empty one, named for it.
- *
- * @returns {Promise<void>}
- */
-function fillLoadedPieces() {
-  return pairing.whilePaused(async () => {
-    // The loose modules' kinds, which their sidecars say.
-    const loose = nodes.value.filter((node) => !node.data?.bioView?.site && node.data?.mathRef)
-    const mathRefs = [...new Set(loose.map((node) => node.data.mathRef))]
-    await Promise.all(mathRefs.map((mathRef) => libraryStore.ensureModuleAnnotations(mathRef).catch(() => null)))
-    pairing.giveCompartments(piecesOwed(bioPiecesStore.pieces, nodes.value, pairing.kindOf), { record: false })
-    fillEmptyPieces()
-  })
-}
-
-/** Gives each compartment, membrane and tube with no module a new, empty one, outside the history. */
-function fillEmptyPieces() {
-  const module = libraryStore.availableModules.get(NEW_INSTANCE_MODULE_REF)
-  if (!module) return
-  for (const site of owedSites(bioPiecesStore.pieces, nodes.value)) {
-    const name = placeholderName(
-      site.label,
-      nodes.value.map((node) => node.data?.name)
-    )
-    const nodeId = getNextNodeId(nodes.value.map((node) => node.id))
-    const extra = { bioView: { site: pieceSiteRef(site.path) }, ...(name && { name }) }
-    const { node } = buildInstanceNode(nodeId, module, besideInstances(), [], extra)
-    // Set, not added, so the load records no step.
-    nodes.value = [...nodes.value, node]
-  }
-}
-
 const { handleSaveWorkspace, onSaveConfirm, applyWorkspaceState, buildSaveState } = useWorkspaceSaveLoad({
   saveDialogVisible,
   fillOwedModules: fillLoadedPieces,
@@ -2630,181 +1677,59 @@ const urlLoaders = createUrlLoaders({
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
 
-const handleUndo = () => {
-  historyStore.undo()
-}
+const { imageExportTitle, doImageExport, exportImageOf } = useImageExport({
+  getSelectedNodes,
+  getSelectedEdges,
+  appSettings,
+  vueFlowRef,
+  viewport,
+})
 
-const handleRedo = () => {
-  historyStore.redo()
-}
+/** Whether a keydown is Ctrl (Cmd on a Mac) with a letter. */
+const isCtrlKey = (event, key) => (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === key
 
-/**
- * Runs a capture with nothing selected, so selection outlines, resize grips and highlighted edges
- * stay out of the image, then puts the selection back.
- */
-async function withoutSelection(captureFn) {
-  const selectedNodes = getSelectedNodes.value.slice()
-  const selectedEdges = getSelectedEdges.value.slice()
-  selectedNodes.forEach((n) => (n.selected = false))
-  selectedEdges.forEach((e) => (e.selected = false))
-  await nextTick()
-  await new Promise((resolve) => requestAnimationFrame(resolve))
-  try {
-    return await captureFn()
-  } finally {
-    selectedNodes.forEach((n) => (n.selected = true))
-    selectedEdges.forEach((e) => (e.selected = true))
-  }
-}
-
-const imageExportTitle = computed(
-  () => `Export image (${appSettings.imageExportFormat.toUpperCase()}); format and warnings are in Settings`
-)
-
-/**
- * Exports the canvas in the format chosen in Settings. Edit buttons are always hidden, warning badges
- * unless Settings asks for them; hiding (rather than removing) keeps the rest of each card in place.
- */
-function doImageExport() {
-  return exportImageOf({ root: vueFlowRef.value, viewport: viewport.value })
-}
-
-/**
- * Exports one view's canvas. The physiological view's selection follows the diagram's, so
- * withoutSelection clears both.
- *
- * @param {{root: HTMLElement, viewport: Object}} view
- */
-async function exportImageOf({ root, viewport: shownViewport }) {
-  const format = appSettings.imageExportFormat
-  const includeWarnings = appSettings.imageExportWarnings
-  return withoutSelection(async () => {
-    root.classList.add('image-export')
-    root.classList.toggle('image-export--no-warnings', !includeWarnings)
-
-    try {
-      await capture(root, { format: format, viewport: shownViewport, includeWarnings, shouldDownload: true })
-      if (captureError.value) {
-        notify.error({
-          title: 'Screenshot error',
-          message: 'Something went wrong while taking the screenshot.\n - ' + captureError.value.message,
-        })
-      }
-    } finally {
-      root.classList.remove('image-export', 'image-export--no-warnings')
-    }
-  }).catch((err) => notify.error({ title: 'Image export failed', message: err?.message ?? String(err) }))
-}
+/** The workspace's keyboard shortcuts, in the order they are tried (see runShortcuts). */
+const shortcuts = [
+  { when: (event) => isCtrlKey(event, 'c'), run: () => copySelection() },
+  // Pasting places by the diagram's coordinates, so it waits for the diagram.
+  { when: (event) => isCtrlKey(event, 'v') && !viewMode.isBio, run: () => pasteWithPieces(true) },
+  {
+    when: (event) => isCtrlKey(event, 'd') && !viewMode.isBio,
+    run: () => {
+      copySelection()
+      pasteWithPieces()
+    },
+  },
+  { when: (event) => isCtrlKey(event, 'a'), run: () => selectAllNodes() },
+  { when: (event) => isCtrlKey(event, 's'), run: () => hasWorkspaceContent.value && handleSaveWorkspace() },
+  { when: (event) => getUndoRedoAction(event) === 'undo' && historyStore.canUndo, run: () => historyStore.undo() },
+  { when: (event) => getUndoRedoAction(event) === 'redo' && historyStore.canRedo, run: () => historyStore.redo() },
+  { when: (event) => isCtrlKey(event, 'e') && !currentExportDisabled.value, run: () => triggerCurrentExport() },
+  { when: (event) => isCtrlKey(event, 'i') && !currentImportDisabled.value, run: () => triggerCurrentImport() },
+  // A selection holding a piece's module deletes the piece with it, which the diagram's own Delete would not.
+  {
+    when: (event) => !viewMode.isBio && deletesPieces.value && isDeleteKey(event),
+    run: () => deleteDiagramSelection(),
+  },
+  // The hidden diagram never deletes (see its delete-key-code); in the physiology view the view deletes its
+  // selection the diagram's way, unless its menu is open.
+  {
+    when: (event) => viewMode.isBio && isDeleteKey(event) && !bioFlowRef.value?.isMenuOpen,
+    run: () => bioFlowRef.value?.deleteSelection(),
+  },
+  // Search shortcuts
+  {
+    when: (event) =>
+      !viewMode.isBio &&
+      (isCtrlKey(event, 'f') || (event.key === '/' && !(event.ctrlKey || event.metaKey) && !event.altKey)),
+    run: () => focusSearch(),
+  },
+  { when: (event) => event.key === 'Escape' && searchQuery.value, run: () => clearSearch(), keepDefault: true },
+]
 
 const handleKeyDown = (event) => {
   if (shouldIgnoreShortcut(event, dialogVisible.value)) return
-
-  const isCtrl = event.ctrlKey || event.metaKey
-  const isShift = event.shiftKey
-
-  if (isCtrl && event.key.toLowerCase() === 'c') {
-    event.preventDefault()
-    copySelection()
-  }
-
-  // Pasting places by the diagram's coordinates, so it waits for the diagram.
-  if (isCtrl && event.key.toLowerCase() === 'v' && !viewMode.isBio) {
-    event.preventDefault()
-    pasteWithPieces(true)
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'd' && !viewMode.isBio) {
-    event.preventDefault()
-    copySelection()
-    pasteWithPieces()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'a') {
-    event.preventDefault()
-    selectAllNodes()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 's') {
-    event.preventDefault()
-    if (hasWorkspaceContent.value) handleSaveWorkspace()
-  }
-
-  const undoRedoAction = getUndoRedoAction(event)
-  if (undoRedoAction === 'undo' && historyStore.canUndo) {
-    event.preventDefault()
-    handleUndo()
-  }
-  if (undoRedoAction === 'redo' && historyStore.canRedo) {
-    event.preventDefault()
-    handleRedo()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'e' && !currentExportDisabled.value) {
-    event.preventDefault()
-    triggerCurrentExport()
-  }
-
-  if (isCtrl && event.key.toLowerCase() === 'i' && !currentImportDisabled.value) {
-    event.preventDefault()
-    triggerCurrentImport()
-  }
-
-  // A selection holding a piece's module deletes the piece with it, which the diagram's own Delete would not.
-  if (!viewMode.isBio && deletesPieces.value && isDeleteKey(event)) {
-    event.preventDefault()
-    deleteDiagramSelection()
-  }
-
-  // The hidden diagram never deletes (see its delete-key-code); in the physiology view the view deletes its
-  // selection the diagram's way, unless its menu is open.
-  if (viewMode.isBio && isDeleteKey(event) && !bioFlowRef.value?.isMenuOpen) {
-    event.preventDefault()
-    bioFlowRef.value?.deleteSelection()
-  }
-
-  // Search shortcuts
-  if (!viewMode.isBio && ((isCtrl && event.key.toLowerCase() === 'f') || (event.key === '/' && !isCtrl && !event.altKey))) {
-    event.preventDefault()
-    focusSearch()
-  }
-
-  if (event.key === 'Escape' && searchQuery.value) {
-    clearSearch()
-  }
-}
-
-const cellmlModules = import.meta.glob('../assets/modules/*.cellml', {
-  query: 'raw',
-  eager: true,
-})
-
-const cellmlUnits = import.meta.glob('../assets/units/*.cellml', {
-  query: 'raw',
-  eager: true,
-})
-
-const moduleConfigs = import.meta.glob('../assets/module_configs/*.json', {
-  eager: true,
-})
-
-/**
- * Adds PhLynx's own library: the new-module template, the ghost module and the base units, which every module's
- * units build on. Never displaces a units file already loaded under the same name, such as a workspace's own
- * units.cellml.
- */
-const registerBuiltInLibrary = async () => {
-  const files = [...Object.entries(cellmlModules), ...Object.entries(cellmlUnits)]
-  const results = await Promise.all(
-    files.map(([path, content]) =>
-      loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false })
-    )
-  )
-  const failed = files.filter((_, index) => !results[index]?.ok).map(([path]) => path.split('/').pop())
-  if (failed.length) console.error('Built-in library files failed to load:', failed)
-
-  for (const [path, content] of Object.entries(moduleConfigs)) {
-    libraryStore.addConfigFile(path.split('/').pop(), content.default)
-  }
+  runShortcuts(event, shortcuts)
 }
 
 /** The module library settings, as one value, so restoring all three loads the library once. */
@@ -2813,57 +1738,19 @@ const librarySettings = computed(() => ({
   ref: appSettings.libraryRef,
   manifest: appSettings.libraryManifest,
 }))
-
-/**
- * Adds the module library the settings name to Available Modules: its units, then its modules, then their configs.
- * Tells the user when it can't be reached or some of its files can't be read.
- *
- * @param {{ source: string, ref: string, manifest: string }} settings
- */
-const loadModuleLibrary = async (settings) => {
-  let library
-  try {
-    library = await readModuleLibrary(settings)
-  } catch (error) {
-    notify.warning({
-      title: 'Module library',
-      message:
-        `Couldn't load the module library ${settings.source} (${error.message.replace(/\.$/, '')}). ` +
-        "Available Modules shows only PhLynx's own modules; check Settings > Module library.",
-    })
-    return
-  }
-
-  const failed = [...library.failed]
-  for (const kind of ['units', 'modules']) {
-    const results = await Promise.all(
-      library[kind].map(({ file, text }) => loadCellMLData(text, file, { notify: false, replaceUnits: false }))
-    )
-    library[kind].forEach(({ file }, index) => results[index]?.ok || failed.push(file))
-  }
-  for (const { file, configs } of library.configs) libraryStore.addConfigFile(file, configs)
-
-  if (failed.length) {
-    const loaded = library.modules.length - failed.filter((file) => file.endsWith('modules.cellml')).length
-    notify.warning({
-      title: 'Module library',
-      message: `Loaded ${loaded} module files from ${library.label}; ${failed.length} files couldn't be read.`,
-    })
-    console.warn('Module library files not read:', failed)
-  }
-}
+const addModuleLibrary = (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore })
 
 // A changed setting adds the new library; modules already loaded stay, as a workspace may use them.
 watch(librarySettings, (settings, previous) => {
-  if (JSON.stringify(settings) !== JSON.stringify(previous)) void loadModuleLibrary(settings)
+  if (JSON.stringify(settings) !== JSON.stringify(previous)) void addModuleLibrary(settings)
 })
 
 onMounted(async () => {
   setWorkspaceMounted(true)
 
-  void registerBuiltInLibrary()
+  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
     .catch((error) => console.error('Failed to load the built-in library:', error))
-    .then(() => loadModuleLibrary(librarySettings.value))
+    .then(() => addModuleLibrary(librarySettings.value))
     .catch((error) => console.error('Failed to load the module library:', error))
     .finally(() => {
       markLibraryReady()
@@ -2982,14 +1869,6 @@ watch(
     if (path !== '/') {
       toast.removeAllGroups()
     }
-  },
-  { immediate: true }
-)
-
-watch(
-  contextSidebarWidth,
-  (newWidth) => {
-    document.documentElement.style.setProperty('--context-sidebar-width', `${newWidth}px`)
   },
   { immediate: true }
 )
@@ -3208,27 +2087,6 @@ watch(
   stroke: var(--p-primary-color);
 }
 
-.flow-loading-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  background: color-mix(in srgb, var(--p-content-background, #18181b) 85%, transparent);
-  backdrop-filter: blur(4px);
-  z-index: 20;
-  color: var(--p-text-muted-color, #909399);
-  font-size: 20px;
-  font-weight: 500;
-}
-
-.loading-icon {
-  font-size: 22px;
-  color: var(--p-primary-color, #409eff);
-}
-
 .file-drop-overlay {
   position: absolute;
   inset: 8px;
@@ -3249,16 +2107,6 @@ watch(
 
 .file-drop-icon {
   font-size: 32px;
-}
-
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.25s ease-in-out;
-}
-
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
 }
 
 /* ==========================================================================
@@ -3351,10 +2199,6 @@ watch(
 .search-nav-buttons {
   display: flex;
   gap: 2px;
-}
-
-.cursor-pointer {
-  cursor: pointer;
 }
 
 /* While exporting an image: never the edit controls, and warnings only when Settings asks. */

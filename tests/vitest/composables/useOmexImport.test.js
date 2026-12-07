@@ -1,0 +1,185 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import JSZip from 'jszip'
+
+const mocks = vi.hoisted(() => ({
+  parameters: vi.fn(),
+  sedml: vi.fn(),
+  simulationJson: vi.fn(),
+  restoreOmexAnnotations: vi.fn(),
+  buildRestoredPorts: vi.fn(),
+  prepareCellmlImport: vi.fn(),
+  parseCellMLConnections: vi.fn(),
+}))
+vi.mock('../../../src/services/libcellml/cellmlImport', () => ({ processCellMLDataInBackground: vi.fn() }))
+vi.mock('../../../src/services/libcellml/modelQueries', () => ({
+  loadParametersFromCellMLInBackground: mocks.parameters,
+}))
+vi.mock('../../../src/services/import/sedml', () => ({ extractSimDataFromSedml: mocks.sedml }))
+vi.mock('../../../src/services/import/simulation', () => ({ extractSimDataFromSimulationJson: mocks.simulationJson }))
+vi.mock('../../../src/services/import/omexAnnotations', () => ({
+  restoreOmexAnnotations: mocks.restoreOmexAnnotations,
+  buildRestoredPorts: mocks.buildRestoredPorts,
+}))
+vi.mock('../../../src/services/import/prepareCellml', () => ({ prepareCellmlImport: mocks.prepareCellmlImport }))
+vi.mock('../../../src/services/import/parseCellmlConnections', () => ({
+  parseCellMLConnections: mocks.parseCellMLConnections,
+}))
+vi.mock('../../../src/utils/notify', () => ({
+  notify: { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() },
+}))
+
+import { useOmexImport } from '../../../src/composables/useOmexImport.js'
+import { notify } from '../../../src/utils/notify'
+
+/** An archive's bytes, from its files by location. */
+async function archiveOf(files) {
+  const zip = new JSZip()
+  for (const [location, content] of Object.entries(files)) zip.file(location, content)
+  return zip.generateAsync({ type: 'arraybuffer' })
+}
+
+function setUp() {
+  const libraryStore = { assignGlobalConstant: vi.fn(), addUnitsFile: vi.fn(), getGlobalConstant: vi.fn() }
+  const simulationSettingsStore = {
+    plotConfig: null,
+    parameterScanConfig: { kept: true },
+    simulationSettings: { start: 0 },
+    setPlotConfig: vi.fn(),
+    setParameterScanConfig: vi.fn(),
+    setSimulationSettings: vi.fn(),
+  }
+  const omexStore = { setHash: vi.fn(), setArchive: vi.fn() }
+  const loaders = {
+    loadCellMLData: vi.fn(async () => ({ ok: true })),
+    loadFlowSnapshot: vi.fn(async () => ({
+      nodeNameToIdMap: new Map([['heart', 'n1']]),
+      globalValues: new Map([['G', { value: '3', units: 'm', data_reference: '' }]]),
+    })),
+    loadFromCellML: vi.fn(async () => true),
+  }
+  const diagram = {
+    nodes: ref([]),
+    updateNodeData: vi.fn(),
+    fitView: vi.fn(),
+    fitViewParams: ref({ padding: 1 }),
+    rebuildNodeEdgeIndex: vi.fn(),
+    recomputeMissingCouplings: vi.fn(),
+    snapshotFlowState: vi.fn(() => '{}'),
+  }
+  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'switched' }]) }
+  const { processImportedOmexArchive } = useOmexImport({
+    libraryReady: Promise.resolve(),
+    stores: { libraryStore, simulationSettingsStore, omexStore },
+    loaders,
+    diagram,
+    driving,
+  })
+  return { processImportedOmexArchive, libraryStore, simulationSettingsStore, omexStore, loaders, diagram, driving }
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  mocks.parameters.mockResolvedValue({ parameters: { heart: [] }, globalParameters: [] })
+  mocks.buildRestoredPorts.mockResolvedValue(new Map())
+})
+
+describe('useOmexImport', () => {
+  it('builds nothing from an archive without its CellML file', async () => {
+    const { processImportedOmexArchive, loaders, omexStore } = setUp()
+    const archive = await archiveOf({ 'manifest.xml': '<omexManifest/>' })
+    expect(await processImportedOmexArchive(archive, { files: { cellml: 'model.cellml' } }, 'a.omex')).toBeUndefined()
+    expect(notify.error).toHaveBeenCalledOnce()
+    expect(loaders.loadCellMLData).not.toHaveBeenCalled()
+    expect(omexStore.setArchive).not.toHaveBeenCalled()
+  })
+
+  it('builds the workspace from its flow snapshot, with its simulation settings, keeping its other files', async () => {
+    const { processImportedOmexArchive, libraryStore, simulationSettingsStore, omexStore, loaders, diagram } = setUp()
+    mocks.parameters.mockResolvedValue({
+      parameters: { heart: [] },
+      globalParameters: [{ name: 'P', value: '1', units: 'm', data_reference: 'r' }],
+    })
+    mocks.simulationJson.mockResolvedValue({ plotConfig: { plots: 1 }, parameterScanConfig: { scanned: true } })
+    mocks.sedml.mockResolvedValue({ end: 10 })
+    const files = {
+      'manifest.xml': '<omexManifest/>',
+      'model.cellml': '<model/>',
+      'flow.json': JSON.stringify({ nodeData: [], edges: [] }),
+      'simulation.json': '{}',
+      'sim.sedml': '<sedML/>',
+      'notes.txt': 'kept',
+    }
+    const result = {
+      fileType: 'omex',
+      files: {
+        cellml: 'model.cellml',
+        flowSnapshot: 'flow.json',
+        simulationJson: 'simulation.json',
+        sedml: 'sim.sedml',
+      },
+      extras: [{ location: 'notes.txt', format: 'text/plain' }],
+    }
+    const driven = await processImportedOmexArchive(await archiveOf(files), result, 'a.omex')
+
+    expect(loaders.loadFlowSnapshot).toHaveBeenCalledWith(
+      'a.omex',
+      { nodeData: [], edges: [] },
+      { heart: [] },
+      {
+        notify: false,
+      },
+    )
+    expect(loaders.loadCellMLData).not.toHaveBeenCalled()
+    expect(libraryStore.assignGlobalConstant.mock.calls).toEqual([
+      ['P', '1', 'm', 'r'],
+      ['G', '3', 'm', ''],
+    ])
+    expect(mocks.simulationJson).toHaveBeenCalledWith('{}', {
+      notify: false,
+      nodeNameToIdMap: new Map([['heart', 'n1']]),
+    })
+    expect(simulationSettingsStore.setPlotConfig).toHaveBeenCalledWith({ plots: 1 })
+    expect(simulationSettingsStore.setParameterScanConfig).toHaveBeenCalledWith({ kept: true, scanned: true })
+    expect(simulationSettingsStore.setSimulationSettings).toHaveBeenCalledWith({ start: 0, end: 10 })
+    // A saved workspace's nodes came back with their ports.
+    expect(mocks.buildRestoredPorts).not.toHaveBeenCalled()
+    expect(diagram.rebuildNodeEdgeIndex).toHaveBeenCalledOnce()
+    expect(diagram.recomputeMissingCouplings).toHaveBeenCalledOnce()
+    expect(diagram.fitView).toHaveBeenCalledWith({ padding: 1 })
+    expect(omexStore.setArchive).toHaveBeenCalledWith({
+      archiveName: 'a.omex',
+      archiveType: 'omex',
+      cellmlFileName: 'model.cellml',
+      manifestXml: '<omexManifest/>',
+      extras: [expect.objectContaining({ location: 'notes.txt', format: 'text/plain' })],
+    })
+    expect(driven).toBe('1 connection now uses annotation ports.')
+  })
+
+  it('builds the workspace from its CellML alone without a flow snapshot, restoring its ports', async () => {
+    const { processImportedOmexArchive, loaders, diagram } = setUp()
+    mocks.prepareCellmlImport.mockResolvedValue('<prepared/>')
+    mocks.parseCellMLConnections.mockReturnValue({ payload: true })
+    mocks.buildRestoredPorts.mockResolvedValue(new Map([['n1', [{ label: 'p' }]]]))
+    const archive = await archiveOf({ 'model.cellml': '<model/>' })
+    await processImportedOmexArchive(archive, { files: { cellml: 'model.cellml' } }, 'a.omex')
+
+    expect(loaders.loadCellMLData).toHaveBeenCalledWith('<prepared/>', 'model.cellml', { notify: false })
+    expect(loaders.loadFromCellML).toHaveBeenCalledWith({ payload: true }, 'model.cellml', {
+      parameters: { heart: [] },
+      globalParameters: [],
+    })
+    expect(loaders.loadFlowSnapshot).not.toHaveBeenCalled()
+    expect(diagram.updateNodeData).toHaveBeenCalledWith('n1', { ports: [{ label: 'p' }] })
+  })
+
+  it('fails when the CellML has no modules to place', async () => {
+    const { processImportedOmexArchive, loaders } = setUp()
+    loaders.loadFromCellML.mockResolvedValue(false)
+    const archive = await archiveOf({ 'model.cellml': '<model/>' })
+    await expect(processImportedOmexArchive(archive, { files: { cellml: 'model.cellml' } }, 'a.omex')).rejects.toThrow(
+      'model.cellml has no modules to place.',
+    )
+  })
+})

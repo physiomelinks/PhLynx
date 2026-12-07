@@ -111,6 +111,8 @@ const toggleAttrs = computed(() => ({
   class: ['library-toggle', { 'library-toggle--open': !isCollapsed.value }],
   'aria-label': toggleLabel.value,
   'aria-expanded': String(!isCollapsed.value),
+  // Named as the subject is, e.g. context-panel-toggle, for the browser tests and the guide's screenshots.
+  'data-testid': `${props.subject.replaceAll(' ', '-')}-toggle`,
 }))
 
 /** The open panel's width: none while it is closed, when at most its hamburger's strip shows. */

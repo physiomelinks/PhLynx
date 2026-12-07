@@ -4,17 +4,17 @@
  * Pure: the caller passes the parsed side-cars and the location source as a context.
  */
 
-import { GO } from './iris.js'
+import { GO, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
-import { matchCouplings, pairing, roleOf } from './match.js'
-import { variableNamesOf } from './nodeData.js'
-import { multiportTypeFor, portFor } from './ports.js'
+import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
+import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
+import { multiportTypeFor, portFor, portVariable } from './ports.js'
 
 const COMPLEMENTARY_ROLES = { owner: 'reader', reader: 'owner', aggregator: 'contributor', contributor: 'aggregator' }
 // The side-car locations a copied annotation may take, most specific to the instance first.
 const RELATIVE_LOCATIONS = [
   'self',
-  `self+${GO.plasmaMembrane}`,
+  ownPlaceLocation(GO.plasmaMembrane),
   GO.cytoplasm,
   GO.plasmaMembrane,
   GO.extracellularRegion,
@@ -28,7 +28,7 @@ const RELATIVE_LOCATIONS = [
  * @param {Array<Object>} [options.nodes] - Workspace nodes, which the location source prepares its places from.
  * @param {Object|null} [options.source] - The location source (see locationSources.js); without one no node is
  *   placed.
- * @param {Object} [options.data] - What the source reads, e.g. the template instances and definitions.
+ * @param {Object} [options.data] - What the source reads, e.g. the workspace's pieces.
  * @returns {{ sidecarFor: Function, nodes: Array<Object>, source: Object|null, prepared: Object|null,
  *   places: WeakMap }}
  */
@@ -59,6 +59,23 @@ export function placesOf(node, context) {
 const locateAt = (node, location, context) =>
   location ? (context?.source?.locate ?? locateAll)(placesOf(node, context), location) : []
 
+/**
+ * What the spaces either side of a placed node's membrane are, named after the places there.
+ *
+ * @param {Object} node
+ * @param {Object} context - From buildCouplingContext.
+ * @returns {Object<string, string>} The places' labels by GO term, for the cytoplasm and extracellular sides that
+ *   resolve; empty for a node not placed.
+ */
+export function sideNamesOf(node, context) {
+  const names = {}
+  for (const side of [GO.cytoplasm, GO.extracellularRegion]) {
+    const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
+    if (labels.length) names[side] = labels.join(' / ')
+  }
+  return names
+}
+
 // The side-car entry a side-car-sourced annotation came from, as the side-car is now.
 function sidecarEntry(annotation, node, context) {
   if (annotation.source?.kind !== 'sidecar') return null
@@ -80,21 +97,23 @@ export function quantityOfPort(port, node, context) {
   const annotation = port?.annotation
   if (!annotation?.subject) return null
   const known = variableNamesOf(node?.data)
-  if (known && (port.variables ?? []).some((name) => name && !known.includes(name))) return null
+  if (known && hasUnknownVariable(port, known)) return null
   const entry = sidecarEntry(annotation, node, context)
   const { property, location } = entry ?? annotation
-  const species = [...new Set(entry?.species ?? annotation.species ?? [])].sort()
+  const from = (entry ?? annotation).from ?? null
+  const { at, ...matched } = matchedAs({ property, location, from, species: entry?.species ?? annotation.species })
   const role = entry || !annotation.role ? roleOf({ property, location }) : annotation.role
   return {
     instance: node?.id,
-    variable: port.variables?.[0] ?? annotation.variable,
+    variable: portVariable(port),
     subject: annotation.subject,
     property,
-    species,
+    ...matched,
     location,
+    from,
     role,
     mathRef: annotation.source?.mathRef ?? node?.data?.mathRef,
-    locations: annotation.absoluteLocation ? [annotation.absoluteLocation] : locateAt(node, location, context),
+    locations: annotation.absoluteLocation ? [annotation.absoluteLocation] : locateAt(node, at, context),
   }
 }
 
@@ -133,7 +152,7 @@ export function annotationsAgree(portA, nodeA, portB, nodeB, context) {
   const qa = quantityOfPort(portA, nodeA, context)
   const qb = quantityOfPort(portB, nodeB, context)
   if (!qa || !qb || qa.property !== qb.property || COMPLEMENTARY_ROLES[qa.role] !== qb.role) return false
-  return qa.species.length === qb.species.length && qa.species.every((term, index) => term === qb.species[index])
+  return sameSpecies(qa.species, qb.species)
 }
 
 const contributionOf = (port) => port?.annotation?.contribution ?? 0
