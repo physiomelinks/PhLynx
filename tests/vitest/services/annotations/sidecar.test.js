@@ -47,7 +47,7 @@ describe('parseSidecar', () => {
   })
 
   it('reads the module’s own entity in the namespace of a file named otherwise, as a module library names them', async () => {
-    const text = read('pool.ttl').replace('@prefix local: <./pool.ttl#>', '@prefix local: <./pool_v02_annotations.ttl#>')
+    const text = readToy('pool.ttl').replace('@prefix local: <./pool.ttl#>', '@prefix local: <./pool_v02_annotations.ttl#>')
     const sidecar = await parsePool(text)
     expect(sidecar.warnings).toEqual([])
     const variables = byVariable(sidecar)
