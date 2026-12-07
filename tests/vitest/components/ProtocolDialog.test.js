@@ -70,7 +70,7 @@ describe('ProtocolDialog', () => {
     const { variables } = mountEditor()
     const index = buildVariableIndex(NODES)
     for (const query of ['', 'g', 'na', 'cell', 'r', 'global']) {
-      const before = searchVariableIndex(index, query, { filter: (entry) => entry.slidable }).map(({ path }) => path)
+      const before = searchVariableIndex(index, query, { filter: (entry) => entry.kind.endsWith('constant') }).map(({ path }) => path)
       expect(searchVariables(variables, query, { filter: isSettable }).map(({ name }) => name)).toEqual(before)
     }
   })
