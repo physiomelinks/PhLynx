@@ -543,6 +543,22 @@ describe('migrating to and loading the synthetic 1.4.0 workspace', () => {
     expect(loadAndSave(doc).simulation.simulationSettings).toMatchObject({ relativeTolerance: tolerance, absoluteTolerance: tolerance })
   })
 
+  it("gives a 1.3.0 file's modules their math's values where blank, as their new instances took (C-0152 s5)", () => {
+    const doc = syntheticWorkspace('1.3.0')
+    const variables = [
+      { name: 'k', type: 'constant', value: null },
+      { name: 'x_init', type: 'constant', value: '' },
+      { name: 'g', type: 'constant', value: '4' },
+    ]
+    doc.store = {
+      ...doc.store,
+      availableModules: [...(doc.store.availableModules ?? []), ['decay_cfg', { moduleRef: 'decay_cfg', mathRef: 'cfg.cellml:decay', ports: [], variables }]],
+      mathDefaults: [...(doc.store.mathDefaults ?? []), ['cfg.cellml:decay', [['k', '0.5'], ['x_init', '1.5'], ['g', '9']]]],
+    }
+    const modules = new Map(migrateWorkspace(doc).store.availableModules)
+    expect(modules.get('decay_cfg').variables.map((variable) => variable.value)).toEqual(['0.5', '1.5', '4'])
+  })
+
   it('unlinkedSet: keeps a set no config names yet', () => {
     const doc = syntheticCase('1.4.0', 'unlinkedSet')
     expect(loadAndSave(doc).parameters).toEqual({ sets: [], ...doc.parameters })
