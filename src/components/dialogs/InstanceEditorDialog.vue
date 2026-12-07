@@ -313,6 +313,9 @@
                 :unit-definitions="store.unitDefinitions"
                 :port-status="annotationPortStatus"
                 :is-placed="isNodePlaced"
+                :active="activeTab === 'annotations'"
+                :workspace-sidecars="workspaceSidecars"
+                :side-names="sideNames"
                 :held-constant="heldConstant"
                 @update:held-constant="setHeldConstant"
               />
@@ -448,6 +451,7 @@ import { useComponentSaveTarget } from '../../composables/useComponentSaveTarget
 import { useDiagramSave } from '../../composables/useDiagramSave'
 
 import { variableIdsOf } from '../../services/math/variableIds'
+import { sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
@@ -1395,8 +1399,9 @@ const multiportEntries = computed(() =>
 const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
 
 // Annotated ports: their places come from where the node is placed, their side-car from the library.
-const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
+const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
+const sideNames = computed(() => sideNamesOf(instanceNode.value, couplingContext.value))
 
 /** An annotated port's quantity, for its chips' detail. */
 const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })
@@ -1535,11 +1540,13 @@ const annotationCounts = computed(() => {
 
 // ChEBI species other sidecars in the workspace use, offered first in the Annotations tab.
 const workspaceSpecies = ref([])
+const workspaceSidecars = shallowRef([])
 
-/** Collects the species every parsed sidecar in the workspace uses. */
+/** Collects every parsed sidecar in the workspace, other than this math's, and the species they use. */
 async function findWorkspaceSpecies() {
   const refs = [...store.moduleAnnotations.keys()]
   const sidecars = await Promise.all(refs.map((ref) => store.ensureModuleAnnotations(ref).catch(() => null)))
+  workspaceSidecars.value = sidecars.filter((sidecar, index) => sidecar && refs[index] !== props.mathRef)
   const terms = sidecars.flatMap((sidecar) => (sidecar?.variables ?? []).flatMap((entry) => entry.species ?? []))
   workspaceSpecies.value = [...new Set(terms)].filter((curie) => hasPrefix(curie, 'CHEBI')).sort()
 }

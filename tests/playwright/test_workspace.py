@@ -1,6 +1,10 @@
+import base64
+import io
 import json
 import re
 import unittest
+import xml.etree.ElementTree as ET
+import zipfile
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -42,6 +46,23 @@ window.showSaveFilePicker = async () => {
     window.__savePickerCalls += 1;
     throw new DOMException('cancelled', 'AbortError');
 };
+"""
+
+
+# Stand in for the browser's save picker: give a file whose contents are kept, base64, in window.__savedBase64.
+CAPTURE_SAVE_PICKER_JS = """
+window.showSaveFilePicker = async ({ suggestedName }) => ({
+    name: suggestedName,
+    createWritable: async () => ({
+        write: async (blob) => {
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            let text = '';
+            for (const byte of bytes) text += String.fromCharCode(byte);
+            window.__savedBase64 = btoa(text);
+        },
+        close: async () => {},
+    }),
+});
 """
 
 
@@ -372,6 +393,28 @@ class TestWorkspaceCanvas(unittest.TestCase):
             "This module config doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: "
             'entry 2 (mixer leaky) variables_and_units[0][2] is "public", not one of "access", "no_access".')
         expect(dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$"))).to_be_disabled()
+
+    # ---------- export -----------
+
+    def test_cuflynx_export_carries_a_study_manifest_naming_its_model(self):
+        page = self.page
+        page.add_init_script(CAPTURE_SAVE_PICKER_JS)
+        self.open_workspace()
+
+        page.locator(".file-io-buttons .p-splitbutton").nth(1).locator(".p-splitbutton-dropdown").click()
+        page.get_by_role("menuitem", name="CUFLynx", exact=True).click()
+        page.wait_for_function("window.__savedBase64 !== undefined")
+        archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(page.evaluate("window.__savedBase64"))))
+
+        manifest = ET.fromstring(archive.read("manifest.xml"))
+        studies = [c.get("location") for c in manifest if c.get("format") == "application/x.vnd.cuflynx-study+json"]
+        self.assertEqual(len(studies), 1)
+        study = json.loads(archive.read(studies[0]))
+        self.assertEqual(study["schema"], 1)
+        # The model it names is the one the SED-ML runs, and the archive holds it.
+        self.assertIn(f'source="{study["model"]}"', archive.read("document.sedml").decode())
+        self.assertIn(study["model"], archive.namelist())
+        self.assertEqual(study["solver_info"]["solver"], "CVODE_libopencor")
 
 
 if __name__ == '__main__':

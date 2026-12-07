@@ -1,6 +1,7 @@
 /**
  * Reads a CUFLynx study archive: its manifest (`<study>_cuflynx_study.json`) names the model and the workflow, whose
- * `target` names the module array and the model's parameters; each module sits in the module library layout, a folder
+ * `target` names the module array and the model's parameters; the manifest's `system.parameters`, when the archive holds
+ * it, names the values sent with the study, which replace the workflow's. Each module sits in the module library layout, a folder
  * (`modules/<category>/<type>/versions/<subtype>/`) holding its config, its CellML and units, and its parameterisations
  * (`parameterisations/<ref>/<ref>_parameters.json`).
  */
@@ -36,8 +37,18 @@ async function readText(archive, location) {
 const filesIn = (archive, folder, pattern) =>
   archive.file(new RegExp(`^${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${pattern}$`)).map((file) => file.name)
 
+/** The parameters file the manifest's `system` block names, if the archive holds it (a warning if not). */
+function studyParametersLocation(archive, study, studyLocation, warnings) {
+  const named = study.system?.parameters
+  if (!named) return null
+  const location = resolveFrom(studyLocation, named)
+  if (archive.file(location)) return location
+  warnings.push(`The study names ${location} for its parameters, which the archive doesn't hold: using the workflow's.`)
+  return null
+}
+
 /**
- * Reads a study: its module array, the model's parameters, and each module folder's config, CellML and
+ * Reads a study: its module array, the model's parameters (the manifest's, else the workflow target's), and each module folder's config, CellML and
  * parameterisations, keyed in the study's namespace.
  *
  * @param {import('jszip')} archive
@@ -55,13 +66,14 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
   if (!target.module_array) throw new Error(`${workflowLocation} names no target module array.`)
 
   const instances = moduleArrayRows(JSON.parse(await readText(archive, resolveFrom(workflowLocation, target.module_array))))
-  const parametersLocation = target.parameters ? resolveFrom(workflowLocation, target.parameters) : null
+  const warnings = []
+  const parametersLocation = studyParametersLocation(archive, study, studyLocation, warnings) ??
+    (target.parameters ? resolveFrom(workflowLocation, target.parameters) : null)
   const parameters = parametersLocation
     ? await parseParametersJson(await readText(archive, parametersLocation), parametersLocation)
     : null
 
   const namespace = sanitiseNamespace(study.study_name) || 'study'
-  const warnings = []
   const modules = []
   for (const configLocation of configLocations) {
     const folder = folderOf(configLocation)

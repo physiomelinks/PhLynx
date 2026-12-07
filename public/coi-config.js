@@ -9,8 +9,8 @@ function isolatesUnderAutomation() {
 }
 window.coi = {
   // Electron serves the app from file://, where the service worker can't fetch the page. Automated browsers
-  // (Playwright) skip it unless a test opts in, since page.route can't see requests that go through a
-  // service worker.
+  // (Playwright) skip it, since page.route can't see requests that go through a service worker, unless they
+  // opt in with localStorage 'phlynx.isolateUnderAutomation' = 'true' (docs/guides/develop-phlynx.md).
   shouldRegister: () =>
     !navigator.userAgent.includes('Electron') && (!navigator.webdriver || isolatesUnderAutomation()),
   coepCredentialless: () => !!(window.chrome || window.netscape),

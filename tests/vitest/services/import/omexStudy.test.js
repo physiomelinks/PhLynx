@@ -2,7 +2,9 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import JSZip from 'jszip'
 
-import { importOmexFile } from '../../../../src/services/import/omex.js'
+import { importOmexFile, readPreservedEntries } from '../../../../src/services/import/omex.js'
+import { generateOmexArchive } from '../../../../src/services/export/omex.js'
+import { useOmexStore } from '../../../../src/stores/omexStore.js'
 import { readArchiveStudy, registerStudyLibrary } from '../../../../src/services/import/omexStudy.js'
 import { useDefaultParametersStore } from '../../../../src/stores/defaultParametersStore.js'
 import { useLibraryStore } from '../../../../src/stores/libraryStore.js'
@@ -27,12 +29,18 @@ function config(type, subtype) {
   ]
 }
 
-/** A CUFLynx study archive, as CUFLynx exports it: two modules in the module library layout, no SED-ML, no master. */
-async function studyArchive() {
+/**
+ * A CUFLynx study archive, as CUFLynx exports it: two modules in the module library layout, no SED-ML, no master.
+ * `system` is the manifest's system block; `extra` adds files, by location, as [format, content].
+ */
+async function studyArchive({ system, extra = {} } = {}) {
   const zip = new JSZip()
   const files = {
     'target.cellml': [CELLML, MODEL],
-    'target_cuflynx_study.json': ['application/json', { schema: 1, study_name: 'target', model: 'target.cellml', workflow: 'workflow/calibration_workflow.json' }],
+    'target_cuflynx_study.json': [
+      'application/json',
+      { schema: 1, study_name: 'target', model: 'target.cellml', workflow: 'workflow/calibration_workflow.json', ...(system && { system }) },
+    ],
     'workflow/calibration_workflow.json': [
       'application/json',
       { schema_version: 1, target: { module_array: 'inputs/_target/cell_module_array.json', parameters: 'inputs/_target/uncalibrated_parameters.json' } },
@@ -58,6 +66,7 @@ async function studyArchive() {
       { schema_version: 1, k: { value: type === 'pump' ? 1 : 2, units: 'per_s' } },
     ]
   }
+  Object.assign(files, extra)
   const entries = Object.entries(files)
     .map(([location, [format]]) => `<content location="./${location}" format="${format}"/>`)
     .join('')
@@ -117,6 +126,31 @@ describe('CUFLynx study archives', () => {
     )
   })
 
+  it("takes the parameters the manifest's system block names over the workflow's", async () => {
+    const zip = await studyArchive({
+      system: { parameters: 'target_parameters.json' },
+      extra: { 'target_parameters.json': ['application/json', { schema_version: 1, a: { k: { value: 7, units: 'per_s' } } }] },
+    })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.parametersName).toBe('target_parameters.json')
+    expect(study.parameters.instances.get('a').get('k').value).toBe('7')
+    expect(study.warnings).toEqual([])
+  })
+
+  it("keeps the workflow's parameters, with a warning, when the archive lacks the file the manifest names", async () => {
+    const zip = await studyArchive({ system: { parameters: 'target_parameters.json' } })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.parametersName).toBe('workflow/inputs/_target/uncalibrated_parameters.json')
+    expect(study.parameters.instances.get('a').get('k').value).toBe('3')
+    expect(study.warnings).toEqual([
+      "The study names target_parameters.json for its parameters, which the archive doesn't hold: using the workflow's.",
+    ])
+  })
+
   it('adds the modules in the study namespace, each with its own parameterisation', async () => {
     const zip = await studyArchive()
     const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
@@ -133,5 +167,26 @@ describe('CUFLynx study archives', () => {
     expect(pump.mathRef).toBe('target/pump_v01_modules.cellml:pump')
     expect(defaultParameters.getSet(pump.mathRef, 'default').values.get('k').value).toBe('1')
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
+  })
+
+  it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
+    const zip = await studyArchive()
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const omexStore = useOmexStore()
+    omexStore.setArchive({ cellmlFileName: result.files.cellml, extras: await readPreservedEntries(zip, result) })
+    // As a saved workspace stores and reloads it.
+    omexStore.loadState(JSON.parse(JSON.stringify(omexStore.getState())))
+
+    const blob = await generateOmexArchive({ blob: new Blob([MODEL]) }, '{}', {}, { cellmlFileName: 'target.cellml', extractedData: {} })
+    const exported = await JSZip.loadAsync(await blob.arrayBuffer())
+    const manifest = await exported.file('manifest.xml').async('string')
+
+    const kept = zip.file(/.*/).map((file) => file.name).filter((location) => location.endsWith('.json') || location.startsWith('workflow/'))
+    expect(kept).toContain('workflow/calibration_workflow.json')
+    expect(kept).toContain('workflow/modules/cell/pump/versions/v01/pump_v01_modules.cellml')
+    for (const location of kept) {
+      expect(await exported.file(location)?.async('string'), location).toBe(await zip.file(location).async('string'))
+      expect(manifest, location).toMatch(new RegExp(`location="(\\./)?${location.replace(/[.]/g, '\\.')}"`))
+    }
   })
 })

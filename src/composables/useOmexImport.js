@@ -7,7 +7,7 @@ import JSZip from 'jszip'
 import { nextTick } from 'vue'
 
 import { drivenSummary } from '../services/annotations/edgeCouplings'
-import { readArchiveEntries, registerArchiveUnits } from '../services/import/omex'
+import { readPreservedEntries, registerArchiveUnits } from '../services/import/omex'
 import { buildRestoredPorts, restoreOmexAnnotations } from '../services/import/omexAnnotations'
 import { readArchiveStudy, registerStudyLibrary } from '../services/import/omexStudy'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
@@ -61,14 +61,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const manifestFile = archive.file('manifest.xml')
     const manifestXml = manifestFile ? await manifestFile.async('string') : ''
 
-    const archiveEntries = await readArchiveEntries(archive, result)
-
-    const criticalLocations = [
-      result.files?.cellml,
-      result.files?.simulationJson,
-      result.files?.sedml,
-      result.files?.flowSnapshot,
-    ].filter(Boolean)
+    const preservedExtras = await readPreservedEntries(archive, result)
 
     const cellmlFile = archive.file(result.files?.cellml)
 
@@ -195,26 +188,25 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     await nextTick()
     await fitView(fitViewParams.value)
 
-    const preservedExtras = archiveEntries.filter(({ location }) => !criticalLocations.includes(location))
-
     const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
     if (paramsForIdExtra) {
+      const { location, payload } = paramsForIdExtra.entry
+      const title = location.split('/').at(-1)
       try {
-        const rows = parseParamsForId(paramsForIdExtra.entry.payload)
-        const { selections, warnings } = resolveParamsForIdRows(rows, nodes.value, libraryStore.getGlobalConstant)
+        const parsed = parseParamsForId(payload, location)
+        const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant)
+        const { selections } = resolved
         if (selections.length) {
           let scanConfig = simulationSettingsStore.parameterScanConfig
           for (const selection of selections) scanConfig = putSlider(scanConfig, selection)
           simulationSettingsStore.setParameterScanConfig(scanConfig)
         }
+        const warnings = [...parsed.warnings, ...resolved.warnings]
         if (warnings.length) {
-          notify.warning({
-            title: 'params_for_id.csv',
-            message: `${selections.length} slider(s) imported. ${warnings.join(' ')}`,
-          })
+          notify.warning({ title, message: `${selections.length} slider(s) imported. ${warnings.join(' ')}` })
         }
       } catch (error) {
-        notify.warning({ title: 'params_for_id.csv', message: error.message })
+        notify.warning({ title, message: error.message })
       }
     }
 

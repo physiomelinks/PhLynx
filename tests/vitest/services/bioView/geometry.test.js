@@ -392,6 +392,45 @@ describe('a neck', () => {
     expect(leafletFoldEnds(900, 260, pockets, -7)[1].d).toBe(`M ${low - 7} 95 A 14 14 0 0 0 ${low + 7} 109`)
   })
 
+  describe('a row of them, three bodies joined by two channels', () => {
+    const long = { x: 0, y: 0, width: 1200, height: 260 }
+    const pockets = [0.3, 0.7].flatMap((at) => ['top', 'bottom'].map((edge) => neckPocket(long, { edge, at })))
+    /** The outline's commands for the pocket in from a side at a point along it, as leafletPath goes round it. */
+    const mouth = (at, edge) => {
+      const [low, high] = [at - NECK.half, at + NECK.half]
+      return edge === 'top'
+        ? `L ${low - 40} 0 A 40 40 0 0 1 ${low} 40 L ${low} 95 A 7 7 0 0 0 ${low + 7} 102 L ${high - 7} 102 ` +
+            `A 7 7 0 0 0 ${high} 95 L ${high} 40 A 40 40 0 0 1 ${high + 40} 0`
+        : `L ${high + 40} 260 A 40 40 0 0 1 ${high} 220 L ${high} 165 A 7 7 0 0 0 ${high - 7} 158 L ${low + 7} 158 ` +
+            `A 7 7 0 0 0 ${low} 165 L ${low} 220 A 40 40 0 0 1 ${low - 40} 260`
+    }
+
+    it('is followed by the outline in round every pocket, in the order it meets them', () => {
+      const path = leafletPath(1200, 260, 0, pockets)
+      expect(path).toContain(`${mouth(360, 'top')} ${mouth(840, 'top')} H 1160`)
+      // Back along the bottom, the far one first.
+      expect(path).toContain(`${mouth(840, 'bottom')} ${mouth(360, 'bottom')} H 40`)
+    })
+
+    it('lays the bilayer along each straight piece once, and rounds each pocket’s corners where it is', () => {
+      const stripLength = leafletSides(1200, 260, pockets).reduce((total, strip) => {
+        const scale = Number(strip.transform.match(/scale\(([\d.]+) 1\)/)[1])
+        return total + strip.length * scale
+      }, 0)
+      // The sides less each pocket's mouth and its corners; each body's end down to the channel; each channel's wall.
+      const sides = 2 * (1200 - 80) + 2 * (260 - 80) - 4 * (2 * 40 + 2 * NECK.half)
+      expect(stripLength).toBeCloseTo(sides + 8 * (102 - 40 - 7) + 4 * (2 * NECK.half - 14), 6)
+      const ends = leafletFoldEnds(1200, 260, pockets)
+      expect(ends).toHaveLength(16)
+      expect(new Set(ends.map((end) => end.key)).size).toBe(16)
+      const tops = ends.filter((end) => end.key.endsWith('-low') && end.edge === 'top')
+      expect(tops.map((end) => [end.key, end.d])).toEqual([
+        ['top-low', `M ${360 - NECK.half - 80} 0 A 40 40 0 0 1 ${360 - NECK.half - 40} 40`],
+        ['top-1-low', `M ${840 - NECK.half - 80} 0 A 40 40 0 0 1 ${840 - NECK.half - 40} 40`],
+      ])
+    })
+  })
+
   it('outlines the gap a pocket leaves, and the hole a compartment over it leaves', () => {
     const [top, bottom] = shape.necks.map((neck) => neckPocket(rect, neck))
     const [low, high] = [450 - NECK.half, 450 + NECK.half]
