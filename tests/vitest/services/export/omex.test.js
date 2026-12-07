@@ -6,6 +6,7 @@ import { buildOpenCorUrl, OPENCOR_URL_LIMIT } from '../../../../src/services/com
 import { generateOmexArchive } from '../../../../src/services/export/omex.js'
 import { buildSimulationJson, SIM_STEPS } from '../../../../src/services/export/simulation.js'
 import { rehydrateSimulationConfig } from '../../../../src/services/import/simulation.js'
+import { importOmexFile } from '../../../../src/services/import/omex.js'
 
 const omexStore = vi.hoisted(() => ({ preservedExtras: [] }))
 vi.mock('../../../../src/stores/omexStore.js', () => ({
@@ -235,9 +236,10 @@ describe('generateOmexArchive', () => {
       'document.sedml',
       'flow-snapshot.json',
       'manifest.xml',
-      'params_for_id.csv',
+      'params_for_id.json',
       'simulation.json',
       'test-model.cellml',
+      'test-model_cuflynx_study.json',
     ])
 
     const manifestXml = await archive.file('manifest.xml').async('string')
@@ -315,9 +317,60 @@ describe('generateOmexArchive', () => {
       },
     ])
 
-    const paramsForIdCsv = await archive.file('params_for_id.csv').async('string')
-    expect(paramsForIdCsv).toContain('membrane,gNa,const,0.1,10,')
-    expect(manifestXml).toContain('<content location="params_for_id.csv" format="text/csv"/>')
+    const paramsForId = JSON.parse(await archive.file('params_for_id.json').async('string'))
+    expect(paramsForId).toEqual({ version: 1, params: [{ targets: ['membrane/gNa'], min: 0.1, max: 10 }] })
+    expect(manifestXml).toContain('<content location="params_for_id.json" format="application/json"/>')
+  })
+
+  describe('the study manifest', () => {
+    const STUDY_FORMAT = 'application/x.vnd.cuflynx-study+json'
+    const SETTINGS = { initialPoint: 0, startingPoint: 0, endingPoint: 5, pointInterval: 0.01, solver: 'CVODE', timeStep: 0.001, relativeTolerance: 1e-6, absoluteTolerance: 1e-8, maxSteps: 900 }
+    const bytes = (text) => new TextEncoder().encode(text).buffer
+    const SNAPSHOT = JSON.stringify({ id: 'phlynx-flow-snapshot', version: '1.0.0', nodeData: [], edges: [] })
+    const exportArchive = async () =>
+      readArchive(
+        await generateOmexArchive({ blob: new Blob(['<model/>']) }, SNAPSHOT, { simulationSettings: SETTINGS }, { cellmlFileName: 'heart.cellml', extractedData: { voi: null, mappedParameters: {} } })
+      )
+
+    it("is written beside the model, declared as libcuflynx's study manifest, naming the model and the solver settings", async () => {
+      const archive = await exportArchive()
+      expect(await archive.file('manifest.xml').async('string')).toContain(`<content location="heart_cuflynx_study.json" format="${STUDY_FORMAT}"/>`)
+      expect(JSON.parse(await archive.file('heart_cuflynx_study.json').async('string'))).toEqual({
+        schema: 1,
+        study_name: 'heart',
+        model: 'heart.cellml',
+        solver_info: { solver: 'CVODE_libopencor', MaximumStep: 0.001, MaximumNumberOfSteps: 900, rtol: 1e-6, atol: 1e-8, dt: 0.01 },
+        pre_time: 0,
+        sim_time: 5,
+      })
+    })
+
+    it('names the params_for_id kept from the imported archive', async () => {
+      omexStore.preservedExtras = [{ location: 'heart_params_for_id.csv', format: 'text/csv', payload: bytes('vessel_name,param_name\n') }]
+      const archive = await exportArchive()
+      expect(JSON.parse(await archive.file('heart_cuflynx_study.json').async('string')).params_for_id).toBe('heart_params_for_id.csv')
+    })
+
+    it("replaces an imported study's manifest, once, with one naming the exported model and keeping the rest", async () => {
+      const study = { schema: 1, study_name: 'lv', model: 'generated/lv.cellml', obs_data: 'obs_data.json', solver_info: { solver: 'CVODE_myokit', dt: 0.001 } }
+      omexStore.preservedExtras = [
+        { location: 'lv_cuflynx_study.json', format: STUDY_FORMAT, payload: bytes(JSON.stringify(study)) },
+        { location: 'obs_data.json', format: 'application/json', payload: bytes('{"data_items": []}') },
+      ]
+      const archive = await exportArchive()
+      expect(archive.file(/_cuflynx_study\.json$/).map((file) => file.name)).toEqual(['lv_cuflynx_study.json'])
+      expect((await archive.file('manifest.xml').async('string')).match(/lv_cuflynx_study\.json/g)).toHaveLength(1)
+      expect(JSON.parse(await archive.file('lv_cuflynx_study.json').async('string'))).toEqual({ ...study, model: 'heart.cellml' })
+      expect(archive.file('obs_data.json')).not.toBeNull()
+    })
+
+    it('opens again in PhLynx at the exported model, its study recognised', async () => {
+      const archive = await exportArchive()
+      const result = await importOmexFile(await archive.generateAsync({ type: 'arraybuffer' }))
+      expect(result.files.cellml).toBe('heart.cellml')
+      expect(result.files.study).toBe('heart_cuflynx_study.json')
+      expect(result.files.flowSnapshot).toBe('flow-snapshot.json')
+    })
   })
 
   describe('units files', () => {
@@ -340,6 +393,22 @@ describe('generateOmexArchive', () => {
       expect(manifestXml).toContain(`<content location="units/units.cellml" format="${CELLML}"/>`)
       expect(manifestXml).toContain(`<content location="units/generated_units.cellml" format="${CELLML}"/>`)
       expect(manifestXml.match(/master="true"/g)).toHaveLength(1)
+    })
+
+    it('replaces an imported params_for_id CSV with the JSON libcuflynx 0.8 reads', async () => {
+      omexStore.preservedExtras = [{ location: 'model_params_for_id.csv', format: 'text/csv', payload: 'stale' }]
+      const selections = [{ nodeName: 'membrane', parameterName: 'gNa', type: 'constant', min: 0.1, max: 10, label: 'g_{Na}' }]
+      const archive = await readArchive(
+        await generateOmexArchive({ blob: new Blob(['<model/>']) }, '{}', { parameterScanConfig: { selections } }, { cellmlFileName: 'model.cellml', extractedData: {} })
+      )
+      const manifestXml = await archive.file('manifest.xml').async('string')
+
+      expect(archive.file('model_params_for_id.csv')).toBeNull()
+      expect(manifestXml).not.toContain('model_params_for_id.csv')
+      expect(manifestXml).toContain('<content location="model_params_for_id.json" format="application/json"/>')
+      expect(JSON.parse(await archive.file('model_params_for_id.json').async('string')).params).toEqual([
+        { targets: ['membrane/gNa'], min: 0.1, max: 10, name_for_plotting: 'g_{Na}' },
+      ])
     })
 
     it('writes a units file once, over a preserved extra at its location', async () => {

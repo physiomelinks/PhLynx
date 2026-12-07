@@ -15,6 +15,7 @@ const ORDER = [
   'chemical-synapse',
   'cardiomyocyte',
   'rod-photoreceptor',
+  'neuron',
 ]
 
 /**

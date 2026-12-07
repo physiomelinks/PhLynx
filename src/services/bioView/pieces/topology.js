@@ -431,11 +431,16 @@ function buildTopology(pieces) {
     }
     return null
   }
-  /** The necks bridges pinch membranes to (see neckOf): one at most per membrane, the first tube's. */
+  /**
+   * The necks bridges pinch membranes to (see neckOf): along a membrane, one at most at a point, the first tube's, and
+   * all in from the first's pair of sides, so a row of bodies is joined by a channel between each and the next.
+   */
   const necks = []
   for (const tube of ofKind('tube')) {
     const neck = tube.flux === 'bridge' && neckOf(tube)
-    if (neck && !necks.some((each) => each.membrane === neck.membrane)) necks.push(Object.freeze(neck))
+    const clashes = (each) =>
+      each.membrane === neck.membrane && (each.at === neck.at || each.sides[0] !== neck.sides[0])
+    if (neck && !necks.some(clashes)) necks.push(Object.freeze(neck))
   }
 
   /**

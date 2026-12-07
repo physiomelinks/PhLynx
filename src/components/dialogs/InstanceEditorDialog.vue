@@ -302,7 +302,7 @@
               <AnnotationTab
                 v-model:draft="annotationDraft"
                 :rows="parameterRows"
-                :variable-kinds="variableKinds"
+                :variable-kinds="annotationVariableKinds"
                 :sidecar="renamedSidecar"
                 :sidecar-text="store.getModuleAnnotations(mathRef)"
                 :confirm-import="confirmAnnotationImport"
@@ -313,6 +313,9 @@
                 :unit-definitions="store.unitDefinitions"
                 :port-status="annotationPortStatus"
                 :is-placed="isNodePlaced"
+                :active="activeTab === 'annotations'"
+                :workspace-sidecars="workspaceSidecars"
+                :side-names="sideNames"
                 :held-constant="heldConstant"
                 @update:held-constant="setHeldConstant"
               />
@@ -447,7 +450,9 @@ import { useEditorPlot } from '../../composables/useEditorPlot'
 import { useComponentSaveTarget } from '../../composables/useComponentSaveTarget'
 import { useDiagramSave } from '../../composables/useDiagramSave'
 
+import { annotationKinds } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
+import { sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
@@ -459,10 +464,12 @@ import {
   getDraftEntry,
   getDraftKind,
   hasDraftEdits,
+  isTransporterCleared,
   renameDraftVariables,
   signDraft,
 } from '../../services/annotations/draft'
 import { hasPrefix } from '../../services/annotations/iris'
+import { isTransporterTerm } from '../../services/annotations/sidecar'
 import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
 import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
 import { spreadConfig } from '../../services/configSpread'
@@ -571,6 +578,9 @@ const DIALOG_PT = {
     onAfterEnter: () => {
       isDialogShown.value = true
     },
+    // Closes at once: Vue unmounts the content as a leave starts, so CodeMirror would clear its text while the dialog
+    // still faded out.
+    onLeave: (el, done) => done(),
   },
 }
 
@@ -1395,8 +1405,9 @@ const multiportEntries = computed(() =>
 const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
 
 // Annotated ports: their places come from where the node is placed, their side-car from the library.
-const { ensureContext, quantityOf, isPlaced } = useCouplingContext(nodes)
+const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
+const sideNames = computed(() => sideNamesOf(instanceNode.value, couplingContext.value))
 
 /** An annotated port's quantity, for its chips' detail. */
 const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })
@@ -1519,13 +1530,16 @@ const annotationPortStatus = computed(
     )
 )
 
+// The Annotations tab's kinds: what a connection supplies is no constant there (see annotationKinds).
+const annotationVariableKinds = computed(() => annotationKinds(variableKinds.value, connectionSupplied.value))
+
 /** How many variables the draft leaves annotated, of those the Annotations tab lists by default. */
 const annotationCounts = computed(() => {
   let annotated = 0
   let annotatable = 0
   const base = draftBaseSidecar(annotationDraft.value, renamedSidecar.value)
   for (const row of parameterRows.value) {
-    const role = classifyAnnotationRow(row, variableKinds.value)
+    const role = classifyAnnotationRow(row, annotationVariableKinds.value)
     const isAnnotated = !!getDraftEntry(annotationDraft.value, base, row.name)
     if (isAnnotated) annotated++
     if (role === 'variable' || (role === 'constant' && isAnnotated)) annotatable++
@@ -1535,11 +1549,13 @@ const annotationCounts = computed(() => {
 
 // ChEBI species other sidecars in the workspace use, offered first in the Annotations tab.
 const workspaceSpecies = ref([])
+const workspaceSidecars = shallowRef([])
 
-/** Collects the species every parsed sidecar in the workspace uses. */
+/** Collects every parsed sidecar in the workspace, other than this math's, and the species they use. */
 async function findWorkspaceSpecies() {
   const refs = [...store.moduleAnnotations.keys()]
   const sidecars = await Promise.all(refs.map((ref) => store.ensureModuleAnnotations(ref).catch(() => null)))
+  workspaceSidecars.value = sidecars.filter((sidecar, index) => sidecar && refs[index] !== props.mathRef)
   const terms = sidecars.flatMap((sidecar) => (sidecar?.variables ?? []).flatMap((entry) => entry.species ?? []))
   workspaceSpecies.value = [...new Set(terms)].filter((curie) => hasPrefix(curie, 'CHEBI')).sort()
 }
@@ -1553,16 +1569,17 @@ async function findWorkspaceSpecies() {
  * @param {Object} draft - The Annotations tab's draft, under the saved math's names (see renameDraftVariables).
  * @param {(message: string) => void} [onWarning] - Told of other triples the edit drops (see editSidecar).
  * @returns {Promise<string>}
- * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no accession.
+ * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no protein or
+ *   process.
  */
 async function buildAnnotationText(mathRef, math, draft, onWarning) {
   let text = draft.imported?.text ?? store.getModuleAnnotations(props.mathRef) ?? ''
   if (text && mathRef !== props.mathRef) text = await renameSidecar(text, props.mathRef, mathRef)
   const { componentKind, transporter } = getDraftKind(draft, null)
   const base = draftBaseSidecar(draft, instanceSidecar.value)
-  const hasSavedAccession = (base?.component?.is ?? []).some((curie) => hasPrefix(curie, 'uniprot'))
-  if (componentKind === 'transporter' && !transporter && !hasSavedAccession) {
-    throw new Error('a transporter needs a UniProt accession.')
+  const hasSavedAccession = (base?.component?.is ?? []).some(isTransporterTerm)
+  if (componentKind === 'transporter' && !transporter && (isTransporterCleared(draft) || !hasSavedAccession)) {
+    throw new Error('a transporter needs a UniProt accession or a transport process.')
   }
   return editSidecar(text, mathRef, {
     ...draftEditOptions(draft),

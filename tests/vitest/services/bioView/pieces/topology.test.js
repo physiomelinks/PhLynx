@@ -498,7 +498,7 @@ describe('necks', () => {
     expect(topology(diffusing).necks).toEqual([])
   })
 
-  it('makes one neck per membrane, the first bridge’s', () => {
+  it('makes one neck at a point along a membrane, the first bridge’s', () => {
     const twice = [
       ...ROD,
       { id: 'second', kind: 'tube', label: 'Second', ends: ['inner-segment', 'outer-segment'], flux: 'bridge' },

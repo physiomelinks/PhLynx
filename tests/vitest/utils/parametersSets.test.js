@@ -44,13 +44,19 @@ describe('preferredModuleIndex', () => {
   const loaded = new Set(['m:enterocyte', 'm:capillary'])
   const getSet = (mathRef, ref) => (loaded.has(`${mathRef}:${ref}`) ? {} : null)
   const config = (defaultParameterisation) => ({ mathRef: 'm', defaultParameterisation })
+  const bare = { mathRef: 'm', ports: [] }
 
   it('gives the first config whose default set is loaded', () => {
     expect(preferredModuleIndex([config(), config('lumen'), config('enterocyte'), config('capillary')], getSet)).toBe(2)
   })
 
-  it('gives the first config when none has a loaded default', () => {
-    expect(preferredModuleIndex([config(), config('lumen')], getSet)).toBe(0)
+  it("gives the first module made from a config, over the math's bare module, when none has a loaded default", () => {
+    expect(preferredModuleIndex([bare, config('lumen')], getSet)).toBe(1)
+    expect(preferredModuleIndex([bare, { mathRef: 'm', ports: [{ portType: 'general_ports' }] }], getSet)).toBe(1)
+  })
+
+  it('gives the first when no module is made from a config', () => {
+    expect(preferredModuleIndex([bare, bare], getSet)).toBe(0)
     expect(preferredModuleIndex([], getSet)).toBe(0)
   })
 })

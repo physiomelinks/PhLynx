@@ -12,6 +12,7 @@ import {
   GO,
   GO_LOCATIONS,
   isGoPlace,
+  isProcessTerm,
   SBO,
   SEMSIM,
   canonicalCurie,
@@ -75,6 +76,24 @@ export function sidecarLocalNamespace(component) {
  */
 export function selfEntityIri(component) {
   return `${sidecarLocalNamespace(component)}entity_self`
+}
+
+/**
+ * The IRI of the module's own entity in a sidecar: 'local:entity_self' in the namespace PhLynx writes,
+ * '<component>.ttl#', or else in the file's own, whatever it is named (a module library's
+ * '<module>_annotations.ttl#', say), when the file has one such entity.
+ *
+ * @param {Array<{value: string}>} named - The sidecar's named subjects.
+ * @param {string|null} componentName
+ * @returns {string|null}
+ */
+function findSelfIri(named, componentName) {
+  const expected = componentName ? selfEntityIri(componentName) : null
+  const own = [...new Set(named.map((term) => term.value))].filter(
+    (iri) => isLocalResource(iri) && splitSubject(iri)?.fragment === 'entity_self'
+  )
+  if (expected && (own.includes(expected) || own.length !== 1)) return expected
+  return own[0] ?? expected
 }
 
 /**
@@ -252,7 +271,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
     warn(componentSubject?.value, `The component's file '${file}' is not '${expectedFile}'.`)
   }
 
-  const selfIri = componentName ? selfEntityIri(componentName) : null
+  const selfIri = findSelfIri(named, componentName)
   let component = null
   if (componentSubject) {
     const is = graph.objects(componentSubject, BQBIOL.is).map((term) => canonicalCurie(term.value))
@@ -263,7 +282,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
       isVersionOf: graph.objects(componentSubject, BQBIOL.isVersionOf).map((term) => canonicalCurie(term.value)),
       spaceKind: selfIri ? readSpaceKind(graph, selfIri) : null,
     }
-    if (!component.kind) warn(component.subject, 'The component has no uniprot, GO:0005886 or SBO:0000290 term.')
+    if (!component.kind) warn(component.subject, `The component has no ${KIND_TERMS_TEXT} term.`)
     else checkSelfEntity(graph, selfIri, is, warn)
   } else {
     warn(null, `No component subject${expectedComponent ? ` '#${expectedComponent}'` : ''} found.`)
@@ -350,8 +369,20 @@ function readSpaceKind(graph, selfIri) {
  * @returns {boolean}
  */
 export function isKindCurie(curie) {
-  return curie === SBO.physicalCompartment || curie === GO.plasmaMembrane || hasPrefix(curie, 'uniprot')
+  return curie === SBO.physicalCompartment || curie === GO.plasmaMembrane || hasPrefix(curie, 'uniprot') || isProcessTerm(curie)
 }
+
+/**
+ * Whether a CURIE can name what carries a transporter's flows: its protein's UniProt entry, or, for one that is no
+ * one protein such as a leak current, its transport process (see isProcessTerm).
+ *
+ * @param {string|null|undefined} curie - Canonical.
+ * @returns {boolean}
+ */
+export const isTransporterTerm = (curie) => hasPrefix(curie, 'uniprot') || isProcessTerm(curie)
+
+/** The bqbiol:is terms that say what a module is, as a warning names them. */
+export const KIND_TERMS_TEXT = 'uniprot, GO:0005886, SBO:0000290, SBO:0000185 or GO process'
 
 /**
  * The keys of every node reachable from some subjects through non-literal objects.
@@ -381,12 +412,14 @@ function reachableFrom(graph, starts) {
  * Derives what a module is from its component's bqbiol:is terms.
  *
  * @param {string[]} is - Canonical CURIEs.
- * @returns {'transporter'|'membrane'|'compartment'|null}
+ * @returns {'transporter'|'membrane'|'compartment'|null} A transporter is named by its protein or, when it is no one
+ *   protein, such as a leak current, by its transport process: a GO activity or SBO:0000185 (see isProcessTerm).
  */
 export function componentKind(is) {
   if (is.some((curie) => hasPrefix(curie, 'uniprot'))) return 'transporter'
   if (is.includes(GO.plasmaMembrane)) return 'membrane'
   if (is.includes(SBO.physicalCompartment)) return 'compartment'
+  if (is.some(isProcessTerm)) return 'transporter'
   return null
 }
 

@@ -4,7 +4,7 @@ import { confirmDrivenStores } from '../services/drivenStoreQuestions'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
-import { annotatedCouplingsBetween, placesOf } from '../services/annotations/couple'
+import { annotatedCouplingsBetween } from '../services/annotations/couple'
 import { placementLink } from '../services/bioView/links'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { FLOW_IDS } from '../utils/constants'
@@ -51,11 +51,10 @@ export function useConnect({
   const historyStore = useFlowHistoryStore()
   const appearanceStore = useWorkspaceAppearanceStore()
   const libraryStore = useLibraryStore()
-  const { getContext, ensureContext } = useCouplingContext()
+  const { ensureContext } = useCouplingContext()
 
-  /** Whether a node's math has a side-car and the node is placed (see isLocatedNode). */
-  const isAnnotatedNode = (node) =>
-    !!libraryStore.getModuleAnnotations(node.data?.mathRef) && placesOf(node, getContext(nodes.value)).length > 0
+  /** Whether a node's math has a side-car; placed or not, as an edge stands for adjacency (see edgeContext). */
+  const isAnnotatedNode = (node) => !!libraryStore.getModuleAnnotations(node.data?.mathRef)
 
   /**
    * The matcher's couplings between two annotated nodes (see isAnnotatedNode), and the ports they add. A file

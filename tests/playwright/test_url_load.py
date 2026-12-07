@@ -1,6 +1,10 @@
+import base64
+import io
+import json
 import os
 import time
 import unittest
+import zipfile
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -13,6 +17,18 @@ except ImportError:
 
 
 MANIFEST_PATTERN = "**/manifests/vitalworkshop.json"
+
+# Drop a binary file, given as base64, on the canvas, the way the OS would.
+DROP_BINARY_FILE_JS = """
+([name, base64]) => {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], name, { type: 'application/zip' }));
+    document.querySelector('.dnd-flow').dispatchEvent(
+        new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true })
+    );
+}
+"""
 
 
 def delay_manifest(route):
@@ -76,6 +92,44 @@ class TestLoadViaUrl(unittest.TestCase):
         expect(page.get_by_test_id("sim-point-interval")).to_have_value("0.001")
         dialog.get_by_role("button", name="Save", exact=True).click()
         expect(dialog).to_be_hidden()
+
+    def test_dropped_omex_with_params_for_id_json(self):
+        # The SN archive with a libcuflynx 0.8 params_for_id beside it, dropped on the canvas (a URL load shows no
+        # toasts): its range for axon_SN/C replaces the archive's own slider, and its modifier entry, which has no
+        # slider, is reported.
+        with open(os.path.join(RESOURCE_PATH, "workspace-omex.base64")) as f:
+            archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(f.read().strip())))
+        params_for_id = {
+            "version": 1,
+            "params": [
+                {"targets": ["axon_SN/C"], "min": 5, "max": 20},
+                {"name": "stiffness", "modifies": ["soma_SN/C"], "min": 0.5, "max": 2},
+            ],
+        }
+        rebuilt = io.BytesIO()
+        with zipfile.ZipFile(rebuilt, "w") as out:
+            for name in archive.namelist():
+                content = archive.read(name)
+                if name == "manifest.xml":
+                    content = content.replace(
+                        b"</omexManifest>",
+                        b'  <content location="SN_params_for_id.json" format="application/json"/>\n</omexManifest>',
+                    )
+                out.writestr(name, content)
+            out.writestr("SN_params_for_id.json", json.dumps(params_for_id))
+
+        page = self.new_page()
+        page.goto(BASE_URL)
+        page.locator(".dnd-flow").wait_for(timeout=APP_READY_TIMEOUT)
+        page.evaluate(DROP_BINARY_FILE_JS, ["SN.omex", base64.b64encode(rebuilt.getvalue()).decode()])
+        toast = page.locator(".p-toast")
+        expect(toast).to_contain_text("SN_params_for_id.json", timeout=APP_READY_TIMEOUT)
+        expect(toast).to_contain_text("stiffness: modifies parameters through a function")
+        page.get_by_role("button", name="Configure simulation settings").click()
+        dialog = page.get_by_role("dialog", name="Simulation Settings")
+        dialog.get_by_role("tab", name="Sliders & sweep").click()
+        expect(page.get_by_test_id("param-min-C")).to_have_value("5")
+        expect(page.get_by_test_id("param-max-C")).to_have_value("20")
 
 if __name__ == '__main__':
     unittest.main()

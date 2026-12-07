@@ -207,6 +207,17 @@ export function takesSpecies(property) {
   return SPECIES_PROPERTIES.has(property)
 }
 
+/**
+ * Whether an annotation of an OPB property may name a species: a property of one, or a charge flow, which may say
+ * which ion carries it (as SemSim does) or, for a net current of several ions, none.
+ *
+ * @param {string|null} property - A canonical OPB CURIE.
+ * @returns {boolean}
+ */
+export function allowsSpecies(property) {
+  return takesSpecies(property) || property === OPB.chargeFlowRate
+}
+
 export const CHEBI = {
   sodium: 'CHEBI:29101',
   potassium: 'CHEBI:29103',
@@ -280,4 +291,16 @@ export const isGoPlace = (curie) => typeof curie === 'string' && (GO_LOCATIONS.h
 
 export const SBO = {
   physicalCompartment: 'SBO:0000290',
+  transportReaction: 'SBO:0000185',
 }
+
+/**
+ * Whether a CURIE can name the transport process a module is when it is no one protein: SBO's transport reaction, or
+ * a GO term other than the cell's three places, such as GO:0022840 (leak channel activity). Which GO terms are
+ * molecular functions is not kept here.
+ *
+ * @param {string|null|undefined} curie - Canonical.
+ * @returns {boolean}
+ */
+export const isProcessTerm = (curie) =>
+  curie === SBO.transportReaction || (typeof curie === 'string' && /^GO:\d{7}$/.test(curie) && !GO_LOCATIONS.has(curie))
