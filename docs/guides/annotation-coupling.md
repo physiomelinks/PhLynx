@@ -1,6 +1,6 @@
 # Coupling with Annotations
 
-Usually ports couple when their [labels](../reference/glossary.md#port-label) match. Annotations replace the label with what a variable means: its **property** (for example a concentration), its **species** (Na⁺) and **whose** it is (this compartment, or the cytoplasm next to it). Once instances are placed in the [physiology view](./physiology-view.md), PhLynx couples their annotated ports wherever the meanings match at the same place.
+Usually ports couple when their [labels](../reference/glossary.md#port-label) match. Annotations replace the label with what a variable means: its **property** (for example a concentration), its **species** (Na⁺) and **whose** it is (this compartment, or the cytoplasm next to it). PhLynx couples annotated ports wherever the meanings match at the same place: where instances sit in the [physiology view](./physiology-view.md), or, for instances not placed there, across the connections you draw between them.
 
 Annotations live in a **sidecar**: a Turtle file beside a module's math that says what each of its variables means, relative to wherever an instance of it sits. Where each instance sits comes from the physiology view: the site of the pieces it is dropped on, or the cell and facet it is drawn on. The exact terms are in the [Annotation Vocabulary](../reference/annotation-vocabulary.md).
 
@@ -69,7 +69,7 @@ Hover or click the chips for the detail: each term's IRI, the place the annotati
 An instance's place comes from where it sits in the [physiology view](./physiology-view.md):
 
 - **On a site of the pieces**, the site says it: a module dropped on the apical membrane of an epithelial cell is in that membrane, with the cell's cytoplasm on one side and the apical fluid on the other. Sides are relative: on an organelle's membrane, its lumen is the inside and the cytoplasm around it the outside.
-- **Off the pieces** it has no place, and couples by placement with nothing until it is dropped on a site.
+- **Off the pieces** it has no place there, and couples [across its connections](#across-connections) instead.
 
 Two annotated ports couple when their property and species are equal, their places are the same, and their roles complement each other: a concentration's owner with a reader, or a sum of flows with a flow into it. See [Roles](../reference/annotation-vocabulary.md#roles).
 
@@ -80,9 +80,15 @@ To try it with the toy model:
 3. Drag `pool` onto the apical fluid and onto the basolateral fluid, and `porter` onto the apical and basolateral membranes. Each porter is joined to the fluid it faces, but nothing couples yet.
 4. Open one pool's Instance Editor, **Import** `pool.ttl` on its Annotations tab and **Save**; do the same for a porter with `porter.ttl`.
 
-Each porter's outer concentration now reads the pool it faces, and its outer flux is summed into that pool. The couplings follow the annotations and the placement: they update when either changes. An instance with no place keeps the couplings it has.
+Each porter's outer concentration now reads the pool it faces, and its outer flux is summed into that pool. The couplings follow the annotations and the placement: they update when either changes.
 
 Dragging a connection between two annotated instances fills in the same couplings.
+
+### Across Connections {#across-connections}
+
+Instances not placed in the physiology view couple across the connections drawn between them in the diagram: a connection says the two are next to each other, and only those two are matched. Each side's place comes from its own module kind: a compartment is the kind of **Space** it is, and a membrane or transporter is in the plasma membrane. So a transporter's **Extracellular** concentration reads a compartment whose **Space** is **Extracellular**, and its **Cytoplasm** one a compartment that is **Cytoplasm**.
+
+A compartment with no kind of space could be either side of a membrane. Where a transporter's quantity could then pair both ways, the connection couples nothing automatically: set the compartment's **Space**, or pick the ports in the connection dialog. Once both instances are placed, the placement decides.
 
 ### Hold Summed Flows at 0 {#hold-at-zero}
 

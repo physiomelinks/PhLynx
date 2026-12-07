@@ -178,7 +178,11 @@
           </span>
         </label>
         <Message v-if="!isPlaced" severity="secondary" size="small" variant="simple" data-test="unplaced-hint">
-          Place this instance in the physiology view so its annotated ports couple by location.
+          Not placed in the physiology view, its annotated ports couple with the instances it is connected to{{
+            kindValue === 'compartment' && spaceKindValue === 'none'
+              ? '. Set its kind of space, so a membrane protein connected to it knows which side it is'
+              : ''
+          }}.
         </Message>
       </div>
 
