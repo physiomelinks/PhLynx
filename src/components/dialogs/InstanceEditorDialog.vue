@@ -302,7 +302,7 @@
               <AnnotationTab
                 v-model:draft="annotationDraft"
                 :rows="parameterRows"
-                :variable-kinds="variableKinds"
+                :variable-kinds="annotationVariableKinds"
                 :sidecar="renamedSidecar"
                 :sidecar-text="store.getModuleAnnotations(mathRef)"
                 :confirm-import="confirmAnnotationImport"
@@ -450,6 +450,7 @@ import { useEditorPlot } from '../../composables/useEditorPlot'
 import { useComponentSaveTarget } from '../../composables/useComponentSaveTarget'
 import { useDiagramSave } from '../../composables/useDiagramSave'
 
+import { annotationKinds } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
 import { sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
@@ -577,6 +578,9 @@ const DIALOG_PT = {
     onAfterEnter: () => {
       isDialogShown.value = true
     },
+    // Closes at once: Vue unmounts the content as a leave starts, so CodeMirror would clear its text while the dialog
+    // still faded out.
+    onLeave: (el, done) => done(),
   },
 }
 
@@ -1526,13 +1530,16 @@ const annotationPortStatus = computed(
     )
 )
 
+// The Annotations tab's kinds: what a connection supplies is no constant there (see annotationKinds).
+const annotationVariableKinds = computed(() => annotationKinds(variableKinds.value, connectionSupplied.value))
+
 /** How many variables the draft leaves annotated, of those the Annotations tab lists by default. */
 const annotationCounts = computed(() => {
   let annotated = 0
   let annotatable = 0
   const base = draftBaseSidecar(annotationDraft.value, renamedSidecar.value)
   for (const row of parameterRows.value) {
-    const role = classifyAnnotationRow(row, variableKinds.value)
+    const role = classifyAnnotationRow(row, annotationVariableKinds.value)
     const isAnnotated = !!getDraftEntry(annotationDraft.value, base, row.name)
     if (isAnnotated) annotated++
     if (role === 'variable' || (role === 'constant' && isAnnotated)) annotatable++
