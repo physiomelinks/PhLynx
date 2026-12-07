@@ -36,6 +36,7 @@ describe('the built-in templates written as pieces', () => {
       'chemical-synapse',
       'cardiomyocyte',
       'rod-photoreceptor',
+      'neuron',
     ])
   })
 
@@ -930,6 +931,45 @@ describe('a bridge that pinches its membrane to a neck', () => {
       ['bottom', 0.4 * m.width, m.height / 2 - NECK.open],
     ])
     expect(built.places.get(pieceKey('a')).cutouts).toHaveLength(2)
+  })
+
+  it('pinches a row of three to two necks, the middle body cut back at both, each bridge in its own channel', () => {
+    const dock = (side, from, to) => ({ on: 'm', side, face: 'inside', from, to })
+    const row = [
+      { id: 'a', kind: 'compartment', label: 'A', docks: [dock('top', 0, 0.3), dock('bottom', 0, 0.3), dock('left')] },
+      { id: 'b', kind: 'compartment', label: 'B', docks: [dock('top', 0.3, 0.7), dock('bottom', 0.3, 0.7)] },
+      { id: 'c', kind: 'compartment', label: 'C', docks: [dock('top', 0.7, 1), dock('bottom', 0.7, 1), dock('right')] },
+      {
+        id: 'm',
+        kind: 'membrane',
+        label: 'M',
+        encloses: ['a', 'b', 'c'],
+        frame: { x: 0, y: 0, width: 1200, height: 400 },
+      },
+      { id: 'ab', kind: 'tube', label: 'AB', ends: ['a', 'b'], flux: 'bridge' },
+      { id: 'bc', kind: 'tube', label: 'BC', ends: ['b', 'c'], flux: 'bridge' },
+    ]
+    const built = laidOut(row)
+    const m = rectOf(built, 'm')
+    expect(built.places.get(pieceKey('m')).necks.map(({ edge, at }) => [edge, at])).toEqual([
+      ['top', 0.3 * m.width],
+      ['bottom', 0.3 * m.width],
+      ['top', 0.7 * m.width],
+      ['bottom', 0.7 * m.width],
+    ])
+    // The middle body stops short of both channels.
+    const b = rectOf(built, 'b')
+    const body = built.places.get(pieceKey('b')).body
+    expect(body.x + b.x).toBe(m.x + 0.3 * m.width + NECK.half + INNER_INSET)
+    expect(body.x + body.width + b.x).toBe(m.x + 0.7 * m.width - NECK.half - INNER_INSET)
+    // Each bridge's room is centred in its own channel.
+    for (const [id, at] of [
+      ['ab', 0.3],
+      ['bc', 0.7],
+    ]) {
+      const zone = built.places.get(pieceKey(id)).zone
+      expect(zone.x + zone.width / 2).toBe(m.x + at * m.width)
+    }
   })
 
   it('runs the bridge down through the waist of a pair one above the other', () => {
