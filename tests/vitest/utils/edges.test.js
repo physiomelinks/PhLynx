@@ -194,7 +194,7 @@ describe('annotated ports', () => {
     expect(previewCouplings('s', [sodium], nodes, edges).get('e')).toEqual([{ sourcePort: sodium, targetPort: owner }])
   })
 
-  it('drop an annotated coupling joining the variables a chosen manual coupling already joins', () => {
+  it('drop a chosen manual coupling joining the variables an annotated coupling already joins', () => {
     const label = [port('p', 'exit_ports', ['v_Na_i']), port('p', 'entrance_ports', ['v_Na'])]
     const nodes = [node('s', [sodium, label[0]]), node('c', [owner, label[1]])]
     const stored = [
@@ -203,7 +203,7 @@ describe('annotated ports', () => {
     ]
     const edges = [edge('e', 's', 'c', stored)]
     expect(previewCouplings('s', nodes[0].data.ports, nodes, edges).get('e')).toEqual([
-      { sourcePort: label[0], targetPort: label[1] },
+      { sourcePort: sodium, targetPort: owner },
     ])
   })
 

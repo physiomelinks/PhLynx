@@ -10,7 +10,7 @@ import {
   portDisplayName,
   portRef,
   samePort,
-  withoutLabelDuplicates,
+  preferAnnotated,
 } from '../utils/portIdentity'
 import { notify } from '../utils/notify'
 import { isMultiport } from '../utils/multiport'
@@ -56,8 +56,13 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     return !!side && isHiddenPort(port, side === 'source' ? localSrcPorts.value : localTgtPorts.value)
   }
 
-  /** Whether a new connection may join a source port to a target port. */
-  const canConnect = (sp, tp) => canCouple(sp, props.sourceNode, tp, props.targetNode, getContext())
+  /**
+   * Whether a new connection may join a source port to a target port: where they couple by label or annotation, and
+   * any two annotated ports whose types fit, so a coupling the annotations don't suggest can be tried by hand.
+   */
+  const canConnect = (sp, tp) =>
+    canCouple(sp, props.sourceNode, tp, props.targetNode, getContext()) ||
+    (isAnnotatedPort(sp) && isAnnotatedPort(tp) && isCompatible(sp.portType, tp.portType))
 
   /**
    * Whether a coupling may stay. One with an annotated port is kept while its port types fit, since only its
@@ -146,8 +151,8 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
    * Sets the edge's couplings to those its ports give (see resolvePortCouplings), the same as save and export
    * apply: the single-connection slots its couplings here name are kept, and those other edges hold are passed by.
    * Couplings with an annotated port, or through a hidden manual port (chosen by hand or from a module array), are
-   * kept while they still fit (see canKeep), as labels can't recreate them; an annotated one only where no label
-   * coupling joins the same variables (see withoutLabelDuplicates). Call it after any change to the ports or the
+   * kept while they still fit (see canKeep), as labels can't recreate them. A label coupling joining the same
+   * variables as an annotated one is left out (see preferAnnotated). Call it after any change to the ports or the
    * couplings.
    */
   function deriveCouplings() {
@@ -166,7 +171,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     const annotated = kept.filter(isAnnotatedCoupling)
     const hidden = kept.filter(({ sourcePort, targetPort }) => isHidden(sourcePort) || isHidden(targetPort))
     const label = [...resolved, ...hidden.filter((coupling) => !annotated.includes(coupling))]
-    localCouplings.value = [...label, ...withoutLabelDuplicates(annotated, label)].map(({ sourcePort, targetPort }) => ({
+    localCouplings.value = preferAnnotated([...label, ...annotated]).map(({ sourcePort, targetPort }) => ({
       srcUid: sourcePort._uid,
       tgtUid: targetPort._uid,
     }))

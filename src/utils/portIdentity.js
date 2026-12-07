@@ -45,18 +45,19 @@ export function activePorts(ports) {
 export const isHiddenPort = (port, ports) => !isAnnotatedPort(port) && (ports ?? []).some(isAnnotatedPort)
 
 /**
- * Annotated couplings an edge adds to its label couplings: those that don't join the same variables as one of the
- * label couplings already does, so a coupling chosen by hand or read from a module array isn't exported twice.
+ * An edge's couplings with annotations preferred: a label coupling (chosen by hand or read from a module array) is
+ * left out where an annotated coupling joins the same variables, so the coupling is exported once, through the
+ * annotated ports.
  *
- * @param {Array<Object>} annotated - Couplings through annotated ports.
- * @param {Array<Object>} couplings - The edge's other couplings; only the label ones count.
+ * @param {Array<Object>} couplings
  * @returns {Array<Object>}
  */
-export function withoutLabelDuplicates(annotated, couplings) {
-  const label = couplings.filter((coupling) => !isAnnotatedCoupling(coupling))
-  return annotated.filter(
+export function preferAnnotated(couplings) {
+  const annotated = couplings.filter(isAnnotatedCoupling)
+  return couplings.filter(
     (coupling) =>
-      !label.some(
+      isAnnotatedCoupling(coupling) ||
+      !annotated.some(
         (other) => sameVariables(coupling.sourcePort, other.sourcePort) && sameVariables(coupling.targetPort, other.targetPort)
       )
   )

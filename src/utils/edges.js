@@ -47,7 +47,7 @@ import {
   isHiddenPort,
   portDisplayName,
   portIdentity,
-  withoutLabelDuplicates,
+  preferAnnotated,
 } from './portIdentity'
 import { canKeepCoupling } from './ports'
 import { nextSequentialId } from './identifiers'
@@ -351,8 +351,7 @@ export function previewCouplings(nodeId, ports, nodes, edges, { context, portCha
       return [{ ...rest, sourcePort: source, targetPort: target }]
     })
     const label = [...resolved, ...kept.filter((coupling) => !isAnnotatedCoupling(coupling))]
-    const annotated = withoutLabelDuplicates(kept.filter(isAnnotatedCoupling), label)
-    couplings.set(edge.id, carryDrivesState(stored, [...label, ...annotated]))
+    couplings.set(edge.id, carryDrivesState(stored, preferAnnotated([...label, ...kept.filter(isAnnotatedCoupling)])))
   }
   return couplings
 }

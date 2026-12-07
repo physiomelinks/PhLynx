@@ -47,7 +47,7 @@ describe('driveEdgesByAnnotations', () => {
     return { porterIn, cell, edge, nodes: [porterIn, cell] }
   }
 
-  it('adds the matched couplings beside the label ones, except those joining the same variables', () => {
+  it('adds the matched couplings beside the label ones, in place of those joining the same variables', () => {
     const { porterIn, cell, edge, nodes } = annotatedPair()
     const context = toy.context(nodes)
     const { edges, changed, ports } = driveEdgesByAnnotations({ nodes, edges: [edge], context })
@@ -55,8 +55,8 @@ describe('driveEdgesByAnnotations', () => {
     const accepted = annotatedCouplingsBetween(porterIn, cell, nodes, context).couplings
     expect(variablesOf(accepted)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
     expect(annotatedCouplingsForEdge(porterIn, cell, { nodes, context }).couplings).toEqual(accepted)
-    // The label coupling stays; the matcher's c_A_i -> c_A joins the same variables, so isn't added.
-    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
+    // The matcher's c_A_i -> c_A replaces the label coupling joining the same variables.
+    expect(edges[0].data.couplings).toEqual(accepted)
     expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
     expect(edges[0].data).not.toHaveProperty('manualCouplings')
     expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'added' })])
@@ -89,10 +89,10 @@ describe('driveEdgesByAnnotations', () => {
     expect(drivenSummary(changed)).toBeNull()
   })
 
-  it('restores them beside the matched couplings while both ends are annotated', () => {
+  it('restores them beside the matched couplings, except those an annotated one replaces', () => {
     const { edge, nodes } = annotatedPair()
     const { edges } = driveEdgesByAnnotations({ nodes, edges: [keptAside(edge)], context: toy.context(nodes) })
-    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
+    expect(edges[0].data.couplings).not.toContainEqual(manualCoupling('c_A_i', 'c_A'))
     expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
   })
 
@@ -124,8 +124,8 @@ describe('driveEdgesByAnnotations', () => {
     const sidecarFor = (mathRef) => inside(toy.sidecarFor(mathRef))
     const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces: [] } })
     const { edges, changed } = driveEdgesByAnnotations({ nodes, edges: [edge], context })
-    // The label coupling stays, with the matcher's beside it.
-    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
+    // The matcher's couplings, its c_A_i -> c_A in place of the label one.
+    expect(edges[0].data.couplings).not.toContainEqual(manualCoupling('c_A_i', 'c_A'))
     expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
     expect(edges[0].data).not.toHaveProperty('manualCouplings')
     expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'added' })])

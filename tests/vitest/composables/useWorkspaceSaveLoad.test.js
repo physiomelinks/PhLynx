@@ -26,6 +26,7 @@ import { useSessionMetadataStore } from '../../../src/stores/sessionMetadataStor
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore'
 import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore'
 import { PHLYNX_PROJECT_IDENTIFIER, PHLYNX_PROJECT_VERSION } from '../../../src/utils/constants'
+import { isAnnotatedCoupling } from '../../../src/utils/portIdentity'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { TOY_PLACEMENTS, loadToyNodes } from '../helpers/toy/toyNodes.js'
 import { readToy } from '../helpers/toy/toyModel.js'
@@ -522,8 +523,9 @@ describe('loading a workspace with annotated ports', () => {
     await view.applyWorkspaceState(saved)
 
     const [edge] = edges.value
-    // The manual c_A_i -> c_A stays in use; the matcher's, joining the same variables, isn't added.
-    expect(edge.data.couplings[0]).toEqual(coupling)
+    // The matcher's c_A_i -> c_A replaces the manual one joining the same variables.
+    expect(edge.data.couplings).not.toContainEqual(coupling)
+    expect(edge.data.couplings.every(isAnnotatedCoupling)).toBe(true)
     expect(edge.data.couplings.map(pairOf).sort()).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
     expect(edge.data).not.toHaveProperty('manualCouplings')
     expect(notify.success).toHaveBeenCalledWith({

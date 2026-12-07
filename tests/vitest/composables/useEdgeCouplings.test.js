@@ -140,7 +140,7 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect(state.localCouplings.value).toEqual([])
   })
 
-  it('connects annotated ports only at one place, and blocks a mismatch', () => {
+  it('connects annotated ports where they meet, and by hand where their annotations pair them at no place', () => {
     const unplaced = openToy({
       sourcePorts: [toy.port('porter_in', 'c_A_i')],
       targetPorts: [toy.port('cell', 'c_A')],
@@ -154,8 +154,13 @@ describe('useEdgeCouplings with annotated ports', () => {
       targetPorts: [placed(toy.port('cell', 'c_A'))],
     })
     const owner = uidOf(state.localTgtPorts, 'c_A')
-    expect(state.connectPorts(uidOf(state.localSrcPorts, 'c_A_o'), owner, [])).toEqual([])
     expect(state.connectPorts(uidOf(state.localSrcPorts, 'c_A_i'), owner, [])).toHaveLength(1)
+    // The lumen's c_A_o doesn't meet the cell's c_A; joined by hand, the coupling is kept.
+    const tried = { srcUid: uidOf(state.localSrcPorts, 'c_A_o'), tgtUid: owner }
+    state.localCouplings.value = state.connectPorts(tried.srcUid, tried.tgtUid, [])
+    expect(state.localCouplings.value).toEqual([tried])
+    state.deriveCouplings()
+    expect(state.localCouplings.value).toContainEqual(tried)
   })
 
   it('makes a ghost port that mirrors a placed annotated partner, and couples it', () => {
