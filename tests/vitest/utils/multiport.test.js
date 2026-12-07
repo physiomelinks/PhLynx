@@ -220,6 +220,65 @@ it('round-trips a per-variable multi_port through a bundled config', () => {
   expect(restorePorts(module.ports).exit_ports[0].multi_port).toEqual(['sum', 'True'])
 })
 
+describe('multiply_factor in a CA module config', () => {
+  const exported = (ports) => restorePorts(ports.map((p) => ({ portType: 'general_ports', label: 'p', ...p })))
+  const roundTrip = (configPort) => normaliseConfig({ general_ports: [configPort] }).ports[0]
+
+  it("writes one factor for a port's Multiply variables, and reads it back", () => {
+    const [port] = exported([{ variables: ['q'], multiportType: 'Multiply', multiplyFactor: 2.5 }]).general_ports
+    expect(port).toEqual({ port_type: 'p', variables: ['q'], multi_port: 'Multiply', multiply_factor: 2.5 })
+    expect(roundTrip(port)).toMatchObject({ multiportType: 'Multiply', multiplyFactor: 2.5 })
+    expect(multiplyFactor(roundTrip(port), 0)).toBe(2.5)
+  })
+
+  it('writes the default factor of 1 for a Multiply port with none set', () => {
+    const [port] = exported([{ variables: ['q'], multiportType: 'Multiply' }]).general_ports
+    expect(port.multiply_factor).toBe(1)
+  })
+
+  it('writes a per-variable list as a list, null for the variables that are not Multiply', () => {
+    const [port] = exported([
+      { variables: ['a', 'b', 'c'], multiportType: ['multiply', 'True', 'multiply'], multiplyFactor: [3, 4, 3] },
+    ]).general_ports
+    expect(port.multiply_factor).toEqual([3, null, 3])
+  })
+
+  it('writes a per-variable list, null for the others, when the factors differ, and reads it back', () => {
+    const [port] = exported([
+      { variables: ['a', 'b', 'c'], multiportType: ['multiply', 'sum', 'multiply'], multiplyFactor: [2, 7, '0.5'] },
+    ]).general_ports
+    expect(port).toMatchObject({ multi_port: ['multiply', 'sum', 'multiply'], multiply_factor: [2, null, 0.5] })
+    const back = roundTrip(port)
+    expect([0, 1, 2].map((i) => multiplyFactor(back, i))).toEqual([2, 1, 0.5])
+    expect(exported([back]).general_ports[0].multiply_factor).toEqual([2, null, 0.5])
+  })
+
+  it('writes a whole-port Sum or Multiply over several variables as a list, as CA needs', () => {
+    const ports = exported([
+      { variables: ['a', 'b'], multiportType: 'Multiply', multiplyFactor: [2, 0.5] },
+      { variables: ['a', 'b'], multiportType: 'Sum' },
+      { variables: ['a'], multiportType: 'Sum' },
+    ]).general_ports
+    expect(ports.map(({ multi_port, multiply_factor }) => [multi_port, multiply_factor])).toEqual([
+      [['multiply', 'multiply'], [2, 0.5]],
+      [['sum', 'sum'], undefined],
+      ['Sum', undefined],
+    ])
+  })
+
+  it('writes no factor on a port with no Multiply variable, as CA refuses one there', () => {
+    const ports = exported([
+      { variables: ['q'], multiportType: 'Sum', multiplyFactor: 1 },
+      { variables: ['q'], multiportType: 'None', multiplyFactor: 4 },
+    ]).general_ports
+    expect(ports.map((p) => 'multiply_factor' in p)).toEqual([false, false])
+  })
+
+  it('reads a config port with no factor as factor 1', () => {
+    expect(multiplyFactor(roundTrip({ port_type: 'p', variables: ['q'], multi_port: 'Multiply' }), 0)).toBe(1)
+  })
+})
+
 describe('multiportSummary', () => {
   const own = (variables, multiportType, multiplyFactor, label = 'own') => ({
     label,
@@ -400,5 +459,74 @@ describe('multiportSummary', () => {
       expect(entries.every((entry) => entry.pending && !entry.terms.length)).toBe(true)
       expect(entries.map((entry) => entry.variable)).toEqual(['x', 'v', 'u', 'z'])
     })
+  })
+})
+
+describe('annotated ports', () => {
+  const annotated = (subject, variables, multiportType) => ({
+    portType: 'general_ports',
+    label: '',
+    variables,
+    multiportType,
+    annotation: { subject, variable: variables[0], role: 'aggregator', source: { kind: 'sidecar' } },
+  })
+
+  it('are named by their variables in messages', () => {
+    expect(() => variableTypes(annotated('m#c.v', ['v'], ['sum', 'sum']))).toThrow('Port "v" has 2 multiport entries')
+    expect(couplingConflicts(annotated('m#a', ['a', 'b'], 'Sum'), annotated('m#c', ['c'], 'None'))[0]).toBe(
+      'Ports "a, b" and "c" need the same number of variables to sum or multiply.'
+    )
+  })
+
+  it('find their terms by identity, though their labels are all empty', () => {
+    const sum = annotated('m#c.v_Na', ['v_Na'], 'Sum')
+    const other = annotated('m#c.v_K', ['v_K'], 'Sum')
+    const reader = (subject, variable) => ({ ...annotated(subject, [variable], 'None') })
+    const edges = [
+      {
+        id: 'e1',
+        source: 's',
+        target: 'c',
+        data: { couplings: [{ sourcePort: reader('m#s.v_Na_i', 'v_Na_i'), targetPort: sum }] },
+      },
+      {
+        id: 'e2',
+        source: 'k',
+        target: 'c',
+        data: { couplings: [{ sourcePort: reader('m#k.v_K_i', 'v_K_i'), targetPort: other }] },
+      },
+    ]
+    const entries = multiportSummary('c', edges, {
+      ownPorts: [
+        { original: sum, current: sum },
+        { original: other, current: other },
+      ],
+    })
+    const summary = entries.map(({ variable, portLabel, terms }) => [variable, portLabel, terms.map((t) => t.variable)])
+    expect(summary).toEqual([
+      ['v_Na', 'v_Na', ['v_Na_i']],
+      ['v_K', 'v_K', ['v_K_i']],
+    ])
+  })
+})
+
+describe('port options round-trip through a config', () => {
+  const entry = {
+    module_type: 't',
+    module_subtype: 's',
+    component_file: 'f.cellml',
+    component_type: 'c',
+    exit_ports: [{ port_type: 'p', variables: ['a', 'b'], multi_port: ['multiply', 'sum'], multiply_factor: [2, null], only_one_port: true }],
+  }
+
+  it('keeps multiply_factor and only_one_port', () => {
+    const module = normaliseConfig(entry)
+    expect(restorePorts(module.ports).exit_ports[0]).toEqual(entry.exit_ports[0])
+  })
+
+  it('leaves multiply_factor out beside a port with no Multiply', () => {
+    const module = normaliseConfig(entry)
+    module.ports[0].multiportType = 'Sum'
+    expect(restorePorts(module.ports).exit_ports[0]).not.toHaveProperty('multiply_factor')
   })
 })

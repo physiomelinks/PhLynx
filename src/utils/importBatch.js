@@ -1,6 +1,10 @@
-import { hoistEncapsulatedComponents, processCellMLData } from './cellml'
-import { normaliseConfig, parseMathRef } from './config'
+import { describeImportIssues, inlineUnitsImports } from '../services/import/cellmlImports'
+import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
+import { fileKeyFromPath, splitMathRef } from './namespaces'
+import { normaliseConfig } from './config'
 import { extensionOf } from './import'
+import { escapeHtml } from './escape'
+import { plural, listWithMore } from './text'
 
 const MAX_LISTED = 5
 
@@ -23,24 +27,38 @@ function pathDepth(path) {
 }
 
 /**
- * Orders entries (shallower paths first, then by path) and keeps one entry per file name.
+ * The library key a batch file is imported as: in the namespace of the folder or zip it came from,
+ * by its name (see fileKeyFromPath); a loose file by its name alone.
+ *
+ * @param {{ file: File, path?: string }} entry
+ * @returns {string}
+ */
+export function fileKeyOfEntry({ file, path }) {
+  return path?.includes('/') ? fileKeyFromPath(path) : file.name
+}
+
+/**
+ * Orders entries (shallower paths first, then by path) and keeps one entry per file name in each
+ * namespace. Same-named files from different folders or zips, such as two repositories'
+ * `membrane.cellml`, are both kept.
  * @param {{ file: File, path: string }[]} entries
  * @returns {{ ordered: { file: File, path: string }[], duplicates: { name: string, reason: string }[] }}
  */
 export function planBatchEntries(entries) {
   const sorted = [...entries].sort((a, b) => pathDepth(a.path) - pathDepth(b.path) || a.path.localeCompare(b.path))
 
-  const keptByName = new Map()
+  const kept = new Map()
   const duplicates = []
   for (const entry of sorted) {
-    const kept = keptByName.get(entry.file.name)
-    if (kept) {
-      duplicates.push({ name: entry.path, reason: `same name as ${kept.path}` })
+    const name = fileKeyOfEntry(entry)
+    const keptEntry = kept.get(name)
+    if (keptEntry) {
+      duplicates.push({ name: entry.path, reason: `same name as ${keptEntry.path}` })
     } else {
-      keptByName.set(entry.file.name, entry)
+      kept.set(name, entry)
     }
   }
-  return { ordered: [...keptByName.values()], duplicates }
+  return { ordered: [...kept.values()], duplicates }
 }
 
 function isUnexpectedError(error) {
@@ -66,9 +84,14 @@ function describeFailures(errors) {
  * @param {File} file
  * @param {Object[]} candidates - Import field configs, in order of preference.
  * @param {Object} [store] - Library store, passed to each parser.
- * @returns {Promise<{ key: string, field: Object, data: any, components?: any[] } | { error: string, skip?: boolean }>}
+ * @param {Object} [options]
+ * @param {string} [options.path] - The file's path within `options.source`; defaults to its name.
+ * @param {import('../services/import/cellmlImports').FileSource} [options.source] - Where a CellML
+ *   file's imports are looked for, usually the rest of the batch.
+ * @returns {Promise<{ key: string, field: Object, data: any, components?: any[], importIssues?: string[] }
+ *   | { error: string, skip?: boolean }>} `importIssues` describes imports that could not be resolved.
  */
-export async function parseForRole(file, candidates, store = null) {
+export async function parseForRole(file, candidates, store = null, { path = file.name, source = null } = {}) {
   const accepting = candidates.filter((field) => acceptsExtension(field, file.name))
   if (accepting.length === 0) {
     return { error: 'not a supported file type here', skip: true }
@@ -78,7 +101,7 @@ export async function parseForRole(file, candidates, store = null) {
   for (const field of accepting) {
     try {
       const parsed = await field.parser(file, store)
-      const data = parsed?.data ?? parsed
+      let data = parsed?.data ?? parsed
 
       if (field.processUpload === 'config') {
         // Readiness checks normalise every config, so a config that cannot be normalised fails here.
@@ -87,11 +110,20 @@ export async function parseForRole(file, candidates, store = null) {
       if (field.processUpload === 'cellml') {
         // Hoisted as the workspace import does: the dialog commits these components to the library
         // and checks readiness against them. In CellML mode the notices come when the file is loaded.
-        const result = processCellMLData(hoistEncapsulatedComponents(data).cellml)
+        const resolved = await inlineUnitsImports(data, path, source)
+        data = resolved.cellml
+        const result = await processCellMLDataInBackground(data, { hoist: true })
         if (result?.type !== 'success') {
           throw new Error(`Invalid CellML: ${result?.issues?.[0]?.description ?? 'the model could not be read.'}`)
         }
-        return { key: field.key, field, data, components: result.components }
+        return {
+          key: field.key,
+          field,
+          data,
+          components: result.components,
+          units: result.units,
+          importIssues: describeImportIssues(resolved.issues),
+        }
       }
       return { key: field.key, field, data }
     } catch (error) {
@@ -110,7 +142,7 @@ export async function parseForRole(file, candidates, store = null) {
  * @returns {Set<string>}
  */
 export function requiredCellMLFilenames(status) {
-  return new Set([...status.missingResources.math].map((mathRef) => parseMathRef(mathRef).componentFile).filter(Boolean))
+  return new Set([...status.missingResources.math].map((mathRef) => splitMathRef(mathRef)?.file).filter(Boolean))
 }
 
 /**
@@ -123,27 +155,8 @@ export function providesMissingModule(configs, status) {
   return configs.some((config) => status.missingResources.modules.has(`${config.module_type}:${config.module_subtype}`))
 }
 
-/**
- * Escapes text for the toast detail, which is rendered as HTML.
- * @param {string} text
- * @returns {string}
- */
-export function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-function pluralise(count, noun) {
-  return `${count} ${noun}${count === 1 ? '' : 's'}`
-}
-
 function formatList(items) {
-  const shown = items.slice(0, MAX_LISTED).map(escapeHtml).join(', ')
-  return items.length > MAX_LISTED ? `${shown} …and ${items.length - MAX_LISTED} more` : shown
+  return listWithMore(items.map(escapeHtml), MAX_LISTED, { more: ' …and ' })
 }
 
 /** Groups `{ name, reason }` items into one line per distinct reason. */
@@ -157,6 +170,25 @@ function formatReasonLines(prefix, items) {
 }
 
 /**
+ * Builds the warning shown on import for the files the dialog could not add, so they are named once more after the
+ * batch summary that first named them has closed.
+ * @param {Map<string, string>} notAdded - File name -> why it was not added.
+ * @returns {{ type: 'warning', title: string, message: string, html: true, duration: number }|null} Null when there
+ *   are none. The message is HTML, its names and reasons escaped.
+ */
+export function buildNotAddedWarning(notAdded) {
+  if (!notAdded.size) return null
+  const items = [...notAdded].map(([name, reason]) => ({ name, reason }))
+  return {
+    type: 'warning',
+    title: 'Files Not Imported',
+    message: formatReasonLines('Not imported', items).join('<br>'),
+    html: true,
+    duration: 10000,
+  }
+}
+
+/**
  * Builds the single notification shown after a batch of files has been sorted into the dialog.
  * @param {Object} result
  * @param {{ name: string, key: string }[]} result.placed - Files added to a field.
@@ -166,14 +198,25 @@ function formatReasonLines(prefix, items) {
  * @param {boolean} result.hasInstanceArray
  * @param {Object|null} result.readiness - Current `checkResourcesAreLoaded` result.
  * @param {{ count: number, folderName: string }|null} [result.autoFill] - Files added from the connected folder.
- * @returns {{ type: string, title: string, message: string, duration: number }}
+ * @param {{ name: string, issues: string[] }[]} [result.importIssues] - Added CellML files with imports that
+ *   could not be resolved.
+ * @returns {{ type: string, title: string, message: string, html: true, duration: number }}
  */
-export function buildBatchSummary({ placed = [], failed = [], skipped = [], isInstanceArrayImport, hasInstanceArray, readiness, autoFill = null }) {
+export function buildBatchSummary({
+  placed = [],
+  failed = [],
+  skipped = [],
+  isInstanceArrayImport,
+  hasInstanceArray,
+  readiness,
+  autoFill = null,
+  importIssues = [],
+}) {
   const lines = []
   const addedParts = []
-  if (placed.length) addedParts.push(pluralise(placed.length, 'file'))
+  if (placed.length) addedParts.push(plural(placed.length, 'file'))
   if (autoFill?.count) {
-    addedParts.push(`${pluralise(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
+    addedParts.push(`${plural(autoFill.count, 'file')} from connected folder "${escapeHtml(autoFill.folderName)}"`)
   }
   if (addedParts.length) lines.push(`Added ${addedParts.join(' and ')}.`)
 
@@ -185,16 +228,22 @@ export function buildBatchSummary({ placed = [], failed = [], skipped = [], isIn
   } else if (isInstanceArrayImport && !hasInstanceArray) {
     type = 'warning'
     title = 'Instance Array Needed'
-    lines.push('Add an instance array (.csv) to continue.')
+    lines.push('Add an instance array (.json or .csv) to continue.')
   } else if (isInstanceArrayImport && !readiness?.resourcesAreLoaded) {
     type = 'warning'
     title = 'More Files Needed'
-    const { modules, math } = readiness?.missingResources ?? {}
+    const { modules, math, ambiguous } = readiness?.missingResources ?? {}
     if (modules?.size) lines.push(`Missing configurations for: ${formatList([...modules])}`)
     if (math?.size) lines.push(`Missing CellML components: ${formatList([...math])}`)
+    for (const [moduleRef, namespaces] of ambiguous ?? []) {
+      lines.push(`${escapeHtml(moduleRef)} is defined in several namespaces: ${formatList(namespaces)}`)
+    }
   } else if (failed.length) {
     type = 'warning'
     title = 'Some Files Not Added'
+  } else if (importIssues.length) {
+    type = 'warning'
+    title = 'Some Imports Not Resolved'
   } else {
     type = 'success'
     title = isInstanceArrayImport ? 'Ready to Import' : 'Files Ready'
@@ -202,11 +251,18 @@ export function buildBatchSummary({ placed = [], failed = [], skipped = [], isIn
 
   lines.push(...formatReasonLines('Not added', failed))
   lines.push(...formatReasonLines('Ignored', skipped))
+  for (const { name, issues } of importIssues) {
+    lines.push(`Unresolved in ${escapeHtml(name)}: ${issues.map(escapeHtml).join('; ')}`)
+  }
+  if (importIssues.some(({ issues }) => issues.some((issue) => issue.startsWith('units ')))) {
+    lines.push('Unresolved units are looked up by name in the other loaded units files.')
+  }
 
   return {
     type,
     title,
     message: lines.join('<br>'),
+    html: true,
     duration: type === 'success' ? 3000 : 6000,
   }
 }

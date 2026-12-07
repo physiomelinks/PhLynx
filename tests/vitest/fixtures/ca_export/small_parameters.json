@@ -1,0 +1,13 @@
+{
+ "schema_version": 1,
+ "global": {
+  "rho": {"value": 1050, "units": "kg_per_m3", "data_reference": "phlynx"}
+ },
+ "aortic_root": {
+  "C": {"value": 1e-8, "units": "m3_per_J", "data_reference": "doe2020"},
+  "u_in": {"value": "EMPTY_MUST_BE_FILLED", "units": "J_per_m3", "data_reference": "phlynx"}
+ },
+ "venous_ivc": {
+  "C": {"value": 2e-8, "units": "m3_per_J", "data_reference": "phlynx"}
+ }
+}

@@ -1,4 +1,4 @@
-import { parseMathRef } from '../../utils/config.js'
+import { splitMathRef } from '../../utils/namespaces.js'
 import { unitsModelXml } from '../../utils/unitExpression.js'
 import { keptGroupingUnits } from '../userModules.js'
 
@@ -25,7 +25,7 @@ export function knownUnitsFor(availableUnits, ownUnitsFile) {
  */
 export function knownUnitsForModule(libraryStore, mathRef) {
   if (!mathRef) return knownUnitsFor(libraryStore.availableUnits)
-  const known = knownUnitsFor(libraryStore.availableUnits, parseMathRef(mathRef).componentFile)
+  const known = knownUnitsFor(libraryStore.availableUnits, splitMathRef(mathRef)?.file)
   const kept = keptGroupingUnits(libraryStore, mathRef)
   return kept.size ? [...known, unitsModelXml(kept, 'units')] : known
 }

@@ -12,8 +12,10 @@ import { computed, onBeforeUnmount, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
 import { useSimulation } from './useSimulation'
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
+import { isTimeCourseSweep } from '../services/simulation/sweep'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
+import { useViewModeStore } from '../stores/viewModeStore'
 import { FLOW_IDS } from '../utils/constants'
 
 // A short wait, so one click's selection events, and a pointer-up after its last change, run once.
@@ -40,19 +42,25 @@ const releaseShift = () => (isShiftHeld = false)
 export function useSelectionAutoRun({ isActive = () => true } = {}) {
   const store = useSimulationResultsStore()
   const { run } = useSimulation()
+  const viewMode = useViewModeStore()
   const { getSelectedNodes, userSelectionActive } = useVueFlow(FLOW_IDS.MAIN)
-  const selectedIds = computed(() => getSelectedNodes.value.map((node) => node.id).sort())
+  // A species token clicked in the physiological view runs its compartment and the proteins coupled to it.
+  const selectedIds = computed(() =>
+    viewMode.isBio && viewMode.focusedSpecies
+      ? [...viewMode.focusedSpecies.scope].sort()
+      : getSelectedNodes.value.map((node) => node.id).sort()
+  )
 
   /** Runs the selection, unless it is mid-change, empty or what was last simulated. */
   function runIfChosen() {
     timer = null
     if (!isActive() || store.scopeMode !== 'selection' || userSelectionActive.value) return
-    if (['unavailable', 'error', 'loading'].includes(libopencor.status)) return
+    if (isSimulatorDown() || libopencor.status === 'loading') return
     const ids = selectedIds.value
     const shown = store.scopeNodeIds ? [...store.scopeNodeIds].sort() : null
     if (!ids.length || JSON.stringify(ids) === JSON.stringify(shown)) return
     // A sweep of a model with ODEs runs a time course per point, too slow to follow the selection: play runs it.
-    if (store.results?.isSweep && !store.results.isSteadyState) return
+    if (isTimeCourseSweep(store.results)) return
     run(ids)
   }
 

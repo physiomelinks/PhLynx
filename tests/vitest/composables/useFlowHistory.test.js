@@ -2,40 +2,35 @@ import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getUndoRedoAction, useFlowHistory } from '../../../src/composables/useFlowHistory.js'
+import { useEdgeDragOffsets } from '../../../src/composables/useEdgeDragOffsets.js'
+import { useFlowHistory } from '../../../src/composables/useFlowHistory.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 
 const nodes = ref([])
 const edges = ref([])
 
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  // Applies the change types the composable produces, the way vue-flow would.
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    addNodes: (added) => nodes.value.push(...toIds(added)),
-    removeNodes: (ids) => (nodes.value = nodes.value.filter((node) => !toIds(ids).includes(node.id))),
-    addEdges: (added) => edges.value.push(...toIds(added)),
-    removeEdges: (ids) => (edges.value = edges.value.filter((edge) => !toIds(ids).includes(edge.id))),
-    applyNodeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') nodes.value.push(c.item)
-        else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
-        else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
-      }),
-    applyEdgeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') edges.value.push(c.item)
-        else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
-      }),
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    // Applies the change types the composable produces, the way vue-flow would.
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges }),
+      applyNodeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') nodes.value.push(c.item)
+          else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
+          else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
+        }),
+      applyEdgeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') edges.value.push(c.item)
+          else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
+        }),
+    }),
+  }
+})
 
 const createNode = (id, extra = {}) => ({
   id,
@@ -118,6 +113,61 @@ describe('useFlowHistory', () => {
 
       expect(nodes.value[0].position).toEqual({ x: 9, y: 9 })
       expect(deps.updateHelperLines).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('moving instances with a routed edge between them', () => {
+    const route = [{ x: 50, y: 20 }]
+    const { edgeDragOffsets } = useEdgeDragOffsets()
+
+    /** Drags the given nodes together by (dx, dy), checking the live offsets on the way. */
+    const dragAll = (ids, dx, dy) => {
+      const frame = (x, y, dragging) => ids.map((id) => ({ type: 'position', id, position: { x, y }, dragging }))
+      onNodeChange(frame(1, 1, true))
+      onNodeChange(frame(dx, dy, true))
+      const during = new Map(edgeDragOffsets.value)
+      onNodeChange(ids.map((id) => ({ type: 'position', id, from: { x: dx, y: dy }, dragging: false })))
+      commit()
+      return during
+    }
+
+    beforeEach(() => {
+      nodes.value = [createNode('a'), createNode('b'), createNode('c')]
+      edges.value = [
+        { id: 'ab', source: 'a', target: 'b', data: { couplings: [], waypoints: route } },
+        { id: 'bc', source: 'b', target: 'c', data: { couplings: [], waypoints: route } },
+      ]
+    })
+
+    it('carries the route of an edge whose two nodes moved together, as one undo step with the move', async () => {
+      const during = dragAll(['a', 'b'], 30, 40)
+
+      expect([...during]).toEqual([['ab', { x: 30, y: 40 }]])
+      expect(edgeDragOffsets.value.size).toBe(0)
+      expect(edges.value[0].data.waypoints).toEqual([{ x: 80, y: 60 }])
+      expect(edges.value[1].data.waypoints).toEqual(route)
+      expect(history.pointerIndex).toBe(0)
+
+      await history.undo()
+      expect(edges.value[0].data.waypoints).toEqual(route)
+      expect(nodes.value[0].position).toEqual({ x: 0, y: 0 })
+      await history.redo()
+      expect(edges.value[0].data.waypoints).toEqual([{ x: 80, y: 60 }])
+    })
+
+    it('carries the route of an edge whose two nodes were nudged together with the arrow keys', () => {
+      onNodeChange(['a', 'b'].map((id) => ({ type: 'position', id, position: { x: 5, y: 0 }, dragging: false })))
+      expect(edges.value[0].data.waypoints).toEqual([{ x: 55, y: 20 }])
+      expect(edges.value[1].data.waypoints).toEqual(route)
+
+      // A later drag measures from where the nudge left the nodes.
+      dragAll(['a', 'b'], 30, 40)
+      expect(edges.value[0].data.waypoints).toEqual([{ x: 80, y: 60 }])
+    })
+
+    it('leaves routes alone when one node moves', () => {
+      dragAll(['a'], 30, 40)
+      expect(edges.value.map((e) => e.data.waypoints)).toEqual([route, route])
     })
   })
 
@@ -236,32 +286,6 @@ describe('useFlowHistory', () => {
 
       expect(history.canUndo).toBe(false)
       expect(edges.value.map((e) => e.id)).toEqual(['e1'])
-    })
-  })
-
-  describe('getUndoRedoAction', () => {
-    const key = (k, mods = {}) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
-
-    it('maps Ctrl/Cmd+Z to undo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true }))).toBe('undo')
-      expect(getUndoRedoAction(key('z', { metaKey: true }))).toBe('undo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y to redo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('y', { metaKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Y', { ctrlKey: true }))).toBe('redo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z to redo when the browser reports an uppercase key', () => {
-      expect(getUndoRedoAction(key('Z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Z', { metaKey: true, shiftKey: true }))).toBe('redo')
-    })
-
-    it('ignores keys without a modifier and other shortcuts', () => {
-      expect(getUndoRedoAction(key('z'))).toBeNull()
-      expect(getUndoRedoAction(key('y'))).toBeNull()
-      expect(getUndoRedoAction(key('c', { ctrlKey: true }))).toBeNull()
     })
   })
 })

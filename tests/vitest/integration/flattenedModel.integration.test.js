@@ -1,5 +1,3 @@
-// @vitest-environment happy-dom
-
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,11 +10,23 @@ import { generateFlattenedModel } from '../../../src/utils/cellml.js'
 import { multiportSummary } from '../../../src/utils/multiport.js'
 import { interpretUnitExpression } from '../../../src/utils/unitExpression.js'
 import { resolveBoundaryValues } from '../../../src/services/export/boundaryValues.js'
-import { applyParameterOverrides, buildScopedModel, checkScope, resolveScope } from '../../../src/services/simulation/scopedModel.js'
-import { buildVariableMapping, mapInspectionModules, mappingKey, readNodeSeries } from '../../../src/services/simulation/variableMapping.js'
+import {
+  applyParameterOverrides,
+  checkScope,
+  resolveScope,
+  scopedModelInputs,
+} from '../../../src/services/simulation/scopedModel.js'
+import { buildVariableMapping, mapInspectionModules, readNodeSeries } from '../../../src/services/simulation/variableMapping.js'
+import { variableKey } from '../../../src/utils/variableKeys.js'
 import { setNodePlotVariables } from '../../../src/services/simulation/plotSelections.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 import { syntheticCase } from '../helpers/syntheticWorkspaces/index.js'
+
+/** Flattens a scope on the main thread, as the libCellML worker does for a run. */
+function buildScopedModel(scope, libraryStore, options = {}) {
+  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
+  return generateFlattenedModel(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
+}
 
 const MATH_REF = 'file:decay'
 // dx/dt = g - k * x. The initialiser is private, as math saved before variables were always public may have.
@@ -76,6 +86,61 @@ describe('generateFlattenedModel with values only in the rows', () => {
 
   it('names the parameters left without a value', () => {
     expect(() => generateFlattenedModel([buildNode({ k: '' })], [], store)).toThrow(/Missing parameter values: decay_1\.k/)
+  })
+
+  describe('a coupling naming a variable the math lacks', () => {
+    const port = (variable, multiportType = 'None', label = '') => ({
+      portType: 'general_ports',
+      label,
+      variables: [variable],
+      multiportType,
+    })
+    const edgeOf = (sourcePort, targetPort) => ({
+      id: 'e1',
+      source: 'n1',
+      target: 'n2',
+      data: { couplings: [{ sourcePort, targetPort }] },
+    })
+    const twoNodes = () => {
+      const second = buildNode()
+      return [buildNode(), { ...second, id: 'n2', data: { ...second.data, name: 'decay_2' } }]
+    }
+
+    it('generates from the couplings only, never the manual ones annotated couplings set aside', () => {
+      const edge = edgeOf(port('I_K', 'None', 'potassium'), port('x', 'Sum'))
+      edge.data = { couplings: [], manualCouplings: edge.data.couplings }
+      expect(() => generateFlattenedModel(twoNodes(), [edge], store)).not.toThrow()
+    })
+
+    it('names the instance, variable and port for a Sum term', () => {
+      const edge = edgeOf(port('I_K', 'None', 'potassium'), port('k', 'Sum'))
+      expect(() => generateFlattenedModel(twoNodes(), [edge], store)).toThrow(
+        'Cannot connect "decay_1": it has no variable "I_K" (port "potassium").'
+      )
+    })
+
+    it('names the instance, variable and port for a Sum variable', () => {
+      const edge = edgeOf(port('x'), port('v_tot', 'Sum', 'total'))
+      expect(() => generateFlattenedModel(twoNodes(), [edge], store)).toThrow(
+        'Cannot connect "decay_2": it has no variable "v_tot" (port "total").'
+      )
+    })
+
+    it('names the instance, variable and port for a plain link and a Multiply', () => {
+      expect(() => generateFlattenedModel(twoNodes(), [edgeOf(port('x'), port('y', 'None', 'why'))], store)).toThrow(
+        'Cannot connect "decay_2": it has no variable "y" (port "why").'
+      )
+      const scaled = { ...port('x', 'Multiply'), multiplyFactor: 2 }
+      expect(() => generateFlattenedModel(twoNodes(), [edgeOf(scaled, port('z', 'None', 'zed'))], store)).toThrow(
+        'Cannot connect "decay_2": it has no variable "z" (port "zed").'
+      )
+    })
+
+    it('still connects the variables the math has', async () => {
+      const edges = [edgeOf(port('k'), port('k'))]
+      const text = await (await generateFlattenedModel(twoNodes(), edges, store, [], { check: false })).text()
+      expect(text).toMatch(/<connection component_1="decay_1" component_2="decay_2">/)
+    })
   })
 })
 
@@ -393,7 +458,7 @@ describe('generateFlattenedModel multiport couplings', () => {
   const flatten = async (nodes, edges) => (await generateFlattenedModel(nodes, edges, store)).text()
 
   /** The MathML of a generated component. */
-  const componentOf = (text, name) => text.match(new RegExp(`<component name="${name}">[\\s\\S]*?</component>`))?.[0] ?? ''
+  const componentOf = (text, name) => text.match(new RegExp(`<component name="${name}"[^>]*>[\\s\\S]*?</component>`))?.[0] ?? ''
 
   /** The MathML of the generated summation component. */
   const summationMath = async (nodes, edges) => componentOf(await flatten(nodes, edges), 'generated_summations')
@@ -504,7 +569,7 @@ describe('generateFlattenedModel multiport couplings', () => {
     const leaf = buildNode('leaf', 'file:leaf', [pressure('entrance_ports')])
     leaf.data.variables = leaf.data.variables.map((row) => (row.name === 'u' ? { ...row, type: 'variable' } : row))
     const edges = [connect(hub, leaf)]
-    await expect(flatten([hub, leaf], edges)).resolves.toContain('<component name="leaf">')
+    await expect(flatten([hub, leaf], edges)).resolves.toContain('<component name="leaf" id="leaf">')
     expect(checkScope(resolveScope(null, [hub, leaf], edges), store).conflicts).toEqual([])
   })
 
@@ -602,7 +667,7 @@ describe('scoped models', () => {
     return { nodes: [hub, ...leaves], edges }
   }
 
-  const componentOf = (text, name) => text.match(new RegExp(`<component name="${name}">[\\s\\S]*?</component>`))?.[0] ?? ''
+  const componentOf = (text, name) => text.match(new RegExp(`<component name="${name}"[^>]*>[\\s\\S]*?</component>`))?.[0] ?? ''
 
   it('builds a selection with nothing to integrate as an algebraic system, with no clock', async () => {
     const { nodes, edges } = buildNetwork()
@@ -613,7 +678,7 @@ describe('scoped models', () => {
     expect(report.zeroedBoundaries).toEqual([{ nodeId: 'leaf_1', nodeName: 'leaf_1', variableName: 'u' }])
     expect(report.canBuild).toBe(true)
     const text = await buildScopedModel(scope, store).text()
-    expect(text).not.toMatch(/<component name="environment"/)
+    expect(text).not.toMatch(/phlynx_environment/)
   })
 
   it('sets a boundary condition the cut leaves without a value to 0', async () => {
@@ -676,7 +741,7 @@ describe('scoped models', () => {
     expect(checkScope(scope, store).canBuild).toBe(true)
 
     const text = await buildScopedModel(scope, store).text()
-    expect(text).toMatch(/<component name="hub">/)
+    expect(text).toMatch(/<component name="hub" id="hub">/)
     expect(text).not.toMatch(/<component name="leaf_/)
   })
 
@@ -761,7 +826,7 @@ describe('mapping a scoped run’s results back to instances', () => {
 
   /** Results reporting values under the given names, as the engine returns them, over the hub's VoI t. */
   const resultsFor = (names) => ({
-    voi: { name: 'environment/t', unit: 'second', values: new Float64Array([0, 1]) },
+    voi: { name: 'phlynx_environment/t', unit: 'second', values: new Float64Array([0, 1]) },
     variables: new Map(names.map((name, i) => [name, { kind: 'algebraic', unit: '', values: new Float64Array([i, i]) }])),
   })
 
@@ -771,14 +836,14 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.get(mappingKey('hub', 't'))).toBe('environment/t')
-    expect(mapping.get(mappingKey('hub', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_1', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_2', 'u'))).toBe('hub/u')
-    expect(mapping.get(mappingKey('leaf_1', 'v'))).toBe('leaf_1/v')
-    expect(mapping.get(mappingKey('leaf_2', 'k'))).toBe('instance_parameters/leaf_2_k')
+    expect(mapping.get(variableKey('hub', 't'))).toBe('phlynx_environment/t')
+    expect(mapping.get(variableKey('hub', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_1', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_2', 'u'))).toBe('hub/u')
+    expect(mapping.get(variableKey('leaf_1', 'v'))).toBe('leaf_1/v')
+    expect(mapping.get(variableKey('leaf_2', 'k'))).toBe('instance_parameters/leaf_2_k')
     expect(readNodeSeries(results, mapping, 'leaf_2', 'u')).toMatchObject({ name: 'hub/u', kind: 'algebraic' })
-    expect(readNodeSeries(results, mapping, 'hub', 't')).toMatchObject({ name: 'environment/t', kind: 'voi' })
+    expect(readNodeSeries(results, mapping, 'hub', 't')).toMatchObject({ name: 'phlynx_environment/t', kind: 'voi' })
   })
 
   it('plots a boundary condition as the series of the instance that supplies it', async () => {
@@ -800,8 +865,8 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.get(mappingKey('hub', 'u'))).toBe('leaf_2/u')
-    expect(mapping.get(mappingKey('leaf_1', 'u'))).toBe('leaf_2/u')
+    expect(mapping.get(variableKey('hub', 'u'))).toBe('leaf_2/u')
+    expect(mapping.get(variableKey('leaf_1', 'u'))).toBe('leaf_2/u')
   })
 
   it('finds each inspection module’s output under the name the flatten gave it', async () => {
@@ -816,7 +881,7 @@ describe('mapping a scoped run’s results back to instances', () => {
     const modules = [sumOfLeaves('total flow'), sumOfLeaves('op_v')]
     const scoped = resolveScope(null, scope.nodes, scope.internalEdges, modules)
     const text = await buildScopedModel(scoped, store).text()
-    const inspection = text.match(/<component name="inspection_modules">[\s\S]*?<\/component>/)[0]
+    const inspection = text.match(/<component name="inspection_modules"[^>]*>[\s\S]*?<\/component>/)[0]
     const declared = [...inspection.matchAll(/<variable name="([^"]+)"/g)].map(([, name]) => `inspection_modules/${name}`)
     const results = resultsFor(declared)
 
@@ -835,7 +900,7 @@ describe('mapping a scoped run’s results back to instances', () => {
 
     const mapping = buildVariableMapping({ libcellml, cellml, nodes: scope.nodes, results })
 
-    expect(mapping.has(mappingKey('leaf_1', 'v'))).toBe(false)
+    expect(mapping.has(variableKey('leaf_1', 'v'))).toBe(false)
     expect(readNodeSeries(results, mapping, 'leaf_1', 'v')).toBeNull()
     expect(readNodeSeries(results, mapping, 'missing', 'v')).toBeNull()
   })

@@ -1,17 +1,23 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { mountWithPrime } from '../helpers/mounting.js'
+import { stubRowLayout } from '../helpers/rowLayout.js'
+
+const run = vi.hoisted(() => vi.fn())
 vi.mock('../../../src/composables/useSimulation', async () => {
-  const { ref } = await import('vue')
-  return { useSimulation: () => ({ run: vi.fn(), stop: vi.fn(), keepCurrent: vi.fn(), isStale: ref(false) }) }
+  const { fakeSimulation } = await import('../helpers/simulationMocks.js')
+  return { useSimulation: () => fakeSimulation({ run }) }
 })
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 
 const SimulationFloatingViewer = (await import('../../../src/components/simulation/SimulationFloatingViewer.vue')).default
 const { useFloatingViewer } = await import('../../../src/composables/useFloatingViewer.js')
+const { useVueFlow } = await import('@vue-flow/core')
+const { useSimulationResultsStore } = await import('../../../src/stores/simulationResultsStore.js')
+const { useViewModeStore } = await import('../../../src/stores/viewModeStore.js')
+const { FLOW_IDS } = await import('../../../src/utils/constants.js')
 
 /**
  * Mounts the viewer, shown, over the canvas or not.
@@ -20,12 +26,11 @@ const { useFloatingViewer } = await import('../../../src/composables/useFloating
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountViewer(isCanvasShown) {
-  return mount(SimulationFloatingViewer, {
+  return mountWithPrime(SimulationFloatingViewer, {
     props: { isCanvasShown },
     attachTo: document.body,
     global: {
-      plugins: [PrimeVue],
-      directives: { tooltip: {} },
+      directives: { tooltip: {}, hint: {} },
       stubs: { SimulationPlot: true, FeaturePlot: true, SliderList: true, VariablePathPicker: true },
     },
   })
@@ -67,6 +72,91 @@ describe('SimulationFloatingViewer', () => {
     expect(findViewer()).toBe(viewer)
     expect(viewer.classList.contains('simulation-floating-viewer--parked')).toBe(false)
     expect(viewer.style.left).toBe('120px')
+    wrapper.unmount()
+  })
+})
+
+describe('SimulationFloatingViewer play', () => {
+  const { state } = useFloatingViewer()
+  const { setNodes } = useVueFlow(FLOW_IDS.MAIN)
+  const playButton = () => document.querySelector('.viewer-head button[aria-label^="Simulate"]')
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    run.mockClear()
+    state.visible = true
+    setNodes([
+      { id: 'a', position: { x: 0, y: 0 }, data: {} },
+      { id: 'b', position: { x: 0, y: 0 }, data: {} },
+      { id: 'c', position: { x: 0, y: 0 }, data: {} },
+    ])
+  })
+  afterEach(() => {
+    state.visible = false
+    setNodes([])
+    document.body.innerHTML = ''
+  })
+
+  it('plays the focused species in Bio view, as the Simulation tab and the auto-run do', async () => {
+    useSimulationResultsStore().scopeMode = 'selection'
+    const viewMode = useViewModeStore()
+    viewMode.mode = 'bio'
+    viewMode.focusedSpecies = { nodeId: 'a', species: 'CHEBI:29101', scope: ['b', 'a'] }
+    const wrapper = mountViewer(true)
+    await flushPromises()
+
+    expect(playButton().disabled).toBe(false)
+    expect(playButton().getAttribute('aria-label')).toBe('Simulate the selection (2)')
+    playButton().click()
+    expect(run).toHaveBeenCalledWith(['a', 'b'])
+    wrapper.unmount()
+  })
+
+  it('cannot play with no instances on the canvas', async () => {
+    setNodes([])
+    const wrapper = mountViewer(true)
+    await flushPromises()
+
+    expect(playButton().disabled).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('SimulationFloatingViewer header overflow menu', () => {
+  const { state } = useFloatingViewer()
+  // How the header fits is useOverflowMenu's; this is which controls go, and in what order. Each is 30px wide.
+  let layout
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    state.visible = true
+    layout = stubRowLayout('viewer-head')
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    state.visible = false
+    document.body.innerHTML = ''
+  })
+
+  const menuLabels = (wrapper) => wrapper.vm.$.setupState.moreItems.map((item) => item.label)
+  const moreButton = () => document.querySelector('button[aria-label="More viewer actions"]')
+
+  it('moves as few buttons as fit into the menu, the least used first, keeping play and the switch', async () => {
+    // Shown, the grip, the picker, the pencil, the spacer, the switch, play, sliders, track and back to the tab: nine,
+    // or 270px. Three hidden, and the more button shown, makes seven, or 210px; two hidden would make 240px.
+    layout.width = 210
+    const wrapper = mountViewer(true)
+    await flushPromises()
+
+    expect(menuLabels(wrapper)).toEqual(['Show the sliders', expect.stringMatching(/^Track this run/), 'Back to the Simulation tab'])
+    expect(moreButton()).not.toBeNull()
+    const head = document.querySelector('.viewer-head')
+    expect(head.querySelector('.viewer-scope')).not.toBeNull()
+    expect(head.querySelector('button[aria-label="Simulate the whole model"]').style.display).not.toBe('none')
+
+    wrapper.vm.$.setupState.moreItems[0].command()
+    expect(wrapper.vm.$.setupState.showSliders).toBe(true)
+    wrapper.vm.$.setupState.moreItems[2].command()
+    expect(state.visible).toBe(false)
     wrapper.unmount()
   })
 })

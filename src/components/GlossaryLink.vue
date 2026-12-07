@@ -15,7 +15,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { resolveTerm, getDefinition } from '../router/glossaryIndex'
+import { resolveTerm, getDefinition } from '../utils/glossaryIndex'
 
 const props = defineProps({
   term: { type: String, required: true },
@@ -32,7 +32,7 @@ if (import.meta.env.DEV && !canonicalTerm.value) {
 
 <style scoped>
 .glossary-link {
-  border-bottom: 1px dotted #409eff;
+  border-bottom: 1px dotted var(--p-primary-color);
 }
 
 .glossary-link.missing {

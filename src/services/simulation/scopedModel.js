@@ -2,14 +2,19 @@
  * Scoped models: a selection of instances, the couplings between them, and the inspection modules that
  * reach them, flattened on their own. The whole model is the scope of every node.
  */
-import { resolveBoundaryValues, storeOptions } from '../export/boundaryValues'
-import { generateFlattenedModel } from '../../utils/cellml'
+import { resolveBoundaryValues, storeOptions, unitOptions } from '../export/boundaryValues'
+import { generateFlattenedModelInBackground } from '../libcellml/modelBuilding'
 import { cyrb53 } from '../../utils/misc'
 import { couplingConflicts, variableTypes } from '../../utils/multiport'
 import { couplingUnitConflicts } from '../../utils/couplingUnits'
 import { getHandleId } from '../../utils/handles'
 import { HANDLE_VARIANT } from '../../utils/constants'
 import { isEmpty } from '../../utils/variables'
+import { plural } from '../../utils/text'
+import { variableKey } from '../../utils/variableKeys'
+
+// Why an empty scope can't be simulated, whether checked or built.
+const NO_INSTANCES_MESSAGE = 'Select at least one instance to simulate.'
 
 /**
  * Resolves a selection of nodes into a scope. Edges with both ends selected are kept; edges with one
@@ -103,7 +108,7 @@ function findLostSumTerms(scope) {
       types.forEach((type, i) => {
         const variableName = port.variables[i]
         if (type !== 'Sum' || !variableName || !otherPort?.variables?.[i]) return
-        const key = `${nodeId}::${variableName}`
+        const key = variableKey(nodeId, variableName)
         const entry = lost.get(key) ?? { nodeId, nodeName: node?.data?.name ?? nodeId, variableName, lost: 0 }
         entry.lost += 1
         lost.set(key, entry)
@@ -148,11 +153,12 @@ function findCouplingConflicts(scope, libraryStore) {
  * doesn't concern it, so it gives null rather than throwing.
  *
  * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} libraryStore - Provides unitDefinitions.
  * @returns {ReturnType<typeof resolveBoundaryValues>|null}
  */
-function resolveWholeBoundaryValues(scope) {
+function resolveWholeBoundaryValues(scope, libraryStore) {
   try {
-    return resolveBoundaryValues(scope.allNodes, scope.allEdges)
+    return resolveBoundaryValues(scope.allNodes, scope.allEdges, null, unitOptions(libraryStore))
   } catch {
     return null
   }
@@ -191,7 +197,7 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
   }
 
   // A selection without a differential equation is an algebraic system, solved once rather than over time.
-  if (!scope.nodes.length) errors.push('Select at least one instance to simulate.')
+  if (!scope.nodes.length) errors.push(NO_INSTANCES_MESSAGE)
 
   try {
     const scoped = resolveBoundaryValues(scope.nodes, scope.internalEdges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
@@ -200,7 +206,7 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
       ...scoped.overdetermined.map(({ message }) => message),
       ...findCouplingConflicts(scope, libraryStore),
     ]
-    const whole = resolveWholeBoundaryValues(scope)
+    const whole = resolveWholeBoundaryValues(scope, libraryStore)
 
     // Boundary conditions coupled only to each other in the whole model, which export rejects too.
     const wholeBcOnly = new Set((whole?.bcOnly ?? []).flatMap(({ keys }) => keys))
@@ -216,14 +222,14 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
         const entry = { nodeId: node.id, nodeName, variableName: row.name }
         if (row.units === 'celsius') usesCelsius.push(entry)
         if (scoped.missing.get(node.id)?.has(row.name)) {
-          if (!suppliedKeys.has(`${node.id}::${row.name}`)) zeroedBoundaries.push(entry)
+          if (!suppliedKeys.has(variableKey(node.id, row.name))) zeroedBoundaries.push(entry)
         }
         else if (row.type === 'constant' && isEmpty(row.value)) missingValues.push({ ...entry, kind: 'constant' })
         else if (row.type === 'global_constant' && isEmpty(libraryStore.getGlobalConstant(row.name)?.value)) {
           missingValues.push({ ...entry, kind: 'global_constant' })
         }
 
-        const isNewlyUnsupplied = scoped.unsupplied.has(`${node.id}::${row.name}`) && !whole?.unsupplied.has(`${node.id}::${row.name}`)
+        const isNewlyUnsupplied = scoped.unsupplied.has(variableKey(node.id, row.name)) && !whole?.unsupplied.has(variableKey(node.id, row.name))
         if (row.type === 'boundary_condition' && whole && isNewlyUnsupplied && !isEmpty(row.value)) usesOwnValue.push(entry)
       }
     }
@@ -253,10 +259,11 @@ export function checkScope(scope, libraryStore, { suppliedKeys = new Set() } = {
  *
  * @param {Array<Object>} nodes
  * @param {Array<Object>} edges
+ * @param {Object} [libraryStore] - Provides unitDefinitions.
  * @returns {Array<Object>}
  */
-function zeroUnsuppliedBoundaries(nodes, edges) {
-  const { missing } = resolveBoundaryValues(nodes, edges)
+function zeroUnsuppliedBoundaries(nodes, edges, libraryStore) {
+  const { missing } = resolveBoundaryValues(nodes, edges, null, unitOptions(libraryStore))
   if (!missing.size) return nodes
   return nodes.map((node) => {
     const names = missing.get(node.id)
@@ -278,7 +285,7 @@ function zeroUnsuppliedBoundaries(nodes, edges) {
 export function applyParameterOverrides(scope, libraryStore, { rows = new Map(), globals = new Map() } = {}) {
   const nodes = scope.nodes.map((node) => {
     const variables = (node.data.variables ?? []).map((row) => {
-      const key = `${node.id}::${row.name}`
+      const key = variableKey(node.id, row.name)
       return rows.has(key) ? { ...row, value: String(rows.get(key)) } : row
     })
     return variables.some((row, i) => row !== node.data.variables[i]) ? { ...node, data: { ...node.data, variables } } : node
@@ -289,6 +296,7 @@ export function applyParameterOverrides(scope, libraryStore, { rows = new Map(),
         availableUnits: libraryStore.availableUnits,
         getMathAnalysis: libraryStore.getMathAnalysis,
         getMathSource: libraryStore.getMathSource,
+        unitDefinitions: libraryStore.unitDefinitions,
         getGlobalConstant: (name) => {
           const constant = libraryStore.getGlobalConstant(name)
           return globals.has(name) ? { ...constant, value: String(globals.get(name)) } : constant
@@ -299,22 +307,39 @@ export function applyParameterOverrides(scope, libraryStore, { rows = new Map(),
 }
 
 /**
- * Flattens a scope into a standalone CellML model. A boundary condition nothing supplies and without a
- * value of its own is set to 0; checkScope lists them in `zeroedBoundaries`.
+ * Flattens a scope into a standalone CellML model, in the libCellML worker. A boundary condition nothing supplies
+ * and without a value of its own is set to 0; checkScope lists them in `zeroedBoundaries`.
  *
  * @param {ReturnType<typeof resolveScope>} scope
  * @param {Object} libraryStore
  * @param {{check?: boolean}} [options] - See generateFlattenedModel; a simulation run skips the check, since
  *   libOpenCOR checks the model and reports its issues.
- * @returns {Blob} The flattened CellML model.
- * @throws {Error} When the scope can't be flattened; run checkScope first for a readable report.
+ * @returns {Promise<string>} The flattened CellML model; rejects when the scope can't be flattened (run checkScope
+ *   first for a readable report).
  */
-export function buildScopedModel(scope, libraryStore, options = {}) {
-  if (!scope.nodes.length) throw new Error('Select at least one instance to simulate.')
-  const nodes = zeroUnsuppliedBoundaries(scope.nodes, scope.internalEdges)
+export async function buildScopedModelInBackground(scope, libraryStore, options = {}) {
+  const { nodes, edges, inspectionModules, options: scoped } = scopedModelInputs(scope, libraryStore)
+  return generateFlattenedModelInBackground(nodes, edges, libraryStore, inspectionModules, { ...scoped, ...options })
+}
+
+/**
+ * The inputs a scope's model is built from, for generateFlattenedModel or buildModularModel.
+ *
+ * @param {ReturnType<typeof resolveScope>} scope
+ * @param {Object} [libraryStore] - Provides unitDefinitions.
+ * @returns {{ nodes: Array, edges: Array, inspectionModules: Array, options: { allowBcOnly: boolean } }}
+ * @throws {Error} When the scope has no instances.
+ */
+export function scopedModelInputs(scope, libraryStore) {
+  if (!scope.nodes.length) throw new Error(NO_INSTANCES_MESSAGE)
   // Boundary conditions the cut leaves coupled only to each other use their own value; checkScope stops those
   // coupled so in the whole model.
-  return generateFlattenedModel(nodes, scope.internalEdges, libraryStore, scope.inspectionModules, { allowBcOnly: true, ...options })
+  return {
+    nodes: zeroUnsuppliedBoundaries(scope.nodes, scope.internalEdges, libraryStore),
+    edges: scope.internalEdges,
+    inspectionModules: scope.inspectionModules,
+    options: { allowBcOnly: true },
+  }
 }
 
 /**
@@ -353,7 +378,6 @@ export function buildScopeSignature(scope, libraryStore) {
  */
 export function summariseScopeReport(report) {
   const variable = ({ nodeName, variableName }) => `"${nodeName}.${variableName}"`
-  const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
   const errors = [
     ...report.errors,
@@ -372,7 +396,7 @@ export function summariseScopeReport(report) {
         : `Inspection module "${name}" leaves out ${plural(removed, 'variable')} from outside the selection.`
     ),
     ...report.zeroedBoundaries.map((entry) => `${variable(entry)} has no value and nothing in the selection supplies it, so it is set to 0.`),
-    // stripCelsiusToArbitraryUnit (utils/cellml.js) drops the 273.15 K offset, which only differences survive.
+    // stripCelsiusToArbitraryUnit (utils/cellmlDom.js) drops the 273.15 K offset, which only differences survive.
     ...(report.usesCelsius ?? []).map(
       (entry) => `${variable(entry)} is in celsius, which is simulated without its 273.15 K offset: absolute temperatures will be wrong.`
     ),

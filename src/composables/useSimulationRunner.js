@@ -7,10 +7,13 @@ import { computed, ref, unref } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
 import { useSimulation } from './useSimulation'
-import { libopencor } from '../services/simulation/libopencorLoader'
+import { workspaceSave } from './useUnsavedChanges'
+import { isSimulatorDown, libopencor } from '../services/simulation/libopencorLoader'
+import { formatValue } from '../services/simulation/chartStyle'
 import { READOUTS } from '../services/simulation/sweepReadouts'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
+import { useViewModeStore } from '../stores/viewModeStore'
 import { FLOW_IDS } from '../utils/constants'
 
 /**
@@ -20,10 +23,10 @@ import { FLOW_IDS } from '../utils/constants'
  *   instance an instance editor runs on its own, or none for the canvas selection; and whether the view only runs the
  *   whole model, as the simulation page, with no canvas to select from, does.
  * @returns {Object} The run state, `play`, `stop`, `keepCurrent`, `scopeMode`, `playScopeNodeIds` (what play
- *   simulates) and `statusLine`; `isOtherRun` says an instance editor shows another scope's results.
+ *   simulates) and `statusLine`; `isOutdated` also says an instance editor shows another scope's results.
  */
 export function useSimulationRunner({ instanceId = null, isWholeModelOnly = false } = {}) {
-  const { nodes, getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
+  const { nodes, edges, getSelectedNodes } = useVueFlow(FLOW_IDS.MAIN)
   const store = useSimulationResultsStore()
   const simulationSettingsStore = useSimulationSettingsStore()
   const { run, stop, keepCurrent, isStale } = useSimulation()
@@ -33,8 +36,14 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A run has been asked for, so its scope's instances, plotted variables and sliders can be shown.
   const hasScope = computed(() => store.status !== 'idle')
   const isLoading = computed(() => libopencor.status === 'loading')
-  const isSimulatorMissing = computed(() => ['unavailable', 'error'].includes(libopencor.status))
-  const selectedNodeIds = computed(() => getSelectedNodes.value.map((node) => node.id))
+  const isSimulatorMissing = computed(() => isSimulatorDown())
+  const viewMode = useViewModeStore()
+  // A species token clicked in the physiological view stands for its compartment and the proteins coupled to it.
+  const selectedNodeIds = computed(() =>
+    viewMode.isBio && viewMode.focusedSpecies && !getInstanceId()
+      ? viewMode.focusedSpecies.scope
+      : getSelectedNodes.value.map((node) => node.id)
+  )
 
   const scopeNodes = computed(() =>
     store.scopeNodeIds ? nodes.value.filter((node) => store.scopeNodeIds.includes(node.id)) : nodes.value
@@ -54,7 +63,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   const stoppedAt = computed(() => {
     const voi = store.results?.voi
     if (!voi?.values.length) return 'the start'
-    const format = (point, unit) => `${point.toPrecision(4)} ${unit}`.trim()
+    const format = (point, unit) => `${formatValue(point)} ${unit}`.trim()
     const family = store.results.family
     if (isSweep.value && family?.curves?.length) {
       // The last curve reached, as far as it got.
@@ -71,7 +80,9 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
   // A solve that starts before the plots do, to let the model settle, says so; a sweep plots against its parameter.
   const settleNote = computed(() => {
     const { initialPoint, startingPoint } = simulationSettingsStore.simulationSettings
-    return !isSteadyState.value && !isSweep.value && initialPoint < startingPoint ? ` from ${initialPoint} s, plotted from ${startingPoint} s` : ''
+    if (isSteadyState.value || isSweep.value || !(initialPoint < startingPoint)) return ''
+    const unit = store.results?.voi?.unit ? ` ${store.results.voi.unit}` : ''
+    return ` from ${initialPoint}${unit}, plotted from ${startingPoint}${unit}`
   })
   const sweepNote = computed(() => {
     const values = store.results?.voi?.values
@@ -157,12 +168,34 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
       : null
   )
 
+  /** A reload sets the simulator up; saving first keeps the work, as a reload starts the workspace afresh. */
+  function reloadActions() {
+    const save = workspaceSave.value
+    return [
+      ...(save ? [{ label: 'Save workspace', icon: 'pi-save', run: save }] : []),
+      {
+        label: 'Reload',
+        icon: 'pi-refresh',
+        severity: save ? 'secondary' : undefined,
+        run: () => window.location.reload(),
+      },
+    ]
+  }
+
   // What the status line says: the most pressing thing first, with the full lists a click away. Notes, such as a
   // boundary condition using its own value, are expected, so they neither warn nor count as warnings.
   const statusLine = computed(() => {
     const warnings = store.report.warnings.length ? [{ title: 'Warnings', lines: store.report.warnings }] : []
     const notes = store.report.notes ?? []
-    if (isSimulatorMissing.value) return { severity: 'error', icon: 'pi-exclamation-circle', text: libopencor.reason ?? 'The simulator isn’t available.', details: [] }
+    if (isSimulatorMissing.value) {
+      return {
+        severity: 'error',
+        icon: 'pi-exclamation-circle',
+        text: libopencor.reason ?? 'The simulator isn’t available.',
+        details: [],
+        actions: libopencor.needsReload ? reloadActions() : [],
+      }
+    }
     if (store.status === 'blocked') {
       const count = store.report.errors.length
       return { severity: 'error', icon: 'pi-exclamation-circle', text: `Can’t simulate yet: ${count} ${count === 1 ? 'problem' : 'problems'}`, details: [{ title: 'Problems', lines: store.report.errors }], hint: failureHint.value }
@@ -196,6 +229,7 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
 
   return {
     nodes,
+    edges,
     store,
     scopeNodes,
     selectedNodeIds,

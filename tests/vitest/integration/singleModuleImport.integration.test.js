@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,14 +12,15 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace: async () => {} }) }))
 vi.mock('../../../src/composables/useWorkflowLayout', () => ({ useWorkflowLayout: () => ({ prepareLayout: canvas.prepareLayout }) }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: () => {} }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: () => {} }) }))
 vi.mock('../../../src/utils/notify', () => ({ notify: { info: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
 
 const { useLoadFromCellML } = await import('../../../src/composables/useLoadFromCellml.js')
 const { parseCellMLConnections } = await import('../../../src/services/import/parseCellmlConnections.js')
 const { prepareCellmlImport } = await import('../../../src/services/import/prepareCellml.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { loadParametersFromCellML, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { processCellMLData } = await import('../../../src/utils/cellml.js')
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 
 const FILE = 'one-module.cellml'
 const MATHML = 'xmlns="http://www.w3.org/1998/Math/MathML"'
@@ -69,7 +69,7 @@ describe('one-module CellML import', () => {
   })
 
   it('places the module as a single node instead of leaving the load waiting', async () => {
-    const cellml = prepareCellmlImport(ONE_MODULE_EXPORT, FILE)
+    const cellml = await prepareCellmlImport(ONE_MODULE_EXPORT, FILE)
     const processed = processCellMLData(cellml)
     expect(processed.type).toBe('success')
     const store = useLibraryStore()
@@ -84,6 +84,6 @@ describe('one-module CellML import', () => {
     expect(loaded).toBe(true)
     const nodes = canvas.addNodes.mock.calls[0][0]
     expect(nodes.map((n) => n.data.name)).toEqual(['decay'])
-    expect(canvas.prepareLayout).toHaveBeenCalledWith([], null, 1)
+    expect(canvas.prepareLayout).toHaveBeenCalledWith([], null, 1, null)
   })
 })

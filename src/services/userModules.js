@@ -12,10 +12,11 @@ import {
   STANDARD_UNITS,
   USER_MODULES_FILE,
 } from '../utils/constants'
-import { getCellmlAttributeNode } from '../utils/cellml'
-import { parseMathRef } from '../utils/config'
-import { extractUnitDefinitions } from '../utils/units'
+import { getCellmlAttributeNode } from '../utils/cellmlDom'
+import { closeUnits, extractUnitDefinitions } from '../utils/units'
 import { unitsModelXml } from '../utils/unitExpression'
+import { parseXml } from '../utils/xmlDom'
+import { mathRefOf, splitMathRef } from '../utils/namespaces'
 
 const STANDARD = new Set(STANDARD_UNITS)
 
@@ -51,7 +52,7 @@ export function groupingCellmlFile(grouping) {
  * @returns {string|undefined} Undefined when there's no math.
  */
 export function newComponentGrouping(mathRef, { isDiagram = false } = {}) {
-  if (mathRef !== NEW_MODULE_MATH_REF) return mathRef ? parseMathRef(mathRef).componentFile : undefined
+  if (mathRef !== NEW_MODULE_MATH_REF) return splitMathRef(mathRef)?.file
   return isDiagram ? CELLDL_USER_MODULES_FILE : USER_MODULES_FILE
 }
 
@@ -65,7 +66,7 @@ export function newComponentGrouping(mathRef, { isDiagram = false } = {}) {
  */
 export function diagramSaveRef(mathRef, name = null) {
   if (!mathRef) return null
-  return `${newComponentGrouping(mathRef, { isDiagram: true })}:${name || parseMathRef(mathRef).componentName}`
+  return mathRefOf(newComponentGrouping(mathRef, { isDiagram: true }), name || splitMathRef(mathRef)?.component)
 }
 
 /**
@@ -78,8 +79,8 @@ export function diagramSaveRef(mathRef, name = null) {
  */
 export function findInGrouping(mathRefs, grouping, name) {
   for (const mathRef of mathRefs) {
-    const { componentFile, componentName } = parseMathRef(mathRef)
-    if (componentFile === grouping && isSameName(componentName, name)) return mathRef
+    const parts = splitMathRef(mathRef)
+    if (parts?.file === grouping && isSameName(parts.component, name)) return mathRef
   }
   return null
 }
@@ -93,7 +94,8 @@ export function findInGrouping(mathRefs, grouping, name) {
 export function unitsUsedBy(math) {
   const used = new Set()
   if (typeof math !== 'string' || !math.trim()) return used
-  const doc = new DOMParser().parseFromString(math, 'application/xml')
+  const doc = parseXml(math)
+  if (!doc) return used
   for (const variable of doc.getElementsByTagNameNS(CELLML_NS, 'variable')) used.add(variable.getAttribute('units'))
   for (const cn of doc.getElementsByTagNameNS(MATHML_NS, 'cn')) used.add(getCellmlAttributeNode(cn, 'units')?.value)
   return new Set([...used].filter((name) => name && !STANDARD.has(name)))
@@ -108,21 +110,15 @@ export function unitsUsedBy(math) {
  * @returns {Map<string, Array<Object>>} Definitions by name (see extractUnitDefinitions).
  */
 export function keptGroupingUnits(libraryStore, mathRef) {
-  const { componentFile } = parseMathRef(mathRef)
+  const componentFile = splitMathRef(mathRef)?.file
   const entry = libraryStore.availableUnits.find((file) => file.componentFile === componentFile)
-  const kept = new Map()
-  if (!entry) return kept
+  if (!entry) return new Map()
   const definitions = extractUnitDefinitions(entry.model)
-  const pending = []
+  const used = []
   for (const [ref, math] of libraryStore.availableMath) {
-    if (ref !== mathRef && parseMathRef(ref).componentFile === componentFile) pending.push(...unitsUsedBy(math))
+    if (ref !== mathRef && splitMathRef(ref)?.file === componentFile) used.push(...unitsUsedBy(math))
   }
-  while (pending.length) {
-    const name = pending.pop()
-    if (kept.has(name) || !definitions.has(name)) continue
-    kept.set(name, definitions.get(name))
-    pending.push(...definitions.get(name).map((part) => part.units))
-  }
+  const { units: kept } = closeUnits(used, (name) => definitions.get(name), { depthFirst: true })
   return kept
 }
 
@@ -136,7 +132,7 @@ export function keptGroupingUnits(libraryStore, mathRef) {
  * @returns {{componentFile: string, model: string|null}} A null model when the grouping has no units left.
  */
 export function groupingUnitsAfterSave(libraryStore, mathRef, unitsModel) {
-  const { componentFile } = parseMathRef(mathRef)
+  const componentFile = splitMathRef(mathRef)?.file
   const kept = keptGroupingUnits(libraryStore, mathRef)
   if (!kept.size) return { componentFile, model: unitsModel ?? null }
   // The conversion named its units around the kept ones (knownUnitsForModule), so a shared name is the same units.

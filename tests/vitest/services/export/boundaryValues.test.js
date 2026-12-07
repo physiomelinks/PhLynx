@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveBoundaryValues } from '../../../../src/services/export/boundaryValues.js'
+import { resolveBoundaryValues, resolveBoundaryValuesOrNull } from '../../../../src/services/export/boundaryValues.js'
 import { previewCouplings } from '../../../../src/utils/edges.js'
 
 const node = (id, variables, ports = []) => ({ id, data: { name: id, variables, ports } })
@@ -72,6 +72,67 @@ describe('resolveBoundaryValues', () => {
     expect(conflicts).toEqual(['a.T=310, b.T=300'])
   })
 
+  describe('comparing values as numbers in their units', () => {
+    const per = (units, prefix = 0) => [
+      { units: 'mole', prefix, exponent: 1, multiplier: 1 },
+      { units: 'litre', prefix: 0, exponent: -1, multiplier: 1 },
+    ]
+    const unitDefinitions = new Map([
+      ['mM', per('mM', -3)],
+      ['M', per('M')],
+    ])
+    const coupled = ([valueA, unitsA], [valueB, unitsB], options = { unitDefinitions }) =>
+      resolveBoundaryValues(
+        [node('a', [row('c', 'boundary_condition', valueA, unitsA)]), node('b', [row('c', 'boundary_condition', valueB, unitsB)])],
+        [edge('a', 'b', port(['c']), port(['c']))],
+        null,
+        options
+      )
+    const suppliedCount = ({ supplied }) => [...supplied.values()].reduce((count, names) => count + names.size, 0)
+
+    it('agrees on numbers written differently', () => {
+      const result = coupled(['1', 'mM'], ['1.0', 'mM'])
+      expect(result.conflicts).toEqual([])
+      expect(suppliedCount(result)).toBe(1)
+      expect(coupled(['1e-3', 'mM'], ['0.001', 'mM']).conflicts).toEqual([])
+    })
+
+    it('agrees on one quantity given in different units', () => {
+      const result = coupled(['140', 'mM'], ['0.14', 'M'])
+      expect(result.conflicts).toEqual([])
+      expect(suppliedCount(result)).toBe(1)
+    })
+
+    it('reports values in different units that are different quantities, showing the units', () => {
+      const result = coupled(['140', 'mM'], ['140', 'M'])
+      expect(result.conflicts).toEqual(['a.c=140 mM, b.c=140 M'])
+      expect(result.supplied.size).toBe(0)
+    })
+
+    it('reports values whose units it cannot resolve, rather than guessing', () => {
+      expect(coupled(['140', 'mM'], ['0.14', 'M'], {}).conflicts).toEqual(["a.c=140 mM, b.c=0.14 M (mM and M can't be compared)"])
+    })
+
+    it('reports values whose units measure different things', () => {
+      expect(coupled(['1', 'mM'], ['1', 'second']).conflicts).toEqual(['a.c=1 mM, b.c=1 second (mM and second measure different things)'])
+    })
+
+    it('compares constants the same way', () => {
+      const constants = (valueB, unitsB) =>
+        resolveBoundaryValues(
+          [node('a', [row('k', 'constant', '140', 'mM')]), node('b', [row('k', 'constant', valueB, unitsB)])],
+          [edge('a', 'b', port(['k']), port(['k']))],
+          null,
+          { unitDefinitions }
+        ).overdetermined
+      expect(constants('140.0', 'mM')).toEqual([])
+      expect(constants('0.14', 'M')).toEqual([])
+      expect(constants('140', 'M').map(({ message }) => message)).toEqual([
+        'a.k=140 mM and b.k=140 M are connected but set to different values; give them one value, or let one module compute it.',
+      ])
+    })
+  })
+
   it('reports a group nothing supplies', () => {
     const nodes = [node('a', [row('T', 'boundary_condition')]), node('b', [row('T', 'boundary_condition')])]
     const { missing } = resolveBoundaryValues(nodes, [edge('a', 'b', port(['T']), port(['T']))])
@@ -79,30 +140,34 @@ describe('resolveBoundaryValues', () => {
     expect(namesFor(missing, 'b')).toEqual(['T'])
   })
 
-  it('counts a sum result as computed', () => {
-    const nodes = [node('hub', [row('total', 'boundary_condition', '1')]), node('leaf', [row('q', 'variable')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
+  it.each([
+    [
+      'a sum result',
+      [node('hub', [row('total', 'boundary_condition', '1')]), node('leaf', [row('q', 'variable')])],
       edge('hub', 'leaf', port(['total'], 'Sum'), port(['q'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
-  })
-
-  it('counts a multiply output as computed', () => {
-    const nodes = [node('src', [row('q', 'variable')]), node('dst', [row('q_in', 'boundary_condition', '2')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
+    ],
+    [
+      'a multiply output',
+      [node('src', [row('q', 'variable')]), node('dst', [row('q_in', 'boundary_condition', '2')])],
       edge('src', 'dst', port(['q'], 'Multiply'), port(['q_in'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
-  })
-
-  it('counts the converted side of an affine unit conversion as computed', () => {
-    const nodes = [
-      node('a', [row('T', 'variable', '', 'kelvin')]),
-      node('b', [row('T_c', 'boundary_condition', '37', 'celsius')]),
-    ]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [edge('a', 'b', port(['T']), port(['T_c']))])
+    ],
+    [
+      'the converted side of an affine unit conversion',
+      [node('a', [row('T', 'variable', '', 'kelvin')]), node('b', [row('T_c', 'boundary_condition', '37', 'celsius')])],
+      edge('a', 'b', port(['T']), port(['T_c'])),
+    ],
+    [
+      'the neighbour of a multiply on the target side',
+      [node('src', [row('q_in', 'boundary_condition', '2')]), node('dst', [row('q', 'variable')])],
+      edge('src', 'dst', port(['q_in']), port(['q'], ['multiply'])),
+    ],
+    [
+      'a sum fed by a multiply',
+      [node('src', [row('q', 'variable')]), node('hub', [row('total', 'boundary_condition')])],
+      edge('src', 'hub', port(['q'], 'Multiply'), port(['total'], 'Sum')),
+    ],
+  ])('counts %s as computed', (_, nodes, connection) => {
+    const { supplied, missing } = resolveBoundaryValues(nodes, [connection])
     expect(supplied.size).toBe(0)
     expect(missing.size).toBe(0)
   })
@@ -168,38 +233,40 @@ describe('resolveBoundaryValues', () => {
     expect(() => resolveBoundaryValues(nodes, [])).toThrow('"a" port "p": Port "p" has 1 multiport entries for 2 variables.')
   })
 
-  it('counts the neighbour of a multiply on the target side as computed', () => {
-    const nodes = [node('src', [row('q_in', 'boundary_condition', '2')]), node('dst', [row('q', 'variable')])]
-    const { supplied, missing } = resolveBoundaryValues(nodes, [
-      edge('src', 'dst', port(['q_in']), port(['q'], ['multiply'])),
-    ])
-    expect(supplied.size).toBe(0)
-    expect(missing.size).toBe(0)
+  it('gives null rather than throwing for a malformed multiport, for dialogs that show the result as it is edited', () => {
+    const nodes = [node('a', [row('s', 'boundary_condition', '1')], [port(['s', 't'], ['sum'])])]
+    expect(resolveBoundaryValuesOrNull(nodes, [])).toBeNull()
+    expect(resolveBoundaryValuesOrNull([node('b', [row('s', 'constant', '1')])], [])).toMatchObject({ status: expect.any(Map) })
   })
 
-  it('counts a sum fed by a multiply as computed', () => {
-    const nodes = [node('src', [row('q', 'variable')]), node('hub', [row('total', 'boundary_condition')])]
-    const { missing } = resolveBoundaryValues(nodes, [edge('src', 'hub', port(['q'], 'Multiply'), port(['total'], 'Sum'))])
-    expect(missing.size).toBe(0)
+  it('names an annotated port by its variables, not its empty label', () => {
+    const annotated = { ...port(['s', 't'], ['sum']), label: '', annotation: { subject: 'm#c.s', variable: 's' } }
+    const nodes = [node('a', [row('s', 'boundary_condition', '1')], [annotated])]
+    expect(() => resolveBoundaryValues(nodes, [])).toThrow('"a" port "s, t": Port "s, t" has 1 multiport entries')
   })
 
   describe('values a connection supplies instead', () => {
-    it('ignores a constant coupled to a computed variable', () => {
-      const nodes = [node('vol', [row('C', 'variable')]), node('face', [row('C_up', 'constant', '0.06')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('vol', 'face', port(['C']), port(['C_up']))])
-      expect(namesFor(ignored, 'face')).toEqual(['C_up'])
-    })
-
-    it('ignores a global constant coupled to a computed variable', () => {
-      const nodes = [node('src', [row('P', 'variable')]), node('v', [row('P', 'global_constant')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('src', 'v', port(['P']), port(['P']))])
-      expect(namesFor(ignored, 'v')).toEqual(['P'])
-    })
-
-    it('ignores a constant on a connected Sum variable', () => {
-      const nodes = [node('hub', [row('total', 'constant', '1')]), node('leaf', [row('q', 'variable')])]
-      const { ignored } = resolveBoundaryValues(nodes, [edge('hub', 'leaf', port(['total'], 'Sum'), port(['q']))])
-      expect(namesFor(ignored, 'hub')).toEqual(['total'])
+    it.each([
+      [
+        'a constant coupled to a computed variable',
+        [node('vol', [row('C', 'variable')]), node('face', [row('C_up', 'constant', '0.06')])],
+        edge('vol', 'face', port(['C']), port(['C_up'])),
+        ['face', 'C_up'],
+      ],
+      [
+        'a global constant coupled to a computed variable',
+        [node('src', [row('P', 'variable')]), node('v', [row('P', 'global_constant')])],
+        edge('src', 'v', port(['P']), port(['P'])),
+        ['v', 'P'],
+      ],
+      [
+        'a constant on a connected Sum variable',
+        [node('hub', [row('total', 'constant', '1')]), node('leaf', [row('q', 'variable')])],
+        edge('hub', 'leaf', port(['total'], 'Sum'), port(['q'])),
+        ['hub', 'total'],
+      ],
+    ])('ignores %s', (_, nodes, connection, [nodeId, name]) => {
+      expect(namesFor(resolveBoundaryValues(nodes, [connection]).ignored, nodeId)).toEqual([name])
     })
 
     it('ignores a constant fed by a Multiply on either end, or by a per-variable one', () => {

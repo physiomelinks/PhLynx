@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -53,22 +52,40 @@ vi.mock('../../../src/services/simulation/libopencorLoader', () => ({
 }))
 
 
-const built = vi.hoisted(() => ({ scopes: [] }))
-vi.mock('../../../src/services/simulation/scopedModel', async (importOriginal) => ({
-  ...(await importOriginal()),
-  buildScopedModel: (scope) => {
-    built.scopes.push(scope)
-    return new Blob(['<model/>'])
-  },
-}))
+// `checkError`, when set, is thrown by the scope's pre-flight check.
+const built = vi.hoisted(() => ({ scopes: [], checkError: null }))
+vi.mock('../../../src/services/simulation/scopedModel', async (importOriginal) => {
+  const original = await importOriginal()
+  return {
+    ...original,
+    checkScope: (...args) => {
+      if (built.checkError) throw built.checkError
+      return original.checkScope(...args)
+    },
+    buildScopedModelInBackground: async (scope) => {
+      built.scopes.push(scope)
+      return '<model/>'
+    },
+  }
+})
 vi.mock('../../../src/services/simulation/variableMapping', () => ({
-  mappingKey: (nodeId, name) => `${nodeId}::${name}`,
   buildVariableMapping: () => new Map([['a::x', 'a/x'], ['a::k', 'instance_parameters/k'], ['a::g', 'instance_parameters/g']]),
   mapInspectionModules: () => [],
 }))
 // A test may hold libcellml back, to act while a run's results are being mapped.
 const libcellml = vi.hoisted(() => ({ ready: null }))
-vi.mock('../../../src/utils/cellml', () => ({ whenLibCellMLReady: () => libcellml.ready ?? Promise.resolve({}) }))
+vi.mock('../../../src/services/libcellml/simulationModel', async () => {
+  const { buildVariableMapping } = await import('../../../src/services/simulation/variableMapping')
+  const { addProtocolClock, addProtocolDrivers } = await import('../../../src/services/simulation/protocolDriverModel')
+  return {
+    buildVariableMappingInBackground: async (options) => {
+      await libcellml.ready
+      return buildVariableMapping(options)
+    },
+    addProtocolDriversInBackground: async (options) => addProtocolDrivers(options),
+    addProtocolClockInBackground: async (options) => addProtocolClock(options),
+  }
+})
 const drivenModels = vi.hoisted(() => [])
 const clocking = vi.hoisted(() => ({ errors: [] }))
 vi.mock('../../../src/services/simulation/protocolDriverModel', async (importOriginal) => ({
@@ -120,6 +137,7 @@ describe('useSimulation', () => {
     engine.variables = null
     engine.protocolRuns = []
     built.scopes = []
+    built.checkError = null
     Object.assign(loader, { module: simulator, reason: null, ready: null })
     libcellml.ready = null
     forgetSimulationSession()
@@ -142,6 +160,17 @@ describe('useSimulation', () => {
     expect(store.scopeNodeIds).toEqual(['a'])
     expect(store.results).toBe(RESULTS)
     expect(store.mapping.get('a::x')).toBe('a/x')
+  })
+
+  it('fails the run, rather than leaving it running, when working out what to run throws', async () => {
+    built.checkError = new Error('check failed')
+    const { run } = useSimulation()
+
+    await expect(run(['a'])).resolves.toBeUndefined()
+
+    expect(store.status).toBe('error')
+    expect(store.error).toEqual({ message: 'check failed', issues: [] })
+    expect(engine.runs).toEqual([])
   })
 
   describe('a sweep', () => {

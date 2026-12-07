@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest'
 
-import { findImplicitVariables, findVoiNames, getLinkedUnitRows, inferType, setLinkedUnits, syncInitialiserUnits } from '../../../src/utils/variables'
+import {
+  variableRowOf,
+  findImplicitVariables,
+  findVoiNames,
+  getLinkedUnitRows,
+  inferType,
+  initialiserNameOf,
+  isEmpty,
+  isNumericLiteral,
+  setLinkedUnits,
+  syncInitialiserUnits,
+} from '../../../src/utils/variables'
 
 const state = (name, initialiser, units = '') => ({ name, units, type: 'variable', stateRole: 'state', initialiser })
 const constant = (name, units = '') => ({ name, units, type: 'constant' })
 const names = (rows) => rows.map((row) => row.name)
+
+describe('initialiserNameOf', () => {
+  it('names a state’s initialiser after it', () => {
+    expect(initialiserNameOf('q_S_c')).toBe('q_S_c_init')
+  })
+})
 
 describe('getLinkedUnitRows', () => {
   it('links a state and its initialiser, from either side', () => {
@@ -145,5 +162,35 @@ describe('inferType', () => {
 
   it('makes a variable named t a constant when it isn’t the VoI', () => {
     expect(inferType('t', roles)).toBe('constant')
+  })
+})
+
+describe('variableRowOf', () => {
+  it('finds a node’s row by name, and nothing for a missing node or row', () => {
+    const node = { data: { variables: [{ name: 'k' }, { name: 'v' }] } }
+    expect(variableRowOf(node, 'v')).toEqual({ name: 'v' })
+    expect(variableRowOf(node, 'x')).toBeUndefined()
+    expect(variableRowOf(undefined, 'v')).toBeUndefined()
+    expect(variableRowOf({ data: {} }, 'v')).toBeUndefined()
+  })
+})
+
+describe('isEmpty', () => {
+  it('counts undefined, null, and a string of nothing or only spaces as no value', () => {
+    for (const value of [undefined, null, '', '   ', '\t\n']) expect(isEmpty(value)).toBe(true)
+  })
+
+  it('counts anything else as a value, zero and false included', () => {
+    for (const value of ['0', ' 1 ', 0, false, 'x']) expect(isEmpty(value)).toBe(false)
+  })
+})
+
+describe('isNumericLiteral', () => {
+  it('accepts a plain decimal number, trimmed', () => {
+    for (const value of ['2', '-0.5', '.5', '1.', '1e-3', '2.5E+4', ' 3 ', 7]) expect(isNumericLiteral(value)).toBe(true)
+  })
+
+  it('rejects more than one decimal point, no digits, or anything else', () => {
+    for (const value of ['1.2.3', '.', '-', '', '1e', 'e5', '1.2e3.4', 'k', null, undefined]) expect(isNumericLiteral(value)).toBe(false)
   })
 })

@@ -11,7 +11,7 @@ function mockModules({ init, frameworkIssues = [] }) {
     this.runtime = runtime
     this.loadFramework = loadFramework
   })
-  vi.doMock('../../../../src/utils/cellml.js', () => ({ whenLibCellMLReady: () => Promise.resolve('libcellml') }))
+  vi.doMock('../../../../src/utils/cellml/libcellml.js', () => ({ loadLibCellML: () => Promise.resolve('libcellml') }))
   vi.doMock('@celldl/editor', () => ({ initialiseRdf, bgRdfStatements: () => ['quad'] }))
   vi.doMock('@physiomelinks/bg2cellml', () => ({ Converter }))
   return { initialiseRdf, loadFramework, Converter }
@@ -25,7 +25,7 @@ describe('getConverter', () => {
   })
 
   afterEach(() => {
-    vi.doUnmock('../../../../src/utils/cellml.js')
+    vi.doUnmock('../../../../src/utils/cellml/libcellml.js')
     vi.doUnmock('@celldl/editor')
     vi.doUnmock('@physiomelinks/bg2cellml')
   })

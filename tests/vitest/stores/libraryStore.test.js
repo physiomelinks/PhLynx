@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -41,10 +40,68 @@ describe('libraryStore math', () => {
     expect(store.getMathDefaults(MATH_REF)).toEqual(new Map([['x_init', '1.5'], ['k', '0.5']]))
   })
 
+  describe("puts the math's values into its modules' blank values (C-0152 s5)", () => {
+    const config = {
+      module_type: 'decay',
+      component_file: 'file',
+      component_type: 'decay',
+      variables_and_units: [['k', 'per_second', 'access', 'constant']],
+    }
+    const configValue = () => {
+      const module = [...store.availableModules.values()].find((m) => m.moduleRef !== store.defaultModuleRef(MATH_REF))
+      return module.variables.find((v) => v.name === 'k').value
+    }
+
+    it('when a config comes after its math', () => {
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      store.addConfigFile('config.json', [config])
+      expect(configValue()).toBe('0.5')
+    })
+
+    it('when the math comes after its config', () => {
+      store.addConfigFile('config.json', [config])
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      expect(configValue()).toBe('0.5')
+    })
+
+    it('keeping a value the module already has', () => {
+      store.addMath(MATH_REF, XML)
+      store.addModule({ moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '7' }] })
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('7')
+    })
+
+    it('but not into a saved workspace, whose blank module value was cleared', () => {
+      const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
+      store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
+    })
+
+    it('nor into a saved workspace module when a file with the same math is imported', () => {
+      const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
+      store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
+    })
+  })
+
   it('keeps the defaults when separated math is stored again', () => {
     store.addMath(MATH_REF, XML)
     store.addMath(MATH_REF, store.availableMath.get(MATH_REF))
     expect(store.getMathDefaults(MATH_REF).get('k')).toBe('0.5')
+  })
+
+  it('saves and restores which instance owns a config with the workspace', () => {
+    store.addMath(MATH_REF, XML)
+    const source = { kind: 'instance', nodeId: 'dndnode_3' }
+    store.createModuleForMath(MATH_REF, { ports: [], variables: [], source })
+    store.addModule({ moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [], source })
+    const state = JSON.parse(JSON.stringify(store.getState()))
+
+    setActivePinia(createPinia())
+    const restored = useLibraryStore()
+    restored.loadState(state)
+    expect(restored.availableModules.get(store.defaultModuleRef(MATH_REF)).source).toEqual(source)
+    expect(restored.availableModules.get('decay:a').source).toEqual(source)
   })
 
   it('saves and restores the defaults with the workspace', () => {
@@ -209,14 +266,14 @@ describe('libraryStore removing and restoring math', () => {
   it('removes math with its hash, defaults, layout and analysis', () => {
     store.addMath(MATH_REF, XML, true, layout)
     expect(store.getMathLayout(MATH_REF)).not.toBeNull()
-    const hash = store.getMathHashByRef(MATH_REF)
-    expect(store.getMathRefsByHash(hash)).toEqual([MATH_REF])
+    const math = store.availableMath.get(MATH_REF)
+    expect(store.findMathRefByMath(math)).toBe(MATH_REF)
     expect(store.getMathAnalysis(MATH_REF)).not.toBeNull()
 
     store.removeMath(MATH_REF)
     expect(store.availableMath.has(MATH_REF)).toBe(false)
     expect(store.getMathHashByRef(MATH_REF)).toBeFalsy()
-    expect(store.getMathRefsByHash(hash)).toEqual([])
+    expect(store.findMathRefByMath(math)).toBeNull()
     expect(store.getMathDefaults(MATH_REF).size).toBe(0)
     expect(store.getMathLayout(MATH_REF)).toBeNull()
     expect(store.getMathAnalysis(MATH_REF)).toBeNull()
