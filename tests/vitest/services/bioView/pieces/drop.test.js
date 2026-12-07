@@ -258,6 +258,74 @@ describe('dropping a membrane', () => {
     ])
   })
 
+  it('takes compartments laid out by hand in a row as a row, though not level, a bridge between them a neck', () => {
+    // Dropped by hand, B stands 5px lower than A: neither meets both the top and the bottom of the box round them.
+    const start = valid([
+      { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 320, height: 140 } },
+      { id: 'b', kind: 'compartment', label: 'B', frame: { x: 600, y: 5, width: 320, height: 140 } },
+      { id: 't', kind: 'tube', label: 'Bridge', ends: ['a', 'b'], flux: 'bridge' },
+    ])
+    const { pieces, id } = dropped(start, 'membrane', { x: 2, y: 70 })
+    const topology = topologyOf(pieces)
+    const inside = (side) =>
+      topology
+        .spansOf(id)
+        .filter((span) => span.side === side)
+        .map((span) => [topology.insideOf(span.path), span.from, span.to])
+    expect(inside('left')).toEqual([['a', 0, 1]])
+    expect(inside('right')).toEqual([['b', 0, 1]])
+    for (const side of ['top', 'bottom']) {
+      expect(inside(side)).toEqual([
+        ['a', 0, 0.5],
+        ['b', 0.5, 1],
+      ])
+    }
+    // Pinched to a neck between them, a dumbbell, rather than each filling the cell over the other.
+    expect(topology.necks).toEqual([{ tube: 't', membrane: id, sides: ['top', 'bottom'], at: 0.5 }])
+    const rects = dropScene(pieces).rects
+    expect(rects.get('b').x).toBeGreaterThanOrEqual(rects.get('a').x + rects.get('a').width)
+  })
+
+  it('pinches a row of three joined by two bridges to two necks', () => {
+    const start = valid([
+      { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 320, height: 140 } },
+      { id: 'b', kind: 'compartment', label: 'B', frame: { x: 600, y: 6, width: 320, height: 140 } },
+      { id: 'c', kind: 'compartment', label: 'C', frame: { x: 1200, y: -3, width: 320, height: 140 } },
+      { id: 'ab', kind: 'tube', label: 'Bridge', ends: ['a', 'b'], flux: 'bridge' },
+      { id: 'bc', kind: 'tube', label: 'Bridge 2', ends: ['b', 'c'], flux: 'bridge' },
+    ])
+    const { pieces, id } = dropped(start, 'membrane', { x: 2, y: 70 })
+    const necks = topologyOf(pieces).necks
+    expect(necks.map(({ tube, membrane, sides }) => [tube, membrane, sides])).toEqual([
+      ['ab', id, ['top', 'bottom']],
+      ['bc', id, ['top', 'bottom']],
+    ])
+    const [first, second] = necks.map((neck) => neck.at)
+    expect(first).toBeLessThan(second)
+    // Three bodies side by side, none over another.
+    const rects = dropScene(pieces).rects
+    expect(rects.get('b').x).toBeGreaterThanOrEqual(rects.get('a').x + rects.get('a').width)
+    expect(rects.get('c').x).toBeGreaterThanOrEqual(rects.get('b').x + rects.get('b').width)
+  })
+
+  it('takes compartments one above the other as a column, though not lined up, the channel between them a neck', () => {
+    const start = valid([
+      { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 200, height: 140 } },
+      { id: 'b', kind: 'compartment', label: 'B', frame: { x: 30, y: 300, width: 200, height: 140 } },
+      { id: 't', kind: 'tube', label: 'T', ends: ['a', 'b'] },
+    ])
+    const { pieces, id } = dropped(start, 'membrane', { x: 2, y: 70 })
+    const docks = (compartment) =>
+      pieces
+        .find((piece) => piece.id === compartment)
+        .docks.map((dock) => dock.side)
+        .sort()
+    expect(docks('a')).toEqual(['left', 'right', 'top'])
+    expect(docks('b')).toEqual(['bottom', 'left', 'right'])
+    // The tube between them, now an open channel within the one cell, pinches it in from the left and right.
+    expect(topologyOf(pieces).necks).toEqual([{ tube: 't', membrane: id, sides: ['left', 'right'], at: 0.5 }])
+  })
+
   it('turns a flow tube between those it encloses into an open channel, renamed unless someone named it', () => {
     const start = valid([
       { id: 'a', kind: 'compartment', label: 'A', frame: { x: 0, y: 0, width: 200, height: 160 } },

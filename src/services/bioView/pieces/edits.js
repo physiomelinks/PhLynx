@@ -20,6 +20,33 @@ const MEETS = 2
 const taken = (pieces) => new Set(pieces.map((piece) => piece.id))
 
 /**
+ * Whether some frames stand in a line, side by side or one above the other: apart along it, each clear of the next,
+ * and across it sharing a band at least half as wide as the narrowest of them is. Laid out by hand, a row's frames
+ * are rarely level to the pixel, though a membrane drawn round them is meant to take them as a row.
+ *
+ * @param {Array<{x: number, y: number, width: number, height: number}>} frames
+ * @returns {{along: 'row'|'column', order: number[]}|null} order: the frames' indexes, in order along the line.
+ */
+function lineOf(frames) {
+  if (frames.length < 2) return null
+  for (const [along, start, length, across, breadth] of [
+    ['row', 'x', 'width', 'y', 'height'],
+    ['column', 'y', 'height', 'x', 'width'],
+  ]) {
+    const order = frames.map((_, index) => index).sort((a, b) => frames[a][start] - frames[b][start])
+    const apart = order.every(
+      (index, at) =>
+        !at || frames[index][start] >= frames[order[at - 1]][start] + frames[order[at - 1]][length] - MEETS,
+    )
+    const shared =
+      Math.min(...frames.map((frame) => frame[across] + frame[breadth])) -
+      Math.max(...frames.map((frame) => frame[across]))
+    if (apart && shared >= Math.min(...frames.map((frame) => frame[breadth])) / 2) return { along, order }
+  }
+  return null
+}
+
+/**
  * A piece's label, numbered after the first of its kind: 'Compartment', 'Compartment 2', ...; one past the highest in
  * use, so a label is never given twice, even once an earlier one has gone.
  */
@@ -398,7 +425,8 @@ export function rehomeLumens(raw) {
 /**
  * Encloses a compartment, and every compartment joined to it by tubes that stands with it, in a membrane (see
  * tubeGroupOf). One compartment fills the membrane as its bulk; of several, each is docked inside along the sides of
- * the box round them that it meets, so each stretch of membrane meets one of them.
+ * the box round them that it meets, so each stretch of membrane meets one of them. Several in a row meet the top and
+ * bottom, and the ends the left and right, though they stand a little unlevel; so a column, turned (see lineOf).
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} compartmentId
@@ -438,15 +466,27 @@ export function encloseCompartment(pieces, compartmentId, rects) {
     // Each docked along the stretches of the box's sides it meets.
     const sides = Object.fromEntries(SIDES.map((side) => [side, []]))
     let loose = 0
-    for (const member of group) {
+    // In a row, each meets the top and bottom, the first the left and the last the right, however unlevel they stand;
+    // so in a column, turned. Else each meets the sides it is within a pixel or two of.
+    const line = lineOf(group.map((member) => frames.get(member)))
+    const lineMeets = (index) => {
+      const at = line.order.indexOf(index)
+      const [first, last] = [at === 0, at === line.order.length - 1]
+      return line.along === 'row'
+        ? { top: true, bottom: true, left: first, right: last }
+        : { left: true, right: true, top: first, bottom: last }
+    }
+    for (const [index, member] of group.entries()) {
       const frame = frames.get(member)
       const piece = byId.get(member)
-      const meets = {
-        top: Math.abs(frame.y - top) <= MEETS,
-        bottom: Math.abs(frame.y + frame.height - bottom) <= MEETS,
-        left: Math.abs(frame.x - left) <= MEETS,
-        right: Math.abs(frame.x + frame.width - right) <= MEETS,
-      }
+      const meets = line
+        ? lineMeets(index)
+        : {
+            top: Math.abs(frame.y - top) <= MEETS,
+            bottom: Math.abs(frame.y + frame.height - bottom) <= MEETS,
+            left: Math.abs(frame.x - left) <= MEETS,
+            right: Math.abs(frame.x + frame.width - right) <= MEETS,
+          }
       const along = (side) =>
         isAcross(side)
           ? [(frame.x - left) / box.width, (frame.x + frame.width - left) / box.width]
