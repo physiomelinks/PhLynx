@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { layoutPieces, pieceKey } from '../../../../../src/services/bioView/pieces/layout.js'
-import { freeId, stampTemplate } from '../../../../../src/services/bioView/pieces/stamp.js'
+import { freeId } from '../../../../../src/services/bioView/pieces/constants.js'
+import { stampTemplate } from '../../../../../src/services/bioView/pieces/stamp.js'
 
 const NONE = Object.freeze([])
 
@@ -88,7 +89,7 @@ describe('stampTemplate into a compartment', () => {
     }
   })
 
-  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor'])(
+  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor', 'neuron'])(
     'puts the %s template in a compartment',
     (id) => {
       const template = getBuiltInPieceTemplate(id)
@@ -100,7 +101,7 @@ describe('stampTemplate into a compartment', () => {
     },
   )
 
-  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor'])(
+  it.each(['epithelial-cell', 'two-cell-epithelium', 'cardiomyocyte', 'chemical-synapse', 'rod-photoreceptor', 'neuron'])(
     'grows a small compartment to hold all of the %s template, the fluids round its cells too',
     (id) => {
       const small = [

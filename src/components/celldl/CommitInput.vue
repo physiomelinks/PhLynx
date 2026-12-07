@@ -1,6 +1,5 @@
 <template>
   <InputText
-    ref="inputRef"
     v-model="draft"
     size="small"
     :class="['commit-input', { 'commit-input--number': numeric }]"
@@ -39,7 +38,6 @@ const props = defineProps({
 
 const emit = defineEmits(['commit'])
 
-const inputRef = ref(null)
 const draft = ref(props.modelValue)
 const isFocused = ref(false)
 

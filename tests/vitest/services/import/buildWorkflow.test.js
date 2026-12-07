@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildWorkflowGraph, reportImportProblems } from '../../../../src/services/import/buildWorkflow.js'
-import { notify } from '../../../../src/utils/notify.js'
+import { buildWorkflowGraph, connectionProblemsNotice } from '../../../../src/services/import/buildWorkflow.js'
 
 const MATH_REF = 'compartment.cellml:compartment'
 const param = (value) => ({ value, units: 'mM', data_reference: '', extra: {} })
@@ -114,8 +113,8 @@ describe('buildWorkflowGraph couplings', () => {
     expect(coupled(rows, modules)).toEqual({ 'B>H': ['q>h1'], 'A>H': ['q>h0'] })
   })
 
-  /** The problems a load reports. */
-  const problems = (rows, modules) => buildWorkflowGraph(rows, new Map(modules), () => null, []).problems
+  /** The problems with the connections a load reports (its warnings). */
+  const problems = (rows, modules) => buildWorkflowGraph(rows, new Map(modules), () => null, []).warnings
 
   it('names an undefined input or output in CA\'s words, and builds nothing for it (#699)', () => {
     const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')])]
@@ -181,17 +180,60 @@ describe('buildWorkflowGraph couplings', () => {
   })
 })
 
-describe('reportImportProblems', () => {
-  it('lists every problem, escaped, one a line, in a warning that stays until closed; nothing when there are none', () => {
-    const warning = vi.spyOn(notify, 'warning').mockImplementation(() => {})
-    reportImportProblems([])
-    expect(warning).not.toHaveBeenCalled()
-    reportImportProblems(['"<a>" is wrong', 'two'])
-    expect(warning).toHaveBeenCalledWith({
-      title: '2 connection problems on import',
-      message: '&quot;&lt;a&gt;&quot; is wrong<br>two',
-      duration: 0,
-    })
-    warning.mockRestore()
+describe('buildWorkflowGraph missing modules', () => {
+  it('leaves out a row whose module the library lacks, and says so, rather than failing', () => {
+    const rows = [
+      { ...instance('a'), out_instances: 'ghost' },
+      { ...instance('ghost'), module_type: 'pump', module_subtype: 'missing', inp_instances: 'a' },
+      instance('b'),
+    ]
+
+    const { pendingInstances, pendingEdges, problems } = buildWorkflowGraph(rows, modules, () => null, [])
+
+    expect(pendingInstances.map((node) => node.data.name)).toEqual(['a', 'b'])
+    expect(pendingEdges).toEqual([])
+    expect(problems).toEqual(['ghost: no module pump:missing is loaded.'])
+  })
+
+  it('leaves out a row whose module several namespaces define, naming them', () => {
+    const inTwo = new Map([
+      ['compartment:lumen:one', { ...modules.get('compartment:lumen'), moduleRef: 'compartment:lumen:one' }],
+      ['compartment:lumen:two', { ...modules.get('compartment:lumen'), moduleRef: 'compartment:lumen:two' }],
+    ])
+
+    const { pendingInstances, problems } = buildWorkflowGraph([instance('a')], inTwo, () => null, [])
+
+    expect(pendingInstances).toEqual([])
+    expect(problems).toEqual(['a: compartment:lumen is defined in several namespaces (one, two).'])
+  })
+
+  it('has no problems when every module is found', () => {
+    expect(buildWorkflowGraph([instance('a')], modules, () => null, []).problems).toEqual([])
+  })
+})
+
+describe('buildWorkflowGraph edges left out', () => {
+  it('says which edges were left out, and why, as well as logging them', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const rows = [{ ...instance('a'), out_instances: 'b' }, { ...instance('b'), inp_instances: 'a' }]
+
+    const { pendingEdges, warnings } = buildWorkflowGraph(rows, modules, () => null, [])
+
+    expect(pendingEdges).toEqual([])
+    expect(warnings).toEqual([
+      'no port of "a" couples to one of "b" (their labels, port kinds or variable counts differ), so the connection is left out',
+    ])
+    expect(warn).toHaveBeenCalledWith(`[buildEdges] ${warnings[0]}`)
+    warn.mockRestore()
+  })
+})
+
+describe('connectionProblemsNotice', () => {
+  it('lists the problems, five at most, in plain text that stays until closed, and says nothing when there are none', () => {
+    expect(connectionProblemsNotice([])).toBeNull()
+    const notice = connectionProblemsNotice(Array.from({ length: 7 }, (_, i) => `c${i}`))
+    expect(notice.title).toBe('Connection Problems')
+    expect(notice.message).toBe("7 problems with the file's connections:\nc0\nc1\nc2\nc3\nc4\n…and 2 more")
+    expect(notice.duration).toBe(0)
   })
 })

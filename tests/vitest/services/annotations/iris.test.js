@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  curieAsName,
+  isSelfLocation,
+  ownPlaceLocation,
+  ownPlaceTerm,
   canonicalCurie,
   expandCurie,
   hasPrefix,
@@ -8,6 +12,7 @@ import {
   OPB,
   splitCurie,
   takesSpecies,
+  allowsSpecies,
 } from '../../../../src/services/annotations/iris.js'
 
 describe('canonicalCurie', () => {
@@ -78,6 +83,15 @@ describe('CURIE helpers', () => {
   })
 })
 
+describe('allowsSpecies', () => {
+  it('lets a charge flow name its ion, besides the properties of a species', () => {
+    expect(allowsSpecies(OPB.chargeFlowRate)).toBe(true)
+    expect(allowsSpecies(OPB.concentration)).toBe(true)
+    expect(allowsSpecies(OPB.electricalPotential)).toBe(false)
+    expect(allowsSpecies(null)).toBe(false)
+  })
+})
+
 describe('takesSpecies', () => {
   it('is true only for properties of a species', () => {
     expect(takesSpecies(OPB.concentration)).toBe(true)
@@ -88,5 +102,40 @@ describe('takesSpecies', () => {
     expect(takesSpecies(OPB.electricalPotential)).toBe(false)
     expect(takesSpecies(OPB.chargeFlowRate)).toBe(false)
     expect(takesSpecies(null)).toBe(false)
+  })
+})
+
+describe('ownPlaceTerm', () => {
+  it('gives the place a self+ location names, and null for any other', () => {
+    expect(ownPlaceTerm('self+GO:0005886')).toBe('GO:0005886')
+    expect(ownPlaceTerm('self')).toBeNull()
+    expect(ownPlaceTerm('GO:0005737')).toBeNull()
+  })
+})
+
+describe('own places', () => {
+  it('reads no place from a missing location', () => {
+    expect(ownPlaceTerm(null)).toBeNull()
+    expect(ownPlaceTerm(undefined)).toBeNull()
+  })
+
+  it('writes the location of a place of the instance itself', () => {
+    expect(ownPlaceLocation('GO:0005886')).toBe('self+GO:0005886')
+    expect(ownPlaceTerm(ownPlaceLocation('GO:0005886'))).toBe('GO:0005886')
+  })
+
+  it('tells the instance itself and its own places from any other location', () => {
+    expect(isSelfLocation('self')).toBe(true)
+    expect(isSelfLocation('self+GO:0005886')).toBe(true)
+    expect(isSelfLocation('GO:0005886')).toBe(false)
+    expect(isSelfLocation('selfish')).toBe(false)
+    expect(isSelfLocation(null)).toBe(false)
+  })
+})
+
+describe('curieAsName', () => {
+  it('keeps letters and digits and makes the rest underscores', () => {
+    expect(curieAsName('CHEBI:29101')).toBe('CHEBI_29101')
+    expect(curieAsName('uniprot:P-1.2')).toBe('uniprot_P_1_2')
   })
 })

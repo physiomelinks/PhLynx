@@ -1,8 +1,37 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { canCouple, canKeepCoupling } from '../../../src/utils/ports.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { canCouple, canKeepCoupling, isCompatible } from '../../../src/utils/ports.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
 const labelled = (label, variables = ['x'], portType = 'general_ports') => ({ portType, label, variables })
+
+describe('isCompatible', () => {
+  const TYPES = ['entrance_ports', 'exit_ports', 'general_ports']
+
+  const allowed = (annotated) =>
+    TYPES.flatMap((source) =>
+      TYPES.filter((target) => isCompatible(source, target, annotated)).map((target) => [source, target])
+    )
+
+  it('pairs labelled ports as CA does: exit and general ports into entrance and general ports', () => {
+    expect(allowed(false)).toEqual([
+      ['exit_ports', 'entrance_ports'],
+      ['exit_ports', 'general_ports'],
+      ['general_ports', 'entrance_ports'],
+      ['general_ports', 'general_ports'],
+    ])
+  })
+
+  it('also pairs annotated ports from an entrance port to a general one, and from a general port to an exit one', () => {
+    expect(allowed(true)).toEqual([
+      ['entrance_ports', 'general_ports'],
+      ['exit_ports', 'entrance_ports'],
+      ['exit_ports', 'general_ports'],
+      ['general_ports', 'entrance_ports'],
+      ['general_ports', 'exit_ports'],
+      ['general_ports', 'general_ports'],
+    ])
+  })
+})
 
 describe('canCouple', () => {
   let toy
@@ -17,6 +46,9 @@ describe('canCouple', () => {
     expect(canCouple(labelled('flow'), a, labelled('pressure'), b)).toBe(false)
     expect(canCouple(labelled(''), a, labelled(''), b)).toBe(false)
     expect(canCouple(labelled('flow', ['x'], 'entrance_ports'), a, labelled('flow', ['y'], 'exit_ports'), b)).toBe(
+      false
+    )
+    expect(canCouple(labelled('flow', ['x'], 'entrance_ports'), a, labelled('flow', ['y'], 'general_ports'), b)).toBe(
       false
     )
   })

@@ -23,10 +23,12 @@
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS, TARGET_COMPATIBLE } from './constants'
 import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portIdentity } from './portIdentity'
 import { canKeepCoupling } from './ports'
+import { nextSequentialId } from './identifiers'
+import { isSame } from './misc'
+import { isMultiport } from './multiport'
 
 /** The annotation fields that decide whether a port couples; a renamed subject alone keeps its couplings. */
 const ANNOTATION_MEANING = ['property', 'species', 'location', 'role']
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
 
 /** The port types that start a coupling, in the order CA takes a module's slots of one label: exit, then general. */
 const SOURCE_KINDS = Object.keys(TARGET_COMPATIBLE)
@@ -37,35 +39,55 @@ const TARGET_KINDS = ['entrance_ports', 'general_ports']
 /**
  * Generates a unique edge ID.
  *
+ * @param {Iterable<string>} edgeIds - The ids already taken.
+ * @param {string} [prefix='edge_']
  * @returns {string} Unique edge ID.
  */
 export function getId(edgeIds, prefix = 'edge_') {
-  // Find the highest existing ID
-  let maxId = -1
-  edgeIds.forEach((edgeId) => {
-    if (edgeId.startsWith(prefix)) {
-      const numPart = parseInt(edgeId.split('_')[1], 10)
-      if (!isNaN(numPart) && numPart > maxId) {
-        maxId = numPart
-      }
-    }
-  })
-
-  // Return the next ID in the sequence
-  return `${prefix}${maxId + 1}`
+  return nextSequentialId(edgeIds, prefix)
 }
 
 /**
- * Returns true when a portLabel entry is single-connection (non-multiport).
+ * Names the edge between two nodes, as imports, migrations and connections name it. Saved workspaces keep the id, so
+ * its form mustn't change.
  *
- * buildPorts sets multiportType to `p.multi_port ?? 'None'`, so:
- *   'None'               → single-connection (Python None serialised as string)
- *   null / undefined / false → single-connection (absent or falsy)
- *   any other truthy value   → multiport (unrestricted)
+ * @param {string} source - The source node's id.
+ * @param {string} target - The target node's id.
+ * @returns {string}
+ */
+export const edgeIdBetween = (source, target) => `${source}--${target}`
+
+/**
+ * The ids of the edges that start or end at any of the nodes.
+ *
+ * @param {Array<Object>} edges
+ * @param {Array<string>} nodeIds
+ * @returns {Array<string>}
+ */
+export function incidentEdgeIds(edges, nodeIds) {
+  const ids = new Set(nodeIds)
+  return edges.filter((edge) => ids.has(edge.source) || ids.has(edge.target)).map((edge) => edge.id)
+}
+
+/**
+ * The ids of the nodes at either end of the given edges, each once.
+ *
+ * @param {Array<Object>} edges
+ * @param {Array<string>} edgeIds
+ * @returns {Array<string>}
+ */
+export function edgeEndIds(edges, edgeIds) {
+  const ids = new Set(edgeIds)
+  return [...new Set(edges.filter((edge) => ids.has(edge.id)).flatMap((edge) => [edge.source, edge.target]))]
+}
+
+/**
+ * Returns true when a port takes one connection: whatever isMultiport (utils/multiport.js) doesn't read as a
+ * multiport, so the two always agree. 'None', a missing or false value, and 'none' or an unknown word in any case are
+ * single-connection; 'True', 'Sum', 'Multiply' and any list are not.
  */
 export function isSingleConnection(port) {
-  const mp = port.multiportType
-  return !mp || mp === 'None'
+  return !isMultiport(port)
 }
 
 /**

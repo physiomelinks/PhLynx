@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { getCellmlAttributeNode } from '../../../src/utils/cellml.js'
+import { getCellmlAttributeNode } from '../../../src/utils/cellmlDom.js'
 import { CELLML_NS, MATHML_NS } from '../../../src/utils/constants.js'
 
 const cnsOf = (xml) => [...new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagNameNS(MATHML_NS, 'cn')]

@@ -5,15 +5,15 @@ import { useCellmlDrop } from '../../../src/composables/useCellmlDrop.js'
 import { importOmexFile } from '../../../src/services/import/omex'
 import { parseCellMLConnections } from '../../../src/services/import/parseCellmlConnections'
 import { prepareCellmlImport, prepareCellmlImports, resolveCellmlImports } from '../../../src/services/import/prepareCellml'
-import { loadParametersFromCellML } from '../../../src/utils/cellml'
+import { loadParametersFromCellML } from '../../../src/utils/cellml/parameters'
 import { readFileAsText } from '../../../src/utils/misc'
 import { notify } from '../../../src/utils/notify'
+import { asList } from '../helpers/fakeVueFlow.js'
 
 const nodes = ref([])
 const edges = ref([])
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-const addNodes = vi.fn((added) => nodes.value.push(...toIds(added)))
-const addEdges = vi.fn((added) => edges.value.push(...toIds(added)))
+const addNodes = vi.fn((added) => nodes.value.push(...asList(added)))
+const addEdges = vi.fn((added) => edges.value.push(...asList(added)))
 
 vi.mock('@vue-flow/core', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -40,7 +40,7 @@ vi.mock('../../../src/services/import/prepareCellml', () => ({
   resolveCellmlImports: vi.fn(async (files) => files.map((file) => file.content)),
 }))
 vi.mock('../../../src/services/libcellml/libcellmlClient', () => import('../helpers/inlineLibcellmlClient.js'))
-vi.mock('../../../src/utils/cellml', () => ({ loadParametersFromCellML: vi.fn(() => ({ params: true })) }))
+vi.mock('../../../src/utils/cellml/parameters', () => ({ loadParametersFromCellML: vi.fn(() => ({ params: true })) }))
 vi.mock('../../../src/utils/misc', () => ({ readFileAsText: vi.fn() }))
 
 const createNode = (id, x = 0) => ({ id, position: { x, y: 5 }, data: { name: id } })
@@ -61,12 +61,17 @@ describe('useCellmlDrop', () => {
     deps = {
       // Mirrors the view: registers the file's modules and reports the result.
       loadCellMLData: vi.fn(async () => ({ ok: true, moduleCount: 1, unitsCount: 0 })),
-      // Mirrors useLoadFromCellML: clears the workspace, then adds the new graph.
-      loadFromCellML: vi.fn(async () => {
-        nodes.value = [createNode('a', 10), createNode('new-only', 20)]
-        edges.value = [{ id: 'fresh-edge', source: 'a', target: 'new-only' }]
-        addNodes.mockClear()
-        addEdges.mockClear()
+      // Mirrors useLoadFromCellML: clears the workspace and adds the new graph, or adds it beside what is there.
+      loadFromCellML: vi.fn(async (payload, key, parameters, { clear = true } = {}) => {
+        const added = [createNode('n1', 10), createNode('new-only', 20)]
+        const addedEdge = { id: 'fresh-edge', source: 'n1', target: 'new-only', data: { waypoints: [{ x: 15, y: 5 }] } }
+        if (clear) {
+          nodes.value = added
+          edges.value = [addedEdge]
+        } else {
+          nodes.value = [...nodes.value, ...added]
+          edges.value = [...edges.value, addedEdge]
+        }
         return true
       }),
       rebuildNodeEdgeIndex: vi.fn(),
@@ -98,10 +103,12 @@ describe('useCellmlDrop', () => {
       expect(parseCellMLConnections).toHaveBeenCalledWith('<model/>', 'm.cellml')
       expect(deps.loadCellMLData).toHaveBeenCalledWith('<model/>', 'm.cellml', { notify: false })
       expect(loadParametersFromCellML).toHaveBeenCalledWith('<model/>')
-      expect(deps.loadFromCellML).toHaveBeenCalledWith({ edges: [{ id: 'conn' }] }, 'm.cellml', { params: true })
+      expect(deps.loadFromCellML).toHaveBeenCalledWith({ edges: [{ id: 'conn' }] }, 'm.cellml', { params: true }, {
+        clear: true,
+      })
       expect(deps.rebuildNodeEdgeIndex).toHaveBeenCalledTimes(1)
       expect(results).toEqual([{ ok: true, moduleCount: 1, unitsCount: 0 }])
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'new-only'])
+      expect(nodes.value.map((n) => n.id)).toEqual(['n1', 'new-only'])
     })
 
     it('reads the prepared CellML in every step, preparing it once', async () => {
@@ -129,18 +136,21 @@ describe('useCellmlDrop', () => {
       expect(order).toEqual(['loaded', 'rebuilt'])
     })
 
-    it('waits for the graph to load before restoring the snapshot on combine', async () => {
+    it('waits for the graph to load before moving the earlier nodes aside on Add to Workspace', async () => {
       nodes.value = [createNode('old')]
       deps.confirm.mockResolvedValue(false)
       deps.loadFromCellML.mockImplementation(async () => {
         await Promise.resolve()
-        nodes.value = [createNode('a')]
+        nodes.value = [...nodes.value, createNode('n1')]
         return true
       })
 
       await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
 
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'old'])
+      expect(nodes.value.map((n) => [n.id, n.position.x])).toEqual([
+        ['old', 1500],
+        ['n1', 0],
+      ])
     })
 
     it('reads a browser File through readFileAsText', async () => {
@@ -166,7 +176,8 @@ describe('useCellmlDrop', () => {
       expect(deps.loadFromCellML).toHaveBeenCalledTimes(1)
       expect(addNodes).not.toHaveBeenCalled()
       expect(addEdges).not.toHaveBeenCalled()
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'new-only'])
+      expect(deps.loadFromCellML.mock.calls[0][3]).toEqual({ clear: true })
+      expect(nodes.value.map((n) => n.id)).toEqual(['n1', 'new-only'])
       expect(deps.rebuildNodeEdgeIndex).toHaveBeenCalledTimes(1)
     })
 
@@ -183,103 +194,101 @@ describe('useCellmlDrop', () => {
       expect(results).toEqual([{ ok: true, moduleCount: 1, unitsCount: 0 }])
     })
 
-    it('combines on Add to Workspace: remaps clashing ids, offsets by 1500 x and restores edges', async () => {
+    it('adds the new graph beside the workspace on Add to Workspace, without clearing it', async () => {
       nodes.value = [createNode('a', 100), createNode('old', 200)]
       edges.value = [{ id: 'old-edge', source: 'a', target: 'old' }]
       deps.confirm.mockResolvedValue(false)
 
       const results = await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
 
-      // The new graph is loaded first (it clears the workspace), then the snapshot is added back.
+      // Clearing would reset the workspace's settings, constants and Bio pieces, which a snapshot of the nodes
+      // and edges cannot bring back.
       expect(deps.loadFromCellML).toHaveBeenCalledTimes(1)
+      expect(deps.loadFromCellML.mock.calls[0][3]).toEqual({ clear: false })
       expect(deps.loadCellMLData).toHaveBeenCalledWith('<model/>', 'm.cellml', { notify: false })
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'new-only', 'a_1', 'old'])
-
-      const restored = nodes.value.filter((n) => ['a_1', 'old'].includes(n.id))
-      expect(restored.map((n) => n.position)).toEqual([
-        { x: 1600, y: 5 },
-        { x: 1700, y: 5 },
-      ])
-      expect(nodes.value.find((n) => n.id === 'a').position.x).toBe(10)
-
-      const restoredEdge = addEdges.mock.calls[0][0][0]
-      expect(restoredEdge.id).toMatch(/^old-edge_restored_[0-9a-f-]{36}$/)
-      expect(restoredEdge.source).toBe('a_1')
-      expect(restoredEdge.target).toBe('old')
-      expect(restoredEdge).not.toHaveProperty('data')
-      expect(edges.value.map((e) => e.id)).toContain('fresh-edge')
-
-      // The combine path returns without rebuilding the node-edge index.
-      expect(deps.rebuildNodeEdgeIndex).not.toHaveBeenCalled()
+      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'old', 'n1', 'new-only'])
+      expect(edges.value.map((e) => e.id)).toEqual(['old-edge', 'fresh-edge'])
+      expect(deps.rebuildNodeEdgeIndex).toHaveBeenCalledTimes(1)
       expect(results).toEqual([{ ok: true, moduleCount: 1, unitsCount: 0 }])
     })
 
-    it('moves restored edge routes with their nodes', async () => {
+    it('moves the earlier nodes 1500 right, clear of the new graph, which stays where it was laid out', async () => {
+      nodes.value = [createNode('a', 100), createNode('old', 200)]
+      deps.confirm.mockResolvedValue(false)
+
+      await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
+
+      expect(nodes.value.map((n) => [n.id, n.position])).toEqual([
+        ['a', { x: 1600, y: 5 }],
+        ['old', { x: 1700, y: 5 }],
+        ['n1', { x: 10, y: 5 }],
+        ['new-only', { x: 20, y: 5 }],
+      ])
+    })
+
+    it('moves the earlier edge routes with their nodes and leaves the new ones alone', async () => {
       nodes.value = [createNode('a', 100), createNode('old', 200)]
       edges.value = [{ id: 'old-edge', source: 'a', target: 'old', data: { couplings: [], waypoints: [{ x: 150, y: 40 }] } }]
       deps.confirm.mockResolvedValue(false)
 
       await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
 
-      expect(addEdges.mock.calls[0][0][0].data).toEqual({ couplings: [], waypoints: [{ x: 1650, y: 40 }] })
+      expect(edges.value.map((e) => e.data)).toEqual([
+        { couplings: [], waypoints: [{ x: 1650, y: 40 }] },
+        { waypoints: [{ x: 15, y: 5 }] },
+      ])
     })
 
-    it('gives distinct ids to repeated clashes', async () => {
-      nodes.value = [createNode('a'), createNode('a_1')]
-      deps.confirm.mockResolvedValue(false)
-      deps.loadFromCellML.mockImplementation(async () => {
-        nodes.value = [createNode('a'), createNode('a_1')]
-        return true
-      })
-
-      await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
-
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'a_1', 'a_2', 'a_1_1'])
-    })
-
-    it('does not reuse an id it has just assigned to an earlier restored node', async () => {
-      nodes.value = [createNode('a'), createNode('a_1')]
-      deps.confirm.mockResolvedValue(false)
-      deps.loadFromCellML.mockImplementation(async () => {
-        nodes.value = [createNode('a')]
-        return true
-      })
-
-      await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
-
-      // 'a' clashes and becomes 'a_1', so the snapshot's own 'a_1' must move on to 'a_1_1'.
-      expect(nodes.value.map((n) => n.id)).toEqual(['a', 'a_1', 'a_1_1'])
-    })
-
-    it('keeps the other node and edge fields when restoring the snapshot', async () => {
+    it('keeps the earlier nodes and edges themselves, with their ids and other fields', async () => {
       nodes.value = [{ ...createNode('old'), type: 'module' }]
       edges.value = [{ id: 'e', source: 'old', target: 'old', sourceHandle: 'h1', targetHandle: 'h2' }]
+      const [earlierNode] = nodes.value
+      const [earlierEdge] = edges.value
       deps.confirm.mockResolvedValue(false)
 
       await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
 
-      expect(nodes.value.find((n) => n.id === 'old')).toMatchObject({ type: 'module', data: { name: 'old' } })
-      expect(addEdges.mock.calls[0][0][0]).toMatchObject({ sourceHandle: 'h1', targetHandle: 'h2' })
+      expect(nodes.value[0]).toBe(earlierNode)
+      expect(earlierNode).toMatchObject({ id: 'old', type: 'module', data: { name: 'old' } })
+      expect(edges.value[0]).toBe(earlierEdge)
+      expect(earlierEdge).toMatchObject({ id: 'e', sourceHandle: 'h1', targetHandle: 'h2' })
+      expect(addNodes).not.toHaveBeenCalled()
+      expect(addEdges).not.toHaveBeenCalled()
     })
 
-    it('remaps the target endpoint of restored edges as well as the source', async () => {
-      nodes.value = [createNode('a'), createNode('old')]
-      edges.value = [{ id: 'e', source: 'old', target: 'a' }]
-      deps.confirm.mockResolvedValue(false)
+    it('tells the user and loads nothing when the dropped file cannot be read', async () => {
+      readFileAsText.mockRejectedValue(new Error('unreadable'))
 
-      await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
+      const results = await drop.loadCellMLFiles([new File(['ignored'], 'f.cellml')])
 
-      expect(addEdges.mock.calls[0][0][0]).toMatchObject({ source: 'old', target: 'a_1' })
+      expect(results).toEqual([{ ok: false, moduleCount: 0, unitsCount: 0 }])
+      expect(notify.error).toHaveBeenCalledWith(expect.objectContaining({ title: 'Import Failed' }))
+      expect(deps.loadCellMLData).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('loadCellMLFiles, a file name a CellML export could not write', () => {
+    const PROBLEM = `R&D.cellml can't be imported: CellML exports can't write a file name with &, < or ". Rename it and import it again.`
+
+    it('refuses a single file, saying why, and loads nothing', async () => {
+      const results = await drop.loadCellMLFiles([{ name: 'R&D.cellml', content: '<model/>' }])
+
+      expect(results).toEqual([{ ok: false, moduleCount: 0, unitsCount: 0 }])
+      expect(notify.error).toHaveBeenCalledWith({ title: 'Import Failed', message: PROBLEM })
+      expect(deps.loadCellMLData).not.toHaveBeenCalled()
+      expect(deps.loadFromCellML).not.toHaveBeenCalled()
     })
 
-    it('does not touch edge endpoints that are not in the snapshot', async () => {
-      nodes.value = [createNode('a')]
-      edges.value = [{ id: 'e', source: 'a', target: 'ghost' }]
-      deps.confirm.mockResolvedValue(false)
+    it('leaves it out of several, saying why, and counts it as failed', async () => {
+      const results = await drop.loadCellMLFiles([
+        { name: 'ok.cellml', content: '<ok/>' },
+        { name: 'R&D.cellml', content: '<bad/>' },
+      ])
 
-      await drop.loadCellMLFiles([{ name: 'm.cellml', content: '<model/>' }])
-
-      expect(addEdges.mock.calls[0][0][0]).toMatchObject({ source: 'a_1', target: 'ghost' })
+      expect(deps.loadCellMLData).toHaveBeenCalledTimes(1)
+      expect(deps.loadCellMLData).toHaveBeenCalledWith('<ok/>', 'ok.cellml', { notify: false })
+      expect(results.map((result) => result.ok)).toEqual([true, false])
+      expect(notify.warning).toHaveBeenCalledWith({ title: 'Files Left Out', message: PROBLEM })
     })
   })
 
@@ -562,7 +571,9 @@ describe('useCellmlDrop', () => {
 
       await drop.onDrop(makeEvent({ files: [file('M.CELLML'), file('readme.txt')] }))
 
-      expect(deps.loadFromCellML).toHaveBeenCalledWith({ edges: [{ id: 'conn' }] }, 'M.CELLML', { params: true })
+      expect(deps.loadFromCellML).toHaveBeenCalledWith({ edges: [{ id: 'conn' }] }, 'M.CELLML', { params: true }, {
+        clear: true,
+      })
       expect(deps.loadCellMLData).toHaveBeenCalledTimes(1)
     })
 
@@ -700,12 +711,14 @@ describe('useCellmlDrop', () => {
       expect(afterAsking).toBe('Loading big.cellml...')
     })
 
-    it('clears the indicator when the load throws', async () => {
+    it('clears the indicator and says why when the load throws', async () => {
       deps.loadFromCellML.mockRejectedValue(new Error('boom'))
 
-      await expect(drop.onDrop(makeEvent({ files: [file('big.cellml')] }))).rejects.toThrow('boom')
+      await drop.onDrop(makeEvent({ files: [file('big.cellml')] }))
 
       expect(drop.dropLoadingMessage.value).toBe('')
+      expect(notify.error).toHaveBeenCalledTimes(1)
+      expect(notify.error).toHaveBeenCalledWith({ title: 'Import Failed', message: 'boom' })
     })
 
     it('turns away another file drop while one is loading', async () => {

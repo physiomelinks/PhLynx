@@ -42,6 +42,16 @@ export function parseXml(text, type = 'application/xml') {
 }
 
 /**
+ * Writes a document or node as XML text.
+ *
+ * @param {Node} node
+ * @returns {string}
+ */
+export function serializeXml(node) {
+  return new globalThis.XMLSerializer().serializeToString(node)
+}
+
+/**
  * An element's child elements, optionally only those of one local name.
  *
  * @param {Element|Document} parent

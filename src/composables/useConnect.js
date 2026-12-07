@@ -1,19 +1,18 @@
 import { nextTick } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
-import { confirmDrivenStores } from '../services/export/drivenStores'
+import { confirmDrivenStores } from '../services/drivenStoreQuestions'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { annotatedCouplingsBetween, placesOf } from '../services/annotations/couple'
 import { linkCouplings } from '../services/bioView/links'
-import { useCouplingContext } from './useCouplingContext'
+import { useCouplingContext } from '../services/annotations/couplingContext'
 import { FLOW_IDS } from '../utils/constants'
 import { facingSides, nodeRect } from '../utils/edgeGeometry'
-import { edgeHeldPorts, precedingInputs, resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
+import { edgeHeldPorts, edgeIdBetween, precedingInputs, resolvePortCouplings, withEdgeAppearance } from '../utils/edges'
 import { freeHandle, getHandleId, getHandleUidFromHandleId } from '../utils/handles'
 import { detachReactivity } from '../utils/reactivity'
 import { notify } from '../utils/notify'
-import { escapeHtml } from '../utils/importBatch'
 
 /**
  * Registers the Vue Flow connect handler: validates a new connection, activates its handles,
@@ -170,7 +169,7 @@ export function useConnect({
     const { from, to } = chosen
     const edge = {
       ...edgeLineOptions,
-      id: `${from.id}--${to.id}`,
+      id: edgeIdBetween(from.id, to.id),
       source: from.id,
       target: to.id,
       // A placement edge says so, so a later move can take it away again (see isPlacementEdge).
@@ -286,7 +285,7 @@ export function useConnect({
     if (!couplings.length) {
       notify.warning({
         message:
-          `No free port of "${escapeHtml(sourceNode.data.name)}" couples to one of "${escapeHtml(targetNode.data.name)}", so this connection ` +
+          `No free port of "${sourceNode.data.name}" couples to one of "${targetNode.data.name}", so this connection ` +
           `couples nothing. Pair ports in its connection dialog, or remove it.`,
       })
     }
@@ -294,7 +293,7 @@ export function useConnect({
     const newEdge = {
       ...connection,
       ...edgeLineOptions,
-      id: `${connection.source}--${connection.target}`,
+      id: edgeIdBetween(connection.source, connection.target),
       // Drawn by hand, so a physiology view move never takes it away (see isPlacementEdge).
       data: withEdgeAppearance(
         { couplings, placement: false },

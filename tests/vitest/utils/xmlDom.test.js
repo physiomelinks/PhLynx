@@ -1,8 +1,15 @@
-// @vitest-environment happy-dom
 import { DOMParser as XmldomParser, XMLSerializer as XmldomSerializer } from '@xmldom/xmldom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { appendChildren, childElements, elementsWithId, parseXml, removeNode, tryParseXml } from '../../../src/utils/xmlDom.js'
+import {
+  appendChildren,
+  childElements,
+  elementsWithId,
+  parseXml,
+  removeNode,
+  serializeXml,
+  tryParseXml,
+} from '../../../src/utils/xmlDom.js'
 
 const HAPPY_DOM = { DOMParser: globalThis.DOMParser, XMLSerializer: globalThis.XMLSerializer }
 const XMLDOM = { DOMParser: XmldomParser, XMLSerializer: XmldomSerializer }
@@ -16,7 +23,7 @@ describe.each([
   beforeEach(() => Object.assign(globalThis, implementation))
   afterEach(() => Object.assign(globalThis, HAPPY_DOM))
 
-  const serialize = (node) => new globalThis.XMLSerializer().serializeToString(node)
+  const serialize = serializeXml
 
   it('parses XML, and gives null and a message for XML that does not parse', () => {
     expect(parseXml(XML).documentElement.localName).toBe('r')
@@ -26,6 +33,12 @@ describe.each([
       expect(error).toEqual(expect.any(String))
       expect(parseXml(bad)).toBeNull()
     }
+  })
+
+  it('writes back what it parses, and a single element', () => {
+    const doc = parseXml(XML)
+    expect(serializeXml(doc)).toBe(XML)
+    expect(serializeXml(childElements(doc.documentElement, 'b')[0])).toBe('<b xmlns="urn:r"><c id="2"/><a/></b>')
   })
 
   it('lists child elements, optionally of one local name', () => {

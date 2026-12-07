@@ -2,19 +2,6 @@ import { TARGET_COMPATIBLE } from './constants'
 import { annotatedCompatible, annotationsAgree, placesOf } from '../services/annotations/couple'
 import { isAnnotatedPort } from './portIdentity'
 
-export {
-  activePorts,
-  findPort,
-  isAnnotatedPort,
-  isHiddenPort,
-  isMirroredPort,
-  isNamedPort,
-  portDisplayName,
-  portIdentity,
-  portRef,
-  samePort,
-} from './portIdentity'
-
 /**
  * The port types an annotated source port may couple to: those of TARGET_COMPATIBLE, and also a general port to an
  * exit port and an entrance port to a general one, which the annotation matcher uses (see portsForCouplings). CA,

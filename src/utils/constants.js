@@ -20,10 +20,8 @@ export const PANEL_RESIZE_HANDLE_WIDTH = 6
 // Groupings new modules go in, by format: a label in each math reference, not a file (see services/userModules).
 export const USER_MODULES_FILE = 'User_Modules.cellml'
 export const CELLDL_USER_MODULES_FILE = 'User_Modules.celldl'
-export const NEW_INSTANCE_MODULE_REF = 'new_module:phlynx'
 export const DEFAULT_CELLML_FILE_NAME = 'model.cellml'
 
-export const TOOLTIP_AUTO_CLOSE = 1200
 // How long the math editors wait after typing stops before reporting the edit.
 export const MATH_EDIT_DEBOUNCE_MS = 500
 export const RESCALE_ASPECT_RATIO = 3
@@ -100,22 +98,39 @@ export const TABLE_VIRTUAL_SCROLL_MIN_ROWS = 40
 export const TABLE_ROW_HEIGHT_PX = 43
 
 // Edge connection dialog parameters
-export const OUTER_MARGIN = 24
 export const ROW_H    = 52          // px per port row
 export const NODE_W   = 540         // px per column
-export const MID_GAP  = 75          // px between columns
 export const PAD      = 10          // top/bottom canvas padding
 export const AUTOSCROLL_ZONE = 60   // px from canvas edge that triggers autoscroll
 export const AUTOSCROLL_SPEED = 10  // max px per frame
+// The same while dragging a new connection across the canvas.
+export const CONNECT_AUTOSCROLL_ZONE = 60
+export const CONNECT_AUTOSCROLL_SPEED = 12
 
-/** The port types a source port of each type may couple to, as circulatory_autogen maps a module array. */
+/**
+ * The port types a coupling's target may have, by its source's port type. An entrance port is never a source, so it
+ * has no entry: the source types are this table's keys.
+ */
 export const TARGET_COMPATIBLE = {
   exit_ports: new Set(['entrance_ports', 'general_ports']),
   general_ports: new Set(['entrance_ports', 'general_ports']),
 }
 export const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'
-export const BQBIOL_NS = 'http://biomodels.net/biology-qualifiers/'
+export const XLINK_NS = 'http://www.w3.org/1999/xlink'
+/** SED-ML Level 1 Version 4, which PhLynx writes. */
+export const SEDML_NS = 'http://sed-ml.org/sed-ml/level1/version4'
+/** SED-ML Level 1 Version 3, which PhLynx also reads. */
+export const SEDML_L1V3_NS = 'http://sed-ml.org/sed-ml/level1/version3'
+export const OMEX_MANIFEST_NS = 'http://identifiers.org/combine.specifications/omex-manifest'
+/** JSZip options for the smallest archive, which every downloaded archive uses. */
+export const ZIP_SMALLEST = Object.freeze({ compression: 'DEFLATE', compressionOptions: Object.freeze({ level: 9 }) })
+/** The COMBINE archive format of each kind of file an OMEX manifest lists. */
+export const COMBINE_FORMATS = Object.freeze({
+  omex: 'http://identifiers.org/combine.specifications/omex',
+  cellml: 'http://identifiers.org/combine.specifications/cellml',
+  sedml: 'http://identifiers.org/combine.specifications/sed-ml',
+})
 
 /** The reserved units file that holds units made from typed expressions, e.g. `mV/ms`. */
 export const GENERATED_UNITS_FILE = 'generated_units.cellml'
@@ -160,7 +175,9 @@ export const TIME_NAMES = new Set(['time', 't'])
 export const ACCESS = 'access'
 export const NO_ACCESS = 'no_access'
 
-export const VALUE_REQUIRED_TYPES = new Set(['constant', 'global_constant'])
+/** The config type of a parameter shared by every module. */
+export const GLOBAL_CONSTANT_TYPE = 'global_constant'
+export const VALUE_REQUIRED_TYPES = new Set(['constant', GLOBAL_CONSTANT_TYPE])
 
 export const MAX_VISIBLE_TAGS = 1
 
@@ -179,14 +196,6 @@ export const GHOST_MODULE_DEFINITION = {
   mathRef: GHOST_MATH_REF,
   ports: [],
   variables: [],
-}
-
-export const DEFAULT_INSTANCE_REF = {
-  name: 'new_instance',
-  module_type: 'new_module',
-  module_subtype: 'phlynx',
-  inp_instances: '',
-  out_instances: '',
 }
 
 export const MACRO_BUILDER_ARROW = 'macro-builder-arrow'

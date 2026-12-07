@@ -1,33 +1,26 @@
-// @vitest-environment happy-dom
 import { computed, reactive, ref } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useColorScheme } from '../../../src/composables/useColorScheme.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useNodeThemeStore } from '../../../src/stores/nodeThemeStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const nodes = ref([])
 
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  useVueFlow: () => ({
-    nodes,
-    edges: ref([]),
-    getSelectedNodes: computed(() => nodes.value.filter((node) => node.selected)),
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: () => undefined,
-    updateNodeData: (id, update, options = { replace: false }) => {
-      const node = nodes.value.find((candidate) => candidate.id === id)
-      if (!node) return
-      const patch = typeof update === 'function' ? update(node) : update
-      node.data = options.replace ? patch : { ...node.data, ...patch }
-    },
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges: ref([]) }),
+      getSelectedNodes: computed(() => nodes.value.filter((node) => node.selected)),
+    }),
+  }
+})
 
 const { default: NodeColourPanel } = await import('../../../src/components/NodeColourPanel.vue')
 
@@ -49,8 +42,8 @@ const sharedIndex = {
 let wrapper
 
 async function mountPanel() {
-  wrapper = mount(NodeColourPanel, {
-    global: { plugins: [PrimeVue, ConfirmationService], directives: { tooltip: {}, hint: {} } },
+  wrapper = mountWithPrime(NodeColourPanel, {
+    global: { plugins: [ConfirmationService], directives: { tooltip: {}, hint: {} } },
   })
   await flushPromises()
 }

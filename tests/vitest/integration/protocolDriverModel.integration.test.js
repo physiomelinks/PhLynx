@@ -1,4 +1,3 @@
-// @vitest-environment happy-dom
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { addProtocolClock, addProtocolDrivers, CLOCK_OFFSET, CLOCK_TIME } from '../../../src/services/simulation/protocolDriverModel.js'

@@ -1,17 +1,15 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import ViewModeToggle from '../../../../src/components/bio/ViewModeToggle.vue'
+import { mountWithPrime } from '../../helpers/mounting.js'
 
 const BETA_NOTE = 'Physiology view is in beta — behaviour may change.'
 
 describe('ViewModeToggle', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
-  const mountToggle = () => mount(ViewModeToggle, { global: { plugins: [PrimeVue] } })
+  const mountToggle = () => mountWithPrime(ViewModeToggle)
 
   it('marks only the Physiology option as Beta, with a tooltip and accessible label', () => {
     const wrapper = mountToggle()

@@ -4,7 +4,7 @@ vi.mock('../../../src/utils/notify', () => ({ notify: { warning: vi.fn() } }))
 
 import { useEdgeCouplings } from '../../../src/composables/useEdgeCouplings.js'
 import { resolvePortCouplings } from '../../../src/utils/edges.js'
-import { loadToyNodes } from '../services/annotations/toyNodes.js'
+import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
 const port = (label, variables, multiportType = 'None') => ({ label, portType: 'general_ports', variables, multiportType })
 
@@ -23,7 +23,7 @@ function open(sourcePorts, targetPorts, { couplings = [], precedingInputs } = {}
   )
   state.initLocalState()
   const pairs = () =>
-    state.localCouplings.value.map(({ srcUid, tgtUid }) => [state.srcByUid(srcUid).variables[0], state.tgtByUid(tgtUid).variables[0]])
+    state.localCouplings.value.map(({ srcUid, tgtUid }) => [state.portByUid(srcUid).variables[0], state.portByUid(tgtUid).variables[0]])
   return { state, pairs }
 }
 
@@ -66,7 +66,7 @@ describe('useEdgeCouplings', () => {
   it('follows port edits, leaving out ports with different numbers of variables', () => {
     const { state, pairs } = open([sum], pump)
     state.localTgtPorts.value[1].variables = ['v_Na', 'extra']
-    state.onPortConfigChange()
+    state.deriveCouplings()
     expect(pairs()).toEqual([['v_tot', 'v_K']])
 
     state.deletePort(state.localTgtPorts.value[0]._uid, 'target')
@@ -81,7 +81,7 @@ describe('useEdgeCouplings', () => {
     const [, b] = state.localTgtPorts.value
     state.localCouplings.value = [{ srcUid: state.localSrcPorts.value[0]._uid, tgtUid: b._uid }]
     state.deriveCouplings()
-    state.onPortConfigChange()
+    state.deriveCouplings()
     expect(pairs()).toEqual([['x', 'b']])
   })
 
@@ -102,7 +102,7 @@ describe('useEdgeCouplings', () => {
       vi.fn()
     )
     state.initLocalState()
-    expect(state.localCouplings.value.map((c) => state.tgtByUid(c.tgtUid).variables[0])).toEqual(['b'])
+    expect(state.localCouplings.value.map((c) => state.portByUid(c.tgtUid).variables[0])).toEqual(['b'])
   })
 })
 
@@ -137,8 +137,8 @@ describe('useEdgeCouplings with annotated ports', () => {
   const uidOf = (ports, variable) => ports.value.find((port) => port.variables.includes(variable))._uid
   const coupled = (state) =>
     state.localCouplings.value.map(({ srcUid, tgtUid }) => [
-      state.srcByUid(srcUid).variables[0],
-      state.tgtByUid(tgtUid).variables[0],
+      state.portByUid(srcUid).variables[0],
+      state.portByUid(tgtUid).variables[0],
     ])
 
   it('keeps a loaded annotated coupling, even before the context is parsed', () => {
@@ -276,7 +276,7 @@ describe('useEdgeCouplings Done without edits', () => {
 
     const renamed = open([sum], pump, { couplings: derived() }).state
     renamed.localSrcPorts.value[0].label = 'v_total'
-    renamed.onPortConfigChange()
+    renamed.deriveCouplings()
     expect(renamed.isUnchanged(renamed.buildPayload())).toBe(false)
   })
 

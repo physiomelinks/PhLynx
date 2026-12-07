@@ -42,7 +42,7 @@
         <DocsSearchBar ref="searchBarRef" />
       </div>
 
-      <main class="markdown-body">
+      <main ref="markdownBodyRef" class="markdown-body">
         <DocsSearchResults v-if="isSearchPage" :query="searchPageQuery" />
         <component :is="currentPageComponent" v-else-if="currentPageComponent" />
         <div v-else>
@@ -79,7 +79,8 @@ import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import ResizableLibraryPanel from '../components/ResizableLibraryPanel.vue'
 import DocsSearchBar from '../components/docs/DocsSearchBar.vue'
 import DocsSearchResults from '../components/docs/DocsSearchResults.vue'
-import { shouldIgnoreShortcut } from '../composables/useWorkspaceClipboard'
+import { shouldIgnoreShortcut } from '../utils/keyboard'
+import { menuGroups } from '../utils/docsMenu'
 import { useRoute, useRouter } from 'vue-router'
 import { useColorScheme } from '../composables/useColorScheme'
 import githubMarkdownLightCss from 'github-markdown-css/github-markdown-light.css?inline'
@@ -91,59 +92,6 @@ const { isDarkMode } = useColorScheme()
 const openGroups = ref(['Getting Started', 'Guides', 'Reference', 'Help'])
 const markdownFiles = import.meta.glob('@docs/**/*.md', { eager: true })
 const docsMap = {}
-
-const menuGroups = [
-  {
-    title: 'Getting Started',
-    icon: 'pi pi-star-fill',
-    items: [
-      { label: 'Introduction', path: '/docs/getting-started/introduction' },
-      { label: 'Quick Start Guide', path: '/docs/getting-started/quick-start-guide' },
-      { label: "What's New in 0.7", path: '/docs/getting-started/whats-new' },
-    ],
-  },
-  {
-    title: 'Guides',
-    icon: 'pi pi-book',
-    items: [
-      { label: 'Building Macros', path: '/docs/guides/macro-build-guide' },
-      { label: 'Using Custom Modules', path: '/docs/guides/build-custom-module' },
-      { label: 'Writing CellML', path: '/docs/guides/writing-cellml' },
-      { label: 'Drawing CellDL Modules (beta)', path: '/docs/guides/drawing-celldl-modules' },
-      { label: 'Simulating Your Model', path: '/docs/guides/simulating-your-model' },
-      { label: 'Running Protocols', path: '/docs/guides/running-protocols' },
-      { label: 'The Physiology View', path: '/docs/guides/physiology-view' },
-      { label: 'Coupling with Annotations', path: '/docs/guides/annotation-coupling' },
-      { label: 'Using Circulatory Autogen', path: '/docs/guides/use-with-circulatory-autogen' },
-      { label: 'Developer Guide', path: '/docs/guides/develop-phlynx' },
-    ],
-  },
-  {
-    title: 'Reference',
-    icon: 'pi pi-list',
-    items: [
-      { label: 'Interface Overview', path: '/docs/reference/ui-overview' },
-      { label: 'Simulation UI Reference', path: '/docs/reference/simulation-ui-overview' },
-      { label: 'Keyboard Shortcuts', path: '/docs/reference/keyboard-shortcuts' },
-      { label: 'Ghost Nodes', path: '/docs/reference/ghost-nodes' },
-      { label: 'Port Logic', path: '/docs/reference/valid-port-configurations' },
-      { label: 'Annotation Vocabulary', path: '/docs/reference/annotation-vocabulary' },
-      { label: 'Supported File Formats', path: '/docs/reference/file-types' },
-      { label: 'CellML Module Format', path: '/docs/reference/cellml-module-format' },
-      { label: 'CellML Units File', path: '/docs/reference/cellml-units-file' },
-      { label: 'Glossary', path: '/docs/reference/glossary' },
-      { label: 'Changelog', path: '/docs/reference/change-log' },
-    ],
-  },
-  {
-    title: 'Help',
-    icon: 'pi pi-question-circle',
-    items: [
-      { label: 'FAQs & Troubleshooting', path: '/docs/support/faq-and-troubleshooting' },
-      { label: 'Feedback & Support', path: '/docs/support/support' },
-    ],
-  },
-]
 
 function toggleGroup(title) {
   if (openGroups.value.includes(title)) {
@@ -176,6 +124,8 @@ const isSearchPage = computed(() => currentSlug.value === 'search')
 const searchPageQuery = computed(() => (typeof route.query.q === 'string' ? route.query.q.trim() : ''))
 
 const searchBarRef = ref(null)
+/** The scrolling page, which holds each page's own `.markdown-body`. */
+const markdownBodyRef = ref(null)
 
 /**
  * `/` focuses the search box, as it does the workspace's. Ctrl+F stays the browser's find, for the page in view.
@@ -202,7 +152,7 @@ const headings = ref([])
 const activeHeading = ref('')
 
 const extractHeadings = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return []
 
   const headingElements = mainElement.querySelectorAll(TOC_HEADINGS)
@@ -255,7 +205,7 @@ const scrollToHeading = (id) => {
 }
 
 const updateActiveHeading = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return
 
   const headingElements = Array.from(mainElement.querySelectorAll(TOC_HEADINGS))
@@ -364,7 +314,7 @@ onMounted(() => {
 
   nextTick(() => {
     headings.value = extractHeadings()
-    scrollElement = document.querySelector('.markdown-body')
+    scrollElement = markdownBodyRef.value
     if (scrollElement) {
       scrollElement.addEventListener('scroll', updateActiveHeading)
       updateActiveHeading()
@@ -375,7 +325,7 @@ onMounted(() => {
 })
 
 const setupInternalLinks = () => {
-  const mainElement = document.querySelector('.markdown-body')
+  const mainElement = markdownBodyRef.value
   if (!mainElement) return
 
   mainElement.addEventListener('click', (e) => {
