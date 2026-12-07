@@ -112,6 +112,31 @@ describe('shortNames', () => {
     expect([...shortNames(series).values()]).toEqual(['soma/V', 'axon/V'])
   })
 
+  it('keeps the instance only on the lines that would share a name', () => {
+    const series = [{ label: 'soma/V' }, { label: 'axon/V' }, { label: 'soma/m' }]
+    expect([...shortNames(series).values()]).toEqual(['soma/V', 'axon/V', 'm'])
+  })
+
+  it('names an annotated variable by its species and place, its unit telling a concentration from a flow', () => {
+    const series = [{ label: 'NKA · Na⁺ molar flow rate (cytoplasm)' }, { label: 'cell · K⁺ concentration (cytoplasm)' }]
+    expect([...shortNames(series).values()]).toEqual(['Na⁺ (cytoplasm)', 'K⁺ (cytoplasm)'])
+  })
+
+  it('keeps an annotated variable’s instance, then its property, to tell lines apart', () => {
+    const series = [
+      { label: 'NKA · Na⁺ molar flow rate' },
+      { label: 'SGLT1 · Na⁺ molar flow rate' },
+      { label: 'cell · Na⁺ concentration (cytoplasm)' },
+      { label: 'cell · Na⁺ amount (cytoplasm)' },
+    ]
+    expect([...shortNames(series).values()]).toEqual(['NKA · Na⁺', 'SGLT1 · Na⁺', 'Na⁺ (cytoplasm)', 'Na⁺ amount (cytoplasm)'])
+  })
+
+  it('leaves a property with nothing before it, and a tracked run’s suffix', () => {
+    const series = [{ label: 'membrane · electrical potential' }, { label: 'cell · Glc concentration (lumen) [#1]' }]
+    expect([...shortNames(series).values()]).toEqual(['electrical potential', 'Glc (lumen) [#1]'])
+  })
+
   it('leaves a name without an instance as it is', () => {
     expect([...shortNames([{ label: 'g_M = 2 uS' }]).values()]).toEqual(['g_M = 2 uS'])
   })

@@ -3,6 +3,8 @@
  * with its own x values, so phase plots, stepped protocol inputs, tracked runs and reference lines are all just traces.
  */
 
+import { MOLAR_FLOW_PROPERTIES, OPB } from '../annotations/iris.js'
+import { displayLabel } from '../annotations/labels.js'
 import { showsUnit } from './chartStyle'
 import { SERIES_COLOURS } from './seriesSlots'
 import { RUN_DASHES, fadeColour } from './trackedRuns'
@@ -92,17 +94,78 @@ export function spanGaps(x, y) {
 // A label's instance, before its variable: `source/` in `source/x [#1]`.
 const INSTANCE_PREFIX = /^[^/\s]+\//
 
+// The properties an annotated variable's unit already tells apart: a concentration's from a flow's.
+const UNIT_TOLD_PROPERTIES = [OPB.concentration, MOLAR_FLOW_PROPERTIES].flatMap((property) =>
+  property instanceof Set ? [...property] : [property]
+)
+
 /**
- * Names each line in the legend and hover by its variable alone, to keep the legend narrow, unless that would leave
- * two lines with the same name, as the same variable of two instances would.
+ * Escapes text for a regular expression.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * Finds an annotated variable's label, as the bio view names it ('NKA · Na⁺ molar flow rate (cytoplasm)'): its
+ * instance, and the property its unit tells.
+ *
+ * @param {string} label
+ * @returns {{instance: string, property: string|null}|null} Null for a label of another kind.
+ */
+function readAnnotatedLabel(label) {
+  const properties = Object.values(OPB).map(displayLabel)
+  const match = label.match(new RegExp(`^([^·/]+) · .*?(${properties.map(escape).join('|')})`))
+  if (!match) return null
+  const told = UNIT_TOLD_PROPERTIES.map(displayLabel)
+  return { instance: match[1], property: told.includes(match[2]) ? match[2] : null }
+}
+
+/**
+ * Gives a label's names, shortest first: without its instance and the property its unit tells, without either,
+ * then as it is.
+ *
+ * @param {string} label
+ * @returns {string[]}
+ */
+function namesOf(label) {
+  const annotated = readAnnotatedLabel(label)
+  if (!annotated) return [label.replace(INSTANCE_PREFIX, ''), label]
+  const withoutInstance = label.slice(annotated.instance.length + 3)
+  // Only with something before it, as a species: a property on its own is all the label says.
+  const dropProperty = (text) =>
+    annotated.property ? text.replace(new RegExp(`(\\S) ${escape(annotated.property)}`), '$1') : text
+  return [dropProperty(withoutInstance), dropProperty(label), withoutInstance, label]
+}
+
+/**
+ * Names each line in the legend and hover as briefly as tells it apart from the others, to keep the legend narrow:
+ * by its variable alone, or for an annotated variable ('NKA · Na⁺ molar flow rate (cytoplasm)') by its species and
+ * place ('Na⁺ (cytoplasm)'), the unit telling a concentration from a flow. A line that would share its name with
+ * another keeps more of its label.
  *
  * @param {Array<{label: string}>} series
  * @returns {Map<Object, string>} Each series' name.
  */
 export function shortNames(series) {
-  const short = series.map((item) => item.label.replace(INSTANCE_PREFIX, ''))
-  const isUnique = new Set(short).size === short.length
-  return new Map(series.map((item, index) => [item, isUnique ? short[index] : item.label]))
+  const names = series.map((item) => namesOf(item.label))
+  const depth = Math.max(0, ...names.map((list) => list.length))
+  const counts = Array.from({ length: depth }, (_, level) => {
+    const count = new Map()
+    for (const list of names) {
+      const name = list[Math.min(level, list.length - 1)]
+      count.set(name, (count.get(name) ?? 0) + 1)
+    }
+    return count
+  })
+  return new Map(
+    series.map((item, index) => {
+      const list = names[index]
+      const level = list.findIndex((name, at) => counts[at].get(name) === 1)
+      return [item, level === -1 ? item.label : list[level]]
+    })
+  )
 }
 
 /**
