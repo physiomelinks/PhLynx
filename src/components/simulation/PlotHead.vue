@@ -3,8 +3,9 @@
     <span class="plot-title"
       ><slot>{{ title }}</slot></span
     >
-    <!-- The values' unit, here rather than as a rotated axis title, which takes a column of the chart. -->
-    <span class="plot-unit">{{ unit }}</span>
+    <!-- The values' unit, here rather than as a rotated axis title, which takes a column of the chart; shown as the
+      units dialog shows units, its name in the hint. -->
+    <span class="plot-unit" :title="shownUnit !== unit ? unit : undefined">{{ shownUnit }}</span>
   </figcaption>
 </template>
 
@@ -12,11 +13,18 @@
 /**
  * A plot's heading: its title, cut short with an ellipsis, and its values' unit at the right.
  */
-defineProps({
+import { computed } from 'vue'
+
+import { useUnitDisplay } from '../../composables/useUnitDisplay'
+
+const props = defineProps({
   // The title, unless the slot gives it.
   title: { type: String, default: '' },
   unit: { type: String, default: '' },
 })
+
+const { displayUnit } = useUnitDisplay()
+const shownUnit = computed(() => displayUnit(props.unit))
 </script>
 
 <style scoped>

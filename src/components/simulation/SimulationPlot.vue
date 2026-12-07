@@ -1,27 +1,10 @@
 <template>
   <figure class="simulation-plot" :class="{ 'is-fill': fill }" data-testid="simulation-plot">
-    <!-- The unit is the y-axis's title, or with no axis, as a steady state's list has none, in the heading. -->
-    <PlotHead :unit="x.isSteadyState ? unit : ''">
+    <PlotHead :unit="unit">
       <template v-if="titleParts">
         <template v-for="(part, index) in titleParts" :key="index"
           ><span v-if="index" class="plot-title-separator">, </span
-          ><!-- A span rather than a button, so the title's ellipsis can cut a long name rather than drop it whole. --><span
-            v-if="titleToggles[index]"
-            role="button"
-            tabindex="0"
-            class="plot-key-toggle"
-            :class="{ 'is-hidden': isHidden(titleToggles[index]) }"
-            :aria-pressed="!isHidden(titleToggles[index])"
-            :title="toggleHint(titleToggles[index])"
-            @click="toggleSeries(titleToggles[index])"
-            @keydown.enter.prevent="toggleSeries(titleToggles[index])"
-            @keydown.space.prevent="toggleSeries(titleToggles[index])"
-            ><span class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(titleToggles[index]) }" aria-hidden="true"></span
-            ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></span
-          ><template v-else
-            ><span v-if="titleParts.length > 1 && part.slot !== undefined" class="plot-key-swatch plot-title-swatch" :style="{ background: colourOf(part) }" aria-hidden="true"></span
-            ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></template
-          ></template
+          ><span v-if="part.component" class="plot-title-component">{{ part.component }}/</span><span>{{ part.name }}</span></template
         >
       </template>
       <template v-else>{{ title }}</template>
@@ -29,23 +12,6 @@
       <span v-if="againstLabel" class="plot-title-against"> vs {{ againstLabel }}{{ readoutNote }}</span>
     </PlotHead>
     <p v-if="note" class="plot-note">{{ note }}</p>
-    <!-- With tracked runs, the title names the variables, and this which runs the lines are from: the live run
-      solid, tracked runs dashed. -->
-    <ul v-if="runKey.length && !x.isSteadyState" class="plot-key" aria-label="Runs">
-      <li v-for="item in runKey" :key="item.number">
-        <button
-          type="button"
-          class="plot-key-toggle"
-          :class="{ 'is-hidden': isHidden(item) }"
-          :aria-pressed="!isHidden(item)"
-          :title="toggleHint(item)"
-          @click="toggleSeries(item)"
-        >
-          <RunSwatch v-if="item.dash" :colour="chrome.text" :dash="item.dash" /><span v-else class="plot-key-swatch" :style="{ background: chrome.text }" aria-hidden="true"></span
-          >{{ item.label }}
-        </button>
-      </li>
-    </ul>
     <!-- A steady state has one value per variable and no time to plot them against. -->
     <ul v-if="x.isSteadyState" class="plot-values">
       <li v-for="item in readoutOrder" :key="item.key">
@@ -55,7 +21,7 @@
         <span class="plot-values-value">{{ formatValue(item.values[0]) }}</span>
       </li>
     </ul>
-    <!-- A single line needs no legend: the title names it, and the legend would take up to 40% of the width. -->
+    <!-- The plot's legend names and hides the lines; a single line needs none, as the title names it. -->
     <div v-else class="plot-area" role="group" :aria-label="ariaLabel" :style="fill ? null : { height: `${height}px` }">
       <OpenCORPlot
         ref="plotRef"
@@ -84,8 +50,7 @@ import OpenCORPlot from '@opencor/plot'
 import PlotHead from './PlotHead.vue'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
-import { useLineToggles } from '../../composables/useLineToggles'
-import { CHROME, formatValue, showsUnit } from '../../services/simulation/chartStyle'
+import { formatValue } from '../../services/simulation/chartStyle'
 import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
 import { plotGroup } from '../../services/simulation/plotGroups'
 import { toPlotData, xAxisTitle } from '../../services/simulation/plotData'
@@ -133,9 +98,6 @@ const plotRef = ref(null)
 const { isDarkMode } = useColorScheme()
 // The live run's values first, then each tracked run's.
 const readoutOrder = computed(() => [...props.series].sort((a, b) => (a.run?.number ?? 0) - (b.run?.number ?? 0)))
-const { isHidden, isLineHidden, titleToggles, runKey, toggleHint, toggleSeries, pruneHidden } = useLineToggles(props, {
-  readoutOrder,
-})
 
 /**
  * Gets a series' line colour.
@@ -145,16 +107,13 @@ const { isHidden, isLineHidden, titleToggles, runKey, toggleHint, toggleSeries, 
  */
 const colourOf = (item) => SERIES_COLOURS[isDarkMode.value ? 'dark' : 'light'][item.slot]
 
-const chrome = computed(() => CHROME[isDarkMode.value ? 'dark' : 'light'])
-
 // The plot's data, built afresh only as its inputs change, as the plot doesn't watch inside it.
 const plotData = computed(() =>
   toPlotData({
     x: props.x,
-    series: props.series.filter((series) => !isLineHidden(series)),
+    series: props.series,
     references: props.references,
     xTitle: xAxisTitle(props.x),
-    yTitle: showsUnit(props.unit) ? props.unit : undefined,
     isDark: isDarkMode.value,
   })
 )
@@ -214,7 +173,6 @@ watch(plotRef, (plot) => {
   if (plot) restoreZoom()
 })
 
-watch(() => props.series.map((series) => series.key).join('|'), pruneHidden)
 </script>
 
 <style scoped>
@@ -233,29 +191,6 @@ watch(() => props.series.map((series) => series.key).join('|'), pruneHidden)
 
 .plot-title-against {
   color: var(--p-text-muted-color);
-}
-
-.plot-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.75rem;
-  color: var(--p-text-muted-color);
-}
-
-.plot-key li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.plot-title-swatch {
-  display: inline-block;
-  margin-right: 4px;
-  vertical-align: middle;
 }
 
 .plot-note {
@@ -290,44 +225,6 @@ watch(() => props.series.map((series) => series.key).join('|'), pruneHidden)
 .plot-values-value {
   font-variant-numeric: tabular-nums;
   text-align: right;
-}
-
-.plot-key-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.plot-title .plot-key-toggle {
-  display: inline;
-  gap: 0;
-}
-
-/* Inside the title, which clips anything outside it. */
-.plot-title .plot-key-toggle:focus-visible {
-  outline-offset: -2px;
-}
-
-.plot-key-toggle:hover {
-  text-decoration: underline;
-}
-
-.plot-key-toggle:focus-visible {
-  outline: 2px solid var(--p-primary-color);
-  outline-offset: 1px;
-  border-radius: 2px;
-}
-
-/* A hidden line's name stays, faded, so it can be clicked back on. */
-.plot-key-toggle.is-hidden {
-  opacity: 0.45;
 }
 
 .plot-key-swatch {

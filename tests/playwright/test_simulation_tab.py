@@ -287,7 +287,7 @@ class TestSimulationTab(unittest.TestCase):
         # A chart per variable, a curve per value of x_init in its own colour, keyed by the value.
         expect(page.locator(".simulation-plot")).to_have_count(2)
         first = page.locator(".simulation-plot").first
-        expect(first.locator(".legend .legend-item")).to_have_text(["source/x_init = 1 mM", "source/x_init = 2 mM"])
+        expect(first.locator(".legend .legend-item")).to_have_text(["x_init = 1 mM", "x_init = 2 mM"])
         expect(page.get_by_text(re.compile(r"a curve for each of 2 values of source/x_init"))).to_be_visible()
 
     def test_tracked_run_stays_on_the_chart_as_a_slider_moves(self):
@@ -304,9 +304,9 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_role("button", name="Track this run", exact=True).click()
         expect(page.get_by_role("button", name=re.compile(r"^Runs \(1\)"))).to_be_visible()
         expect(page.get_by_text("Run #1")).to_be_visible()
-        # The chart says which run each line is from: the live run solid, the tracked run dashed.
-        run_key = page.locator(".simulation-plot .plot-key[aria-label=Runs] li")
-        expect(run_key).to_have_text(["Live", "#1"])
+        # The legend says which run each line is from: the tracked run's dashed, under the live run's.
+        run_key = page.locator(".simulation-plot .legend .legend-item")
+        expect(run_key).to_have_text(["x [#1]", "x"])
 
         before = page.evaluate(FINAL_SOURCE_X)
         page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
@@ -327,7 +327,7 @@ class TestSimulationTab(unittest.TestCase):
         )
         self.assertEqual(tracked, before)
         self.assertGreater(largest_difference, 0.01)
-        expect(run_key).to_have_text(["Live", "#1"])
+        expect(run_key).to_have_text(["x [#1]", "x"])
 
         page.get_by_role("button", name=re.compile(r"^Runs \(1\)")).click()
         expect(page.locator(".run-item").nth(1)).to_contain_text("The model’s values")
@@ -336,11 +336,12 @@ class TestSimulationTab(unittest.TestCase):
         page.locator(".run-name--editable").click()
         page.get_by_role("textbox", name="Run name").fill("Fast decay")
         page.keyboard.press("Enter")
-        expect(run_key).to_have_text(["Live", "Fast decay"])
+        expect(run_key).to_have_text(["x [Fast decay]", "x"])
+        # Hidden from the list, its line goes, and with one line left the legend does too.
         page.get_by_role("button", name="Hide Fast decay", exact=True).click()
         expect(run_key).to_have_count(0)
         page.get_by_role("button", name="Show Fast decay", exact=True).click()
-        expect(run_key).to_have_text(["Live", "Fast decay"])
+        expect(run_key).to_have_text(["x [Fast decay]", "x"])
         page.get_by_role("button", name="Stop tracking Fast decay", exact=True).click()
         expect(page.get_by_role("button", name=re.compile(r"^Runs \(0\)"))).to_be_visible()
         expect(run_key).to_have_count(0)
@@ -358,19 +359,18 @@ class TestSimulationTab(unittest.TestCase):
         expect(page.locator(".simulation-plot")).to_have_count(1)
         expect(page.locator(".simulation-plot .plot-title")).to_have_text("source/x, relay/y")
 
-        # Clicking a line's name hides it, leaving it out of the hover readout, and clicking it again shows it.
+        # Clicking a line's name in the legend hides it, leaving it out of the hover, and clicking it again shows it.
         chart = page.locator(".simulation-plot")
-        relay_toggle = chart.locator(".plot-title").get_by_role("button", name="relay/y", exact=True)
+        relay_toggle = chart.locator(".legend .legend-item", has_text="y")
         box = chart.locator(".u-over").bounding_box()
-        hover = (box["x"] + box["width"] * 0.6, box["y"] + box["height"] / 2)
+        hover = (box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
         relay_toggle.click()
-        expect(relay_toggle).to_have_attribute("aria-pressed", "false")
+        expect(relay_toggle).to_have_class(re.compile(r"legend-item-hidden"))
         page.mouse.move(*hover)
         expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_have_count(1)
-        expect(page.locator(".hover-tooltip")).to_contain_text("source/x")
-        expect(page.locator(".hover-tooltip")).not_to_contain_text("relay/y")
+        expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_contain_text("x")
         relay_toggle.click()
-        expect(relay_toggle).to_have_attribute("aria-pressed", "true")
+        expect(relay_toggle).not_to_have_class(re.compile(r"legend-item-hidden"))
         page.mouse.move(hover[0] + 5, hover[1])
         expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_have_count(2)
 
@@ -668,7 +668,7 @@ class TestSimulationTab(unittest.TestCase):
         voltage = panel.locator(".simulation-plot").filter(has=page.locator(".plot-title", has_text=re.compile(r"^soma_SN/V$")))
         # The data item's measurement and the run's value are lines in the legend, after the variable's.
         legend = voltage.locator(".legend .legend-item")
-        expect(legend.nth(0)).to_have_text("soma_SN/V")
+        expect(legend.nth(0)).to_have_text("V")
         expect(legend.nth(1)).to_have_text("V_peak_obs (obs max)")
         expect(legend.nth(2)).to_have_text("V_peak_obs (calc max)")
         # The prediction item's feature is on the chart of the variable it measures.

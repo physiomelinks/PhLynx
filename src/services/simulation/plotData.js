@@ -89,6 +89,22 @@ export function spanGaps(x, y) {
   return { x: keptX, y: keptY }
 }
 
+// A label's instance, before its variable: `source/` in `source/x [#1]`.
+const INSTANCE_PREFIX = /^[^/\s]+\//
+
+/**
+ * Names each line in the legend and hover by its variable alone, to keep the legend narrow, unless that would leave
+ * two lines with the same name, as the same variable of two instances would.
+ *
+ * @param {Array<{label: string}>} series
+ * @returns {Map<Object, string>} Each series' name.
+ */
+export function shortNames(series) {
+  const short = series.map((item) => item.label.replace(INSTANCE_PREFIX, ''))
+  const isUnique = new Set(short).size === short.length
+  return new Map(series.map((item, index) => [item, isUnique ? short[index] : item.label]))
+}
+
 /**
  * Builds a series' trace: against the run's x-axis, or on a phase plot its own x values; stepped if it's a protocol's
  * input; faded and dashed if it's a tracked run's.
@@ -96,16 +112,17 @@ export function spanGaps(x, y) {
  * @param {Object} series - A SimulationPlot series.
  * @param {Object} x - The chart's x-axis.
  * @param {Object<number, string>} colours - The theme's series colours, by slot.
+ * @param {string} name - Its name in the legend and hover.
  * @returns {Object} A `PlotTrace`.
  */
-function seriesTrace(series, x, colours) {
+function seriesTrace(series, x, colours, name) {
   let values = { x: toFloat64(x.isPhase ? series.xValues ?? x.values : x.values), y: toFloat64(series.values) }
   // A phase plot's gaps break its line; a time course's lines carry on across the others' points.
   if (!x.isPhase) values = spanGaps(values.x, values.y)
   if (series.isStepped && !x.isPhase) values = stepValues(values.x, values.y)
   const colour = colours[series.slot]
   return {
-    name: series.label,
+    name,
     traceId: series.key,
     xValue: x.label,
     yValue: series.variableLabel ?? series.label,
@@ -161,19 +178,18 @@ function referenceTrace(item, x, colours) {
  * @param {Array<Object>} options.series - The series to draw, as SimulationPlot's `series` prop, less those hidden.
  * @param {Array<Object>} [options.references] - The reference lines to draw, less those hidden.
  * @param {string} [options.xTitle] - The x-axis's title.
- * @param {string} [options.yTitle] - The y-axis's title: the values' unit.
  * @param {boolean} [options.isDark] - Whether to use the dark theme's colours.
- * @returns {{traces: Array<Object>, xAxis: {title?: string}, yAxis: {title?: string}}} A `PlotData`.
+ * @returns {{traces: Array<Object>, xAxis: {title?: string}}} A `PlotData`.
  */
-export function toPlotData({ x, series, references = [], xTitle, yTitle, isDark = false }) {
+export function toPlotData({ x, series, references = [], xTitle, isDark = false }) {
   const colours = SERIES_COLOURS[isDark ? 'dark' : 'light']
   // The tracked runs' lines first, so the live run's draw over them.
   const ordered = [...series].sort((a, b) => (b.run ? 1 : 0) - (a.run ? 1 : 0))
+  const names = shortNames(series)
   return {
     xAxis: xTitle ? { title: xTitle } : {},
-    yAxis: yTitle ? { title: yTitle } : {},
     traces: [
-      ...ordered.map((item) => seriesTrace(item, x, colours)),
+      ...ordered.map((item) => seriesTrace(item, x, colours, names.get(item))),
       ...references.map((item) => referenceTrace(item, x, colours)).filter(Boolean),
     ],
   }

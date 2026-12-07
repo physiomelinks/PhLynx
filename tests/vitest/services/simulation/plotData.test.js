@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { runLineType, spanGaps, stepValues, toFloat64, toPlotData, xAxisTitle } from '../../../../src/services/simulation/plotData'
+import { runLineType, shortNames, spanGaps, stepValues, toFloat64, toPlotData, xAxisTitle } from '../../../../src/services/simulation/plotData'
 import { SERIES_COLOURS } from '../../../../src/services/simulation/seriesSlots'
 import { RUN_DASHES, fadeColour } from '../../../../src/services/simulation/trackedRuns'
 
@@ -88,11 +88,8 @@ describe('toPlotData', () => {
     expect(traces[3]).toMatchObject({ line: { type: 'none' }, marker: { type: 'circle' } })
   })
 
-  it('titles the axes', () => {
-    const data = toPlotData({ x, series: [], xTitle: 't (s)', yTitle: 'mV' })
-    expect(data.xAxis).toEqual({ title: 't (s)' })
-    expect(data.yAxis).toEqual({ title: 'mV' })
-    expect(toPlotData({ x, series: [] }).yAxis).toEqual({})
+  it('titles the x-axis', () => {
+    expect(toPlotData({ x, series: [], xTitle: 't (s)' }).xAxis).toEqual({ title: 't (s)' })
   })
 })
 
@@ -101,5 +98,21 @@ describe('xAxisTitle', () => {
     expect(xAxisTitle({ label: 't', unit: 'second' })).toBe('t (s)')
     expect(xAxisTitle({ label: 'V', unit: 'mV' })).toBe('V (mV)')
     expect(xAxisTitle({ label: 'n', unit: 'dimensionless' })).toBe('n')
+  })
+})
+
+describe('shortNames', () => {
+  it('names lines by their variable, a tracked run’s with its run', () => {
+    const series = [{ label: 'source/x' }, { label: 'relay/y' }, { label: 'source/x [#1]' }]
+    expect([...shortNames(series).values()]).toEqual(['x', 'y', 'x [#1]'])
+  })
+
+  it('keeps the instance when two lines would share a name', () => {
+    const series = [{ label: 'soma/V' }, { label: 'axon/V' }]
+    expect([...shortNames(series).values()]).toEqual(['soma/V', 'axon/V'])
+  })
+
+  it('leaves a name without an instance as it is', () => {
+    expect([...shortNames([{ label: 'g_M = 2 uS' }]).values()]).toEqual(['g_M = 2 uS'])
   })
 })

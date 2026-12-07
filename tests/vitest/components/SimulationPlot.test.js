@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 
 import { getChartZoom, setChartZoom } from '../../../src/services/simulation/chartZoom'
@@ -41,6 +42,8 @@ const mountPlot = (props = {}) =>
 const plot = () => wrapper.findComponent({ name: 'OpenCORPlot' })
 const traceIds = () => plot().props('data').traces.map((trace) => trace.traceId)
 
+
+beforeEach(() => setActivePinia(createPinia()))
 describe('SimulationPlot', () => {
   it('plots its series and reference lines, titling the x-axis', () => {
     const references = [
@@ -50,9 +53,7 @@ describe('SimulationPlot', () => {
     wrapper = mountPlot({ references })
     expect(traceIds()).toEqual(['v', 'peak#obs'])
     expect(plot().props('data').xAxis).toEqual({ title: 'time (s)' })
-    // The unit is the y-axis's title, not in the heading.
-    expect(plot().props('data').yAxis).toEqual({ title: 'mV' })
-    expect(wrapper.find('.plot-unit').text()).toBe('')
+    expect(wrapper.find('.plot-unit').text()).toBe('mV')
     expect(plot().props('theme')).toBe('light')
     expect(plot().props('showLegend')).toBe(true)
     expect(wrapper.find('.plot-area').attributes('aria-label')).toBe('Chart of V, in mV, against time from 0 to 3 second')
@@ -70,29 +71,15 @@ describe('SimulationPlot', () => {
     expect(wrapper.find('.plot-area').attributes('style')).toBeUndefined()
   })
 
-  it('hides a variable from its title, with every run’s line of it', async () => {
+  it('plots every run’s lines, named by their variables, the tracked runs’ under the live run’s', () => {
     const live = [
-      { key: 'a::x', label: 'a/x', variableLabel: 'a/x', slot: 0, values: [1, 2, 3, 4], run: null },
-      { key: 'a::y', label: 'a/y', variableLabel: 'a/y', slot: 1, values: [4, 3, 2, 1], run: null },
+      { key: 'a::x', label: 'a/x', slot: 0, values: [1, 2, 3, 4], run: null },
+      { key: 'a::y', label: 'a/y', slot: 1, values: [4, 3, 2, 1], run: null },
     ]
-    const titleParts = [
-      { component: 'a', name: 'x', key: 'a::x', slot: 0 },
-      { component: 'a', name: 'y', key: 'a::y', slot: 1 },
-    ]
-    wrapper = mountPlot({ title: 'a/x, a/y', titleParts, unit: 'm', series: live })
-    await wrapper.findAll('.plot-title .plot-key-toggle')[0].trigger('click')
-    expect(traceIds()).toEqual(['a::y'])
-
-    const tracked = live.map((item) => ({ ...item, key: `run_1::${item.key}`, liveKey: item.key, run: { number: 1, name: null, dash: [8, 4] } }))
-    await wrapper.setProps({ series: [...tracked, ...live] })
-    expect(wrapper.findAll('.plot-title .plot-key-toggle')[0].classes()).toContain('is-hidden')
-    expect(traceIds()).toEqual(['run_1::a::y', 'a::y'])
-
-    // The Runs key hides every line of a run.
-    const runs = wrapper.findAll('.plot-key[aria-label="Runs"] .plot-key-toggle')
-    expect(runs.map((item) => item.text())).toEqual(['Live', '#1'])
-    await runs[0].trigger('click')
-    expect(traceIds()).toEqual(['run_1::a::y'])
+    const tracked = live.map((item) => ({ ...item, key: `run_1::${item.key}`, label: `${item.label} [#1]`, run: { number: 1, name: null, dash: [8, 4] } }))
+    wrapper = mountPlot({ series: [...live, ...tracked] })
+    expect(plot().props('data').traces.map((trace) => trace.name)).toEqual(['x [#1]', 'y [#1]', 'x', 'y'])
+    expect(plot().props('showLegend')).toBe(true)
   })
 
   it('says what a sweep of a model with ODEs read from each run, after its parameter', () => {
@@ -100,7 +87,7 @@ describe('SimulationPlot', () => {
     expect(wrapper.find('.plot-title-against').text()).toBe('vs clamp/V (min of each run)')
   })
 
-  it('offers no toggles in a steady state’s title, and lists its values', () => {
+  it('lists a steady state’s values, as there is no time to plot them against', () => {
     wrapper = mountPlot({
       title: 'lever/y, lever/z',
       titleParts: [
@@ -114,9 +101,7 @@ describe('SimulationPlot', () => {
         { key: 'lever::z', label: 'lever/z', slot: 1, values: new Float64Array([0.123456789]) },
       ],
     })
-    expect(wrapper.findAll('.plot-title .plot-key-toggle')).toHaveLength(0)
-    expect(wrapper.findAll('.plot-title .plot-title-swatch')).toHaveLength(2)
-    expect(wrapper.find('.plot-unit').text()).toBe('metre')
+    expect(wrapper.find('.plot-unit').text()).toBe('m')
     const rows = wrapper.findAll('.plot-values li').map((row) => [row.find('.plot-values-label').text(), row.find('.plot-values-value').text()])
     expect(rows).toEqual([
       ['lever/y', '6'],
