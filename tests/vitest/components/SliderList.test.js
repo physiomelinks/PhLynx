@@ -228,5 +228,16 @@ describe('SliderList sweep button', () => {
       expect(wrapper.find('.p-slider-handle').exists()).toBe(false)
       expect(wrapper.find('.slider-missing').text()).toContain('tv/P is no longer a parameter.')
     })
+
+    it('slides and is offered in a run scoped without the instance that supplies it', () => {
+      history.edges.value = [{ source: 'src', target: 'tv', data: { couplings: [{ sourcePort: port(['P']), targetPort: port(['P']) }] } }]
+      useSimulationSettingsStore().setParameterScanConfig({
+        selections: [{ key: 'tv::P', nodeId: 'tv', nodeName: 'tv', parameterName: 'P', type: 'boundary_condition', min: 0, default: 5, max: 10 }],
+      })
+      wrapper = mountWithPrime(SliderList, { props: { nodes: reactive(bcNodes), scopeNodeIds: ['tv'], withPicker: true } })
+      expect(wrapper.find('.p-slider-handle').exists()).toBe(true)
+      expect(wrapper.find('.slider-missing').exists()).toBe(false)
+      expect(wrapper.vm.$.setupState.isSlidableEntry({ nodeId: 'tv', rowName: 'P' })).toBe(true)
+    })
   })
 })

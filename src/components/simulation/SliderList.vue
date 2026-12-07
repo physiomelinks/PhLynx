@@ -165,6 +165,7 @@ import {
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
 import { formatValue } from '../../services/simulation/chartStyle'
+import { resolveScope } from '../../services/simulation/scopedModel'
 import { createFamily, createSweep, familyValues, isSameParameter, withoutFamily } from '../../services/simulation/sweep'
 import { buildVariableIndex, describeEntry, GLOBAL_COMPONENT } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
@@ -201,8 +202,12 @@ const rangeId = useId()
 
 const definitions = computed(() => settingsStore.parameterScanConfig?.selections ?? [])
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
-// Whether a row is a parameter of the model, so a slider can vary it.
-const isSlidable = computed(() => slidableTest(props.nodes, edges.value, libraryStore))
+// Whether a row is a parameter of the run's model, so a slider can vary it. A scoped run keeps only the edges inside
+// its scope, so a boundary condition fed from outside it is a parameter there.
+const isSlidable = computed(() => {
+  const scope = props.scopeNodeIds ? resolveScope(props.scopeNodeIds, props.nodes, edges.value) : null
+  return slidableTest(scope?.nodes ?? props.nodes, scope?.internalEdges ?? edges.value, libraryStore)
+})
 const isSlidableEntry = (entry) => isSlidable.value(entry.nodeId, variableRowOf(nodesById.value.get(entry.nodeId), entry.rowName))
 // The global constants the run's instances use: a global's slider counts for the run when any of them does.
 const globalsInScope = computed(() => {
