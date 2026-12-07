@@ -207,6 +207,17 @@ export function takesSpecies(property) {
   return SPECIES_PROPERTIES.has(property)
 }
 
+/**
+ * Whether an annotation of an OPB property may name a species: a property of one, or a charge flow, which may say
+ * which ion carries it (as SemSim does) or, for a net current of several ions, none.
+ *
+ * @param {string|null} property - A canonical OPB CURIE.
+ * @returns {boolean}
+ */
+export function allowsSpecies(property) {
+  return takesSpecies(property) || property === OPB.chargeFlowRate
+}
+
 export const CHEBI = {
   sodium: 'CHEBI:29101',
   potassium: 'CHEBI:29103',
@@ -217,6 +228,42 @@ export const CHEBI = {
   phosphate: 'CHEBI:24838',
   hydrogenphosphate: 'CHEBI:43474',
 }
+
+/** How a location names a place that is part of the instance itself: 'self+' and the place's GO term. */
+const OWN_PLACE_PREFIX = 'self+'
+
+/**
+ * The GO term of a place that is part of the instance itself.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {string|null} The term after 'self+'; null for any other location.
+ */
+export const ownPlaceTerm = (location) =>
+  location?.startsWith(OWN_PLACE_PREFIX) ? location.slice(OWN_PLACE_PREFIX.length) : null
+
+/**
+ * The location of a place that is part of the instance itself.
+ *
+ * @param {string} term - The place's GO term.
+ * @returns {string} 'self+' and the term.
+ */
+export const ownPlaceLocation = (term) => `${OWN_PLACE_PREFIX}${term}`
+
+/**
+ * Whether a location is the instance itself, 'self', or a place of its own, 'self+GO:…'.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {boolean}
+ */
+export const isSelfLocation = (location) => location === 'self' || ownPlaceTerm(location) !== null
+
+/**
+ * A CURIE as the name of a local node, its letters and digits kept and the rest made '_', e.g. 'CHEBI_29101'.
+ *
+ * @param {string} curie
+ * @returns {string}
+ */
+export const curieAsName = (curie) => curie.replace(/[^A-Za-z0-9]/g, '_')
 
 export const GO = {
   cytoplasm: 'GO:0005737',

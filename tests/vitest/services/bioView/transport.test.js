@@ -1,13 +1,10 @@
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 
 import { CHEBI, GO, OPB } from '../../../../src/services/annotations/iris.js'
-import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
-import { flowDirection, speciesLabel, transportedSpecies } from '../../../../src/services/bioView/transport.js'
+import { flowDirection, transportedSpecies } from '../../../../src/services/bioView/transport.js'
+import { displayLabel } from '../../../../src/services/annotations/labels.js'
+import { toySidecar } from '../../helpers/toy/toyModel.js'
 
-const TOY = resolve(__dirname, '../../fixtures/annotations/toy')
-const readToy = (name) => readFileSync(resolve(TOY, name), 'utf8')
 
 const flow = (variable, species, location) => ({ variable, property: OPB.molarFlowRate, species: [species], location })
 
@@ -40,14 +37,14 @@ describe('what a protein carries across its membrane', () => {
   })
 
   it('reads the toy porter, whose inside flow is a named entity', async () => {
-    const sidecar = await parseSidecar(readToy('porter.ttl'), { mathRef: 'porter.cellml:porter', cellml: readToy('porter.cellml') })
+    const sidecar = await toySidecar('porter')
     expect(transportedSpecies(sidecar).map((entry) => entry.label)).toEqual(['Na⁺'])
   })
 
   it('names species as the annotation chips do, and gives the CURIE of others', () => {
-    expect(speciesLabel(CHEBI.glucose)).toBe('D-glucose')
-    expect(speciesLabel('http://purl.obolibrary.org/obo/CHEBI_29101')).toBe('Na⁺')
-    expect(speciesLabel('CHEBI:1')).toBe('CHEBI:1')
+    expect(displayLabel(CHEBI.glucose)).toBe('D-glucose')
+    expect(displayLabel('http://purl.obolibrary.org/obo/CHEBI_29101')).toBe('Na⁺')
+    expect(displayLabel('CHEBI:1')).toBe('CHEBI:1')
   })
 
   it('tells the way a species went from its flow into the cell at the end of a run', () => {
@@ -56,5 +53,12 @@ describe('what a protein carries across its membrane', () => {
     expect(flowDirection(Float64Array.from([1, 0]))).toBeNull()
     expect(flowDirection(null)).toBeNull()
     expect(flowDirection([Number.NaN])).toBeNull()
+  })
+
+  it('reads the direction of a flow in small units, and not of rounding noise in it', () => {
+    // mol/s across a neuron's membrane: a current of about 0.1 nA
+    expect(flowDirection(Float64Array.from([1e-15, -1e-15]))).toBe('out')
+    expect(flowDirection(Float64Array.from([-2e-15, 3e-16]), undefined, 1)).toBe('in')
+    expect(flowDirection(Float64Array.from([1e-15, 1e-30]))).toBeNull()
   })
 })

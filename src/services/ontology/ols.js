@@ -147,6 +147,9 @@ export function buildTermUrl(curie) {
   return `${OLS_BASE_URL}/ontologies/${ontology}/terms/${encodeURIComponent(encodeURIComponent(oboIri(canonical)))}`
 }
 
+/** The ontologies PhLynx looks terms up in on OLS: each one's OLS id by CURIE prefix. */
+export const OLS_ONTOLOGIES = Object.freeze({ CHEBI: 'chebi', GO: 'go' })
+
 /**
  * The OLS ontology id of a canonical CURIE.
  *
@@ -155,7 +158,7 @@ export function buildTermUrl(curie) {
  */
 function ontologyOf(curie) {
   const [prefix] = splitCurie(curie)
-  return { CHEBI: 'chebi', GO: 'go' }[prefix] ?? null
+  return OLS_ONTOLOGIES[prefix] ?? null
 }
 
 /**
@@ -188,17 +191,54 @@ export function readOlsTerm(doc) {
  * @param {typeof fetch} [options.fetch]
  * @returns {Promise<Array<{ curie: string, label: string, synonyms: string[], isObsolete: boolean }>>}
  */
-export async function searchOntology(query, { ontology, isComponent = false, signal, fetch } = {}) {
+export function searchOntology(query, { ontology, isComponent = false, signal, fetch } = {}) {
+  return cachedSearch(
+    query,
+    {
+      buildUrl: (text) => buildSearchUrl(text, { ontology, isComponent }),
+      readResults: (body) => (body?.response?.docs ?? []).map(readOlsTerm).filter(Boolean),
+    },
+    { signal, fetch }
+  )
+}
+
+/**
+ * Searches a service for typed text through the search cache: from the cache when fresh, else fetched, cached, and
+ * the labels of what it finds remembered.
+ *
+ * @param {string} query - Typed text; blank finds nothing.
+ * @param {Object} search
+ * @param {(text: string) => string} search.buildUrl - The search's URL for the trimmed text.
+ * @param {(body: *) => Array<Object>} search.readResults - The terms or entries a response holds.
+ * @param {{ signal?: AbortSignal, fetch?: typeof fetch }} [options]
+ * @returns {Promise<Array<Object>>}
+ */
+export async function cachedSearch(query, { buildUrl, readResults }, { signal, fetch } = {}) {
   const text = String(query ?? '').trim()
   if (!text) return []
-  const url = buildSearchUrl(text, { ontology, isComponent })
+  const url = buildUrl(text)
   const cached = getCachedSearch(url)
   if (cached) return cached
-  const body = await fetchJson(url, { signal, fetch })
-  const terms = (body?.response?.docs ?? []).map(readOlsTerm).filter(Boolean)
-  setCachedSearch(url, terms)
-  rememberTerms(terms)
-  return terms
+  const results = readResults(await fetchJson(url, { signal, fetch }))
+  setCachedSearch(url, results)
+  rememberTerms(results)
+  return results
+}
+
+/**
+ * Fetches an OLS term.
+ *
+ * @param {string} url - From buildTermUrl.
+ * @param {{ signal?: AbortSignal, fetch?: typeof fetch }} options
+ * @returns {Promise<*>} The term's JSON, or null when OLS has no such term.
+ */
+async function fetchTermJson(url, options) {
+  try {
+    return await fetchJson(url, options)
+  } catch (error) {
+    if (error?.status === 404) return null
+    throw error
+  }
 }
 
 /**
@@ -236,14 +276,7 @@ export async function lookupTerm(iriOrCurie, { signal, fetch } = {}) {
   if (cached) return { curie, ...cached }
   const url = buildTermUrl(curie)
   if (!url) return null
-  let body
-  try {
-    body = await fetchJson(url, { signal, fetch })
-  } catch (error) {
-    if (error?.status === 404) return null
-    throw error
-  }
-  const term = readOlsTerm(body)
+  const term = readOlsTerm(await fetchTermJson(url, { signal, fetch }))
   if (!term || term.curie !== curie) return null
   rememberTerms([term])
   return { curie, label: term.label, isObsolete: term.isObsolete }
@@ -264,13 +297,7 @@ export const GO_CELLULAR_COMPONENT = 'cellular_component'
 export async function lookupGoNamespace(iriOrCurie, { signal, fetch } = {}) {
   const url = buildTermUrl(canonicalCurie(iriOrCurie))
   if (!url) return null
-  let body
-  try {
-    body = await fetchJson(url, { signal, fetch })
-  } catch (error) {
-    if (error?.status === 404) return null
-    throw error
-  }
+  const body = await fetchTermJson(url, { signal, fetch })
   const namespace = body?.annotation?.has_obo_namespace ?? body?.has_obo_namespace ?? body?.obo_namespace
   const name = Array.isArray(namespace) ? namespace[0] : namespace
   return typeof name === 'string' ? name : null

@@ -2,8 +2,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, shallowRef } from 'vue'
 
@@ -15,6 +13,7 @@ vi.mock('../../../src/utils/notify', () => ({ notify: { error: vi.fn(), info: vi
 import CelldlParametersTab from '../../../src/components/celldl/CelldlParametersTab.vue'
 import { buildElementTable } from '../../../src/services/celldl/elementTable.js'
 import { notify } from '../../../src/utils/notify'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const read = (name) => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../fixtures/celldl', name), 'utf8'))
 const ELEMENTS = read('enzyme_canonical.elements.json')
@@ -48,9 +47,9 @@ describe('CelldlParametersTab', () => {
 
   function mountTab({ elements = ELEMENTS, rows = ROWS.map((row) => ({ ...row })), manifest = MANIFEST, supplied, ...props } = {}) {
     const table = buildElementTable({ elements, manifest, rows, savedDefaults: new Map(DEFAULTS), supplied })
-    wrapper = mount(CelldlParametersTab, {
+    wrapper = mountWithPrime(CelldlParametersTab, {
       props: { table, savedDefaults: new Map(DEFAULTS), isDiagramShown: true, ...props },
-      global: { plugins: [PrimeVue], directives: { tooltip: {}, hint: {} } },
+      global: { directives: { tooltip: {}, hint: {} } },
       attachTo: document.body,
     })
     return wrapper

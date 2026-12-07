@@ -1,5 +1,6 @@
 <template>
   <AutoComplete
+    ref="autoComplete"
     v-model="query"
     :suggestions="suggestions"
     option-label="path"
@@ -62,6 +63,14 @@ const emit = defineEmits(['pick'])
 
 const query = ref('')
 const suggestions = ref([])
+const autoComplete = ref(null)
+
+/** Puts the cursor in the box. */
+function focus() {
+  autoComplete.value?.$el?.querySelector('input')?.focus()
+}
+
+defineExpose({ focus })
 
 /**
  * Lists the entries matching a query.

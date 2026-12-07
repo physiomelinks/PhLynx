@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useSimulationResultsStore } from './simulationResultsStore'
 
 /** How long playing the whole window takes, in seconds, unless the user picks another. */
-export const DEFAULT_PLAY_SECONDS = 10
+const DEFAULT_PLAY_SECONDS = 10
 
 /**
  * Finds the last point at or before a value of the variable of integration.

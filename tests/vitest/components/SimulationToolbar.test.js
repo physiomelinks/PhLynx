@@ -1,21 +1,15 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import SimulationToolbar from '../../../src/components/simulation/SimulationToolbar.vue'
 import { useFloatingViewer } from '../../../src/composables/useFloatingViewer.js'
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
+import { mountWithPrime, recordingTooltip } from '../helpers/mounting.js'
+import { stubRowLayout } from '../helpers/rowLayout.js'
 
 const SWEEP = { key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', from: 1, to: 3, points: 3 }
-
-// Keeps each tooltip's text on its element, for the tests to read.
-const tooltip = {
-  mounted: (el, binding) => (el.dataset.tooltip = binding.value),
-  updated: (el, binding) => (el.dataset.tooltip = binding.value),
-}
 
 /**
  * Mounts the toolbar.
@@ -23,7 +17,7 @@ const tooltip = {
  * @param {Object} [props]
  * @returns {import('@vue/test-utils').VueWrapper}
  */
-const mountToolbar = (props = {}) => mount(SimulationToolbar, { props, global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } } })
+const mountToolbar = (props = {}) => mountWithPrime(SimulationToolbar, { props, global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } } })
 
 describe('SimulationToolbar run modes', () => {
   beforeEach(() => setActivePinia(createPinia()))
@@ -117,6 +111,7 @@ describe('SimulationToolbar float', () => {
 
   const findFloat = (wrapper) => wrapper.find('button[aria-label="Float the results over the canvas"]')
 
+  // When floating collapses the sidebar is useFloatingViewer's; this is that the toolbar says where it is.
   it('hides the sidebar as the sidebar’s results float', async () => {
     const wrapper = mountToolbar({ isInSidebar: true })
     await findFloat(wrapper).trigger('click')
@@ -125,13 +120,6 @@ describe('SimulationToolbar float', () => {
     wrapper.unmount()
   })
 
-  it('leaves the sidebar open as an instance editor’s results float', async () => {
-    const wrapper = mountToolbar()
-    await findFloat(wrapper).trigger('click')
-    expect(viewer.state.visible).toBe(true)
-    expect(collapse).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
 })
 
 describe('SimulationToolbar placement', () => {
@@ -170,18 +158,11 @@ describe('SimulationToolbar placement', () => {
 })
 
 describe('SimulationToolbar overflow menu', () => {
-  // happy-dom lays nothing out, so the row is given one: each control it shows is 30px wide.
-  let rowWidth
+  // How the row fits is useOverflowMenu's; this is which controls go, and in what order. Each is 30px wide.
+  let row
   beforeEach(() => {
     setActivePinia(createPinia())
-    rowWidth = 1000
-    const shown = (row) => [...row.children].filter((child) => child.style.display !== 'none' && child.tagName !== 'TEMPLATE')
-    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('toolbar-row') ? shown(this).length * 30 : 0
-    })
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function () {
-      return this.classList.contains('toolbar-row') ? rowWidth : 0
-    })
+    row = stubRowLayout('toolbar-row')
   })
   afterEach(() => vi.restoreAllMocks())
 
@@ -189,17 +170,9 @@ describe('SimulationToolbar overflow menu', () => {
     wrapper.findAll('.toolbar-row > *').filter((el) => el.element.style.display !== 'none').map((el) => el.attributes('aria-label') ?? el.classes()[0])
   const menuLabels = (wrapper) => wrapper.vm.$.setupState.moreItems.map((item) => item.label)
 
-  it('has no menu while everything fits', async () => {
-    const wrapper = mountToolbar()
-    await flushPromises()
-    expect(wrapper.find('button[aria-label="More simulation actions"]').exists()).toBe(false)
-    expect(menuLabels(wrapper)).toEqual([])
-    wrapper.unmount()
-  })
-
   it('moves as few buttons as fit into the menu, the least used first, never the run modes', async () => {
     // Shown, the run, the switch, the modes, the spacer, track, float, the protocol and settings: eight, or 240px.
-    rowWidth = 190
+    row.width = 190
     const wrapper = mountToolbar({ isRunning: true })
     await flushPromises()
 
@@ -215,8 +188,8 @@ describe('SimulationToolbar slots', () => {
   beforeEach(() => setActivePinia(createPinia()))
 
   it('puts a view’s own actions after the spacer, and its end ones last', () => {
-    const wrapper = mount(SimulationToolbar, {
-      global: { plugins: [PrimeVue], directives: { tooltip, hint: tooltip } },
+    const wrapper = mountWithPrime(SimulationToolbar, {
+      global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } },
       slots: { default: '<span class="own-action">Mine</span>', end: '<span class="own-end">End</span>' },
     })
     expect(wrapper.find('.toolbar-spacer').element.nextElementSibling.classList.contains('own-action')).toBe(true)

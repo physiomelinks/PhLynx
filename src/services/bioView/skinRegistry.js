@@ -17,16 +17,13 @@ import { shallowRef } from 'vue'
 import builtInLibrary from '../../assets/bio_skins/builtin.skins.json'
 import manifest from '../../assets/bio_skins/manifest.json'
 import { rendererOf, validateAreaSkin, validateSkinLibrary } from './skinLibrary.js'
-import { FAMILY_OF } from './skinContext.js'
-
-/** The choice of no skin, where a target allows it. */
-export const NO_SKIN = 'none'
+import { FAMILY_OF, NO_SKIN } from './skinContext.js'
 
 const lineSkin = (id, name, appliesTo) =>
   Object.freeze({ id, name, appliesTo: Object.freeze(appliesTo), renderer: 'line', isBuiltIn: true })
 
 /** The membrane skins the view draws (see BioMembraneLine), built in. */
-export const LINE_SKINS = Object.freeze([
+const LINE_SKINS = Object.freeze([
   lineSkin('bilayer', 'Lipid bilayer', ['plasmaMembrane', 'organelleMembrane']),
   lineSkin('double-membrane', 'Double membrane', ['organelleMembrane']),
   lineSkin('wall', 'Plain wall', ['plasmaMembrane', 'organelleMembrane']),
@@ -36,19 +33,22 @@ const jointSkin = (id, name, appliesTo) =>
   Object.freeze({ id, name, appliesTo: Object.freeze(appliesTo), renderer: 'joint', isBuiltIn: true })
 
 /** The joints the view draws (see BioJointSymbol), built in. */
-export const JOINT_SKINS = Object.freeze([
+const JOINT_SKINS = Object.freeze([
   jointSkin('narrowing', 'Narrowing vessel', ['conduit']),
   jointSkin('connexon-pair', 'Connexon pair', ['gapJunction']),
   jointSkin('open-way', 'Open way', ['bridge', 'diffusion']),
   jointSkin('dashed-way', 'Dashed way', ['bridge', 'diffusion']),
 ])
 
+/** What a membrane is drawn with when nothing is chosen: a lipid bilayer. */
+export const DEFAULT_MEMBRANE_SKIN = 'bilayer'
+
 /** What each target is drawn with when nothing is chosen and no skin's terms meet its own: none where absent. */
-export const DEFAULT_SKINS = Object.freeze({
+const DEFAULT_SKINS = Object.freeze({
   protein: 'generic',
   process: 'process',
-  plasmaMembrane: 'bilayer',
-  organelleMembrane: 'bilayer',
+  plasmaMembrane: DEFAULT_MEMBRANE_SKIN,
+  organelleMembrane: DEFAULT_MEMBRANE_SKIN,
   conduit: 'narrowing',
   gapJunction: 'connexon-pair',
   bridge: 'open-way',
@@ -113,12 +113,29 @@ export function setLoadedSkins(skins) {
   loaded.value = Object.freeze(skins.map((skin) => record(skin, false)))
 }
 
-/** @returns {Array<Object>} Every skin, built-ins before loaded ones; where two share an id, the first wins. */
-export function allSkins() {
-  const all = [...BUILT_IN_SYMBOLS, ...builtInAreaSkins(), ...LINE_SKINS, ...JOINT_SKINS, ...loaded.value]
+/** Every skin and each by its id, kept until the loaded skins (or the built-in area skins) are another list. */
+let index = null
+
+/**
+ * Every skin, built-ins before loaded ones, where two share an id the first; made again only when the loaded skins
+ * change. Reading `loaded` each time keeps a computed that asks for skins following the loaded ones.
+ *
+ * @returns {{list: Array<Object>, byId: Map<string, Object>}}
+ */
+function skinIndex() {
+  const areas = builtInAreaSkins()
+  const now = loaded.value
+  if (index?.loaded === now && index.areas === areas) return index
   const seen = new Set()
-  return all.filter((skin) => !seen.has(skin.id) && seen.add(skin.id))
+  const list = [...BUILT_IN_SYMBOLS, ...areas, ...LINE_SKINS, ...JOINT_SKINS, ...now].filter(
+    (skin) => !seen.has(skin.id) && seen.add(skin.id),
+  )
+  index = { loaded: now, areas, list, byId: new Map(list.map((skin) => [skin.id, skin])) }
+  return index
 }
+
+/** @returns {Array<Object>} Every skin, built-ins before loaded ones; where two share an id, the first wins. */
+export const allSkins = () => [...skinIndex().list]
 
 /**
  * @param {string} id
@@ -126,7 +143,7 @@ export function allSkins() {
  */
 export function getSkin(id) {
   if (typeof id !== 'string') return null
-  return allSkins().find((skin) => skin.id === id) ?? null
+  return skinIndex().byId.get(id) ?? null
 }
 
 /** Whether a skin's terms meet a context's. */
@@ -141,7 +158,7 @@ const meets = (skin, context) => !!skin.terms?.some((term) => context.terms?.inc
  */
 export function skinsFor(context, stored) {
   if (!context) return []
-  const offered = allSkins().filter((skin) => skin.appliesTo.includes(context.target))
+  const offered = skinIndex().list.filter((skin) => skin.appliesTo.includes(context.target))
   // The one chosen for what the thing was, which it is drawn with still (see resolveSkin), after the rest.
   const kept = keptSkin(context, getSkin(storedId(stored)))
   return [
@@ -185,6 +202,6 @@ export function resolveSkin(context, stored) {
   if (chosen?.appliesTo.includes(context.target)) return chosen
   const kept = keptSkin(context, chosen)
   if (kept) return kept
-  const offered = allSkins().filter((skin) => skin.appliesTo.includes(context.target))
+  const offered = skinIndex().list.filter((skin) => skin.appliesTo.includes(context.target))
   return offered.find((skin) => meets(skin, context)) ?? getSkin(DEFAULT_SKINS[context.target]) ?? null
 }

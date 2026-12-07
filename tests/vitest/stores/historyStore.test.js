@@ -108,6 +108,48 @@ describe('createHistory', () => {
   })
 })
 
+describe('a batch holding an async command', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  /** A command whose undo and redo each finish a tick after they are called, logging when they do. */
+  const slowCommand = (name, log, isBusy) => {
+    const later = (what) => () =>
+      new Promise((resolve) => setTimeout(() => resolve(log.push(`${what} ${name}${isBusy() ? '' : ' (idle)'}`))))
+    return { type: name, undo: later('undo'), redo: later('redo') }
+  }
+
+  it('finishes each command, in order, before undo and redo resolve', async () => {
+    const log = []
+    const history = reactive(createHistory())
+    history.startBatch()
+    await history.executeAndAddCommand(slowCommand('a', log, () => history.isUndoRedoing))
+    await history.executeAndAddCommand(loggedCommand('b', log))
+    history.endBatch()
+    log.length = 0
+
+    await history.undo()
+    expect(log).toEqual(['undo b', 'undo a'])
+    expect(history.isUndoRedoing).toBe(false)
+
+    await history.redo()
+    expect(log).toEqual(['undo b', 'undo a', 'redo a', 'redo b'])
+  })
+
+  it('runs a batch of plain commands all at once', () => {
+    const log = []
+    const history = reactive(createHistory())
+    history.startBatch()
+    history.addCommand(loggedCommand('a', log))
+    history.addCommand(loggedCommand('b', log))
+    history.endBatch()
+
+    history.undo()
+    expect(log).toEqual(['undo b', 'undo a'])
+  })
+})
+
 describe('naming and rolling back steps', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

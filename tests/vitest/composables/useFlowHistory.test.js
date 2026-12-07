@@ -3,40 +3,34 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useEdgeDragOffsets } from '../../../src/composables/useEdgeDragOffsets.js'
-import { getUndoRedoAction, useFlowHistory } from '../../../src/composables/useFlowHistory.js'
+import { useFlowHistory } from '../../../src/composables/useFlowHistory.js'
 import { useFlowHistoryStore } from '../../../src/stores/historyStore.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 
 const nodes = ref([])
 const edges = ref([])
 
-const toIds = (ids) => (Array.isArray(ids) ? ids : [ids])
-
-vi.mock('@vue-flow/core', async (importOriginal) => ({
-  ...(await importOriginal()),
-  // Applies the change types the composable produces, the way vue-flow would.
-  useVueFlow: () => ({
-    nodes,
-    edges,
-    findNode: (id) => nodes.value.find((node) => node.id === id),
-    findEdge: (id) => edges.value.find((edge) => edge.id === id),
-    addNodes: (added) => nodes.value.push(...toIds(added)),
-    removeNodes: (ids) => (nodes.value = nodes.value.filter((node) => !toIds(ids).includes(node.id))),
-    addEdges: (added) => edges.value.push(...toIds(added)),
-    removeEdges: (ids) => (edges.value = edges.value.filter((edge) => !toIds(ids).includes(edge.id))),
-    applyNodeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') nodes.value.push(c.item)
-        else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
-        else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
-      }),
-    applyEdgeChanges: (changes) =>
-      changes.forEach((c) => {
-        if (c.type === 'add') edges.value.push(c.item)
-        else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
-      }),
-  }),
-}))
+vi.mock('@vue-flow/core', async (importOriginal) => {
+  const { createFakeFlow } = await import('../helpers/fakeVueFlow.js')
+  return {
+    ...(await importOriginal()),
+    // Applies the change types the composable produces, the way vue-flow would.
+    useVueFlow: () => ({
+      ...createFakeFlow({ nodes, edges }),
+      applyNodeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') nodes.value.push(c.item)
+          else if (c.type === 'remove') nodes.value = nodes.value.filter((node) => node.id !== c.id)
+          else if (c.type === 'position' && c.position) nodes.value.find((node) => node.id === c.id).position = c.position
+        }),
+      applyEdgeChanges: (changes) =>
+        changes.forEach((c) => {
+          if (c.type === 'add') edges.value.push(c.item)
+          else if (c.type === 'remove') edges.value = edges.value.filter((edge) => edge.id !== c.id)
+        }),
+    }),
+  }
+})
 
 const createNode = (id, extra = {}) => ({
   id,
@@ -292,32 +286,6 @@ describe('useFlowHistory', () => {
 
       expect(history.canUndo).toBe(false)
       expect(edges.value.map((e) => e.id)).toEqual(['e1'])
-    })
-  })
-
-  describe('getUndoRedoAction', () => {
-    const key = (k, mods = {}) => ({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
-
-    it('maps Ctrl/Cmd+Z to undo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true }))).toBe('undo')
-      expect(getUndoRedoAction(key('z', { metaKey: true }))).toBe('undo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y to redo', () => {
-      expect(getUndoRedoAction(key('z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('y', { metaKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Y', { ctrlKey: true }))).toBe('redo')
-    })
-
-    it('maps Ctrl/Cmd+Shift+Z to redo when the browser reports an uppercase key', () => {
-      expect(getUndoRedoAction(key('Z', { ctrlKey: true, shiftKey: true }))).toBe('redo')
-      expect(getUndoRedoAction(key('Z', { metaKey: true, shiftKey: true }))).toBe('redo')
-    })
-
-    it('ignores keys without a modifier and other shortcuts', () => {
-      expect(getUndoRedoAction(key('z'))).toBeNull()
-      expect(getUndoRedoAction(key('y'))).toBeNull()
-      expect(getUndoRedoAction(key('c', { ctrlKey: true }))).toBeNull()
     })
   })
 })
