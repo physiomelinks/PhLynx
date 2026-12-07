@@ -44,7 +44,8 @@ function getRoles(analysis, rows, defaults = new Map()) {
     const row = rowsByName.get(name)
     if (!row) return isNumericLiteral(defaults.get(name)) || isNumericLiteral(initialValues.get(name))
     if (row.type === 'variable') return false
-    return row.type !== 'constant' || !isEmpty(row.value ?? defaults.get(name))
+    // A blank constant the math has a value for is a value missing, not an unknown.
+    return row.type !== 'constant' || !isEmpty(row.value) || !isEmpty(defaults.get(name))
   }
   const computed = new Set(rows.filter((row) => row.type === 'variable').map((row) => row.name))
   return { ...roles, implicit: findImplicitVariables(analysis, roles, isSupplied, computed) }
