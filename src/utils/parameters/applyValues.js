@@ -35,9 +35,9 @@ export function applyParameterValues(variables, valueFor) {
 
 /** The config type of a parameter shared by every module. */
 const GLOBAL_TYPE = 'global_constant'
-/** The vessel circulatory_autogen writes a global constant under: `global/R` is the global `R`. */
-const GLOBAL_VESSEL = 'global'
-/** Joins the levels of a nested instance's path in circulatory_autogen's flat (vessel) name: heart/lv is heart__lv. */
+/** The module circulatory_autogen writes a global constant under: `global/R` is the global `R`. */
+const GLOBAL_COMPONENT = 'global'
+/** Joins the levels of a nested instance's path in circulatory_autogen's flat (instance) name: heart/lv is heart__lv. */
 const LEVEL_SEPARATOR = '__'
 
 /**
@@ -48,7 +48,7 @@ const LEVEL_SEPARATOR = '__'
  */
 export function globalParameterName(variableName) {
   const name = variableName.trim()
-  return name.startsWith(`${GLOBAL_VESSEL}/`) ? name.slice(GLOBAL_VESSEL.length + 1) : name
+  return name.startsWith(`${GLOBAL_COMPONENT}/`) ? name.slice(GLOBAL_COMPONENT.length + 1) : name
 }
 
 /** A skipped entry for a row whose units differ from its variable's. */
@@ -78,7 +78,7 @@ export function globalParameters(rows, units) {
     globals: [...globals.values()].filter(matching),
     skipped: [...globals.values()]
       .filter((entry) => !matching(entry))
-      .map((entry) => unitMismatch(GLOBAL_VESSEL, entry.name, entry.units, units.get(entry.name))),
+      .map((entry) => unitMismatch(GLOBAL_COMPONENT, entry.name, entry.units, units.get(entry.name))),
   }
 }
 
@@ -177,7 +177,7 @@ export function applyParametersToNodes(nodes, rows) {
     .filter(isGlobalName)
     .map((entry) => globalParameterName(entry.variable_name))
     .filter((name) => name.includes('/'))
-    .map((name) => ({ nodeName: GLOBAL_VESSEL, name, nestedGlobal: true }))
+    .map((name) => ({ nodeName: GLOBAL_COMPONENT, name, nestedGlobal: true }))
   const skipped = [...ambiguous, ...nestedGlobals]
 
   // `<variable>_<instance>` names match exactly, the first row for a name winning, as in circulatory_autogen.
