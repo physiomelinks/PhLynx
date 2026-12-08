@@ -140,7 +140,7 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect(state.localCouplings.value).toEqual([])
   })
 
-  it('connects annotated ports where they meet, and by hand where their annotations pair them at no place', () => {
+  it('connects annotated ports where they meet, and by hand, marked unpaired, where their annotations pair them at no place', () => {
     const unplaced = openToy({
       sourcePorts: [toy.port('porter_in', 'c_A_i')],
       targetPorts: [toy.port('cell', 'c_A')],
@@ -161,6 +161,9 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect(state.localCouplings.value).toEqual([tried])
     state.deriveCouplings()
     expect(state.localCouplings.value).toContainEqual(tried)
+    // Marked as one the annotations don't pair; the matched pair isn't.
+    expect(state.isUnpaired(tried.srcUid, tried.tgtUid)).toBe(true)
+    expect(state.isUnpaired(uidOf(state.localSrcPorts, 'c_A_i'), owner)).toBe(false)
   })
 
   it('makes a ghost port that mirrors a placed annotated partner, and couples it', () => {

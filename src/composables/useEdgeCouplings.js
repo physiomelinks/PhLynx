@@ -65,6 +65,19 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     (isAnnotatedPort(sp) && isAnnotatedPort(tp) && isCompatible(sp.portType, tp.portType))
 
   /**
+   * Whether a coupling joins two annotated ports that their annotations don't pair, as one made by hand to try a
+   * mechanism does.
+   *
+   * @param {string} srcUid
+   * @param {string} tgtUid
+   * @returns {boolean}
+   */
+  const isUnpaired = (srcUid, tgtUid) => {
+    const [sp, tp] = [portByUid(srcUid), portByUid(tgtUid)]
+    return isAnnotatedPort(sp) && isAnnotatedPort(tp) && !canCouple(sp, props.sourceNode, tp, props.targetNode, getContext())
+  }
+
+  /**
    * Whether a coupling may stay. One with an annotated port is kept while its port types fit, since only its
    * annotations, not its labels, made it; a label one while its labels still match.
    */
@@ -407,6 +420,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     swapConnections,
     connectPorts,
     canConnect,
+    isUnpaired,
     deletePort,
     activateGhost,
     buildPayload,

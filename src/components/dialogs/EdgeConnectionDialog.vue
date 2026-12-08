@@ -183,6 +183,7 @@
           <span class="legend-item"><span class="legend-dot dot-taken"></span>Taken</span>
           <span class="legend-item"><span class="legend-dot dot-free"></span>Available</span>
           <span class="legend-item"><span class="legend-line line-units"></span>Incompatible units</span>
+          <span class="legend-item"><span class="legend-line line-unpaired"></span>Not paired by annotations</span>
           <MultiportKey />
         </div>
       </div>
@@ -368,6 +369,7 @@ const {
   swapConnections,
   connectPorts,
   canConnect,
+  isUnpaired,
   deletePort,
   activateGhost,
   buildPayload,
@@ -487,9 +489,11 @@ const flowEdges = computed(() =>
     sourceHandle: 'out',
     targetHandle: 'in',
     updatable: true,
+    // A coupling the annotations don't pair is dashed, so one made by hand stands out.
     style: {
       stroke: unitConflicts.length ? 'var(--p-orange-500)' : 'var(--p-primary-color, #409eff)',
       strokeWidth: 2.5,
+      ...(isUnpaired(srcUid, tgtUid) && { strokeDasharray: '6 4' }),
     },
   }))
 )
@@ -971,6 +975,9 @@ watch(
 }
 .line-units {
   background: var(--p-orange-500);
+}
+.line-unpaired {
+  background: repeating-linear-gradient(90deg, var(--p-primary-color, #409eff) 0 4px, transparent 4px 7px);
 }
 .units-conflicts {
   margin: 6px 0 0;
