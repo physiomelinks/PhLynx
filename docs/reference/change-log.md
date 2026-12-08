@@ -1,6 +1,31 @@
 # Changelog
 
 
+## v0.7.1
+###### Released on 2026-12-08
+
+#### New Features
+* Let a protocol set a boundary condition nothing is connected to by [@FinbarArgus](https://github.com/FinbarArgus) in [#1240](https://github.com/physiomelinks/PhLynx/pull/1240)
+
+
+#### Fixed Bugs
+* Keep module-config variable types; stop run and export on a configured variable nothing sets by [@FinbarArgus](https://github.com/FinbarArgus) in [#1244](https://github.com/physiomelinks/PhLynx/pull/1244)
+* Slide unconnected boundary conditions, and no values a connection supplies by [@FinbarArgus](https://github.com/FinbarArgus) in [#1237](https://github.com/physiomelinks/PhLynx/pull/1237)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/FinbarArgus">
+    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
+    <sub>@FinbarArgus</sub>
+  </a>
+</kbd>
+
+
+
+---
+
 ## v0.7.0
 ###### Released on 2026-12-08
 

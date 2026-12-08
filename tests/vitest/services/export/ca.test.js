@@ -353,7 +353,7 @@ describe('generateExportZip', () => {
     const rows = [
       { name: 'E', type: 'constant', value: '5', units: 'J_per_m3', data_reference: 'mine' },
       { name: 'C', type: 'constant', value: '', units: 'm3_per_J' },
-      { name: 'q', type: 'variable', value: '', units: 'm3' },
+      { name: 'q_C', type: 'variable', value: '', units: 'm3' },
     ]
     const nodes = [nodeWith('a', rows), nodeWith('b', [{ ...rows[0], value: '8' }])]
     nodes[0].data.parameterisation = 'a'
@@ -401,13 +401,13 @@ describe('generateExportZip', () => {
 
   it('refuses a CellDL store a connection drives, as CA would run its own equation', async () => {
     library.setMathSource(BG_MATH_REF, { format: 'celldl', document: null, documentUri: 'https://example.org/vp.celldl' })
-    const store = nodeWith('s', [{ name: 'q', type: 'variable', stateRole: 'state', units: 'm3' }])
+    const store = nodeWith('s', [{ name: 'q_C', type: 'variable', stateRole: 'state', units: 'm3' }])
     const source = nodeWith('src', [{ name: 'X', type: 'variable', units: 'm3' }])
     source.data.mathRef = 'other.cellml:x'
-    const coupling = { sourcePort: { label: 'p', variables: ['X'] }, targetPort: { label: 'p', variables: ['q'] }, drivesState: true }
+    const coupling = { sourcePort: { label: 'p', variables: ['X'] }, targetPort: { label: 'p', variables: ['q_C'] }, drivesState: true }
     const edge = { id: 'e', source: 'src', target: 's', data: { couplings: [coupling] } }
 
-    const message = "Driving a CellDL store from a connection isn't supported in the CA export yet: s.q"
+    const message = "Driving a CellDL store from a connection isn't supported in the CA export yet: s.q_C"
     expect(findCaExportBlocker([source, store], [edge], library)).toBe(message)
     await expect(generateExportZip('heart', [source, store], [edge], library)).rejects.toThrow(message)
     // The caller reports it, so it shows once.
@@ -420,8 +420,10 @@ describe('generateExportZip', () => {
     expect(findCaExportBlocker([named('global', 'C'), named('a', 'value'), named('b', 'C')], [], library)).toBe(
       'The CA parameters file reserves the names global, value, schema_version, so rename: global, a.value'
     )
-    // A variable the file doesn't list may keep the name.
-    expect(findCaExportBlocker([nodeWith('a', [{ name: 'value', type: 'variable', units: 'm3' }])], [], library)).toBeNull()
+    // A variable the file doesn't list may keep the name (in math the library doesn't hold, so nothing checks it is set).
+    const reader = nodeWith('a', [{ name: 'value', type: 'variable', units: 'm3' }])
+    reader.data.mathRef = 'other.cellml:value'
+    expect(findCaExportBlocker([reader], [], library)).toBeNull()
     library.assignGlobalConstant('schema_version', '1', 'dimensionless')
     await expect(generateExportZip('heart', [named('a', 'C')], [], library)).rejects.toThrow('rename: global.schema_version')
   })
@@ -467,7 +469,7 @@ describe('generateExportZip', () => {
         { name: 'T', type: 'global_constant', units: 'second' },
         { name: 'g', type: 'global_constant', units: 'dimensionless' },
         { name: 'q', type: 'state', units: 'm3', value: '1' },
-        { name: 'v', type: 'variable', units: 'm3_per_s' },
+        { name: 'u', type: 'variable', units: 'J_per_m3' },
       ])
       const files = await exportFiles([node])
 

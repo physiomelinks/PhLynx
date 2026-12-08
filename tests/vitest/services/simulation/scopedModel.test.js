@@ -229,7 +229,7 @@ describe('checkScope', () => {
   it('lets a selection whose math has no differential equation build, as an algebraic system', () => {
     const report = checkScope(resolveScope(null, [createNode('a', { vType: 'variable' })], []), {
       ...library(),
-      getMathAnalysis: () => ({ stateVariables: [] }),
+      getMathAnalysis: () => ({ stateVariables: [], assigned: ['v'] }),
     })
     expect(report.errors).toEqual([])
     expect(report.canBuild).toBe(true)

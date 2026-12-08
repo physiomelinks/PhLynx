@@ -16,8 +16,8 @@ import { plural } from '../utils/text'
  *
  * @param {Object} options
  * @param {Object} options.store - The library store.
- * @param {Object} options.instance - The instance as edited: `id` and `mathRef` (refs), `rows` and `ports` (refs of the
- *   parameter rows and editable ports), `variableKinds` (ref) and `isMissingUnits` (from useMathSession).
+ * @param {Object} options.instance - The instance as edited: `id`, `mathRef` and `analysis` (refs; `analysis` is the
+ *   math as edited, from useMathSession), `rows` and `ports` (refs of the parameter rows and editable ports), `variableKinds` (ref) and `isMissingUnits` (from useMathSession).
  * @param {Object} options.canvas - The workspace's `nodes` and `edges` (refs).
  * @param {Object} options.celldl - `isModule` (ref: whether the Parameters tab shows a diagram's elements) and `table`
  *   (ref of the CellDL element table, from buildElementTable).
@@ -31,6 +31,7 @@ export function useParameterIssues({ store, instance, canvas, celldl, portChecks
   const {
     id,
     mathRef: instanceMathRef,
+    analysis: instanceAnalysis,
     rows: parameterRows,
     ports: editablePorts,
     variableKinds,
@@ -69,10 +70,10 @@ export function useParameterIssues({ store, instance, canvas, celldl, portChecks
     const canvasEdges = (edges.value ?? []).map((edge) =>
       couplings.has(edge.id) ? { ...edge, data: { ...edge.data, couplings: couplings.get(edge.id) } } : edge,
     )
-    // The store analyses the saved math, while this instance's rows already follow the math as edited.
-    const savedAnalysis = (mathRef) =>
-      mathRef === instanceMathRef.value ? null : (store.getMathAnalysis?.(mathRef) ?? null)
-    const resolved = resolveBoundaryValuesOrNull(canvasNodes, canvasEdges, savedAnalysis, storeOptions(store))
+    // This instance's math as edited, which its rows follow; the store's analysis of the saved math for the rest.
+    const mathAnalysis = (mathRef) =>
+      mathRef === instanceMathRef.value ? (instanceAnalysis?.value ?? null) : (store.getMathAnalysis?.(mathRef) ?? null)
+    const resolved = resolveBoundaryValuesOrNull(canvasNodes, canvasEdges, mathAnalysis, storeOptions(store))
     if (!resolved) return { status: new Map(), ignored: new Set(), emptySums: new Set() }
     return {
       status: resolved.status.get(id.value) ?? new Map(),
