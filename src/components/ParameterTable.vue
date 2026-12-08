@@ -232,6 +232,8 @@ const props = defineProps({
   ignoredNotices: { type: Map, default: () => new Map() },
   /** Row names to where each gets its value, `{state, from}`, from resolveBoundaryValues' `status`. */
   connectionStatus: { type: Map, default: () => new Map() },
+  /** The types the instance's module config gives its variables (see configuredTypes). */
+  configTypes: { type: Map, default: () => new Map() },
   /** Names the equations use. */
   mathReferences: { type: Set, default: () => new Set() },
   /** (typed) => units suggestions for the Units field, as SanitisedInput's `suggest`; null for none. */
@@ -587,7 +589,15 @@ function connectionTitle(row) {
  * @returns {{icon: string, title: string}|null}
  */
 function connectionIcon(row) {
-  return describeConnection(props.connectionStatus.get(row.name)).icon
+  const status = props.connectionStatus.get(row.name)
+  const configType = props.configTypes.get(row.name)
+  if (row.type === 'variable' && configType && configType !== 'variable' && status?.state !== 'overdetermined') {
+    return {
+      icon: 'pi-info-circle',
+      title: `Computed by its math, though its module config says ${configType.replace('_', ' ')}: exported as a variable, with a config of its own`,
+    }
+  }
+  return describeConnection(status).icon
 }
 
 /** Rows passing the issue filter and the search. */

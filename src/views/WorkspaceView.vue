@@ -1128,6 +1128,7 @@ const { processImportedOmexArchive } = useOmexImport({
   loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
   diagram: {
     nodes,
+    edges,
     updateNodeData,
     fitView,
     fitViewParams,
