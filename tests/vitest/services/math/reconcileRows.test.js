@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyPortTypes,
+  configuredTypes,
   fillBlankValues,
+  findConfigTypeClashes,
   findUnusedDeclared,
   keepDefaults,
   getPortVariables,
@@ -284,6 +286,69 @@ describe('reconcileRows (row types)', () => {
   })
 })
 
+describe('reconcileRows (module config types)', () => {
+  // As BG capillary_simple_vol_ctl: v_blood_intake is a configured variable on a port the math only reads.
+  const declared = [
+    { name: 'v_blood_intake', units: 'm3_per_s', interface: 'public_in', initialValue: '' },
+    { name: 'R', units: 'Js_per_m6', interface: 'public_in', initialValue: '' },
+    { name: 'q', units: 'm3_per_s', interface: '', initialValue: '' },
+  ]
+  const math = analysis({ declared, referenced: ['v_blood_intake', 'R', 'q'], assigned: ['q'] })
+  const module = {
+    variables: [
+      { name: 'v_blood_intake', type: 'variable' },
+      { name: 'R', type: 'constant' },
+      { name: 'q', type: 'boundary_condition' },
+    ],
+  }
+  const configTypes = configuredTypes(module)
+
+  it('keeps a configured variable the math only reads, on a port or not', () => {
+    for (const mode of ['simple', 'advanced']) {
+      for (const portVariables of [['v_blood_intake'], []]) {
+        const rows = byName(reconcileRows(math, module.variables, { mode, portVariables, configTypes }))
+        expect(rows.v_blood_intake.type).toBe('variable')
+        expect(rows.R.type).toBe('constant')
+      }
+    }
+    // Without the config's types it is re-typed from the ports, as for user-authored math.
+    const inferred = byName(reconcileRows(math, module.variables, { portVariables: ['v_blood_intake'] }))
+    expect(inferred.v_blood_intake.type).toBe('boundary_condition')
+  })
+
+  it('keeps it as the ports change', () => {
+    const rows = reconcileRows(math, module.variables, { portVariables: ['v_blood_intake'], configTypes })
+    applyPortTypes(rows, math, new Set(), configTypes)
+    expect(byName(rows).v_blood_intake.type).toBe('variable')
+    applyPortTypes(rows, math, new Set(['v_blood_intake']), configTypes)
+    expect(byName(rows).v_blood_intake.type).toBe('variable')
+  })
+
+  it('makes a configured boundary condition the math computes a variable, and lists the clash', () => {
+    const rows = reconcileRows(math, module.variables, { portVariables: ['q'], configTypes })
+    expect(byName(rows).q.type).toBe('variable')
+    expect(findConfigTypeClashes(rows, configTypes)).toEqual([{ name: 'q', configType: 'boundary_condition' }])
+  })
+
+  it('gives it its configured type back once the math stops computing it', () => {
+    const computed = reconcileRows(math, module.variables, { configTypes })
+    const reads = analysis({ declared, referenced: ['v_blood_intake', 'R', 'q'] })
+    expect(byName(reconcileRows(reads, computed, { configTypes })).q.type).toBe('boundary_condition')
+  })
+
+  it('takes no types from a module a CellML import made, flagged or named so', () => {
+    const placeholders = { variables: [{ name: 'k', type: 'variable' }] }
+    expect(configuredTypes({ ...placeholders, typesInferred: true }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:cellml_import_ro2f5kgsz' }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:default' }).get('k')).toBe('variable')
+  })
+
+  it('keeps a type chosen in the table over the configured one', () => {
+    const rows = [...module.variables.filter(({ name }) => name !== 'R'), { name: 'R', type: 'boundary_condition' }]
+    expect(byName(reconcileRows(math, rows, { portVariables: ['R'], configTypes })).R.type).toBe('boundary_condition')
+  })
+})
+
 describe('reconcileRows (DAE)', () => {
   // s = x + y and s = k: x is solved implicitly, while k is a parameter.
   const math = analysis({
@@ -309,6 +374,16 @@ describe('reconcileRows (DAE)', () => {
     ]
     expect(byName(reconcileRows(math, previous))).toMatchObject({ x: { type: 'constant' }, y: { type: 'variable' } })
     expect(byName(reconcileRows(math, previous.slice(1)))).toMatchObject({ y: { type: 'variable' } })
+  })
+
+  it('keeps a cleared constant the math has a value for a constant, left blank to be reported missing', () => {
+    const previous = [
+      { name: 'x', type: 'constant', value: '2' },
+      { name: 'y', type: 'constant', value: '1' },
+      { name: 'k', type: 'constant', value: '' },
+    ]
+    const rows = byName(reconcileRows(math, previous, { defaults: new Map([['k', '3']]) }))
+    expect(rows.k).toMatchObject({ type: 'constant', value: '' })
   })
 
   it('keeps what the DAE solves implicitly a variable when a port carries it', () => {

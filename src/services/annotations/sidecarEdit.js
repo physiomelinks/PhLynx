@@ -24,6 +24,7 @@ import { parseRdf } from './rdf.js'
 import {
   SIDECAR_BASE_IRI,
   isKindCurie,
+  isTransporterTerm,
   isProcessNode,
   isSideFragment,
   readSidecar,
@@ -461,8 +462,9 @@ function buildAnnotation(subject, entry, id, module) {
  * @param {Object} edit
  * @param {'compartment'|'membrane'|'transporter'|null} [edit.componentKind] - Left as is when undefined; null
  *   removes the kind term.
- * @param {string} [edit.transporter] - The transporter's UniProt CURIE; without it a transporter keeps its UniProt
- *   terms and drops the other kind terms.
+ * @param {string} [edit.transporter] - The term a transporter is named by: its protein's UniProt CURIE, or its
+ *   transport process (see isTransporterTerm); without it a transporter keeps its terms of those sorts and drops the
+ *   other kind terms.
  * @param {string|null} [edit.spaceKind] - A compartment's kind of space, the GO cellular component
  *   'local:entity_self' is a version of; null removes it. Left as is when undefined, unless the kind changes from
  *   a compartment.
@@ -556,10 +558,11 @@ function editKindTerms(change, { component, self, componentKind, transporter, si
     )
   let kindTerms = kindTriples(component).map((t) => t.object.value)
   if (componentKind !== undefined) {
-    const kindTerm = componentKind === 'transporter' ? transporter : KIND_TERMS[componentKind]
-    const isKeptUniprot = componentKind === 'transporter' && !transporter
-    const isUniprot = (t) => hasPrefix(canonicalCurie(t.object.value), 'uniprot')
-    const kept = isKeptUniprot ? kindTriples(component).filter(isUniprot) : []
+    // A transporter's own term: given, else the one it has.
+    const isTransporter = componentKind === 'transporter'
+    const isKept = (t) => isTransporter && !transporter && isTransporterTerm(canonicalCurie(t.object.value))
+    const kept = kindTriples(component).filter(isKept)
+    const kindTerm = isTransporter ? transporter : KIND_TERMS[componentKind]
     for (const t of kindTriples(component)) if (!kept.includes(t)) removed.add(t)
     if (kindTerm) added.push(triple(component, BQBIOL.is, buildTermNode(kindTerm)))
     kindTerms = [...(kindTerm ? [buildTermNode(kindTerm).value] : []), ...kept.map((t) => t.object.value)]

@@ -10,7 +10,7 @@ import { normalisePorts, normaliseVariables, uniqueModuleRef } from '../utils/co
 import { buildGhostHandles, findMostCentralGhostHandle } from '../utils/handles'
 import { isEmpty, isNumericLiteral } from '../utils/variables'
 import { analyzeMathXml } from './math/analyzeMath'
-import { getPortVariables, reconcileRows } from './math/reconcileRows'
+import { fillBlankValues, getPortVariables, reconcileRows } from './math/reconcileRows'
 import { separateParameters } from './math/separateParameters'
 import { mathRefOf } from '../utils/namespaces'
 import { edgeIdBetween } from '../utils/edges'
@@ -383,6 +383,8 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  *   MODULE_FORMATS (services/moduleFormats.js). A math with none is CellML, so older files need no
  *   migration.
  * - 1.4.0: `parameters` holds the default parameter sets; older files have none.
+ *   A module's values are its own: a new instance takes them, and a blank one is reported missing rather than filled
+ *   from store.mathDefaults. Older files' modules take their math's values into their blank ones.
  *   simulation.simulationSettings' `tolerance` becomes `relativeTolerance`, CVODE's relative tolerance,
  *   beside a new `absoluteTolerance`. Older files used `tolerance` for both, so both take its value.
  * - Any version: an edge's data may have an `appearance` `{path, arrow, width}` (see
@@ -570,14 +572,35 @@ export async function migrateWorkspaceInBackground(doc) {
 }
 
 /**
- * 1.3.0 -> 1.4.0: older files have no default parameter sets, and their one tolerance was CVODE's relative
- * and absolute tolerance both.
+ * Gives each module's blank values its math's values, which a new instance took from the math before 1.4.0.
+ *
+ * @param {Object|undefined} store - A saved library store.
+ * @returns {Object|undefined}
+ */
+function fillModuleValuesFromMath(store) {
+  if (!Array.isArray(store?.availableModules) || !Array.isArray(store.mathDefaults)) return store
+  const valuesByMath = new Map(store.mathDefaults.map(([mathRef, values]) => [mathRef, new Map(values)]))
+  const availableModules = store.availableModules.map(([moduleRef, module]) => {
+    const values = valuesByMath.get(module?.mathRef)
+    if (!values || !Array.isArray(module.variables)) return [moduleRef, module]
+    return [moduleRef, { ...module, variables: fillBlankValues(module.variables, values) }]
+  })
+  return { ...store, availableModules }
+}
+
+/**
+ * 1.3.0 -> 1.4.0: older files have no default parameter sets, their one tolerance was CVODE's relative and absolute
+ * tolerance both, and their modules' blank values took their math's values.
  *
  * @param {Object} doc - A 1.3.0 workspace.
  * @returns {Object}
  */
 function migrate1_3_0To1_4_0(doc) {
-  const migrated = { ...doc, parameters: doc.parameters ?? { sets: [], unlinked: [] } }
+  const migrated = {
+    ...doc,
+    ...(doc.store && { store: fillModuleValuesFromMath(doc.store) }),
+    parameters: doc.parameters ?? { sets: [], unlinked: [] },
+  }
   const settings = doc.simulation?.simulationSettings
   if (!settings || !('tolerance' in settings)) return migrated
   const { tolerance, ...others } = settings
