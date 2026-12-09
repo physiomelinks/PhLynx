@@ -81,6 +81,11 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
     if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
     let nodeNameToIdMap = new Map()
+    // A study without a workflow is its model alone, built from the CellML below.
+    const study =
+      !result.files?.flowSnapshot && result.files?.study
+        ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
+        : null
     if (result.files?.flowSnapshot) {
       // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
       const flowSnapshotFile = archive.file(result.files.flowSnapshot)
@@ -100,10 +105,9 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
           libraryStore.assignGlobalConstant(name, value, units, data_reference)
         }
       }
-    } else if (result.files?.study) {
+    } else if (study) {
       // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
       // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
-      const study = await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
       await registerStudyLibrary(study, {
         loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
         libraryStore,
@@ -123,7 +127,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       }
       if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
     } else {
-      // Without a flow snapshot or a study, the workspace is built from the CellML file alone. An archive's module configuration
+      // Without a flow snapshot or a study's module array, the workspace is built from the CellML file alone. An archive's module configuration
       // could place the modules better, but it is not used yet.
       const refusal = cellmlFileNameProblem(result.files.cellml)
       if (refusal) throw new Error(refusal)
