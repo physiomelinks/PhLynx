@@ -12,6 +12,7 @@ import {
   importDraftSidecar,
   renameDraftVariables,
   setDraftEntry,
+  isTransporterCleared,
   setDraftKind,
   setDraftSpaceKind,
   signDraft,
@@ -63,6 +64,16 @@ describe('annotation drafts', () => {
     expect(getDraftKind(membrane, SIDECAR)).toEqual({ componentKind: 'membrane', transporter: null })
     expect(hasDraftEdits(setDraftKind(membrane, SIDECAR, 'transporter'))).toBe(false)
     expect(setDraftKind(membrane, SIDECAR, 'transporter', 'uniprot:Q9Y6M7')).toMatchObject({ transporter: 'uniprot:Q9Y6M7' })
+    expect(isTransporterCleared(membrane)).toBe(false)
+  })
+
+  it('clears a transporter’s term with null, rather than falling back to the sidecar’s', () => {
+    const cleared = setDraftKind(createAnnotationDraft(), SIDECAR, 'transporter', null)
+    expect(cleared).toMatchObject({ componentKind: 'transporter', transporter: null })
+    expect(getDraftKind(cleared, SIDECAR)).toEqual({ componentKind: 'transporter', transporter: null })
+    expect(isTransporterCleared(cleared)).toBe(true)
+    // Setting the sidecar's term again leaves nothing to save.
+    expect(hasDraftEdits(setDraftKind(cleared, SIDECAR, 'transporter', 'uniprot:P11168'))).toBe(false)
   })
 
   it('reads and sets a compartment’s space kind, dropping a change back to the sidecar’s', () => {

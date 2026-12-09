@@ -7,6 +7,7 @@ import { buildGhostHandles } from '../../../src/utils/handles.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { useDefaultParametersStore } from '../../../src/stores/defaultParametersStore.js'
 import { NO_PARAMETER_SET } from '../../../src/utils/parameters/sets.js'
+import { isEmpty } from '../../../src/utils/variables.js'
 import {
   FLOW_IDS,
   GHOST_MODULE_FILENAME,
@@ -304,19 +305,20 @@ describe('useLibraryDrag and useInstanceDrop', () => {
       expect(store.getGlobalConstant('gNa')).toEqual({ value: 1, units: 'nS', data_reference: 'old' })
     })
 
-    it('seeds blank variable values from the math defaults held by the library store', () => {
+    it("leaves a module's blank value blank, to be reported missing, rather than taking the math's (#708)", () => {
       const store = useLibraryStore()
-      store.getMathAnalysis = vi.fn(() => null)
-      store.getMathDefaults = vi.fn(() => new Map([['Cm', '2.5']]))
+      store.getMathDefaults = vi.fn(() => new Map([['Cm', '2.5'], ['g', '3']]))
+      const analysis = { declared: [{ name: 'Cm', units: 'uF', initialValue: '' }], referenced: ['Cm', 'g'], stateVariables: [], assigned: [] }
 
-      dnd.createInstanceNode(
-        moduleData({ variables: [{ name: 'Cm', type: 'constant', value: '' }] }),
-        { x: 0, y: 0 }
-      )
+      for (const getMathAnalysis of [() => null, () => analysis]) {
+        store.getMathAnalysis = vi.fn(getMathAnalysis)
+        dnd.createInstanceNode(moduleData({ variables: [{ name: 'Cm', type: 'constant', value: '' }] }), { x: 0, y: 0 })
 
-      expect(store.getMathDefaults).toHaveBeenCalledWith('membrane.cellml:basic')
-      const variables = flow.addNodes.mock.calls[0][0].data.variables
-      expect(variables.find((v) => v.name === 'Cm').value).toBe('2.5')
+        const variables = flow.addNodes.mock.calls.at(-1)[0].data.variables
+        expect(isEmpty(variables.find((v) => v.name === 'Cm').value)).toBe(true)
+      }
+      // A row the module doesn't list still takes the math's value.
+      expect(flow.addNodes.mock.calls.at(-1)[0].data.variables.find((v) => v.name === 'g').value).toBe('3')
     })
 
     it('subscribes to onNodesInitialized before adding the node', () => {

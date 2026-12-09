@@ -71,9 +71,20 @@ function isSameLayout(layout, otherLayout) {
  * @param {Function} [options.onInit] - Called once the first editor's `init` after a load has been applied.
  * @param {() => boolean} [options.isLocked] - Whether the math is locked, when that depends on more than its stored
  *   format, e.g. the template once a diagram is drawn for it.
+ * @param {() => Map<string, string>} [options.configTypes] - The types the instance's module config gives its
+ *   variables (see configuredTypes), which its rows keep.
  * @returns {Object} Session state, queries and actions.
  */
-export function useMathSession({ history, editorRef, ports, plotVariables = null, beforeInit = null, onInit = null, isLocked = null }) {
+export function useMathSession({
+  history,
+  editorRef,
+  ports,
+  plotVariables = null,
+  beforeInit = null,
+  onInit = null,
+  isLocked = null,
+  configTypes = () => new Map(),
+}) {
   const store = useLibraryStore()
 
   const isManaged = ref(true) // Simple Mode: the table owns the declarations
@@ -97,8 +108,8 @@ export function useMathSession({ history, editorRef, ports, plotVariables = null
   const mode = computed(() => modeFor(isManaged.value))
 
   /**
-   * Gets the options every reconcile shares: the mode and the ports. The math's defaults only seed new
-   * instances, so a row the session adds starts blank.
+   * Gets the options every reconcile shares: the mode, the ports and the module config's types. The math's
+   * defaults only seed new instances, so a row the session adds starts blank.
    *
    * @param {Iterable<string>} [portNames] - Port variables, if they differ from the current ports.
    * @returns {Object} reconcileRows options.
@@ -106,6 +117,7 @@ export function useMathSession({ history, editorRef, ports, plotVariables = null
   const reconcileOptions = (portNames = portVariables.value) => ({
     mode: mode.value,
     portVariables: portNames,
+    configTypes: configTypes(),
   })
   // A mode switch always rebuilds the rows, so remember which mode built them.
   let rowsBuiltAsManaged = null
@@ -150,7 +162,7 @@ export function useMathSession({ history, editorRef, ports, plotVariables = null
   /** Every variable name the ports carry. A row nothing computes and no port supplies is a parameter. */
   const portVariables = computed(() => getPortVariables(ports.value))
 
-  watch(portVariables, (names) => applyPortTypes(parameterRows.value, analysis.value, names))
+  watch(portVariables, (names) => applyPortTypes(parameterRows.value, analysis.value, names, configTypes()))
 
   /** Declarations Simple Mode writes into the model. */
   const editorDefinitions = computed(() => buildVariableDeclarations(parameterRows.value))
@@ -626,6 +638,7 @@ export function useMathSession({ history, editorRef, ports, plotVariables = null
     currentModel,
     currentLayout,
     parameterRows,
+    analysis,
     editorDefinitions,
     keptVariables,
     variableKinds,

@@ -1,12 +1,12 @@
 /**
- * Edges between placed nodes with annotated ports couple through them: the matcher's couplings replace the edge's
- * manual ones, which are kept aside in data.manualCouplings (not drawn, exported or used) so they come back when an
- * end loses its annotated ports or its place. Edges at unplaced nodes keep their stored couplings. Pure: the caller
- * writes the results.
+ * Edges between nodes with annotated ports couple through them: the matcher's couplings replace the edge's manual
+ * ones, which are kept aside in data.manualCouplings (not drawn, exported or used) so they come back when an end
+ * loses its annotated ports. Placed nodes match at their places; an edge with an unplaced end matches its two nodes
+ * alone, the edge standing for their adjacency (see edgeContext). Pure: the caller writes the results.
  */
 
 import { findPort, isAnnotatedCoupling, isAnnotatedPort, samePort } from '../../utils/portIdentity.js'
-import { annotatedMatches, couplingsFromMatches, isLocatedNode } from './couple.js'
+import { annotatedMatches, couplingsFromMatches, edgeContext, edgeMatches, isLocatedNode } from './couple.js'
 import { plural } from '../../utils/text'
 
 const isManualCoupling = (coupling) => !isAnnotatedCoupling(coupling)
@@ -47,10 +47,11 @@ export function withCouplings(data, { couplings, manualCouplings }) {
 }
 
 /**
- * Makes edges whose two ends are placed and have annotated ports couple through the matcher's couplings. Their
- * manual-port couplings move to data.manualCouplings; their annotated couplings stay, with the matcher's added. An
- * edge the matcher gives nothing keeps its manual couplings. An edge with stored manual couplings gets them back
- * once an end has no annotated ports or no place, or no annotated coupling is left. Idempotent.
+ * Makes edges whose two ends have annotated ports couple through the matcher's couplings, at their places or, with an
+ * unplaced end, across the edge (see edgeContext). Their manual-port couplings move to data.manualCouplings; their
+ * annotated couplings stay, with the matcher's added. An edge the matcher gives nothing keeps its manual couplings.
+ * An edge with stored manual couplings gets them back once an end has no annotated ports, or no annotated coupling is
+ * left. Idempotent.
  *
  * @param {Object} options
  * @param {Array<Object>} options.nodes - Workspace nodes.
@@ -88,14 +89,16 @@ export function driveEdgesByAnnotations({ nodes, edges, context, edgeIds }) {
 
     let after = null
     let kind = null
-    const isDriven = (node) => hasAnnotatedPorts(node) && isLocatedNode(node, context)
+    const pair = edgeContext(source, target, context)
+    const isDriven = (node) => hasAnnotatedPorts(node) && isLocatedNode(node, pair)
     if (!isDriven(source) || !isDriven(target)) {
       if (stored) [after, kind] = [restore(current, stored, source, target), 'restored']
     } else {
-      matches ??= annotatedMatches(nodes, context)
+      if (pair === context) matches ??= annotatedMatches(nodes, context)
+      const pairMatches = pair === context ? matches : edgeMatches(source, target, pair)
       const manual = current.filter(isManualCoupling)
       const annotated = current.filter((coupling) => !isManualCoupling(coupling))
-      const matched = annotatedCouplingsForEdge(source, target, { matches })
+      const matched = annotatedCouplingsForEdge(source, target, { matches: pairMatches })
       const freshIndices = matched.couplings.flatMap((coupling, index) =>
         annotated.some((other) => sameCoupling(other, coupling)) ? [] : [index]
       )

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { resolveBoundaryValues, resolveBoundaryValuesOrNull } from '../../../../src/services/export/boundaryValues.js'
+import { resolveBoundaryValues, resolveBoundaryValuesOrNull, unsetMessage } from '../../../../src/services/export/boundaryValues.js'
 import { previewCouplings } from '../../../../src/utils/edges.js'
 
 const node = (id, variables, ports = []) => ({ id, data: { name: id, variables, ports } })
@@ -438,10 +438,14 @@ describe('resolveBoundaryValues', () => {
       it('a saved variable row its math only reads, or uses as the VoI', () => {
         // As an older workspace's SN_axon.V_in: typed `variable`, though its math only reads it.
         const withMath = (id, rows, mathRef) => ({ ...node(id, rows), data: { ...node(id, rows).data, mathRef } })
-        const analyses = { soma: { stateVariables: ['V'], assigned: [] }, axon: { stateVariables: ['V'], assigned: ['I'] } }
+        const math = (stateVariables, assigned) => ({ stateVariables, assigned, voi: ['t'], declared: [] })
+        const analyses = { soma: math(['V'], []), axon: math(['V'], ['I']) }
         const nodes = [withMath('soma', [state('V'), row('t', 'variable')], 'soma'), withMath('axon', [row('V_in', 'variable'), row('t', 'variable')], 'axon')]
         const edges = [edge('soma', 'axon', port(['V', 't']), port(['V_in', 't']))]
-        expect(resolveBoundaryValues(nodes, edges, (mathRef) => analyses[mathRef]).overdetermined).toEqual([])
+        const resolved = resolveBoundaryValues(nodes, edges, (mathRef) => analyses[mathRef])
+        expect(resolved.overdetermined).toEqual([])
+        // The soma computes V_in's group, and t is each math's VoI, so nothing is unset.
+        expect(resolved.unset).toEqual([])
         // Math it can't analyse falls back to the rows' types.
         expect(resolveBoundaryValues(nodes, edges, () => null).overdetermined).toHaveLength(2)
       })
@@ -467,6 +471,56 @@ describe('resolveBoundaryValues', () => {
         const nodes = [node('a', [row('v', 'variable')]), node('b', [row('v', 'variable')])]
         expect(resolveBoundaryValues(nodes, [edge('a', 'b', port(['v'], 'Sum'), port(['v'], 'Sum'))]).overdetermined).toEqual([])
       })
+    })
+  })
+
+  describe('variables nothing sets', () => {
+    // As BG cap.v_blood_intake: a configured variable the math only reads.
+    const withMath = (id, rows) => ({ ...node(id, rows), data: { ...node(id, rows).data, mathRef: id } })
+    const analyses = {
+      cap: { stateVariables: [], assigned: ['q'], voi: [], declared: [], referenced: ['v_blood_intake', 'q'] },
+      src: { stateVariables: [], assigned: ['v'], voi: [], declared: [], referenced: ['v'] },
+    }
+    const getMathAnalysis = (mathRef) => analyses[mathRef] ?? null
+    const cap = withMath('cap', [row('v_blood_intake', 'variable'), row('q', 'variable')])
+
+    it('reports a variable its math only reads when nothing is connected', () => {
+      const { unset, status } = resolveBoundaryValues([cap], [], getMathAnalysis)
+      expect(unset).toEqual([{ keys: ['cap::v_blood_intake'], label: 'cap.v_blood_intake' }])
+      expect(status.get('cap').get('v_blood_intake').state).toBe('unset')
+      expect(unsetMessage(unset)).toBe(
+        'Nothing sets cap.v_blood_intake: connect it to a module that computes or supplies it, or make it a boundary condition.'
+      )
+    })
+
+    it('reports a group of such variables coupled only to each other once', () => {
+      const other = withMath('cap2', [row('v_blood_intake', 'variable')])
+      const getAnalysis = (mathRef) => (mathRef === 'cap2' ? analyses.cap : getMathAnalysis(mathRef))
+      const edges = [edge('cap', 'cap2', port(['v_blood_intake']), port(['v_blood_intake']))]
+      const { unset } = resolveBoundaryValues([cap, other], edges, getAnalysis)
+      expect(unset).toEqual([
+        { keys: ['cap::v_blood_intake', 'cap2::v_blood_intake'], label: 'cap.v_blood_intake and cap2.v_blood_intake' },
+      ])
+      expect(unsetMessage(unset)).toMatch(/connect them .* or make them boundary conditions\.$/)
+    })
+
+    it('takes a value or a computed variable connected to it', () => {
+      const constant = node('c', [row('v', 'constant', '5')])
+      const toConstant = resolveBoundaryValues([cap, constant], [edge('c', 'cap', port(['v']), port(['v_blood_intake']))], getMathAnalysis)
+      expect(toConstant.unset).toEqual([])
+      expect(toConstant.status.get('cap').get('v_blood_intake')).toEqual({ state: 'connected', from: ['c.v'] })
+
+      const source = withMath('src', [row('v', 'variable')])
+      const toSource = resolveBoundaryValues([cap, source], [edge('src', 'cap', port(['v']), port(['v_blood_intake']))], getMathAnalysis)
+      expect(toSource.unset).toEqual([])
+      expect(toSource.overdetermined).toEqual([])
+      expect(toSource.status.get('cap').get('v_blood_intake')).toEqual({ state: 'connected', from: ['src.v'] })
+      expect(toSource.status.get('src').get('v')).toEqual({ state: 'shares', from: ['cap.v_blood_intake'] })
+    })
+
+    it('reports nothing without the math, or for math it cannot analyse', () => {
+      expect(resolveBoundaryValues([cap], []).unset).toEqual([])
+      expect(resolveBoundaryValues([cap], [], () => null).unset).toEqual([])
     })
   })
 

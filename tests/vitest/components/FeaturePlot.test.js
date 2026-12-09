@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // uPlot draws on a canvas, which happy-dom lacks: a stand-in keeps what it's given.
 const charts = []
@@ -42,6 +43,8 @@ const SERIES = [
   { key: 'measured', label: 'Measured', slot: null, values: [1.5, null], errors: [0.5, null], showsLine: false, showsPoints: true, isInKey: true, isMeasured: true },
 ]
 
+
+beforeEach(() => setActivePinia(createPinia()))
 describe('FeaturePlot', () => {
   it('keys points as points and a measured value as a ring, and names the chart for a screen reader', () => {
     wrapper = mount(FeaturePlot, { props: { title: 'peak', unit: 'mV', x: { label: 'g', unit: 'mS', values: [1, 2], labels: null }, series: SERIES }, attachTo: document.body })

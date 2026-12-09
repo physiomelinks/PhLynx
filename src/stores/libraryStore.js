@@ -19,6 +19,7 @@ import { NO_FINDINGS } from '../services/math/checkMath'
 import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
+import { fillBlankValues } from '../services/math/reconcileRows'
 import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
 import { createAnnotations } from './library/annotations'
 import { createGlobalConstants } from './library/globalConstants'
@@ -208,6 +209,7 @@ export const useLibraryStore = defineStore('library', () => {
       }
 
       const module = configModule(config, namespace)
+      fillModuleValues(module)
       if (replace && availableModules.value.has(module.moduleRef)) {
         replaceModule(module)
         totalAdded++
@@ -350,7 +352,10 @@ export const useLibraryStore = defineStore('library', () => {
     markStub(module)
 
     const existing = availableModules.value.get(module.moduleRef)
-    if (!existing) availableModules.value.set(module.moduleRef, module)
+    if (!existing) {
+      fillModuleValues(module)
+      availableModules.value.set(module.moduleRef, module)
+    }
 
     // SMELL - still only really using cellml file origin, but now extensible if we include other metadata
     if (!existing || existing.mathRef === module.mathRef) updateCollections(module.mathRef, module.moduleRef)
@@ -446,9 +451,25 @@ export const useLibraryStore = defineStore('library', () => {
   function addMathFile(filename, components) {
     components.forEach((component) => {
       const mathRef = `${filename}:${component.name}`
+      // Only modules waiting for this math take its values: one that had it keeps a value cleared since.
+      const waiting = [...(availableCollections.value.get(mathRef) ?? [])]
+        .map((moduleRef) => availableModules.value.get(moduleRef))
+        .filter((module) => module?.isStub)
       addMath(mathRef, component.math, true, component.layout)
       createModuleForMath(mathRef)
+      waiting.forEach(fillModuleValues)
     })
+  }
+
+  /**
+   * Gives a module's blank parameter values the values found in its math, so the module holds them as its own. Run
+   * as modules and math come into the library: an instance takes only its module's values, and a value left blank is
+   * reported missing. A saved workspace's modules already hold them (see workspaceMigrator, 1.4.0).
+   *
+   * @param {Object} module
+   */
+  function fillModuleValues(module) {
+    if (module.variables) module.variables = fillBlankValues(module.variables, getMathDefaults(module.mathRef))
   }
 
   /**

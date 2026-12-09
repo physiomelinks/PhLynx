@@ -57,6 +57,10 @@ const CONNECTION_TITLES = {
 }
 
 const CONNECTION_ICONS = {
+  unset: () => ({
+    icon: 'pi-exclamation-triangle',
+    title: 'Nothing sets it: connect a module that computes or supplies it, or make it a boundary condition',
+  }),
   shares: (list) => ({ icon: 'pi-link', title: `Shared with ${list}` }),
   connected: (list) => ({ icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }),
   bcOnly: (list) => ({

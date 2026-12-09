@@ -4,6 +4,7 @@ import {
   annotatedCouplingsBetween,
   annotationsAgree,
   buildCouplingContext,
+  edgeContext,
   isLocatedNode,
   mirrorAnnotation,
   mirroredPort,
@@ -73,8 +74,9 @@ describe('annotated ports on workspace nodes', () => {
     const [cell, porterIn] = [toy.unplaced('cell'), toy.unplaced('porter_in')]
     const owner = toy.port('cell', 'c_A')
     const reader = toy.port('porter_in', 'c_A_i')
-    // Unplaced, nothing resolves.
-    expect(annotatedCompatible(owner, cell, reader, porterIn, context)).toBe(false)
+    // Unplaced, they meet across the edge between them; with no side-cars, nothing resolves.
+    expect(annotatedCompatible(owner, cell, reader, porterIn, context)).toBe(true)
+    expect(annotatedCompatible(owner, cell, reader, porterIn, buildCouplingContext())).toBe(false)
     const place = { key: 'apical-fluid', label: 'apical fluid' }
     expect(annotatedCompatible(withPlace(owner, place), cell, withPlace(reader, place), porterIn, context)).toBe(true)
     const elsewhere = { key: 'basolateral-fluid' }
@@ -103,8 +105,19 @@ describe('mirrorAnnotation', () => {
     expect(annotatedCompatible(partner, porterIn, copy, cell, context)).toBe(true)
   })
 
-  it('has no place to give when the partner resolved none', () => {
+  it('gives a location relative to the edge when neither node is placed', () => {
     const annotation = mirrorAnnotation(toy.port('porter_in', 'c_A_i'), toy.unplaced('porter_in'), toy.unplaced('cell'), toy.context())
+    expect(annotation).toMatchObject({ location: 'self', role: 'owner' })
+    expect(annotation.absoluteLocation).toBeUndefined()
+  })
+
+  it('has no place to give when the partner resolved none', () => {
+    const annotation = mirrorAnnotation(
+      toy.port('porter_in', 'c_A_i'),
+      toy.unplaced('porter_in'),
+      toy.unplaced('cell'),
+      buildCouplingContext()
+    )
     expect(annotation.location).toBeNull()
     expect(annotation.absoluteLocation).toBeUndefined()
   })
@@ -188,10 +201,10 @@ describe('annotated ports on placed nodes', () => {
     expect(
       annotatedCompatible(toy.port('porter_in', 'c_A_i'), porterIn, toy.port('porter_out', 'c_A_i'), porterOut, context)
     ).toBe(false)
-    // Unplaced, nothing is located.
+    // With one end unplaced, the edge between them is where they meet.
     expect(
       annotatedCompatible(toy.port('cell', 'c_A'), toy.unplaced('cell'), toy.port('porter_in', 'c_A_i'), porterIn, context)
-    ).toBe(false)
+    ).toBe(true)
   })
 
   it('gives a copy the complementary role at a location resolving to the partner’s place', () => {
@@ -297,5 +310,75 @@ describe('annotated ports on placed nodes', () => {
     expect(annotatedCouplingsBetween(porterIn, cell, [cell, porterIn], toy.context([cell, porterIn])).couplings).toEqual(
       []
     )
+  })
+})
+
+describe('annotated couplings across a drawn edge', () => {
+  let sidecars
+  /** The toy pool with its space kind set, as its own module. */
+  const kindedPool = (term) =>
+    parseSidecar(
+      readToy('pool.ttl')
+        .replace('local:entity_self bqbiol:is sbo:0000290 .', `local:entity_self bqbiol:is sbo:0000290 ; bqbiol:isVersionOf go:${term} .`)
+        .replace('<./pool.ttl#>', `<./${term}.ttl#>`),
+      { mathRef: `${term}.cellml:pool`, cellml: readToy('pool.cellml') }
+    )
+
+  beforeAll(async () => {
+    sidecars = [toy.sidecarFor('pool.cellml:pool'), toy.sidecarFor('porter.cellml:porter'), await kindedPool('0005576'), await kindedPool('0005737')]
+  })
+
+  const node = (id, mathRef, data = {}) => ({ id, data: { name: id, mathRef, ports: [], ...data } })
+  const contextFor = (nodes) =>
+    buildCouplingContext({
+      sidecarFor: (mathRef) => sidecars.find((sidecar) => sidecar.mathRef === mathRef) ?? null,
+      nodes,
+      source: PLACEMENT_SOURCE,
+      data: { pieces: [] },
+    })
+  const coupled = (source, target, nodes = [source, target]) =>
+    annotatedCouplingsBetween(source, target, nodes, contextFor(nodes)).couplings.map(
+      ({ sourcePort, targetPort }) => `${sourcePort.annotation.variable} -> ${targetPort.annotation.variable}`
+    )
+
+  it('couples a space outside cells with a porter’s outside, and a cell’s inside with its inside', () => {
+    const porter = node('porter', 'porter.cellml:porter')
+    expect(coupled(node('lumen', '0005576.cellml:pool'), porter).sort()).toEqual(['c_A -> c_A_o', 'v_A -> v_A_o'])
+    expect(coupled(node('cytosol', '0005737.cellml:pool'), porter).sort()).toEqual([
+      'area -> area',
+      'c_A -> c_A_i',
+      'v_A -> v_A_i',
+    ])
+  })
+
+  it('matches only the two nodes, so two spaces outside cells are not confused', () => {
+    const [lumen, blood, porter] = [
+      node('lumen', '0005576.cellml:pool'),
+      node('blood', '0005576.cellml:pool'),
+      node('porter', 'porter.cellml:porter'),
+    ]
+    expect(coupled(lumen, porter, [lumen, blood, porter])).toHaveLength(2)
+    expect(coupled(blood, porter, [lumen, blood, porter])).toHaveLength(2)
+  })
+
+  it('couples nothing next to a compartment of unknown kind where a quantity could be either side', () => {
+    expect(coupled(node('pool', 'pool.cellml:pool'), node('porter', 'porter.cellml:porter'))).toEqual([])
+  })
+
+  it('places the two nodes only for each other', () => {
+    const [lumen, porter, other] = [node('lumen', '0005576.cellml:pool'), node('porter', 'porter.cellml:porter'), node('x', 'porter.cellml:porter')]
+    const context = edgeContext(lumen, porter, contextFor([lumen, porter, other]))
+    expect(placesOf(lumen, context).map((place) => place.key)).toEqual(['node:lumen'])
+    expect(placesOf(porter, context)).toMatchObject([
+      { key: 'node:porter', kind: 'membraneProtein', as: [] },
+      { key: 'node:lumen', as: ['GO:0005576'] },
+    ])
+    expect(placesOf(other, context)).toEqual([])
+  })
+
+  it('keeps placement where both nodes are placed', () => {
+    const [cell, porterIn] = [toy.node('cell'), toy.node('porter_in')]
+    const context = toy.context([cell, porterIn])
+    expect(edgeContext(cell, porterIn, context)).toBe(context)
   })
 })
