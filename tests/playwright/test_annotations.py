@@ -399,10 +399,9 @@ class TestAnnotationCoupling(unittest.TestCase):
             return found
 
         expected = {
-            # The T-tubule's porter: the space outside the cell beyond it, the cleft within, and its cell's membrane.
+            # The T-tubule's porter: the space outside the cell beyond it and the cleft within.
             "extracellular:c_A - t-tubule:c_A_o",
             "cleft:c_A - t-tubule:c_A_i",
-            "myocyte:area - t-tubule:area",
             # The junctional SR's: the cleft outside it, the SR's lumen within.
             "cleft:c_A - sr-membrane.junctional:c_A_o",
             "sr-membrane.junctional:c_A_i - sr:c_A",
@@ -411,6 +410,9 @@ class TestAnnotationCoupling(unittest.TestCase):
             "sr-membrane.network:c_A_i - sr:c_A",
         }
         self.assertTrue(expected <= couplings(), expected - couplings())
+        # The cleft lies between it and the cytosol, so it takes nothing from the myocyte: its membrane's area and
+        # potential are a membrane module's to give.
+        self.assertFalse({c for c in couplings() if "myocyte:" in c and "t-tubule:" in c})
 
     def test_a_junction_couples_the_two_spaces_of_a_cell_it_lies_between(self):
         page = self.page
