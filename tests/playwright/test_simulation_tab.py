@@ -825,6 +825,30 @@ class TestSimulationTab(unittest.TestCase):
         expect(viewer.locator(".simulation-plot .plot-title")).to_have_text("source/x")
         expect(page.locator(".context-panel.resizable-library-panel--collapsed")).to_have_count(1)
         expect(viewer).to_be_visible()
+        # Its header drags it, following the pointer, once it has opened. The drag keeps the pointer to itself: a
+        # jump that lands the pointer off the window, over the canvas, is still the window's, and selects nothing.
+        expect(viewer).not_to_have_class(re.compile(r"enter"))
+        page.evaluate(
+            """() => {
+              window.__pointerMovesOutside = 0
+              const viewer = document.querySelector('.simulation-floating-viewer')
+              document.addEventListener('pointermove', (event) => {
+                if (event.buttons && !viewer.contains(event.target)) window.__pointerMovesOutside++
+              }, true)
+            }"""
+        )
+        start = viewer.bounding_box()
+        header = viewer.locator(".p-dialog-header").bounding_box()
+        grab = (header["x"] + header["width"] * 0.45, header["y"] + 6)
+        page.mouse.move(*grab)
+        page.mouse.down()
+        page.mouse.move(grab[0] - 120, grab[1] - 80)
+        page.mouse.up()
+        moved = viewer.bounding_box()
+        self.assertAlmostEqual(moved["x"], start["x"] - 120, delta=1)
+        self.assertAlmostEqual(moved["y"], start["y"] - 80, delta=1)
+        self.assertEqual(page.evaluate("window.__pointerMovesOutside"), 0)
+        self.assertEqual(page.evaluate("String(window.getSelection())"), "")
         # Showing the sliders makes the window taller rather than squeezing the plot.
         height_before = viewer.bounding_box()["height"]
         viewer.get_by_role("button", name="Show the sliders").click()
