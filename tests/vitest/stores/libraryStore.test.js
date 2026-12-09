@@ -1,4 +1,6 @@
-// @vitest-environment happy-dom
+import fs from 'node:fs'
+import path from 'node:path'
+
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { CellMLTextParser } from 'cellml-text-editor'
@@ -38,10 +40,68 @@ describe('libraryStore math', () => {
     expect(store.getMathDefaults(MATH_REF)).toEqual(new Map([['x_init', '1.5'], ['k', '0.5']]))
   })
 
+  describe("puts the math's values into its modules' blank values (C-0152 s5)", () => {
+    const config = {
+      module_type: 'decay',
+      component_file: 'file',
+      component_type: 'decay',
+      variables_and_units: [['k', 'per_second', 'access', 'constant']],
+    }
+    const configValue = () => {
+      const module = [...store.availableModules.values()].find((m) => m.moduleRef !== store.defaultModuleRef(MATH_REF))
+      return module.variables.find((v) => v.name === 'k').value
+    }
+
+    it('when a config comes after its math', () => {
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      store.addConfigFile('config.json', [config])
+      expect(configValue()).toBe('0.5')
+    })
+
+    it('when the math comes after its config', () => {
+      store.addConfigFile('config.json', [config])
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      expect(configValue()).toBe('0.5')
+    })
+
+    it('keeping a value the module already has', () => {
+      store.addMath(MATH_REF, XML)
+      store.addModule({ moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '7' }] })
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('7')
+    })
+
+    it('but not into a saved workspace, whose blank module value was cleared', () => {
+      const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
+      store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
+    })
+
+    it('nor into a saved workspace module when a file with the same math is imported', () => {
+      const module = { moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [{ name: 'k', type: 'constant', value: '' }] }
+      store.loadState({ availableMath: [[MATH_REF, XML]], availableModules: [['decay:a', module]] })
+      store.addMathFile('file', [{ name: 'decay', math: XML }])
+      expect(store.availableModules.get('decay:a').variables[0].value).toBe('')
+    })
+  })
+
   it('keeps the defaults when separated math is stored again', () => {
     store.addMath(MATH_REF, XML)
     store.addMath(MATH_REF, store.availableMath.get(MATH_REF))
     expect(store.getMathDefaults(MATH_REF).get('k')).toBe('0.5')
+  })
+
+  it('saves and restores which instance owns a config with the workspace', () => {
+    store.addMath(MATH_REF, XML)
+    const source = { kind: 'instance', nodeId: 'dndnode_3' }
+    store.createModuleForMath(MATH_REF, { ports: [], variables: [], source })
+    store.addModule({ moduleRef: 'decay:a', mathRef: MATH_REF, ports: [], variables: [], source })
+    const state = JSON.parse(JSON.stringify(store.getState()))
+
+    setActivePinia(createPinia())
+    const restored = useLibraryStore()
+    restored.loadState(state)
+    expect(restored.availableModules.get(store.defaultModuleRef(MATH_REF)).source).toEqual(source)
+    expect(restored.availableModules.get('decay:a').source).toEqual(source)
   })
 
   it('saves and restores the defaults with the workspace', () => {
@@ -101,6 +161,91 @@ describe('libraryStore math layouts', () => {
   })
 })
 
+describe('libraryStore math sources', () => {
+  let store
+  const source = {
+    format: 'celldl',
+    document: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    documentUri: 'https://example.org/decay.celldl',
+    elements: { 'ID-1': { iri: 'https://example.org/decay.celldl#ID-1', kind: 'element', variables: [] } },
+  }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useLibraryStore()
+  })
+
+  it('treats math without a source as CellML', () => {
+    store.addMath(MATH_REF, XML)
+    expect(store.getMathSource(MATH_REF)).toBeNull()
+    expect(store.getMathFormat(MATH_REF)).toBe('cellml')
+  })
+
+  it('gives math the format of its source, until the source is removed', () => {
+    store.addMath(MATH_REF, XML)
+    store.setMathSource(MATH_REF, source)
+    expect(store.getMathFormat(MATH_REF)).toBe('celldl')
+
+    store.setMathSource(MATH_REF, null)
+    expect(store.getMathFormat(MATH_REF)).toBe('cellml')
+  })
+
+  it('saves and restores sources with the workspace, skipping malformed ones', () => {
+    store.addMath(MATH_REF, XML)
+    store.setMathSource(MATH_REF, source)
+    const state = JSON.parse(JSON.stringify(store.getState()))
+    state.mathSources.push(['file:other', { format: 'celldl', document: 3, documentUri: 'x' }])
+
+    setActivePinia(createPinia())
+    const restored = useLibraryStore()
+    restored.loadState(state)
+    expect(restored.getMathSource(MATH_REF)).toEqual(source)
+    expect(restored.getMathSource('file:other')).toBeNull()
+  })
+
+  it('loads a workspace saved without sources as CellML', () => {
+    store.loadState({ availableMath: [[MATH_REF, XML]] })
+    expect(store.getMathFormat(MATH_REF)).toBe('cellml')
+  })
+
+  it('clears sources when the math is removed or the store reset', () => {
+    store.addMath(MATH_REF, XML)
+    store.setMathSource(MATH_REF, source)
+    store.removeMath(MATH_REF)
+    expect(store.getMathSource(MATH_REF)).toBeNull()
+
+    store.addMath(MATH_REF, XML)
+    store.setMathSource(MATH_REF, source)
+    store.loadState({})
+    expect(store.getMathSource(MATH_REF)).toBeNull()
+  })
+
+  it('carries the source in a math entry, kept apart from later changes', () => {
+    store.addMath(MATH_REF, XML)
+    store.setMathSource(MATH_REF, structuredClone(source))
+    const entry = store.getMathEntry(MATH_REF)
+
+    store.getMathSource(MATH_REF).document = 'changed'
+    expect(entry.source).toEqual(source)
+
+    store.setMathSource(MATH_REF, null)
+    store.restoreMathEntry(MATH_REF, entry)
+    expect(store.getMathSource(MATH_REF)).toEqual(source)
+    store.getMathSource(MATH_REF).document = 'changed again'
+    expect(entry.source).toEqual(source)
+  })
+
+  it('removes a source that the restored entry did not have', () => {
+    store.addMath(MATH_REF, XML)
+    const entry = store.getMathEntry(MATH_REF)
+    expect(entry.source).toBeNull()
+
+    store.setMathSource(MATH_REF, source)
+    store.restoreMathEntry(MATH_REF, entry)
+    expect(store.getMathSource(MATH_REF)).toBeNull()
+  })
+})
+
 describe('libraryStore removing and restoring math', () => {
   let store, layout
   const moduleRef = 'decay:default'
@@ -121,14 +266,14 @@ describe('libraryStore removing and restoring math', () => {
   it('removes math with its hash, defaults, layout and analysis', () => {
     store.addMath(MATH_REF, XML, true, layout)
     expect(store.getMathLayout(MATH_REF)).not.toBeNull()
-    const hash = store.getMathHashByRef(MATH_REF)
-    expect(store.getMathRefsByHash(hash)).toEqual([MATH_REF])
+    const math = store.availableMath.get(MATH_REF)
+    expect(store.findMathRefByMath(math)).toBe(MATH_REF)
     expect(store.getMathAnalysis(MATH_REF)).not.toBeNull()
 
     store.removeMath(MATH_REF)
     expect(store.availableMath.has(MATH_REF)).toBe(false)
     expect(store.getMathHashByRef(MATH_REF)).toBeFalsy()
-    expect(store.getMathRefsByHash(hash)).toEqual([])
+    expect(store.findMathRefByMath(math)).toBeNull()
     expect(store.getMathDefaults(MATH_REF).size).toBe(0)
     expect(store.getMathLayout(MATH_REF)).toBeNull()
     expect(store.getMathAnalysis(MATH_REF)).toBeNull()
@@ -308,6 +453,18 @@ describe('instances of a module built from a CellML file', () => {
     const rows = Object.fromEntries(instance.data.variables.map((row) => [row.name, row.value]))
     expect(rows).toMatchObject({ k: '0.5', x_init: '1.5' })
   })
+
+  it("type a DAE's implicit unknown as computed, and its parameters as constants with their values", () => {
+    const store = useLibraryStore()
+    const xml = fs.readFileSync(path.resolve(__dirname, '../fixtures/bg2cellml/rlc_dae.cellml'), 'utf8')
+    store.addMathFile('rlc.cellml', [{ name: 'main', math: xml }])
+    const module = store.availableModules.get('main:default')
+
+    const instance = buildInstance('n1', 'rlc_1', 'instanceNode', module, [], null, store.getMathAnalysis('rlc.cellml:main'), store.getMathDefaults('rlc.cellml:main'))
+    const rows = Object.fromEntries(instance.data.variables.map((row) => [row.name, row]))
+    expect(rows.a_L_m_L.type).toBe('variable')
+    expect(rows.L_L_m_L).toMatchObject({ type: 'constant', value: '1' })
+  })
 })
 
 describe('libraryStore unit expansions', () => {
@@ -328,6 +485,39 @@ describe('libraryStore unit expansions', () => {
 
     expect(Object.keys(store.getState())).not.toContain('unitExpansions')
     expect(Object.keys(store.getState())).not.toContain('builtInUnitExpansions')
+  })
+})
+
+describe('libraryStore units files', () => {
+  const UNITS = (name) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="u"><units name="${name}"/></model>`
+
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('replaces a file of the same name by default, as a user drop does', () => {
+    const store = useLibraryStore()
+    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS('workspace_only') })
+    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS('built_in') })
+
+    expect(store.availableUnits).toHaveLength(1)
+    expect(store.availableUnits[0].model).toBe(UNITS('built_in'))
+  })
+
+  it('keeps a file already under the name with replace: false, as built-in hydration does', () => {
+    const store = useLibraryStore()
+    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS('workspace_only') })
+    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS('built_in') }, { replace: false })
+
+    expect(store.availableUnits).toHaveLength(1)
+    expect(store.availableUnits[0].model).toBe(UNITS('workspace_only'))
+    expect(store.availableUnitNames.has('workspace_only')).toBe(true)
+    expect(store.availableUnitNames.has('built_in')).toBe(false)
+  })
+
+  it('still adds a new file with replace: false', () => {
+    const store = useLibraryStore()
+    store.addUnitsFile({ componentFile: 'units.cellml', model: UNITS('built_in') }, { replace: false })
+
+    expect(store.availableUnits.map((f) => f.componentFile)).toEqual(['units.cellml'])
   })
 })
 

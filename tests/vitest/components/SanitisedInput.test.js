@@ -1,18 +1,28 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { ZIndex } from '@primeuix/utils/zindex'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import SanitisedInput from '../../../src/components/SanitisedInput.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
-afterEach(() => wrapper?.unmount())
+let mask
+afterEach(() => {
+  wrapper?.unmount()
+  ZIndex.clear(mask)
+  mask = undefined
+})
+
+/** Pushes a fake dialog mask onto PrimeVue's z-index stack, as a long-lived tab would have. */
+function pushMask() {
+  mask = document.createElement('div')
+  ZIndex.set('modal', mask, 5000)
+  return ZIndex.get(mask)
+}
 
 describe('SanitisedInput', () => {
   it('puts the id and autofocus on the input, so a label and a dialog can find it', () => {
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: 'name', inputId: 'module-name', autofocus: true },
-      global: { plugins: [PrimeVue] },
     })
     const input = wrapper.find('input')
     expect(input.attributes('id')).toBe('module-name')
@@ -20,9 +30,8 @@ describe('SanitisedInput', () => {
   })
 
   it('shows the rename popover only while the field has focus', async () => {
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: 'mV/ms', sanitise: (value) => value.replace(/\W/g, '_') },
-      global: { plugins: [PrimeVue] },
     })
     const popover = () => wrapper.find('[role="alert"]')
     expect(popover().exists()).toBe(false)
@@ -32,14 +41,13 @@ describe('SanitisedInput', () => {
   })
 
   it('exposes updatePosition for callers that move the field', () => {
-    wrapper = mount(SanitisedInput, { props: { modelValue: 'x', floating: true }, global: { plugins: [PrimeVue] } })
+    wrapper = mountWithPrime(SanitisedInput, { props: { modelValue: 'x', floating: true } })
     expect(typeof wrapper.vm.updatePosition).toBe('function')
   })
 
   it('lists suggestions as the user types and fills the field on a click', async () => {
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: '', suggest: (typed) => ['millivolt', 'millisecond'].filter((n) => typed && n.startsWith(typed)) },
-      global: { plugins: [PrimeVue] },
     })
     await wrapper.find('input').setValue('mil')
     await wrapper.setProps({ modelValue: 'mil' })
@@ -56,9 +64,8 @@ describe('SanitisedInput', () => {
   it('lists suggestions for text that is not a name yet, warning of the rename instead of the popover', async () => {
     const created = []
     const suggest = () => [{ value: 'mV_per_ms', detail: 'new', onPick: () => created.push('mV_per_ms') }]
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: '', sanitise: (value) => value.replace(/[^A-Za-z0-9_]/g, ''), suggest },
-      global: { plugins: [PrimeVue] },
     })
     await wrapper.find('input').setValue('mV/ms')
     await wrapper.setProps({ modelValue: 'mV/ms' })
@@ -73,9 +80,8 @@ describe('SanitisedInput', () => {
 
   for (const keyName of ['Tab', 'Enter']) {
     it(`commits the highlighted suggestion on ${keyName}`, async () => {
-      wrapper = mount(SanitisedInput, {
+      wrapper = mountWithPrime(SanitisedInput, {
         props: { modelValue: '', suggest: (typed) => ['millivolt', 'millisecond'].filter((n) => typed && n.startsWith(typed)) },
-        global: { plugins: [PrimeVue] },
       })
       const input = wrapper.find('input')
       await input.setValue('mil')
@@ -88,9 +94,8 @@ describe('SanitisedInput', () => {
   }
 
   it('keeps the text as typed on Enter after Escape closes the list', async () => {
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: '', suggest: (typed) => ['millivolt'].filter((n) => typed && n.startsWith(typed)) },
-      global: { plugins: [PrimeVue] },
     })
     const input = wrapper.find('input')
     await input.setValue('mil')
@@ -102,16 +107,15 @@ describe('SanitisedInput', () => {
   })
 
   it('shows no list without a suggest function', async () => {
-    wrapper = mount(SanitisedInput, { props: { modelValue: '' }, global: { plugins: [PrimeVue] } })
+    wrapper = mountWithPrime(SanitisedInput, { props: { modelValue: '' } })
     await wrapper.find('input').setValue('mil')
     expect(wrapper.find('[role="listbox"]').exists()).toBe(false)
     expect(wrapper.find('input').attributes('role')).toBeUndefined()
   })
 
   it('shows each suggestion\'s detail beside it, in two columns', async () => {
-    wrapper = mount(SanitisedInput, {
+    wrapper = mountWithPrime(SanitisedInput, {
       props: { modelValue: '', suggest: () => [{ value: 'mV', detail: '10⁻³ kg·m²·s⁻³·A⁻¹' }, 'mmHg'] },
-      global: { plugins: [PrimeVue] },
     })
     await wrapper.find('input').setValue('m')
 
@@ -125,10 +129,46 @@ describe('SanitisedInput', () => {
   })
 
   it('keeps a single column when no suggestion has a detail', async () => {
-    wrapper = mount(SanitisedInput, { props: { modelValue: '', suggest: () => ['mV'] }, global: { plugins: [PrimeVue] } })
+    wrapper = mountWithPrime(SanitisedInput, { props: { modelValue: '', suggest: () => ['mV'] } })
     await wrapper.find('input').setValue('m')
     expect(wrapper.find('[role="option"]').exists()).toBe(true)
     expect(wrapper.find('.sanitised-input__suggestions--detailed').exists()).toBe(false)
     expect(wrapper.find('.sanitised-input__option-detail').exists()).toBe(false)
+  })
+
+  it('stacks the floating suggestion list above an open dialog and frees its slot on close', async () => {
+    const maskZIndex = pushMask()
+    wrapper = mountWithPrime(SanitisedInput, {
+      props: { modelValue: '', floating: true, suggest: () => ['mV'] },
+    })
+    await wrapper.find('input').setValue('m')
+
+    const list = document.body.querySelector('.sanitised-input__suggestions')
+    expect(ZIndex.get(list)).toBeGreaterThan(maskZIndex)
+
+    await wrapper.find('input').trigger('keydown', { key: 'Escape' })
+    expect(document.body.querySelector('.sanitised-input__suggestions')).toBeNull()
+    expect(ZIndex.getCurrent()).toBe(maskZIndex)
+  })
+
+  it('stacks the floating rename popover above an open dialog and frees its slot on blur', async () => {
+    const maskZIndex = pushMask()
+    wrapper = mountWithPrime(SanitisedInput, {
+      props: { modelValue: 'mV/ms', floating: true, sanitise: (value) => value.replace(/\W/g, '_') },
+    })
+    await wrapper.find('input').trigger('focus')
+
+    const popover = document.body.querySelector('[role="alert"]')
+    expect(ZIndex.get(popover)).toBeGreaterThan(maskZIndex)
+
+    await wrapper.find('input').trigger('blur')
+    expect(document.body.querySelector('[role="alert"]')).toBeNull()
+    expect(ZIndex.getCurrent()).toBe(maskZIndex)
+  })
+
+  it('leaves the z-index to the stylesheet when not floating', async () => {
+    wrapper = mountWithPrime(SanitisedInput, { props: { modelValue: '', suggest: () => ['mV'] } })
+    await wrapper.find('input').setValue('m')
+    expect(wrapper.find('.sanitised-input__suggestions').element.style.zIndex).toBe('')
   })
 })

@@ -1,26 +1,45 @@
-// @vitest-environment happy-dom
 import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const confirm = vi.fn(async () => true)
 vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm }) }))
-vi.mock('../../../src/utils/notify', () => ({ notify: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn() } }))
+vi.mock('../../../src/utils/notify', () => ({ notify: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn(), warning: vi.fn() } }))
 vi.mock('../../../src/utils/save', () => ({ getFileHandle: vi.fn(async () => ({ success: true, handle: {}, cleanName: 'model' })) }))
-vi.mock('../../../src/services/compress', () => ({
-  generateOmexArchive: vi.fn(async () => new Blob(['omex'])),
-  createCellMLDataFragment: vi.fn(),
-  createOmexDataFragment: vi.fn(),
+vi.mock('../../../src/services/compress', async (importActual) => ({
+  buildOpenCorUrl: (await importActual()).buildOpenCorUrl,
+  OPENCOR_URL_LIMIT: (await importActual()).OPENCOR_URL_LIMIT,
+  createOmexDataFragment: vi.fn(async () => 'data:application/zip;base64,UEsF'),
 }))
+vi.mock('../../../src/services/export/omex', () => ({ generateOmexArchive: vi.fn(async () => new Blob(['omex'])) }))
+vi.mock('../../../src/services/libcellml/libcellmlClient', () => import('../helpers/inlineLibcellmlClient.js'))
 vi.mock('../../../src/utils/cellml', () => ({
-  generateFlattenedModel: vi.fn(() => new Blob(['<model/>'])),
   extractVoiAndParametersFromModel: vi.fn(() => ({ voi: null, mappedParameters: {} })),
 }))
+vi.mock('../../../src/services/export/modularCellml', () => ({
+  zipModularModel: vi.fn(async () => new Blob(['zip'])),
+}))
+vi.mock('../../../src/services/libcellml/modelBuilding', () => ({
+  buildModularModelInBackground: vi.fn(async () => ({ main: '<model/>', flat: '<model/>', files: [], sidecars: [], warnings: [] })),
+}))
+const { getModuleFormat } = vi.hoisted(() => ({ getModuleFormat: vi.fn() }))
+const caExportBlocker = vi.hoisted(() => vi.fn(() => null))
+vi.mock('../../../src/services/export/ca', async (importActual) => ({
+  ...(await importActual()),
+  findCaExportBlocker: caExportBlocker,
+}))
+vi.mock('../../../src/services/moduleFormats', async (importActual) => {
+  const actual = await importActual()
+  getModuleFormat.mockImplementation(actual.getModuleFormat)
+  return { ...actual, getModuleFormat }
+})
 
 const { useImportExportSend } = await import('../../../src/composables/useImportExportSend.js')
-const { generateOmexArchive } = await import('../../../src/services/compress')
-const { generateFlattenedModel } = await import('../../../src/utils/cellml')
+const { createOmexDataFragment, OPENCOR_URL_LIMIT } = await import('../../../src/services/compress')
+const { generateOmexArchive } = await import('../../../src/services/export/omex')
+const { buildModularModelInBackground: buildModularModel } = await import('../../../src/services/libcellml/modelBuilding')
 const { notify } = await import('../../../src/utils/notify')
+const { getFileHandle } = await import('../../../src/utils/save')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
 const { useSimulationSettingsStore } = await import('../../../src/stores/simulationSettingsStore.js')
 const { EXPORT_KEYS } = await import('../../../src/utils/constants.js')
@@ -35,6 +54,11 @@ const ODE_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   </component>
 </model>`
 
+// The decay, also computing the flow v that the other nodes take through their ports.
+const SOURCE_XML = ODE_XML.replace('name="decay">\n  <component name="decay">', 'name="source">\n  <component name="source">')
+  .replace('<variable name="x"', '<variable name="k" units="per_second"/>\n    <variable name="v" units="per_second"/>\n    <variable name="x"')
+  .replace('</math>', '  <apply><eq/><ci>v</ci><ci>k</ci></apply>\n    </math>')
+
 const flowPort = (portType, multiportType = 'None') => ({ portType, label: 'flow', variables: ['v'], multiportType })
 
 /**
@@ -44,12 +68,12 @@ const flowPort = (portType, multiportType = 'None') => ({ portType, label: 'flow
  * @param {Object} [options]
  * @returns {Object}
  */
-function createNode(id, { vType = 'variable', ports = [flowPort('general_ports')] } = {}) {
+function createNode(id, { vType = 'variable', ports = [flowPort('general_ports')], mathRef = 'file:decay' } = {}) {
   return {
     id,
     data: {
       name: id,
-      mathRef: 'file:decay',
+      mathRef,
       variables: [
         { name: 'x', type: 'variable', units: 'dimensionless' },
         { name: 'v', type: vType, value: '', units: 'per_second' },
@@ -74,7 +98,9 @@ describe('useImportExportSend selection exports', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     useLibraryStore().addMath('file:decay', ODE_XML)
-    nodes = ref([createNode('a'), createNode('b'), createNode('c')])
+    useLibraryStore().addMath('file:source', SOURCE_XML)
+    // Only a computes v; b and c take it from the connections.
+    nodes = ref([createNode('a', { mathRef: 'file:source' }), createNode('b', { vType: 'boundary_condition' }), createNode('c', { vType: 'boundary_condition' })])
     edges = ref([connect(nodes.value[0], nodes.value[1]), connect(nodes.value[1], nodes.value[2])])
     selectedNodeIds = ref([])
     snapshotFlowState = vi.fn(() => '{}')
@@ -84,12 +110,10 @@ describe('useImportExportSend selection exports', () => {
   /**
    * Sets up the composable over the test's workspace.
    *
-   * @param {string} [libcellmlStatus]
    * @returns {ReturnType<typeof useImportExportSend>}
    */
-  function setup(libcellmlStatus = 'ready') {
+  function setup() {
     return useImportExportSend({
-      libcellml: { status: libcellmlStatus },
       nodes,
       edges,
       importDialogVisible: ref(false),
@@ -117,9 +141,31 @@ describe('useImportExportSend selection exports', () => {
     expect(menuItem(sendMenuItems, 'OpenCOR (selection)').disabled).toBe(false)
   })
 
-  it('offers the Circulatory Autogen export once libCellML is ready, as it writes CellML', () => {
-    expect(menuItem(setup('loading').exportMenuItems, 'Circulatory Autogen').disabled).toBe(true)
+  it('offers the Circulatory Autogen export without waiting for libCellML, which loads in its worker on first use', () => {
     expect(menuItem(setup().exportMenuItems, 'Circulatory Autogen').disabled).toBe(false)
+  })
+
+  it('stops a Circulatory Autogen export CA can’t take, with one error, before asking where to save', async () => {
+    caExportBlocker.mockReturnValueOnce('Driving a CellDL store from a connection isn’t supported in the CA export yet: b.x')
+    const { exportMenuItems } = setup()
+
+    await menuItem(exportMenuItems, 'Circulatory Autogen').command()
+
+    expect(caExportBlocker).toHaveBeenCalledWith(nodes.value, edges.value, expect.anything())
+    expect(notify.error).toHaveBeenCalledTimes(1)
+    expect(notify.error).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('b.x') }))
+    expect(getFileHandle).not.toHaveBeenCalled()
+    expect(onExportConfirm).not.toHaveBeenCalled()
+  })
+
+  it('asks where to save a Circulatory Autogen export CA can take', async () => {
+    const { exportMenuItems } = setup()
+
+    await menuItem(exportMenuItems, 'Circulatory Autogen').command()
+
+    expect(notify.error).not.toHaveBeenCalled()
+    expect(getFileHandle).toHaveBeenCalled()
+    expect(onExportConfirm).toHaveBeenCalled()
   })
 
   it('exports a selection that builds cleanly without asking', async () => {
@@ -166,7 +212,7 @@ describe('useImportExportSend selection exports', () => {
     await menuItem(exportMenuItems, 'CellML (selection)').command()
     await currentExportMode.value.action('model')
 
-    const [flattenedNodes] = generateFlattenedModel.mock.calls.at(-1)
+    const [flattenedNodes] = buildModularModel.mock.calls.at(-1)
     expect(flattenedNodes[0].data.variables.find((row) => row.name === 'v').value).toBe('0')
     expect(nodes.value[1].data.variables.find((row) => row.name === 'v').value).toBe('')
   })
@@ -182,12 +228,25 @@ describe('useImportExportSend selection exports', () => {
     expect(open).not.toHaveBeenCalled()
 
     nodes.value[0].data.variables[2].value = '1'
-    generateFlattenedModel.mockImplementationOnce(() => {
-      throw new Error('Analyser error count: 1')
-    })
+    buildModularModel.mockRejectedValueOnce(new Error('Analyser error count: 1'))
     await menuItem(sendMenuItems, 'OpenCOR (selection)').command()
     expect(notify.error).toHaveBeenLastCalledWith({ title: 'Send failed', message: 'Analyser error count: 1' })
     expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
+  })
+
+  it('opens the archive in Web OpenCOR, unless its link is too long for the browser', async () => {
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
+    const { sendMenuItems } = setup()
+
+    await menuItem(sendMenuItems, 'OpenCOR').command()
+    expect(open).toHaveBeenCalledWith('https://opencor.ws/app/?opencor://openFile/#data:application/zip;base64,UEsF', '_blank', 'noreferrer')
+
+    open.mockClear()
+    createOmexDataFragment.mockResolvedValueOnce(`data:application/zip;base64,${'A'.repeat(OPENCOR_URL_LIMIT)}`)
+    await menuItem(sendMenuItems, 'OpenCOR').command()
+    expect(open).not.toHaveBeenCalled()
+    expect(notify.error).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Send failed', message: expect.stringContaining('too large') }))
     open.mockRestore()
   })
 
@@ -219,7 +278,7 @@ describe('useImportExportSend selection exports', () => {
     expect(currentExportMode.value.key).toBe(EXPORT_KEYS.OMEX_SELECTION)
     await currentExportMode.value.action('model')
 
-    const [flattenedNodes, flattenedEdges] = generateFlattenedModel.mock.calls.at(-1)
+    const [flattenedNodes, flattenedEdges] = buildModularModel.mock.calls.at(-1)
     expect(flattenedNodes.map((node) => node.id)).toEqual(['a', 'b'])
     expect(flattenedEdges.map((edge) => edge.id)).toEqual(['a_b'])
     expect(snapshotFlowState).toHaveBeenCalledWith(['a', 'b'])
@@ -237,8 +296,65 @@ describe('useImportExportSend selection exports', () => {
     expect(currentExportMode.value.key).toBe(EXPORT_KEYS.OMEX)
     await currentExportMode.value.action('model')
 
-    const [flattenedNodes] = generateFlattenedModel.mock.calls.at(-1)
+    const [flattenedNodes] = buildModularModel.mock.calls.at(-1)
     expect(flattenedNodes).toHaveLength(3)
     expect(snapshotFlowState).toHaveBeenLastCalledWith(null)
+  })
+
+  it('adds the module files and their sidecars beside the main model', async () => {
+    const files = [{ location: 'file.cellml', text: '<model/>' }]
+    const sidecars = [{ location: 'annotations/file.cellml/decay.ttl', format: 'text/turtle', text: '' }]
+    buildModularModel.mockResolvedValueOnce({ main: '<model/>', flat: '<model/>', files, sidecars, warnings: [] })
+    const { currentExportMode, exportMenuItems } = setup()
+    await menuItem(exportMenuItems, 'OpenCOR').command()
+    await currentExportMode.value.action('model')
+
+    const [cellmlData, , , addInfo] = generateOmexArchive.mock.calls.at(-1)
+    expect(cellmlData.flat).toBe('<model/>')
+    expect(addInfo.moduleFiles).toBe(files)
+    expect(addInfo.annotationFiles).toBe(sidecars)
+    expect(buildModularModel.mock.calls.at(-1)[4]).toEqual({ mainFileName: addInfo.cellmlFileName })
+  })
+
+  it('exports the CellML as a zip of the modular model', async () => {
+    const { currentExportMode, exportMenuItems } = setup()
+    await menuItem(exportMenuItems, 'CellML').command()
+    expect(currentExportMode.value.suffix).toBe('.zip')
+    const blob = await currentExportMode.value.action('model')
+    expect(await blob.text()).toBe('zip')
+    expect(buildModularModel.mock.calls.at(-1)[0]).toHaveLength(3)
+  })
+})
+
+describe('useImportExportSend import options', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  /** The import menu's labels. */
+  const importLabels = () =>
+    useImportExportSend({
+      nodes: ref([]),
+      edges: ref([]),
+      importDialogVisible: ref(false),
+      exportDialogVisible: ref(false),
+      currentImportConfig: ref(null),
+      onExportConfirm: vi.fn(),
+      hasModelChanged: ref(false),
+      snapshotFlowState: vi.fn(),
+      selectedNodeIds: ref([]),
+    }).importMenuItems.value.map((item) => item.label)
+
+  it('offers CellDL diagrams in builds that can convert them', () => {
+    expect(importLabels()).toContain('CellDL Diagram')
+    expect(importLabels()).toContain('CellML File')
+  })
+
+  it('offers module annotations next to the archive import', () => {
+    const labels = importLabels()
+    expect(labels.indexOf('Module Annotations')).toBe(labels.indexOf('COMBINE Archive') - 1)
+  })
+
+  it('leaves CellDL diagrams out of builds that can not, such as Electron', () => {
+    getModuleFormat.mockReturnValueOnce({ id: 'celldl', isAvailable: false })
+    expect(importLabels()).not.toContain('CellDL Diagram')
   })
 })

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { applyPortTypes, findUnusedDeclared, getPortVariables, reconcileRows } from '../../../../src/services/math/reconcileRows'
+import {
+  applyPortTypes,
+  configuredTypes,
+  fillBlankValues,
+  findConfigTypeClashes,
+  findUnusedDeclared,
+  keepDefaults,
+  getPortVariables,
+  reconcileRows,
+} from '../../../../src/services/math/reconcileRows'
 
 const analysis = (overrides = {}) => ({
   componentName: 'c',
@@ -15,6 +24,25 @@ const analysis = (overrides = {}) => ({
 const byName = (rows) => Object.fromEntries(rows.map((row) => [row.name, row]))
 
 describe('reconcileRows (simple mode)', () => {
+  it('keeps a constant no equation uses when the defaults give it a value, e.g. a diagram\'s F', () => {
+    const declared = [
+      { name: 'F', units: 'C_per_mol', initialValue: '', interface: '' },
+      { name: 'RT', units: 'J_per_mol', initialValue: '', interface: '' },
+      { name: 'spare', units: 'metre', initialValue: '', interface: '' },
+    ]
+    const rows = byName(
+      reconcileRows(analysis({ declared, referenced: ['RT'] }), [], {
+        defaults: new Map([
+          ['F', '96485'],
+          ['RT', '2578.73058'],
+        ]),
+      })
+    )
+    expect(rows.F).toMatchObject({ value: '96485', type: 'constant' })
+    expect(rows.RT.value).toBe('2578.73058')
+    expect(rows.spare).toBeUndefined()
+  })
+
   it('creates a default initialiser for a state and marks computed variables', () => {
     const rows = byName(
       reconcileRows(analysis({ referenced: ['t', 'V', 'k', 'I'], stateVariables: ['V'], assigned: ['I'], voi: ['t'] }))
@@ -258,6 +286,118 @@ describe('reconcileRows (row types)', () => {
   })
 })
 
+describe('reconcileRows (module config types)', () => {
+  // As BG capillary_simple_vol_ctl: v_blood_intake is a configured variable on a port the math only reads.
+  const declared = [
+    { name: 'v_blood_intake', units: 'm3_per_s', interface: 'public_in', initialValue: '' },
+    { name: 'R', units: 'Js_per_m6', interface: 'public_in', initialValue: '' },
+    { name: 'q', units: 'm3_per_s', interface: '', initialValue: '' },
+  ]
+  const math = analysis({ declared, referenced: ['v_blood_intake', 'R', 'q'], assigned: ['q'] })
+  const module = {
+    variables: [
+      { name: 'v_blood_intake', type: 'variable' },
+      { name: 'R', type: 'constant' },
+      { name: 'q', type: 'boundary_condition' },
+    ],
+  }
+  const configTypes = configuredTypes(module)
+
+  it('keeps a configured variable the math only reads, on a port or not', () => {
+    for (const mode of ['simple', 'advanced']) {
+      for (const portVariables of [['v_blood_intake'], []]) {
+        const rows = byName(reconcileRows(math, module.variables, { mode, portVariables, configTypes }))
+        expect(rows.v_blood_intake.type).toBe('variable')
+        expect(rows.R.type).toBe('constant')
+      }
+    }
+    // Without the config's types it is re-typed from the ports, as for user-authored math.
+    const inferred = byName(reconcileRows(math, module.variables, { portVariables: ['v_blood_intake'] }))
+    expect(inferred.v_blood_intake.type).toBe('boundary_condition')
+  })
+
+  it('keeps it as the ports change', () => {
+    const rows = reconcileRows(math, module.variables, { portVariables: ['v_blood_intake'], configTypes })
+    applyPortTypes(rows, math, new Set(), configTypes)
+    expect(byName(rows).v_blood_intake.type).toBe('variable')
+    applyPortTypes(rows, math, new Set(['v_blood_intake']), configTypes)
+    expect(byName(rows).v_blood_intake.type).toBe('variable')
+  })
+
+  it('makes a configured boundary condition the math computes a variable, and lists the clash', () => {
+    const rows = reconcileRows(math, module.variables, { portVariables: ['q'], configTypes })
+    expect(byName(rows).q.type).toBe('variable')
+    expect(findConfigTypeClashes(rows, configTypes)).toEqual([{ name: 'q', configType: 'boundary_condition' }])
+  })
+
+  it('gives it its configured type back once the math stops computing it', () => {
+    const computed = reconcileRows(math, module.variables, { configTypes })
+    const reads = analysis({ declared, referenced: ['v_blood_intake', 'R', 'q'] })
+    expect(byName(reconcileRows(reads, computed, { configTypes })).q.type).toBe('boundary_condition')
+  })
+
+  it('takes no types from a module a CellML import made, flagged or named so', () => {
+    const placeholders = { variables: [{ name: 'k', type: 'variable' }] }
+    expect(configuredTypes({ ...placeholders, typesInferred: true }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:cellml_import_ro2f5kgsz' }).size).toBe(0)
+    expect(configuredTypes({ ...placeholders, moduleRef: 'source:default' }).get('k')).toBe('variable')
+  })
+
+  it('keeps a type chosen in the table over the configured one', () => {
+    const rows = [...module.variables.filter(({ name }) => name !== 'R'), { name: 'R', type: 'boundary_condition' }]
+    expect(byName(reconcileRows(math, rows, { portVariables: ['R'], configTypes })).R.type).toBe('boundary_condition')
+  })
+})
+
+describe('reconcileRows (DAE)', () => {
+  // s = x + y and s = k: x is solved implicitly, while k is a parameter.
+  const math = analysis({
+    referenced: ['s', 'x', 'y', 'k'],
+    assigned: ['s'],
+    declared: ['s', 'x', 'y', 'k'].map((name) => ({ name, units: 'volt', interface: '', initialValue: '' })),
+    algebraic: [
+      { target: 's', uses: ['x', 'y'] },
+      { target: 's', uses: ['k'] },
+    ],
+  })
+
+  it('makes what the DAE solves implicitly a variable, and what has a value a constant', () => {
+    const rows = byName(reconcileRows(math, [], { defaults: new Map([['k', '3'], ['y', '1']]) }))
+    expect(rows).toMatchObject({ s: { type: 'variable' }, x: { type: 'variable' }, y: { type: 'constant' }, k: { type: 'constant' } })
+  })
+
+  it('keeps the unknown it chose before, and gives it up to a value someone enters', () => {
+    const previous = [
+      { name: 'x', type: 'constant', value: '2' },
+      { name: 'y', type: 'variable' },
+      { name: 'k', type: 'constant', value: '3' },
+    ]
+    expect(byName(reconcileRows(math, previous))).toMatchObject({ x: { type: 'constant' }, y: { type: 'variable' } })
+    expect(byName(reconcileRows(math, previous.slice(1)))).toMatchObject({ y: { type: 'variable' } })
+  })
+
+  it('keeps a cleared constant the math has a value for a constant, left blank to be reported missing', () => {
+    const previous = [
+      { name: 'x', type: 'constant', value: '2' },
+      { name: 'y', type: 'constant', value: '1' },
+      { name: 'k', type: 'constant', value: '' },
+    ]
+    const rows = byName(reconcileRows(math, previous, { defaults: new Map([['k', '3']]) }))
+    expect(rows.k).toMatchObject({ type: 'constant', value: '' })
+  })
+
+  it('keeps what the DAE solves implicitly a variable when a port carries it', () => {
+    const rows = [
+      { name: 's', type: 'variable' },
+      { name: 'x', type: 'variable' },
+      { name: 'y', type: 'constant', value: '1' },
+      { name: 'k', type: 'constant', value: '3' },
+    ]
+    applyPortTypes(rows, math, new Set(['x', 'k']))
+    expect(byName(rows)).toMatchObject({ x: { type: 'variable' }, y: { type: 'constant' }, k: { type: 'constant' } })
+  })
+})
+
 describe('reconcileRows (defaults)', () => {
   const math = analysis({
     referenced: ['x', 'x_init', 'k', 'g'],
@@ -314,5 +454,41 @@ describe('findUnusedDeclared', () => {
     const previous = [{ name: 'cAMP', units: 'dimensionless', value: '0.01', type: 'constant', data_reference: 'user_defined' }]
     expect(byName(reconcileRows(math, previous)).cAMP).toMatchObject({ value: '0.01', data_reference: 'user_defined' })
     expect(reconcileRows(analysis(), previous)).toEqual([])
+  })
+})
+
+describe('fillBlankValues', () => {
+  it('fills only blank values, leaving the rows given untouched', () => {
+    const rows = [
+      { name: 'a', value: '' },
+      { name: 'b', value: '2' },
+      { name: 'c' },
+      { name: 'd', value: '' },
+    ]
+    const filled = fillBlankValues(rows, new Map([['a', '1'], ['b', '9'], ['c', '3']]))
+
+    expect(filled.map((row) => row.value)).toEqual(['1', '2', '3', ''])
+    expect(rows[0].value).toBe('')
+    expect(filled[1]).toBe(rows[1])
+  })
+})
+
+describe('keepDefaults', () => {
+  it("keeps a module's defaults for the variables it had, and takes the source's values only for new ones", () => {
+    const previous = new Map([
+      ['kappa', '10'],
+      ['gone', '2'],
+    ])
+    const values = new Map([
+      ['kappa', '1'],
+      ['c', '3'],
+    ])
+    expect(keepDefaults(values, previous)).toEqual(
+      new Map([
+        ['kappa', '10'],
+        ['c', '3'],
+      ])
+    )
+    expect(keepDefaults(values, new Map())).toEqual(values)
   })
 })

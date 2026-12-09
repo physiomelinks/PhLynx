@@ -10,10 +10,7 @@ import {
   NUM_GHOST_HANDLES_TOP_BOT,
   NUM_GHOST_HANDLES_LEFT_RIGHT,
 } from './constants'
-
-export function randomHandleSide() {
-  return HANDLE_SIDES[Math.floor(Math.random() * HANDLE_SIDES.length)]
-}
+import { sidesByPreference } from './edgeGeometry'
 
 export function getHandleId(handle) {
   return `handle_${handle.uid}`
@@ -38,6 +35,18 @@ export function handlePosition(side) {
   }
 }
 
+/**
+ * A handle's slot on its side, or `fallback` when it has none.
+ *
+ * @param {Object} handle
+ * @param {*} fallback
+ * @returns {number|*}
+ */
+const slotIndexOf = (handle, fallback) => (Number.isInteger(handle.slotIndex) ? handle.slotIndex : fallback)
+
+/** Orders handles by slot, those without one first, then by uid. */
+const bySlot = (a, b) => slotIndexOf(a, 0) - slotIndexOf(b, 0) || (a.uid || '').localeCompare(b.uid || '')
+
 export function normaliseHandleSlots(handles = []) {
   const sideHandles = Object.fromEntries(HANDLE_SIDES.map((side) => [side, []]))
 
@@ -49,21 +58,8 @@ export function normaliseHandleSlots(handles = []) {
   const ordered = []
 
   Object.entries(sideHandles).forEach(([side, handlesOnSide]) => {
-    const active = [...handlesOnSide]
-      .filter((handle) => handle.variant !== HANDLE_VARIANT.GHOST)
-      .sort((a, b) => {
-        const aSlot = Number.isInteger(a.slotIndex) ? a.slotIndex : 0
-        const bSlot = Number.isInteger(b.slotIndex) ? b.slotIndex : 0
-        return aSlot - bSlot || (a.uid || '').localeCompare(b.uid || '')
-      })
-
-    const ghosts = [...handlesOnSide]
-      .filter((handle) => handle.variant === HANDLE_VARIANT.GHOST)
-      .sort((a, b) => {
-        const aSlot = Number.isInteger(a.slotIndex) ? a.slotIndex : 0
-        const bSlot = Number.isInteger(b.slotIndex) ? b.slotIndex : 0
-        return aSlot - bSlot || (a.uid || '').localeCompare(b.uid || '')
-      })
+    const active = handlesOnSide.filter((handle) => handle.variant !== HANDLE_VARIANT.GHOST).sort(bySlot)
+    const ghosts = handlesOnSide.filter((handle) => handle.variant === HANDLE_VARIANT.GHOST).sort(bySlot)
 
     const totalSlots = handlesOnSide.length
     const startIdx = Math.max(0, Math.floor((totalSlots - active.length) / 2))
@@ -81,7 +77,7 @@ export function normaliseHandleSlots(handles = []) {
 export function getHandleStyle(handle, allHandles) {
   const handlesOfSameType = allHandles.filter((h) => h.side === handle.side)
   const n = handlesOfSameType.length
-  const explicitSlot = Number.isInteger(handle.slotIndex) ? handle.slotIndex : null
+  const explicitSlot = slotIndexOf(handle, null)
   const positionIndex = explicitSlot ?? handlesOfSameType.findIndex((h) => h.uid === handle.uid)
   const safeIndex = positionIndex === -1 ? 0 : positionIndex
 
@@ -107,7 +103,7 @@ export function findMostCentralGhostHandle(side, allHandles) {
 
   handlesOnSide.forEach((handle, index) => {
     if (handle.variant !== HANDLE_VARIANT.GHOST) return
-    const slotIndex = Number.isInteger(handle.slotIndex) ? handle.slotIndex : index
+    const slotIndex = slotIndexOf(handle, index)
     const distance = Math.abs(slotIndex - center)
     if (distance < smallestDistance) {
       smallestDistance = distance
@@ -116,6 +112,21 @@ export function findMostCentralGhostHandle(side, allHandles) {
   })
 
   return mostCentral
+}
+
+/**
+ * A free ghost handle on a node, on the given side if it has one, else the nearest side that does.
+ *
+ * @param {Object} node - A flow node.
+ * @param {'top'|'bottom'|'left'|'right'} side
+ * @returns {Object|null}
+ */
+export function freeHandle(node, side) {
+  for (const candidate of sidesByPreference(side)) {
+    const handle = findMostCentralGhostHandle(candidate, node.data?.handles ?? [])
+    if (handle) return handle
+  }
+  return null
 }
 
 export function buildHandles(instanceRef, ghostHandles) {
@@ -194,12 +205,29 @@ export function buildGhostHandles(
   return handles
 }
 
-export function isCornerHandle(handle, allHandles) {
-  const handlesOfSameType = allHandles.filter((h) => h.side === handle.side)
-  const n = handlesOfSameType.length
-  const positionIndex = handlesOfSameType.findIndex((h) => h.uid === handle.uid)
+/**
+ * Gets the style and corner flag of every handle in one pass.
+ *
+ * @param {Array<Object>} allHandles - The node's handles.
+ * @returns {Map<string, {style: Object, isCorner: boolean}>} Keyed by handle uid.
+ */
+export function getHandleLayout(allHandles) {
+  const bySide = new Map()
+  for (const handle of allHandles) {
+    if (!bySide.has(handle.side)) bySide.set(handle.side, [])
+    bySide.get(handle.side).push(handle)
+  }
 
-  return positionIndex === 0 || positionIndex === n - 1
+  const layout = new Map()
+  for (const handlesOfSameType of bySide.values()) {
+    handlesOfSameType.forEach((handle, index) => {
+      layout.set(handle.uid, {
+        style: getHandleStyle(handle, handlesOfSameType),
+        isCorner: index === 0 || index === handlesOfSameType.length - 1,
+      })
+    })
+  }
+  return layout
 }
 
 export function reorganiseHandles(nodes, edges) {
@@ -223,7 +251,7 @@ export function reorganiseHandles(nodes, edges) {
     const { x, y } = centerOf(node)
 
     node.data.handles.forEach((handle) => {
-      if (handle.variant !== HANDLE_VARIANT.DEFAULT) return
+      if (handle.variant === HANDLE_VARIANT.GHOST) return
       const nCenter = neighbourCenter(node, handle)
       if (!nCenter) return
 
@@ -251,31 +279,25 @@ export function reorganiseHandles(nodes, edges) {
       if (sides[h.side]) sides[h.side].push(h)
     })
 
+    // Numbers each side's active handles in the order their neighbours lie, and its ghosts as they are listed, for
+    // normaliseHandleSlots to centre the active ones among the ghosts.
     Object.entries(sides).forEach(([side, handlesOnSide]) => {
       const isVertical = side === 'left' || side === 'right'
 
+      // A handle with no variant counts as active, as everywhere else.
       const active = handlesOnSide
-        .filter((h) => h.variant === HANDLE_VARIANT.DEFAULT)
+        .filter((h) => h.variant !== HANDLE_VARIANT.GHOST)
         .sort((a, b) => {
           const ca = neighbourCenter(node, a)
           const cb = neighbourCenter(node, b)
           if (!ca || !cb) return 0
           return isVertical ? ca.y - cb.y : ca.x - cb.x
         })
-
       const ghosts = handlesOnSide.filter((h) => h.variant === HANDLE_VARIANT.GHOST)
 
-      const n = handlesOnSide.length
-      const k = active.length
-      const startIdx = Math.max(0, Math.floor((n - k) / 2))
-
-      const reordered = [...ghosts.slice(0, startIdx), ...active, ...ghosts.slice(startIdx)]
-
-      reordered.forEach((handle, index) => {
-        handle.slotIndex = index
-      })
-
-      sides[side] = reordered
+      active.forEach((handle, index) => (handle.slotIndex = index))
+      ghosts.forEach((handle, index) => (handle.slotIndex = index))
+      sides[side] = [...active, ...ghosts]
     })
 
     node.data.handles = normaliseHandleSlots([...sides.top, ...sides.right, ...sides.bottom, ...sides.left])

@@ -5,17 +5,22 @@ states the one before ended with. Dev server only, as the scripts import the app
 """
 import json
 import math
-import os
 import unittest
 
 from playwright.sync_api import sync_playwright
 
 try:
-    from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, evaluate_within_a_minute
+    from .config import HEADLESS_MODE
+    from .fixtures import (
+        APP_READY_TIMEOUT, FLATTEN_WORKSPACE_JS, SIMULATOR_READY, evaluate_within_a_minute, isolated_page, open_chain,
+        skip_unless_dev_server,
+    )
 except ImportError:
-    from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from test_simulator import APP_MOUNT_TIMEOUT, IS_DEV_SERVER, OPT_IN_TO_ISOLATION, SIMULATOR_STATUS, evaluate_within_a_minute
+    from config import HEADLESS_MODE
+    from fixtures import (
+        APP_READY_TIMEOUT, FLATTEN_WORKSPACE_JS, SIMULATOR_READY, evaluate_within_a_minute, isolated_page, open_chain,
+        skip_unless_dev_server,
+    )
 
 
 # dx/dt = -k x, with x starting from an initialiser variable, as a PhLynx state does: in the same component
@@ -55,11 +60,11 @@ DECAY_MODELS = {
     <map_variables variable_1="k" variable_2="k"/>
   </connection>
 </model>""",
-    # As PhLynx flattens it: time in environment, constants in instance_parameters.
+    # As PhLynx flattens it: time in phlynx_environment, constants in instance_parameters.
     "flattened": """<?xml version="1.0" encoding="UTF-8"?>
 <model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   <units name="per_second"><unit units="second" exponent="-1"/></units>
-  <component name="environment"><variable name="time" units="second" interface="public"/></component>
+  <component name="phlynx_environment" id="phlynx_autogen_environment_0001"><variable name="time" units="second" interface="public"/></component>
   <component name="decay">
     <variable name="t" units="second" interface="public"/>
     <variable name="x" units="dimensionless" initial_value="1"/>
@@ -69,18 +74,18 @@ DECAY_MODELS = {
     </math>
   </component>
   <component name="instance_parameters"><variable name="k" units="per_second" initial_value="0.5" interface="public"/></component>
-  <connection component_1="environment" component_2="decay"><map_variables variable_1="time" variable_2="t"/></connection>
+  <connection component_1="phlynx_environment" component_2="decay"><map_variables variable_1="time" variable_2="t"/></connection>
   <connection component_1="decay" component_2="instance_parameters"><map_variables variable_1="k" variable_2="k"/></connection>
 </model>""",
 }
 
 # Runs the decay model in __CELLML__ as segments, reporting what each check needs.
 RUN_DECAY_SEGMENTS = """async () => {
-  const loader = await import('/src/services/simulation/libopencorLoader.js')
+  const loader = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const simulator = await loader.whenLibOpenCORReady()
   const cellml = __CELLML__
   const key = 'protocol-probe-' + Math.round(performance.now())
-  const accurate = { solver: 'CVODE', tolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
+  const accurate = { solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
   const window = (from, to) => ({ ...accurate, initialPoint: from, startingPoint: from, endingPoint: to, pointInterval: 0.1 })
   const run = (options) => simulator.startSimulation(options).promise
   const series = (results, name) => results.variables.get(name).values
@@ -125,7 +130,7 @@ RUN_DECAY_SEGMENTS = """async () => {
 
 # Chains __COUNT__ segments of 0.01 s each on the 'local' decay model, carrying x, and times them.
 CHAIN_SEGMENTS = """async () => {
-  const loader = await import('/src/services/simulation/libopencorLoader.js')
+  const loader = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const simulator = await loader.whenLibOpenCORReady()
   const key = 'protocol-chain-' + Math.round(performance.now())
   const count = __COUNT__
@@ -133,7 +138,7 @@ CHAIN_SEGMENTS = """async () => {
   // short of 0.01, which the simulator refuses as an interval longer than the window.
   const settings = (from) => {
     const to = from + 0.01
-    return { solver: 'CVODE', tolerance: 1e-10, maxSteps: 5000, timeStep: 0, initialPoint: from, startingPoint: from, endingPoint: to, pointInterval: to - from }
+    return { solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 5000, timeStep: 0, initialPoint: from, startingPoint: from, endingPoint: to, pointInterval: to - from }
   }
   const started = performance.now()
   let results = await simulator.startSimulation({ cellml: __CELLML__, key, settings: settings(0) }).promise
@@ -173,9 +178,9 @@ PIECEWISE_INPUT = """async () => {
     </math>
   </component>
 </model>`
-  const loader = await import('/src/services/simulation/libopencorLoader.js')
+  const loader = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const simulator = await loader.whenLibOpenCORReady()
-  const settings = { solver: 'CVODE', tolerance: 1e-9, maxSteps: 50000, timeStep: 0, initialPoint: 0, startingPoint: 0, endingPoint: 10, pointInterval: 0.5 }
+  const settings = { solver: 'CVODE', relativeTolerance: 1e-9, maxSteps: 50000, timeStep: 0, initialPoint: 0, startingPoint: 0, endingPoint: 10, pointInterval: 0.5 }
   try {
     const results = await simulator.startSimulation({ cellml, settings }).promise
     return { ok: true, bytes: cellml.length, xEnd: results.variables.get('input/x').values.at(-1) }
@@ -186,18 +191,11 @@ PIECEWISE_INPUT = """async () => {
 
 # Runs the loaded workspace over [0, 1] in one go and as [0, 0.5] then [0.5, 1], the second carrying every state
 # over, and compares the two at 1.
-CARRY_WORKSPACE_STATES = """async () => {
-  const vueFlowUrl = performance.getEntriesByType('resource').map((entry) => entry.name).find((name) => name.includes('@vue-flow_core.js'))
-  const { useVueFlow } = await import(vueFlowUrl)
-  const { nodes, edges } = useVueFlow('main-flow-editor')
-  const { resolveScope, buildScopedModel } = await import('/src/services/simulation/scopedModel.js')
-  const { whenLibOpenCORReady } = await import('/src/services/simulation/libopencorLoader.js')
-  const { useLibraryStore } = await import('/src/stores/libraryStore.js')
-  const scope = resolveScope(null, nodes.value, edges.value, [])
-  const cellml = await buildScopedModel(scope, useLibraryStore()).text()
+CARRY_WORKSPACE_STATES = "async () => {" + FLATTEN_WORKSPACE_JS + """
+  const cellml = await blob.text()
   const simulator = await whenLibOpenCORReady()
   const key = 'protocol-carry-' + Math.round(performance.now())
-  const window = (from, to) => ({ solver: 'CVODE', tolerance: 1e-10, maxSteps: 50000, timeStep: 0, initialPoint: from, startingPoint: from, endingPoint: to, pointInterval: 0.01 })
+  const window = (from, to) => ({ solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 50000, timeStep: 0, initialPoint: from, startingPoint: from, endingPoint: to, pointInterval: 0.01 })
   const whole = await simulator.startSimulation({ cellml, key, settings: window(0, 1) }).promise
   const first = await simulator.startSimulation({ key, settings: window(0, 0.5) }).promise
   const states = [...first.variables].filter(([, v]) => v.kind === 'state')
@@ -220,15 +218,15 @@ CARRY_WORKSPACE_STATES = """async () => {
 # Runs a protocol on the 'connected' decay model through the app's worker: a warm-up of 1 s, then k = 0.5 for 2 s and
 # k = 1 for 2 s, as CA would run the same protocol_info.
 RUN_PROTOCOL = """async () => {
-  const { whenLibOpenCORReady } = await import('/src/services/simulation/libopencorLoader.js')
+  const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const { readProtocolInfo, validateProtocolInfo } = await import('/node_modules/@physiomelinks/protocol-kit/dist/index.js')
-  const { compileProtocolPlan } = await import('/src/services/protocol/libopencorEngine/protocolPlan.js')
+  const { compileProtocolPlan } = await importAppModule('/src/services/protocol/libopencorEngine/protocolPlan.js')
   const simulator = await whenLibOpenCORReady()
   const key = 'protocol-run-' + Math.round(performance.now())
   const described = await simulator.describeModel({ cellml: __CELLML__, key })
   const { protocolInfo } = validateProtocolInfo({ pre_times: [1], sim_times: [[2, 2]], params_to_change: { 'decay/k': [[0.5, 1]] } })
   const plan = compileProtocolPlan({ view: readProtocolInfo(protocolInfo), pointInterval: 0.5 })
-  const settings = { solver: 'CVODE', tolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
+  const settings = { solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
   const results = await simulator.startProtocol({ key, settings, plan, targets: new Map([['decay/k', 'instance_parameters/k']]) }).promise
   const [experiment] = results.experiments
   return {
@@ -242,9 +240,9 @@ RUN_PROTOCOL = """async () => {
 
 # A pulse of k = 100 lasting 0.01 s in 10 s of decay at k = 0: x must fall by exactly e^-1, however brief the pulse.
 RUN_SHORT_PULSE = """async () => {
-  const { whenLibOpenCORReady } = await import('/src/services/simulation/libopencorLoader.js')
+  const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
   const { readProtocolInfo, validateProtocolInfo } = await import('/node_modules/@physiomelinks/protocol-kit/dist/index.js')
-  const { compileProtocolPlan } = await import('/src/services/protocol/libopencorEngine/protocolPlan.js')
+  const { compileProtocolPlan } = await importAppModule('/src/services/protocol/libopencorEngine/protocolPlan.js')
   const simulator = await whenLibOpenCORReady()
   const key = 'protocol-pulse-' + Math.round(performance.now())
   await simulator.describeModel({ cellml: __CELLML__, key })
@@ -253,7 +251,7 @@ RUN_SHORT_PULSE = """async () => {
     protocol_shapes: { kick: { baseline: 0, events: [{ level: 100, start: 6.37, length: 0.01 }] } },
   })
   const plan = compileProtocolPlan({ view: readProtocolInfo(protocolInfo), pointInterval: 0.01 })
-  const settings = { solver: 'CVODE', tolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
+  const settings = { solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 5000, timeStep: 0 }
   const results = await simulator.startProtocol({ key, settings, plan, targets: new Map([['decay/k', 'instance_parameters/k']]) }).promise
   const x = results.experiments[0].variables.get('decay/x').values
   return { segments: plan.experiments[0].segments.length, before: x[637], after: x[638], end: x.at(-1) }
@@ -261,26 +259,26 @@ RUN_SHORT_PULSE = """async () => {
 
 # A ramp of k from 0 to 1 over 2 s, written into the model as a driver: x = exp(-t^2 / 4).
 RUN_RAMP = """async () => {
-  const { whenLibOpenCORReady } = await import('/src/services/simulation/libopencorLoader.js')
-  const { whenLibCellMLReady } = await import('/src/utils/cellml.js')
+  const { whenLibOpenCORReady } = await importAppModule('/src/services/simulation/libopencorLoader.js')
+  const { loadLibCellML } = await importAppModule('/src/utils/cellml/libcellml.js')
   const { readProtocolInfo, validateProtocolInfo } = await import('/node_modules/@physiomelinks/protocol-kit/dist/index.js')
-  const { compileProtocolPlan } = await import('/src/services/protocol/libopencorEngine/protocolPlan.js')
-  const { planDrivers, findShortestFeature } = await import('/src/services/protocol/libopencorEngine/protocolDrivers.js')
-  const { addProtocolDrivers } = await import('/src/services/simulation/protocolDriverModel.js')
+  const { compileProtocolPlan } = await importAppModule('/src/services/protocol/libopencorEngine/protocolPlan.js')
+  const { planDrivers, findShortestFeature } = await importAppModule('/src/services/protocol/libopencorEngine/protocolDrivers.js')
+  const { addProtocolDrivers } = await importAppModule('/src/services/simulation/protocolDriverModel.js')
   const { protocolInfo } = validateProtocolInfo({
     pre_times: [0], sim_times: [[2]], params_to_change: { 'decay/k': [['up']] },
     protocol_shapes: { up: { type: 'ramp', from: 0, to: 1 } },
   })
   const view = readProtocolInfo(protocolInfo)
   const drivers = planDrivers(view)
-  const { cellml, errors } = addProtocolDrivers({ libcellml: await whenLibCellMLReady(), cellml: __CELLML__, drivers })
+  const { cellml, errors } = addProtocolDrivers({ libcellml: await loadLibCellML(), cellml: __CELLML__, drivers })
   const simulator = await whenLibOpenCORReady()
   const key = 'protocol-ramp-' + Math.round(performance.now())
   const described = await simulator.describeModel({ cellml, key })
   const driven = new Map([['decay/k', { selectorParameter: 'protocol_drivers/driver_1_selector', valueParameter: 'protocol_drivers/driver_1_value', selectors: drivers[0].selectors }]])
   const plan = compileProtocolPlan({ view, pointInterval: 0.1, drivers: driven })
   const targets = new Map([['protocol_drivers/driver_1_selector', 'protocol_drivers/driver_1_selector'], ['protocol_drivers/driver_1_value', 'protocol_drivers/driver_1_value']])
-  const settings = { solver: 'CVODE', tolerance: 1e-10, maxSteps: 5000, timeStep: findShortestFeature(drivers) }
+  const settings = { solver: 'CVODE', relativeTolerance: 1e-10, maxSteps: 5000, timeStep: findShortestFeature(drivers) }
   const results = await simulator.startProtocol({ key, settings, plan, targets }).promise
   const [experiment] = results.experiments
   return {
@@ -293,163 +291,105 @@ RUN_RAMP = """async () => {
 
 
 class TestProtocolSegments(unittest.TestCase):
+    """What protocols need from libOpenCOR, checked by in-page scripts on one page of the chain workspace."""
 
-    def open_page(self, browser, url=BASE_URL):
-        context = browser.new_context()
-        context.add_init_script(OPT_IN_TO_ISOLATION)
-        page = context.new_page()
-        page.goto(url, wait_until="commit")
-        page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_MOUNT_TIMEOUT)
-        if not page.evaluate(IS_DEV_SERVER):
-            context.close()
-            self.skipTest("The app's source modules aren't served here; run against the dev server.")
-        return context, page
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.addClassCleanup(cls.playwright.stop)
+        cls.browser = cls.playwright.chromium.launch(headless=HEADLESS_MODE)
+        cls.addClassCleanup(cls.browser.close)
+        cls.page = isolated_page(cls.browser)
+        open_chain(cls.page, isolated=True)
+        skip_unless_dev_server(cls.page)
 
     def test_segments_carry_states_and_take_changes(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            for name in ("local", "connected"):
-                cellml = DECAY_MODELS[name]
-                with self.subTest(model=name):
-                    r = evaluate_within_a_minute(page, RUN_DECAY_SEGMENTS.replace("__CELLML__", json.dumps(cellml)))
-                    print(f"\n[{name}] {json.dumps(r)}")
-                    # A state's change wins over its initialiser variable, whichever order they come in.
-                    self.assertAlmostEqual(r["stateSetStart"], 0.3, places=12)
-                    self.assertAlmostEqual(r["bothInitFirstStart"], 0.3, places=12)
-                    self.assertAlmostEqual(r["bothStateFirstStart"], 0.3, places=12)
-                    # Changing the initialiser alone moves the state's initial value.
-                    self.assertAlmostEqual(r["initSetStart"], 2, places=12)
-                    self.assertAlmostEqual(r["plainStart"], 1, places=12)
-                    # [0, 2] then [2, 4], carrying x, is [0, 4].
-                    self.assertAlmostEqual(r["secondStart"][0], 2, places=12)
-                    self.assertEqual(r["secondStart"][1], r["x2"])
-                    self.assertAlmostEqual(r["secondEnd"][0], 4, places=12)
-                    self.assertEqual(r["secondPoints"], 21)
-                    self.assertAlmostEqual(r["secondEnd"][1], math.exp(-2), places=7)
-                    self.assertAlmostEqual(r["secondEnd"][1], r["wholeEnd"], places=7)
-                    # The clock can restart at 0 for each segment (as CA's does); this model doesn't use time.
-                    self.assertEqual(r["restartedTime"], [0, 2])
-                    self.assertAlmostEqual(r["restartedEnd"], r["wholeEnd"], places=7)
-                    # A constant changed between segments: x carries on, decaying faster.
-                    self.assertAlmostEqual(r["kStepEnd"], r["x2"] * math.exp(-2), places=7)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        for name in ("local", "connected"):
+            cellml = DECAY_MODELS[name]
+            with self.subTest(model=name):
+                r = evaluate_within_a_minute(page, RUN_DECAY_SEGMENTS.replace("__CELLML__", json.dumps(cellml)))
+                print(f"\n[{name}] {json.dumps(r)}")
+                # A state's change wins over its initialiser variable, whichever order they come in.
+                self.assertAlmostEqual(r["stateSetStart"], 0.3, places=12)
+                self.assertAlmostEqual(r["bothInitFirstStart"], 0.3, places=12)
+                self.assertAlmostEqual(r["bothStateFirstStart"], 0.3, places=12)
+                # Changing the initialiser alone moves the state's initial value.
+                self.assertAlmostEqual(r["initSetStart"], 2, places=12)
+                self.assertAlmostEqual(r["plainStart"], 1, places=12)
+                # [0, 2] then [2, 4], carrying x, is [0, 4].
+                self.assertAlmostEqual(r["secondStart"][0], 2, places=12)
+                self.assertEqual(r["secondStart"][1], r["x2"])
+                self.assertAlmostEqual(r["secondEnd"][0], 4, places=12)
+                self.assertEqual(r["secondPoints"], 21)
+                self.assertAlmostEqual(r["secondEnd"][1], math.exp(-2), places=7)
+                self.assertAlmostEqual(r["secondEnd"][1], r["wholeEnd"], places=7)
+                # The clock can restart at 0 for each segment (as CA's does); this model doesn't use time.
+                self.assertEqual(r["restartedTime"], [0, 2])
+                self.assertAlmostEqual(r["restartedEnd"], r["wholeEnd"], places=7)
+                # A constant changed between segments: x carries on, decaying faster.
+                self.assertAlmostEqual(r["kStepEnd"], r["x2"] * math.exp(-2), places=7)
 
     def test_a_protocol_runs_in_the_worker(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            r = evaluate_within_a_minute(page, RUN_PROTOCOL.replace("__CELLML__", json.dumps(DECAY_MODELS["connected"])))
-            self.assertIn("decay/x:state", r["described"])
-            self.assertIn("instance_parameters/k:constant", r["described"])
-            self.assertEqual(r["time"], [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4])
-            self.assertEqual(r["k"], [0.5] * 5 + [1] * 4)
-            self.assertEqual([[sub["startIndex"], sub["endIndex"]] for sub in r["subs"]], [[0, 4], [4, 8]])
-            # The warm-up decays x before the first point; the second sub-experiment decays it twice as fast.
-            for t, x in zip(r["time"], r["x"]):
-                expected = math.exp(-0.5 * (1 + t)) if t <= 2 else math.exp(-1.5 - (t - 2))
-                self.assertAlmostEqual(x, expected, places=7)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        r = evaluate_within_a_minute(page, RUN_PROTOCOL.replace("__CELLML__", json.dumps(DECAY_MODELS["connected"])))
+        self.assertIn("decay/x:state", r["described"])
+        self.assertIn("instance_parameters/k:constant", r["described"])
+        self.assertEqual(r["time"], [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4])
+        self.assertEqual(r["k"], [0.5] * 5 + [1] * 4)
+        self.assertEqual([[sub["startIndex"], sub["endIndex"]] for sub in r["subs"]], [[0, 4], [4, 8]])
+        # The warm-up decays x before the first point; the second sub-experiment decays it twice as fast.
+        for t, x in zip(r["time"], r["x"]):
+            expected = math.exp(-0.5 * (1 + t)) if t <= 2 else math.exp(-1.5 - (t - 2))
+            self.assertAlmostEqual(x, expected, places=7)
 
     def test_a_short_pulse_is_never_stepped_over(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            r = evaluate_within_a_minute(page, RUN_SHORT_PULSE.replace("__CELLML__", json.dumps(DECAY_MODELS["connected"])))
-            self.assertEqual(r["segments"], 3)
-            self.assertAlmostEqual(r["before"], 1, places=9)
-            self.assertAlmostEqual(r["after"], math.exp(-1), places=7)
-            self.assertAlmostEqual(r["end"], math.exp(-1), places=7)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        r = evaluate_within_a_minute(page, RUN_SHORT_PULSE.replace("__CELLML__", json.dumps(DECAY_MODELS["connected"])))
+        self.assertEqual(r["segments"], 3)
+        self.assertAlmostEqual(r["before"], 1, places=9)
+        self.assertAlmostEqual(r["after"], math.exp(-1), places=7)
+        self.assertAlmostEqual(r["end"], math.exp(-1), places=7)
 
     def test_a_ramp_runs_as_a_driver_the_model_computes(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            r = evaluate_within_a_minute(page, RUN_RAMP.replace("__CELLML__", json.dumps(DECAY_MODELS["flattened"])))
-            self.assertEqual([r["errors"], r["planErrors"]], [[], []])
-            self.assertNotEqual(r["kKind"], "constant")
-            self.assertEqual(len(r["time"]), 21)
-            for t, x in zip(r["time"], r["x"]):
-                self.assertAlmostEqual(x, math.exp(-t * t / 4), places=6)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        r = evaluate_within_a_minute(page, RUN_RAMP.replace("__CELLML__", json.dumps(DECAY_MODELS["flattened"])))
+        self.assertEqual([r["errors"], r["planErrors"]], [[], []])
+        self.assertNotEqual(r["kKind"], "constant")
+        self.assertEqual(len(r["time"]), 21)
+        for t, x in zip(r["time"], r["x"]):
+            self.assertAlmostEqual(x, math.exp(-t * t / 4), places=6)
 
     def test_a_long_chain_of_segments(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            script = CHAIN_SEGMENTS.replace("__CELLML__", json.dumps(DECAY_MODELS["local"])).replace("__COUNT__", "200")
-            r = evaluate_within_a_minute(page, script)
-            print(f"\n[chain of 200] {json.dumps(r)}")
-            self.assertAlmostEqual(r["tEnd"], 2, places=9)
-            self.assertAlmostEqual(r["xEnd"], math.exp(-1), places=7)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        script = CHAIN_SEGMENTS.replace("__CELLML__", json.dumps(DECAY_MODELS["local"])).replace("__COUNT__", "200")
+        r = evaluate_within_a_minute(page, script)
+        print(f"\n[chain of 200] {json.dumps(r)}")
+        self.assertAlmostEqual(r["tEnd"], 2, places=9)
+        self.assertAlmostEqual(r["xEnd"], math.exp(-1), places=7)
 
     def test_piecewise_inputs_of_time(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            context, page = self.open_page(browser)
-
-            # ---------- START -----------
-            # A flat piecewise of 2000 pieces overflows the stack while the model is read, so long traces need the tree.
-            for points, balanced in ((10001, True), (200, False)):
-                with self.subTest(points=points, balanced=balanced):
-                    script = PIECEWISE_INPUT.replace("__POINTS__", str(points)).replace("__BALANCED__", "true" if balanced else "false")
-                    r = evaluate_within_a_minute(page, script)
-                    print(f"\n[piecewise {points} {'balanced' if balanced else 'flat'}] {json.dumps(r)}")
-                    self.assertTrue(r["ok"], r)
-                    self.assertAlmostEqual(r["xEnd"], 1 - math.cos(10), places=3 if not balanced else 4)
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
+        page = self.page
+        # A flat piecewise of 2000 pieces overflows the stack while the model is read, so long traces need the tree:
+        # 2001 points is past that, and small enough to build and solve quickly on a busy runner.
+        for points, balanced in ((2001, True), (200, False)):
+            with self.subTest(points=points, balanced=balanced):
+                script = PIECEWISE_INPUT.replace("__POINTS__", str(points)).replace("__BALANCED__", "true" if balanced else "false")
+                r = evaluate_within_a_minute(page, script)
+                print(f"\n[piecewise {points} {'balanced' if balanced else 'flat'}] {json.dumps(r)}")
+                self.assertTrue(r["ok"], r)
+                self.assertAlmostEqual(r["xEnd"], 1 - math.cos(10), places=3 if not balanced else 4)
 
     def test_a_workspace_carries_every_state(self):
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=HEADLESS_MODE)
-            with open(os.path.join(RESOURCE_PATH, "workspace-json.base64")) as f:
-                workspace_json = f.read().strip()
-            context, page = self.open_page(browser, BASE_URL + f"?open=workspace_json#{workspace_json}")
-
-            # ---------- START -----------
-            page.get_by_text("SN_varicositycell_modules.cellmlvar_SN").wait_for(timeout=APP_MOUNT_TIMEOUT)
-            page.wait_for_function(f"{SIMULATOR_STATUS} === 'ready'", timeout=APP_MOUNT_TIMEOUT)
-            r = evaluate_within_a_minute(page, CARRY_WORKSPACE_STATES)
-            print(f"\n[workspace carry] {json.dumps(r)}")
-            self.assertGreater(r["states"], 0)
-            self.assertGreater(r["initialisedFromVariables"], 0)
-            self.assertEqual(r["notCarried"], 0)
-            self.assertLess(r["largestRelative"], 1e-4, r["worst"])
-            # ----------- END ------------
-
-            context.close()
-            browser.close()
-
+        page = self.page
+        # The chain's states all start from other variables: x from x_init, y from y_init and z from z_init.
+        page.wait_for_function(SIMULATOR_READY, timeout=APP_READY_TIMEOUT)
+        r = evaluate_within_a_minute(page, CARRY_WORKSPACE_STATES)
+        print(f"\n[workspace carry] {json.dumps(r)}")
+        self.assertGreater(r["states"], 0)
+        self.assertGreater(r["initialisedFromVariables"], 0)
+        self.assertEqual(r["notCarried"], 0)
+        self.assertLess(r["largestRelative"], 1e-4, r["worst"])
 
 if __name__ == '__main__':
     unittest.main()

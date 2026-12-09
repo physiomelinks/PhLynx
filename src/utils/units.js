@@ -1,13 +1,14 @@
 import { AFFINE_UNIT_CONVERSIONS, STANDARD_UNITS } from './constants'
+import { childElements, parseXml } from './xmlDom'
+import { compareText } from './text'
 
 export function extractUnitNames(modelXml) {
   if (typeof modelXml !== 'string' || !modelXml.trim()) return []
 
-  const doc = new DOMParser().parseFromString(modelXml, 'application/xml')
-  if (doc.querySelector('parsererror')) return []
+  const doc = parseXml(modelXml)
+  if (!doc) return []
 
-  return Array.from(doc.documentElement.children)
-    .filter((el) => el.localName === 'units')
+  return childElements(doc.documentElement, 'units')
     .map((el) => el.getAttribute('name'))
     .filter(Boolean)
 }
@@ -147,6 +148,19 @@ function readPrefix(el) {
 }
 
 /**
+ * Checks whether two units models define the same units, in any order and however they're written.
+ *
+ * @param {string|null} model
+ * @param {string|null} otherModel
+ * @returns {boolean} True when both define none.
+ */
+export function areUnitsModelsEquivalent(model, otherModel) {
+  if ((model ?? null) === (otherModel ?? null)) return true
+  const serialise = (xml) => JSON.stringify([...extractUnitDefinitions(xml)].sort(([a], [b]) => compareText(a, b)))
+  return serialise(model) === serialise(otherModel)
+}
+
+/**
  * Reads each `<units>` definition in a model. An empty parts list means the units is a base unit of its own.
  *
  * @param {string} modelXml
@@ -156,26 +170,56 @@ export function extractUnitDefinitions(modelXml) {
   const definitions = new Map()
   if (typeof modelXml !== 'string' || !modelXml.trim()) return definitions
 
-  const doc = new DOMParser().parseFromString(modelXml, 'application/xml')
-  if (doc.querySelector('parsererror')) return definitions
+  const doc = parseXml(modelXml)
+  if (!doc) return definitions
 
-  for (const el of doc.documentElement.children) {
+  for (const el of childElements(doc.documentElement)) {
     const name = el.localName === 'units' && el.getAttribute('name')
     if (!name || definitions.has(name)) continue
     const parts =
       el.getAttribute('base_units') === 'yes'
         ? []
-        : Array.from(el.children)
-            .filter((child) => child.localName === 'unit')
-            .map((child) => ({
-              units: child.getAttribute('units') ?? '',
-              prefix: readPrefix(child),
-              exponent: readNumber(child, 'exponent', 1),
-              multiplier: readNumber(child, 'multiplier', 1),
-            }))
+        : childElements(el, 'unit').map((child) => ({
+            units: child.getAttribute('units') ?? '',
+            prefix: readPrefix(child),
+            exponent: readNumber(child, 'exponent', 1),
+            multiplier: readNumber(child, 'multiplier', 1),
+          }))
     definitions.set(name, parts)
   }
   return definitions
+}
+
+/**
+ * Closes a list of units names over their definitions: each name found, then each units those are defined in
+ * terms of, and so on.
+ *
+ * @param {Iterable<string>} names - Where to start.
+ * @param {(name: string) => Array<{ units: string }>|undefined} lookup - A name's definition parts; undefined
+ *   when it has none to give.
+ * @param {object} [options]
+ * @param {(name: string) => boolean} [options.skip] - Names not to look up or follow, such as built-in units.
+ * @param {boolean} [options.depthFirst=false] - Follow the last name found first rather than the first; the order
+ *   decides the order of the definitions found.
+ * @returns {{ units: Map<string, Array<Object>>, missing: string[] }} The definitions found, in the order found, and
+ *   the names `lookup` had none for, in the order met.
+ */
+export function closeUnits(names, lookup, { skip = () => false, depthFirst = false } = {}) {
+  const units = new Map()
+  const missing = []
+  const pending = [...names]
+  while (pending.length) {
+    const name = depthFirst ? pending.pop() : pending.shift()
+    if (units.has(name) || missing.includes(name) || skip(name)) continue
+    const parts = lookup(name)
+    if (!parts) {
+      missing.push(name)
+      continue
+    }
+    units.set(name, parts)
+    pending.push(...parts.map((part) => part.units))
+  }
+  return { units, missing }
 }
 
 /** Splits a multiplier into an exact power of ten, when it is one, and what's left. */
@@ -212,6 +256,15 @@ export function resolveUnits(name, definitions, cache, leaves = SI_UNITS) {
 
   cache.set(name, result)
   return result
+}
+
+/**
+ * Whether two expansions from resolveUnits have the same dimensions, whatever their scale. Cancelled
+ * dimensions (power 0) don't count.
+ */
+export function sameDimensions(a, b) {
+  const names = new Set([...Object.keys(a.dimensions), ...Object.keys(b.dimensions)])
+  return [...names].every((name) => Math.abs((a.dimensions[name] ?? 0) - (b.dimensions[name] ?? 0)) < 1e-9)
 }
 
 /** Multiplies a definition's parts: each is multiplier × (10^prefix × units)^exponent. */

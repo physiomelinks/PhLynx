@@ -12,9 +12,9 @@ import { useSimulation } from './useSimulation'
 import { generateProtocolZip, generateSedmlZip } from '../services/export/protocolExport'
 import { buildProtocolSedml } from '../services/export/protocolSedml'
 import { RUN_SEDML_MODEL, buildRunSedml } from '../services/export/runSedml'
-import { resolveGroups, resolvePlotConfig } from '../services/simulation/plotSelections'
+import { INSPECTION_PLOT, UNGROUPED_PLOT, resolveGroups, resolvePlotConfig } from '../services/simulation/plotSelections'
 import { INSPECTION_COMPONENT, isInspectionNodeId, readInspectionOutputId } from '../services/simulation/variableIndex'
-import { mappingKey } from '../services/simulation/variableMapping'
+import { variableKey } from '../utils/variableKeys'
 import { ALL_EXPERIMENTS, useProtocolStore } from '../stores/protocolStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
@@ -22,10 +22,6 @@ import { useSimulationSettingsStore } from '../stores/simulationSettingsStore'
 import { FLOW_IDS, ZIP_FILE_TYPES } from '../utils/constants'
 import { notify } from '../utils/notify'
 import { getFileHandle, saveWithDialog, stripExtension } from '../utils/save'
-
-// The plot of variables on no plot, and of the inspection modules' outputs, as the results view names them.
-const UNGROUPED = { id: '__ungrouped__', name: 'Ungrouped' }
-const INSPECTION = { id: '__inspection_modules__', name: 'Inspection modules' }
 
 /**
  * Gives the SED-ML export's state and action.
@@ -46,7 +42,7 @@ export function useSedmlExport() {
   const isExporting = ref(false)
   // What play runs, and so what is exported: the protocol's experiments, a sweep, or the time course.
   const isProtocol = computed(() => protocolStore.isActive)
-  const isSweep = computed(() => !isProtocol.value && resultsStore.isSweepMode && !!simulationSettingsStore.simulationSettings.sweep)
+  const isSweep = computed(() => resultsStore.isSweeping)
   // Why the last export couldn't plan the run, until the protocol or the run changes.
   const problem = ref(null)
   watch([() => protocolStore.source, isProtocol, () => resultsStore.signature, () => resultsStore.status], () => (problem.value = null))
@@ -92,7 +88,7 @@ export function useSedmlExport() {
         const reported = reportedOutput(output)
         return reported && { ...reported, label: `${INSPECTION_COMPONENT}/${output.name}` }
       }
-      const name = current && source.mapping?.get(mappingKey(current.nodeId, current.variableName))
+      const name = current && source.mapping?.get(variableKey(current.nodeId, current.variableName))
       if (!name || !source.variables.has(name)) return null
       return { name, label: `${current.nodeName}/${current.variableName}`, unit: source.variables.get(name).unit || current.units || 'dimensionless' }
     }
@@ -101,13 +97,13 @@ export function useSedmlExport() {
     const xAxisOf = (group) => (group.xAxis && isInspectionNodeId(group.xAxis.nodeId) ? reportedOf(group.xAxis) : xAxisById.get(group.id)) ?? null
     const allGroups = [
       ...resolveGroups(plotConfig).map((group) => ({ ...group, xAxis: xAxisOf(group) })),
-      { ...UNGROUPED, xAxis: null },
-      { ...INSPECTION, xAxis: null },
+      { ...UNGROUPED_PLOT, xAxis: null },
+      { ...INSPECTION_PLOT, xAxis: null },
     ]
     const groupIds = new Set(allGroups.map(({ id }) => id))
     const found = []
     for (const selection of plotConfig?.selections ?? []) {
-      const groupId = groupIds.has(selection.groupId) ? selection.groupId : UNGROUPED.id
+      const groupId = groupIds.has(selection.groupId) ? selection.groupId : UNGROUPED_PLOT.id
       const reported = reportedOf(isInspectionNodeId(selection.nodeId) ? selection : resolvedByKey.get(selection.key))
       if (reported && reported.name !== source.voi?.name) found.push({ ...reported, groupId })
     }
@@ -115,7 +111,7 @@ export function useSedmlExport() {
     if (appSettings.plotInspectionModules) {
       for (const output of outputs) {
         const reported = reportedOutput(output)
-        if (reported) found.push({ ...reported, label: output.name, groupId: INSPECTION.id })
+        if (reported) found.push({ ...reported, label: output.name, groupId: INSPECTION_PLOT.id })
       }
     }
     // Once per plot, however many instances share the variable.
@@ -196,7 +192,8 @@ export function useSedmlExport() {
       const blob = isProtocolRun
         ? await generateProtocolZip({ sedml, cellml: source.sedml.cellml })
         : await generateSedmlZip({ sedml, cellml: source.cellml, sedmlName: 'simulation.sedml', modelName: RUN_SEDML_MODEL })
-      await saveWithDialog(blob, picked.handle ?? null, picked.cleanName ?? defaultStem, '.zip')
+      const saved = await saveWithDialog(blob, picked.handle ?? null, picked.cleanName ?? defaultStem, '.zip')
+      if (!saved.success) return
       notify.success({ title: 'Export successful!', message: isProtocolRun ? 'The protocol’s run exported as SED-ML.' : 'The run exported as SED-ML.' })
     } catch (error) {
       notify.error({ title: 'Export failed', message: error.message })

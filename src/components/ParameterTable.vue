@@ -3,20 +3,14 @@
     <div class="toolbar-container">
       <div class="search-group">
         <div class="search-input-wrapper flex-1">
-          <IconField class="w-full">
-            <InputIcon class="pi pi-search" />
-            <InputText
-              v-model="searchQuery"
-              class="w-full"
-              size="small"
-              :placeholder="`Search by ${searchColumn}...`"
-            />
-            <InputIcon
-              v-if="searchQuery"
-              class="clear-search-btn pi pi-times-circle"
-              @click="searchQuery = ''"
-            />
-          </IconField>
+          <SearchField
+            v-model="searchQuery"
+            :hint="false"
+            :label="`Search by ${searchColumn}`"
+            size="small"
+            :placeholder="`Search by ${searchColumn}...`"
+            @clear="searchQuery = ''"
+          />
         </div>
         <Select
           v-model="searchColumn"
@@ -29,7 +23,7 @@
       </div>
 
       <!-- Selecting rows swaps the summary row for the bulk actions, so the toolbar keeps its height -->
-      <div v-if="selectedRows.length" class="toolbar-row bulk-controls">
+      <div v-if="selectedRows.length && !valuesOnly" class="toolbar-row bulk-controls">
         <span class="bulk-label">{{ selectedRows.length }} selected. Set type:</span>
         <Select
           v-model="bulkTypeValue"
@@ -68,7 +62,7 @@
       </div>
     </div>
 
-    <div class="table-flex-wrapper">
+    <div class="filled-table">
       <DataTable
         :key="tableKey"
         v-model:selection="selectedRows"
@@ -83,12 +77,12 @@
         :rowClass="parameterRowClass"
         class="p-datatable-sm parameters-table"
       >
-        <Column selectionMode="multiple" headerStyle="width: 2rem" />
+        <Column v-if="!valuesOnly" selectionMode="multiple" headerStyle="width: 2rem" />
         <Column field="name" bodyClass="small-text-col" header="Name" sortable style="min-width: 120px">
           <template #body="slotProps">
             <span class="name-cell">
               <SanitisedInput
-                v-if="isRenamableInitialiser(slotProps.data)"
+                v-if="!valuesOnly && isRenamableInitialiser(slotProps.data)"
                 :model-value="displayedName(slotProps.data)"
                 :sanitise="cleanName"
                 :notice="duplicateNameNotice(slotProps.data)"
@@ -131,6 +125,7 @@
               optionValue="value"
               size="small"
               class="w-full"
+              :disabled="valuesOnly"
               title="Which variable supplies this state's initial value"
               @update:model-value="(val) => onInitialiserPick(slotProps.data, val)"
             />
@@ -148,7 +143,7 @@
         <Column field="units" bodyClass="small-text-col" header="Units" sortable style="width: 152px">
           <template #body="slotProps">
             <SanitisedInput
-              v-if="isManaged"
+              v-if="isManaged && !valuesOnly"
               :model-value="slotProps.data.units"
               :sanitise="cleanName"
               :notice="getUnitsNotice(slotProps.data)"
@@ -157,7 +152,11 @@
               placeholder="e.g. mV or mV/ms"
               @update:model-value="(units) => setLinkedUnits(rows, slotProps.data, units)"
             />
-            <span v-else class="cell-static text-muted" title="Edit units in the CellML text">
+            <span
+              v-else
+              class="cell-static text-muted"
+              :title="valuesOnly ? 'Set by the source the math is generated from' : 'Edit units in the CellML text'"
+            >
               <span class="cell-static-text">{{ slotProps.data.units || '—' }}</span>
               <i
                 v-if="getUnitsNotice(slotProps.data)"
@@ -172,7 +171,7 @@
             <Select
               :model-value="slotProps.data.type"
               :options="typeOptionsFor(slotProps.data)"
-              :disabled="isTypeFixed(slotProps.data)"
+              :disabled="valuesOnly || isTypeFixed(slotProps.data)"
               optionLabel="label"
               optionValue="value"
               size="small"
@@ -196,17 +195,22 @@ import { ref, reactive, computed, onUnmounted } from 'vue'
 import Button from 'primevue/button'
 import Column from 'primevue/column'
 import DataTable from 'primevue/datatable'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'
+import SearchField from './SearchField.vue'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 
 import SanitisedInput from './SanitisedInput.vue'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
-import { hasValueCell, isBlank, setLinkedUnits, valuePlaceholder } from '../utils/variables'
+import { hasValueCell, initialiserNameOf, isEmpty, setLinkedUnits, valuePlaceholder } from '../utils/variables'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
-import { isValueMissing, isTypeFixed as isRowTypeFixed, typeOptionsFor as rowTypeOptionsFor } from '../utils/parameterRows'
+import {
+  describeConnection,
+  isUnconnected as isRowUnconnected,
+  isValueMissing,
+  isTypeFixed as isRowTypeFixed,
+  typeOptionsFor as rowTypeOptionsFor,
+} from '../utils/parameterRows'
 import { PARAMETER_TYPE_OPTIONS, NO_ACCESS } from '../utils/constants'
 import { cleanName, getUniqueName } from '../utils/identifiers'
 import { isInitialisable } from '../services/math/variableKinds'
@@ -228,10 +232,14 @@ const props = defineProps({
   ignoredNotices: { type: Map, default: () => new Map() },
   /** Row names to where each gets its value, `{state, from}`, from resolveBoundaryValues' `status`. */
   connectionStatus: { type: Map, default: () => new Map() },
+  /** The types the instance's module config gives its variables (see configuredTypes). */
+  configTypes: { type: Map, default: () => new Map() },
   /** Names the equations use. */
   mathReferences: { type: Set, default: () => new Set() },
   /** (typed) => units suggestions for the Units field, as SanitisedInput's `suggest`; null for none. */
   suggestUnits: { type: Function, default: null },
+  /** Only values can be edited, as the math (names, units, types, initialisers) is generated from a source. */
+  valuesOnly: { type: Boolean, default: false },
 })
 
 const { confirm } = useConfirmDialog()
@@ -323,7 +331,7 @@ function statesUsingInitialiser(name) {
  * @returns {string}
  */
 function nextAvailableInitialiserName(stateRow) {
-  return getUniqueName(`${stateRow.name}_init`, new Set(props.rows.map((row) => row.name)))
+  return getUniqueName(initialiserNameOf(stateRow.name), new Set(props.rows.map((row) => row.name)))
 }
 
 /** Rows that can initialise a state, by cleaned units, so each state's picker avoids a full-table scan. */
@@ -348,8 +356,8 @@ const initialisersByUnits = computed(() => {
 function initialiserLabel(row) {
   if (!isInitialisable(row, props.variableKinds)) return `${row.name} (time-varying)`
   const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected') return `${row.name} (from ${status.from.join(', ')})`
-  if (status?.state === 'missing') return `${row.name} (not connected)`
+  const { option } = describeConnection(status)
+  if (option) return `${row.name} ${option}`
   if (status?.state !== 'own' && props.connectionSupplied?.has(row.name)) return `${row.name} (set by connection)`
   return row.type === 'variable' ? `${row.name} (computed)` : row.name
 }
@@ -423,7 +431,7 @@ async function onInitialiserPick(stateRow, selectedValue) {
   if (selectedValue === previousName) return
 
   const orphanedRow = wouldOrphanInitialiser(previousName) ? props.rows.find((row) => row.name === previousName) : null
-  if (orphanedRow && !isBlank(orphanedRow.value)) {
+  if (orphanedRow && !isEmpty(orphanedRow.value)) {
     const proceed = await confirm({
       header: 'Switch initialiser?',
       message: `"${previousName}" only sets ${stateRow.name}'s initial value. Proceeding removes "${previousName}" and its value (${orphanedRow.value}) from the parameter table.`,
@@ -550,8 +558,7 @@ function parameterRowClass(row) {
 
 // ── Connections ──────────────────────────────────────────────────────────────
 
-/** Checks whether a row is a blank boundary condition nothing is connected to. */
-const isUnconnected = (row) => props.connectionStatus.get(row.name)?.state === 'missing'
+const isUnconnected = (row) => isRowUnconnected(row, props.connectionStatus)
 
 /**
  * Gets the value field's placeholder: where a connection supplies the value from, or that one is needed.
@@ -560,9 +567,8 @@ const isUnconnected = (row) => props.connectionStatus.get(row.name)?.state === '
  * @returns {string}
  */
 function valueCellPlaceholder(row) {
-  const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected' && status.from.length) return `from ${status.from.join(', ')}`
-  if (status?.state === 'missing') return 'Not connected: value required'
+  const { placeholder } = describeConnection(props.connectionStatus.get(row.name))
+  if (placeholder) return placeholder
   return isValueMissing(row) ? 'Value required' : valuePlaceholder(row.type)
 }
 
@@ -573,11 +579,7 @@ function valueCellPlaceholder(row) {
  * @returns {string|undefined}
  */
 function connectionTitle(row) {
-  const status = props.connectionStatus.get(row.name)
-  if (status?.state === 'connected') return `Set by ${status.from.join(', ') || 'a connection'}`
-  if (status?.state === 'own') return 'Not connected: this value is used'
-  if (status?.state === 'missing') return 'Not connected: enter a value, or connect a module that supplies it'
-  return undefined
+  return describeConnection(props.connectionStatus.get(row.name)).title
 }
 
 /**
@@ -588,19 +590,14 @@ function connectionTitle(row) {
  */
 function connectionIcon(row) {
   const status = props.connectionStatus.get(row.name)
-  const list = status?.from.join(', ')
-  switch (status?.state) {
-    case 'shares':
-      return { icon: 'pi-link', title: `Shared with ${list}` }
-    case 'connected':
-      return { icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }
-    case 'bcOnly':
-      return { icon: 'pi-exclamation-triangle', title: `Coupled only to other boundary conditions (${list}): connect a module that supplies it` }
-    case 'conflict':
-      return { icon: 'pi-exclamation-triangle', title: `Given a different value by ${list}` }
-    default:
-      return null
+  const configType = props.configTypes.get(row.name)
+  if (row.type === 'variable' && configType && configType !== 'variable' && status?.state !== 'overdetermined') {
+    return {
+      icon: 'pi-info-circle',
+      title: `Computed by its math, though its module config says ${configType.replace('_', ' ')}: exported as a variable, with a config of its own`,
+    }
   }
+  return describeConnection(status).icon
 }
 
 /** Rows passing the issue filter and the search. */
@@ -650,30 +647,35 @@ defineExpose({ flushPendingRenames })
   min-height: 0;
 }
 
-.table-flex-wrapper {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
+/* Row-state stripes, on the rows DataTable draws */
+.filled-table :deep(.parameter-row--unresolved) {
+  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
 }
 
-.table-flex-wrapper :deep(.p-datatable) {
-  display: flex !important;
-  flex-direction: column !important;
-  min-height: 0 !important;
-  height: 100% !important;
-  overflow: hidden !important;
+/* Flat categories: a left-edge stripe only - no indentation, italics, arrows, or adjacency. A row
+   is either a state (green) or an initialiser (purple, whether shared or exclusive, computed or
+   plain); never both. */
+.filled-table :deep(tr.parameter-row--state) {
+  box-shadow: inset 3px 0 0 0 var(--p-green-500, #22c55e);
 }
 
-.table-flex-wrapper :deep(.p-datatable-table-container),
-.table-flex-wrapper :deep(.p-datatable-wrapper) {
-  min-height: 0 !important;
-  flex: 1 1 auto !important;
-  overflow-y: auto !important;
+.filled-table :deep(tr.parameter-row--initialiser) {
+  box-shadow: inset 3px 0 0 0 var(--p-purple-400, #a78bfa);
 }
 
-.w-full { width: 100%; }
+/* Unresolved/missing-value urgency always wins over the state/initialiser stripe colour. */
+.filled-table :deep(tr.parameter-row--state.parameter-row--unresolved),
+.filled-table :deep(tr.parameter-row--initialiser.parameter-row--unresolved) {
+  background-color: color-mix(in srgb, var(--p-yellow-500, #eab308) 14%, transparent);
+}
+
+/* Selection checkboxes: the default is sized for forms, which is large in a dense table */
+.filled-table :deep(.parameters-table) {
+  --p-checkbox-width: 1rem;
+  --p-checkbox-height: 1rem;
+  --p-checkbox-icon-size: 0.625rem;
+}
+
 .text-muted { color: var(--p-text-muted-color); }
 
 /* Parameters Tab Styles */
@@ -733,23 +735,6 @@ defineExpose({ flushPendingRenames })
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.managed-hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 10px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background-color: color-mix(in srgb, var(--p-primary-color, #3b82f6) 10%, transparent);
-  font-size: var(--dlg-fs-tiny);
-  color: var(--p-text-muted-color);
-}
-
-.managed-hint .pi {
-  font-size: 0.85em;
-  color: var(--p-primary-color, #3b82f6);
 }
 
 .name-cell {

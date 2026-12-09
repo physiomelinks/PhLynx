@@ -1,9 +1,7 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { describe, expect, it } from 'vitest'
 
 import SimulationStatusLine from '../../../src/components/simulation/SimulationStatusLine.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 /**
  * Mounts the status line, its tooltip's text kept on the element it is on.
@@ -13,7 +11,7 @@ import SimulationStatusLine from '../../../src/components/simulation/SimulationS
  */
 function mountLine(status) {
   const tooltip = { mounted: (el, { value }) => (el.dataset.tooltip = value), updated: (el, { value }) => (el.dataset.tooltip = value) }
-  return mount(SimulationStatusLine, { props: { status }, global: { plugins: [PrimeVue], directives: { tooltip } } })
+  return mountWithPrime(SimulationStatusLine, { props: { status }, global: { directives: { tooltip, hint: tooltip } } })
 }
 
 describe('SimulationStatusLine', () => {
@@ -56,5 +54,15 @@ describe('SimulationStatusLine', () => {
     })
     expect(wrapper.find('button.status-button').exists()).toBe(true)
     expect(wrapper.find('.pi-info-circle').exists()).toBe(true)
+  })
+
+  it('shows a hint on a line of its own', () => {
+    const hint = 'Turn off Whole model to simulate this instance alone.'
+    const wrapper = mountLine({ severity: 'error', icon: 'pi-exclamation-circle', text: 'The solver failed.', details: [], hint })
+    expect(wrapper.find('.status-hint').text()).toBe(hint)
+    expect(wrapper.classes()).toContain('simulation-status--hinted')
+
+    const plain = mountLine({ severity: 'error', icon: 'pi-exclamation-circle', text: 'The solver failed.', details: [] })
+    expect(plain.find('.status-hint').exists()).toBe(false)
   })
 })

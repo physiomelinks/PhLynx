@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -16,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     getMathAnalysis: 'analysis',
     getMathDefaults: 'defaults',
   },
-  history: { startBatch: vi.fn(), endBatch: vi.fn() },
   order: [],
 }))
 
@@ -25,9 +25,8 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
   useVueFlow: () => ({ nodes: mocks.currentNodes, addNodes: mocks.addNodes }),
 }))
 vi.mock('../../../src/stores/libraryStore', () => ({ useLibraryStore: () => mocks.store }))
-vi.mock('../../../src/stores/historyStore', () => ({ useFlowHistoryStore: () => mocks.history }))
 vi.mock('../../../src/utils/notify', () => ({ notify: mocks.notify }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: mocks.trackEvent }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: mocks.trackEvent }) }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({
   useClearWorkspace: () => ({ clearWorkspace: mocks.clearWorkspace }),
 }))
@@ -37,14 +36,19 @@ vi.mock('../../../src/composables/useWorkflowLayout', () => ({
     return { prepareLayout: mocks.prepareLayout }
   },
 }))
-vi.mock('../../../src/services/import/buildWorkflow', () => ({ buildWorkflowGraph: mocks.buildWorkflowGraph }))
+vi.mock('../../../src/services/import/buildWorkflow', async (importOriginal) => ({
+  ...(await importOriginal()),
+  buildWorkflowGraph: mocks.buildWorkflowGraph,
+}))
 
 import { useLoadFromCellML } from '../../../src/composables/useLoadFromCellml.js'
+import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppearanceStore.js'
 
 const mod = (name, vars = []) => ({ name, variables: vars })
 
 describe('useLoadFromCellML', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.clearAllMocks()
     mocks.order.length = 0
     mocks.clearWorkspace.mockResolvedValue(undefined)
@@ -52,12 +56,12 @@ describe('useLoadFromCellML', () => {
     mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [{ id: 'e1' }] })
   })
 
-  it('clears the workspace without recording history, then notifies and stops when there are no edges', async () => {
+  it('notifies and stops without clearing the workspace when there are no edges', async () => {
     const { loadFromCellML } = useLoadFromCellML()
 
     await loadFromCellML({ components: ['a'], modules: [mod('a')], edges: [] }, 'model.cellml')
 
-    expect(mocks.clearWorkspace).toHaveBeenCalledWith({ recordHistory: false })
+    expect(mocks.clearWorkspace).not.toHaveBeenCalled()
     expect(mocks.notify.info).toHaveBeenCalledWith({
       title: 'No Connections Found',
       message: 'model.cellml contains no inter-component connections.',
@@ -77,13 +81,7 @@ describe('useLoadFromCellML', () => {
     expect(mocks.addNodes).not.toHaveBeenCalled()
   })
 
-  it('passes fitViewParams to the layout composable', () => {
-    const fitViewParams = { padding: 0.3 }
-    useLoadFromCellML({ fitViewParams })
-    expect(mocks.useWorkflowLayout).toHaveBeenCalledWith({ fitViewParams })
-  })
-
-  it('registers modules, builds instance refs from edges, adds nodes in a history batch and lays out', async () => {
+  it('registers modules, builds instance refs from edges, arms the layout, then adds nodes', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     const a = mod('a')
     const b = mod('b')
@@ -102,8 +100,6 @@ describe('useLoadFromCellML', () => {
       mocks.order.push('layout-start')
     })
     mocks.addNodes.mockImplementation(() => mocks.order.push('addNodes'))
-    mocks.history.startBatch.mockImplementation(() => mocks.order.push('start'))
-    mocks.history.endBatch.mockImplementation(() => mocks.order.push('end'))
 
     await loadFromCellML(payload, 'model.cellml')
 
@@ -120,15 +116,26 @@ describe('useLoadFromCellML', () => {
       null,
       'defaults'
     )
-    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1' }])
+    expect(mocks.clearWorkspace).toHaveBeenCalledWith({ recordHistory: false })
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, null)
     expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
-    expect(mocks.order).toEqual(['layout-start', 'start', 'addNodes', 'end'])
+    expect(mocks.order).toEqual(['layout-start', 'addNodes'])
+    expect(mocks.notify.info).not.toHaveBeenCalled()
     expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
       category: 'CellML',
       action: 'load_from_cellml_connections',
       label: 'Components: 3, Edges: 2',
       file_type: 'cellml',
     })
+  })
+
+  it('gives the new edges the default appearance for new connections', async () => {
+    useWorkspaceAppearanceStore().setConnectionDefaults({ width: 'thick' })
+    const { loadFromCellML } = useLoadFromCellML()
+
+    await loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'f')
+
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: { appearance: { width: 'thick' } } }], null, 1, null)
   })
 
   it('awaits the layout before tracking the load event', async () => {
@@ -174,6 +181,49 @@ describe('useLoadFromCellML', () => {
     expect(mocks.trackEvent.mock.calls[0][1].label).toBe('Components: 2, Edges: 1')
   })
 
+  it('keeps a module wired only to parameters as an unconnected node beside connected ones', async () => {
+    const { loadFromCellML } = useLoadFromCellML()
+
+    await loadFromCellML(
+      {
+        components: ['a', 'b', 'lone', 'instance_parameters'],
+        modules: [mod('a'), mod('b'), mod('lone'), mod('instance_parameters')],
+        edges: [
+          { source: 'a', target: 'b' },
+          { source: 'instance_parameters', target: 'lone' },
+        ],
+      },
+      'f'
+    )
+
+    const refs = mocks.buildWorkflowGraph.mock.calls[0][0]
+    expect(refs.map((r) => [r.name, r.out_instances, r.inp_instances])).toEqual([
+      ['a', 'b', ''],
+      ['b', '', 'a'],
+      ['lone', '', ''],
+    ])
+  })
+
+  it('stops without waiting on the layout when every component is a parameter component', async () => {
+    const { loadFromCellML } = useLoadFromCellML()
+    mocks.prepareLayout.mockReturnValue(new Promise(() => {}))
+
+    const loaded = await loadFromCellML(
+      {
+        components: ['global_parameters', 'instance_parameters'],
+        modules: [],
+        edges: [{ source: 'global_parameters', target: 'instance_parameters' }],
+      },
+      'params-only.cellml'
+    )
+
+    expect(mocks.notify.info).toHaveBeenCalledTimes(1)
+    expect(mocks.clearWorkspace).not.toHaveBeenCalled()
+    expect(mocks.addNodes).not.toHaveBeenCalled()
+    expect(mocks.prepareLayout).not.toHaveBeenCalled()
+    expect(loaded).toBe(false)
+  })
+
   it('applies local constants and global constant types from parameterData and registers globals', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     const a = mod('a', [
@@ -212,7 +262,23 @@ describe('useLoadFromCellML', () => {
     expect(mocks.store.assignGlobalConstant).not.toHaveBeenCalled()
   })
 
-  it('ends the history batch even when addNodes throws, then notifies and rethrows', async () => {
+  it('adds beside the workspace without clearing it when clear is false, laying out only the new nodes', async () => {
+    const { loadFromCellML } = useLoadFromCellML()
+
+    const placed = await loadFromCellML(
+      { components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] },
+      'f',
+      null,
+      { clear: false }
+    )
+
+    expect(placed).toBe(true)
+    expect(mocks.clearWorkspace).not.toHaveBeenCalled()
+    expect(mocks.addNodes).toHaveBeenCalledWith([{ id: 'n1' }])
+    expect(mocks.prepareLayout).toHaveBeenCalledWith([{ id: 'e1', data: {} }], null, 1, new Set(['n1']))
+  })
+
+  it('records the failure and rethrows for the caller to report when addNodes throws', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.addNodes.mockImplementation(() => {
       throw new Error('boom')
@@ -222,19 +288,26 @@ describe('useLoadFromCellML', () => {
       loadFromCellML({ components: ['a', 'b'], modules: [mod('a'), mod('b')], edges: [{ source: 'a', target: 'b' }] }, 'f')
     ).rejects.toThrow('boom')
 
-    expect(mocks.history.startBatch).toHaveBeenCalledTimes(1)
-    expect(mocks.history.endBatch).toHaveBeenCalledTimes(1)
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: boom' })
-    expect(mocks.trackEvent).not.toHaveBeenCalled()
+    expect(mocks.notify.error).not.toHaveBeenCalled()
+    expect(mocks.trackEvent).toHaveBeenCalledOnce()
+    expect(mocks.trackEvent).toHaveBeenCalledWith('cellml_connection_load', {
+      category: 'CellML',
+      action: 'load_from_cellml_connections',
+      label: 'Error: boom',
+      file_type: 'cellml',
+    })
   })
 
-  it('notifies and rethrows when clearing the workspace fails', async () => {
+  it('rethrows, without a notice of its own, when clearing the workspace fails', async () => {
     const { loadFromCellML } = useLoadFromCellML()
     mocks.clearWorkspace.mockRejectedValue(new Error('clear failed'))
 
-    await expect(loadFromCellML({ edges: [{ source: 'a', target: 'b' }] }, 'f')).rejects.toThrow('clear failed')
+    await expect(
+      loadFromCellML({ components: ['a', 'b'], edges: [{ source: 'a', target: 'b' }] }, 'f')
+    ).rejects.toThrow('clear failed')
 
-    expect(mocks.notify.error).toHaveBeenCalledWith({ message: 'Failed to load CellML connections: clear failed' })
+    expect(mocks.notify.error).not.toHaveBeenCalled()
     expect(mocks.addNodes).not.toHaveBeenCalled()
+    expect(mocks.trackEvent.mock.calls[0][1].label).toBe('Error: clear failed')
   })
 })

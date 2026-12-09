@@ -1,0 +1,424 @@
+<template>
+  <Dialog
+    v-model:visible="visible"
+    class="macro-dialog"
+    data-testid="macro-builder-dialog"
+    :modal="true"
+    :draggable="false"
+    :closable="true"
+    :dismissableMask="isFlowReady"
+    :appendTo="'body'"
+    :style="{ width: '95vw', maxWidth: '95vw', height: '90vh' }"
+    @show="onDialogShow"
+    @hide="closeDialog"
+  >
+    <template #header>
+      <div class="flex items-center gap-2">
+        <i class="pi pi-hammer text-xl" />
+        <span class="font-bold text-lg">Macro Builder</span>
+      </div>
+    </template>
+
+    <div class="macro-dialog-body">
+      <ResizableLibraryPanel
+        title="Module Library"
+        :initial-width="300"
+        :min-width="150"
+        :max-width="400"
+        :overlay="false"
+      >
+        <LibraryArea />
+      </ResizableLibraryPanel>
+      <main class="workbench-macro">
+        <Menubar :model="items">
+          <template #item="{ item, props }">
+            <a class="p-menubar-item-link" v-bind="props.action" :aria-label="item.label ? undefined : item.tooltip" v-hint.bottom="item.tooltip">
+              <AppIcon v-if="item.icon" :icon="item.icon" />
+              <span v-if="item.label">{{ item.label }}</span>
+            </a>
+          </template>
+        </Menubar>
+        <div class="dnd-flow" @drop="onDrop" @dragover.prevent ref="canvasEl">
+          <Transition name="fade">
+            <div v-if="!isFlowReady" class="flow-loading-overlay">
+              <i class="pi pi-spin pi-spinner loading-icon" />
+              <span>Initialising macro builder...</span>
+            </div>
+          </Transition>
+          <VueFlow
+            v-if="isFlowReady"
+            :id="FLOW_IDS.MACRO"
+            @dragleave="onDragLeave"
+            @nodes-change="onNodeChange"
+            @edges-change="onEdgeChange"
+            :default-edge-options="macroEdgeOptions"
+            :connection-line-options="macroEdgeOptions"
+            :nodes="nodes"
+            :edges="edges"
+            :delete-key-code="['Backspace', 'Delete']"
+          >
+            <template #node-instanceNode="props">
+              <InstanceNode
+                :id="props.id"
+                :data="props.data"
+                :selected="props.selected"
+              />
+            </template>
+            <template #node-ghostNode="props">
+              <GhostNode :id="props.id" :data="props.data" />
+            </template>
+            <WorkbenchArea />
+          </VueFlow>
+        </div>
+      </main>
+    </div>
+
+    <template #footer>
+      <div class="config-panel">
+        <label class="repeat-count-control" data-testid="macro-repeat-count">
+          <span>Repeat Count</span>
+          <InputNumber v-model="multiplier" :min="1" :showButtons="true" />
+        </label>
+        <Button label="Cancel" severity="secondary" text @click="closeDialog" />
+        <Button label="Generate Macro Node" severity="primary" @click="generateMacro" />
+      </div>
+    </template>
+  </Dialog>
+
+  <GhostSetupDialog v-if="isGhostSetupOpen" @confirm="finalizeGhostNode" @cancel="cancelGhostNode" />
+</template>
+
+<script setup>
+import { computed, ref, watch, nextTick, markRaw } from 'vue'
+import { VueFlow, useVueFlow } from '@vue-flow/core'
+import Button from 'primevue/button'
+import Dialog from 'primevue/dialog'
+import InputNumber from 'primevue/inputnumber'
+import Menubar from 'primevue/menubar'
+
+import AddHandleBottom from '../icons/AddHandles/AddHandleBottom.vue'
+import AddHandleLeft from '../icons/AddHandles/AddHandleLeft.vue'
+import AddHandleRight from '../icons/AddHandles/AddHandleRight.vue'
+import AddHandleTop from '../icons/AddHandles/AddHandleTop.vue'
+
+import WorkbenchArea from '../WorkbenchArea.vue'
+import LibraryArea from '../LibraryArea.vue'
+import ResizableLibraryPanel from '../ResizableLibraryPanel.vue'
+import InstanceNode from '../InstanceNode.vue'
+import GhostNode from '../GhostNode.vue'
+import AppIcon from '../AppIcon.vue'
+import GhostSetupDialog from './GhostSetupDialog.vue'
+import { useLibraryStore } from '../../stores/libraryStore'
+import { useGA4 } from '../../composables/useGA4'
+import { useInstanceDrop } from '../../composables/useDnD'
+import { useHandleManagement } from '../../composables/useHandleManagement'
+import { useConfirmDialog } from '../../composables/useConfirmDialog'
+import {
+  edgeLineOptions,
+  FLOW_IDS,
+  GHOST_MODULE_DEFINITION,
+  GHOST_MODULE_REF,
+  GHOST_NODE_TYPE,
+  MACRO_BUILDER_ARROW,
+  markerEnd,
+} from '../../utils/constants'
+import { detachReactivity } from '../../utils/reactivity'
+import { waitUntilStable } from '../../utils/layout'
+import { getHandleUidFromHandleId } from '../../utils/handles'
+import { useClearWorkspace } from '../../composables/useClearWorkspace.js'
+
+const { addEdges, removeEdges, edges,  onEdgeChange,
+  findNode, nodes, onNodeChange, removeNodes,
+  onConnect, onConnectEnd, 
+  onDragLeave, updateNodeInternals, getSelectedNodes } =
+  useVueFlow(FLOW_IDS.MACRO)
+
+const { confirm } = useConfirmDialog()
+const { clearWorkspace } = useClearWorkspace(FLOW_IDS.MACRO)
+
+const previousNodes = new Set()
+const { onDrop, isGhostSetupOpen, pendingGhostNodeId } = useInstanceDrop(previousNodes, FLOW_IDS.MACRO)
+const { trackEvent } = useGA4()
+
+const {
+  revertPendingGhostIfUnused,
+  revertHandleIfUnused,
+  revertHandlesForEdge,
+  confirmActivation,
+  activateHandle,
+  addHandle: addHandleToNode,
+} = useHandleManagement()
+
+const libraryStore = useLibraryStore()
+
+const visible = defineModel({ type: Boolean, default: false })
+
+const emit = defineEmits(['generate'])
+
+const multiplier = ref(1)
+const isFlowReady = ref(false)
+const canvasEl = ref(null)
+
+const macroEdgeOptions = {
+  ...edgeLineOptions,
+  markerEnd: {
+    type: markerEnd,
+    id: MACRO_BUILDER_ARROW,
+  },
+}
+
+const suppressedEdgeIds = new Set()
+
+const isEmpty = computed(() => nodes.value.length === 0)
+const isNodeSelected = computed(() => getSelectedNodes.value.length > 0)
+
+const items = computed(() => [
+  {
+    label: '', 
+    icon: 'pi pi-eraser',
+    command: () => clearWorkspace(),
+    tooltip: 'Clear Macro Builder',
+    disabled: isEmpty.value,
+  },
+  { 
+    label: '', 
+    icon: markRaw(AddHandleLeft),
+    command: () => addHandle('left'),
+    tooltip: 'Add left handle',
+    disabled: !isNodeSelected.value,
+  },
+  { 
+    label: '', 
+    icon: markRaw(AddHandleTop),
+    command: () => addHandle('top'),
+    tooltip: 'Add top handle',
+    disabled: !isNodeSelected.value,
+  },
+  { 
+    label: '', 
+    icon: markRaw(AddHandleRight),
+    command: () => addHandle('right'),
+    tooltip: 'Add right handle',
+    disabled: !isNodeSelected.value,
+  },
+  { 
+    label: '', 
+    icon: markRaw(AddHandleBottom),
+    command: () => addHandle('bottom'),
+    tooltip: 'Add bottom handle',
+    disabled: !isNodeSelected.value,
+  },
+])
+
+const addHandle = async (side) => {
+  for (const node of getSelectedNodes.value) {
+    await addHandleToNode(node.id, side)
+  }
+}
+
+onConnect(async (connection) => {
+  const duplicate = edges.value.find(
+    (e) => e.source === connection.source && e.target === connection.target
+  )
+
+  const duplicateSnapshot = duplicate ? detachReactivity(duplicate) : null
+
+  const sourceHandleUid = connection.sourceHandle
+    ? getHandleUidFromHandleId(connection.sourceHandle)
+    : null
+  const targetHandleUid = connection.targetHandle
+    ? getHandleUidFromHandleId(connection.targetHandle)
+    : null
+
+  confirmActivation()
+
+  if (sourceHandleUid) {
+    activateHandle(connection.source, sourceHandleUid, { trackHistory: false })
+  }
+  if (targetHandleUid) {
+    // A ghost stands in for its node, whose handle the edge uses.
+    const targetNode = findNode(connection.target)
+    const targetId = targetNode?.type === GHOST_NODE_TYPE ? targetNode.data.targetNodeId : connection.target
+    activateHandle(targetId, targetHandleUid, { trackHistory: false })
+  }
+
+  if (duplicate) {
+    const pendingEdge = {
+      ...connection,
+      id: `pending--${connection.source}--${connection.target}`,
+      style: { strokeDasharray: '8 8', opacity: 0.4 }, 
+    }
+
+    // Prevents addition to history store.
+    suppressedEdgeIds.add(pendingEdge.id)
+    addEdges(pendingEdge)
+
+    const shouldReplace = await confirm({
+      header: 'Connection already exists',
+      message:
+        'A connection already exists between these instances. Do you wish to replace it?\n\n' +
+        'If you select Cancel, the new connection will be discarded and the existing connection will remain.',
+      severity: 'warning',
+      acceptLabel: 'Replace',
+      rejectLabel: 'Cancel',
+    })
+
+    removeEdges(pendingEdge.id)
+    suppressedEdgeIds.delete(pendingEdge.id)
+
+    if (!shouldReplace) {
+      if (sourceHandleUid) revertHandleIfUnused(connection.source, sourceHandleUid, { trackHistory: false })
+      if (targetHandleUid) revertHandleIfUnused(connection.target, targetHandleUid, { trackHistory: false })
+      return
+    }
+
+    suppressedEdgeIds.add(duplicate.id)
+    removeEdges(duplicate.id)
+    revertHandlesForEdge(duplicateSnapshot)
+  }
+
+  // Match what we specify in connectionLineOptions.
+  const newEdge = {
+    ...connection,
+    ...macroEdgeOptions,
+    id: `macro-${connection.source}-${connection.target}`
+  }
+
+  addEdges(newEdge)
+})
+
+onConnectEnd(() => {
+  revertPendingGhostIfUnused()
+})
+
+async function onDialogShow() {
+  isFlowReady.value = false
+  await nextTick()
+  await waitUntilStable(canvasEl.value, 400)
+  isFlowReady.value = true
+  await nextTick()
+  const nodeIds = nodes.value.map(n => n.id)
+  updateNodeInternals(nodeIds)
+}
+
+watch(
+  visible,
+  (newVal) => {
+    newVal
+      ? libraryStore.addModule(GHOST_MODULE_DEFINITION)
+      : libraryStore.removeModule(GHOST_MODULE_REF)
+  }
+)
+
+function closeDialog() {
+  isFlowReady.value = false
+  visible.value = false
+}
+
+function generateMacro() {
+  const serializedNodes = nodes.value.map((node) => {
+    const dataSnapshot = detachReactivity(node.data)
+
+    return {
+      id: node.id,
+      type: node.type,
+      position: { ...node.position },
+      data: dataSnapshot,
+      width: node.dimensions?.width || node.width || 150, // Fallback safe
+      height: node.dimensions?.height || node.height || 50,
+    }
+  })
+
+  const serializedEdges = edges.value.map((e) => ({ ...e }))
+
+  const macroData = {
+    flow: { nodes: serializedNodes, edges: serializedEdges },
+    repeatCount: multiplier.value,
+  }
+
+  trackEvent('macro_action', {
+    category: 'MacroBuilder',
+    action: 'generate_macro',
+    label: `Nodes: ${nodes.value.length}`,
+  })
+  emit('generate', macroData)
+  closeDialog()
+}
+
+const finalizeGhostNode = (selectedTargetNodeId) => {
+  const ghostNode = findNode(pendingGhostNodeId.value)
+
+  if (ghostNode) {
+    ghostNode.data = {
+      ...ghostNode.data,
+      targetNodeId: selectedTargetNodeId,
+    }
+  }
+
+  isGhostSetupOpen.value = false
+  pendingGhostNodeId.value = null
+}
+
+// --- Handle Modal Cancellation ---
+const cancelGhostNode = () => {
+  if (pendingGhostNodeId.value) {
+    removeNodes([pendingGhostNodeId.value])
+  }
+
+  isGhostSetupOpen.value = false
+  pendingGhostNodeId.value = null
+}
+</script>
+
+<style scoped>
+.macro-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+.workbench-macro {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dnd-flow {
+  flex-grow: 1;
+  height: 100%;
+  width: 100%;
+  position: relative;
+}
+
+.config-panel {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: flex-end;
+}
+
+.repeat-count-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.95rem;
+}
+</style>
+
+<style>
+.macro-dialog .p-dialog-content {
+  padding: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.macro-dialog .p-dialog-footer {
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--p-surface-border);
+}
+</style>

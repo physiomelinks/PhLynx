@@ -12,10 +12,8 @@
         :is-outdated="isOutdated"
         :is-in-sidebar="!instanceId"
         :has-float="!instanceId"
-        :has-page-link="!instanceId"
         @play="play"
         @stop="stop"
-        @open-page="openSimulationPage"
       >
         <slot name="toolbar" />
       </SimulationToolbar>
@@ -38,7 +36,46 @@
     <!-- Plots and controls each scroll on their own, so a slider and the plot it moves stay in view. -->
     <Splitter layout="vertical" class="panel-split" @resizeend="saveSizes">
       <SplitterPanel ref="figuresPanel" :size="sizes[0]" :min-size="20" class="panel-region panel-figures">
-        <template v-if="charts.length || predictionPlotCharts.length">
+        <!-- The physiological view plots what is selected, from its annotations, apart from the workspace's plots. -->
+        <section
+          v-if="selectionPlot?.isShown.value"
+          class="panel-selection-plot"
+          aria-labelledby="panel-selection-plot-title"
+        >
+          <header class="panel-selection-head">
+            <h3 id="panel-selection-plot-title" class="panel-selection-title">Selection</h3>
+            <label class="panel-selection-toggle">
+              <ToggleSwitch
+                :model-value="selectionPlot.isOn.value"
+                input-id="panel-auto-plot"
+                data-testid="auto-plot-selection"
+                @update:model-value="selectionPlot.setOn"
+              />
+              Auto-plot selection
+            </label>
+          </header>
+          <template v-if="selectionPlot.isOn.value">
+            <p v-if="selectionMessage" class="panel-selection-hint">{{ selectionMessage }}</p>
+            <SimulationPlot
+              v-for="chart in selectionCharts"
+              :key="chart.key"
+              :zoom-key="`panel-selection:${chart.key}`"
+              :title="chart.title"
+              :title-parts="chart.titleParts"
+              :unit="chart.unit"
+              :x="chart.x ?? xAxis"
+              :series="chart.series"
+              :height="chartHeight"
+              :sync-key="chart.x ? null : 'simulation-panel'"
+              legend-position="bottom"
+              data-testid="selection-plot"
+            />
+            <p v-if="selectionPlot.note.value" class="panel-selection-hint">{{ selectionPlot.note.value }}</p>
+          </template>
+        </section>
+        <!-- While the selection is plotted, the workspace's own plots stand aside. -->
+        <template v-if="isSelectionMode" />
+        <template v-else-if="charts.length || predictionPlotCharts.length">
           <SimulationPlot
             v-for="chart in charts"
             :key="chart.key"
@@ -52,6 +89,7 @@
             :references="chart.references"
             :height="chartHeight"
             :sync-key="chart.x ? null : 'simulation-panel'"
+            legend-position="bottom"
           />
           <section v-if="predictionPlotCharts.length" class="panel-prediction-plots" aria-labelledby="panel-prediction-plots-title">
             <h3 id="panel-prediction-plots-title" class="panel-prediction-plots-title">Prediction plots</h3>
@@ -79,7 +117,6 @@
           :keep-current="keepCurrent"
           :plot-config="plotConfig"
           :plot-node-id="plotConfig ? instanceId : null"
-          :is-unit-filtered="isUnitFiltered"
           @change="rerunForSliders"
           @update:plot-config="(next) => emit('update:plotConfig', next)"
         />
@@ -94,12 +131,12 @@
  * the simulated instances. The instance editor's Plot tab gives it a single plot of its own, of its instance's
  * variables, in place of the workspace's plots, and its `toolbar` slot adds controls to the run's row.
  */
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, toRef } from 'vue'
 
 import ProgressBar from 'primevue/progressbar'
 import Splitter from 'primevue/splitter'
 import SplitterPanel from 'primevue/splitterpanel'
+import ToggleSwitch from 'primevue/toggleswitch'
 
 import FeaturePlot from './FeaturePlot.vue'
 import ProtocolResultsControls from './ProtocolResultsControls.vue'
@@ -110,21 +147,23 @@ import SimulationToolbar from './SimulationToolbar.vue'
 import { useSimulationCharts } from '../../composables/useSimulationCharts'
 import { useSimulationRunner } from '../../composables/useSimulationRunner'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
+import { useSelectionPlot } from '../../composables/useSelectionPlot'
 import { useSliderReruns } from '../../composables/useSliderReruns'
+import { SELECTION_PLOT_ID } from '../../services/bioView/autoPlot'
+import { emptyPlotConfig } from '../../services/simulation/plotSelections'
+import { readJson, writeJson } from '../../utils/storage'
 
 const props = defineProps({
   // In the instance editor: play runs the whole model, or this instance on its own.
   instanceId: { type: String, default: null },
   // A single plot of the view's own, never saved, shown in place of the workspace's plots.
   plotConfig: { type: Object, default: null },
-  // Adding to the view's own plot offers only variables in the units it already shows.
-  isUnitFiltered: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:plotConfig'])
 
-const router = useRouter()
 const {
   nodes,
+  edges,
   store,
   scopeNodes,
   selectedNodeIds,
@@ -142,22 +181,6 @@ const {
   stop,
   keepCurrent,
 } = useSimulationRunner({ instanceId: toRef(props, 'instanceId') })
-
-// What had the focus when the simulation page opened, to give it back on return, as the page takes it.
-let focusBeforePage = null
-
-/** Shows the results on the simulation page. */
-function openSimulationPage() {
-  focusBeforePage = document.activeElement
-  router.push({ name: 'simulation' })
-}
-
-onActivated(async () => {
-  const element = focusBeforePage
-  focusBeforePage = null
-  await nextTick()
-  if (element?.isConnected) element.focus()
-})
 
 // Plots above the controls at any width; a wider tab gives taller plots.
 const SIZES_KEY = 'phlynx.simulation.splitSizes'
@@ -186,14 +209,11 @@ const chartHeight = computed(() => {
  * @returns {number[]}
  */
 function readSizes() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SIZES_KEY) ?? 'null')
-    // Earlier versions saved a size per layout; only the plots-above-controls one remains.
-    const pair = Array.isArray(saved) ? saved : saved?.rows
-    if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
-  } catch {
-    // Without storage, the split starts as it does the first time.
-  }
+  // Without storage, the split starts as it does the first time.
+  const saved = readJson(SIZES_KEY)
+  // Earlier versions saved a size per layout; only the plots-above-controls one remains.
+  const pair = Array.isArray(saved) ? saved : saved?.rows
+  if (Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) return pair
   return [55, 45]
 }
 
@@ -204,11 +224,8 @@ function readSizes() {
  */
 function saveSizes({ sizes: next }) {
   sizes.value = next
-  try {
-    localStorage.setItem(SIZES_KEY, JSON.stringify(next))
-  } catch {
-    // Without storage, the sizes last for the session.
-  }
+  // Without storage, the sizes last for the session.
+  writeJson(SIZES_KEY, next)
 }
 
 onMounted(() => {
@@ -241,6 +258,24 @@ if (!props.instanceId) useSelectionAutoRun()
 const { rerunForSliders } = useSliderReruns()
 
 const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, { plotConfig: toRef(props, 'plotConfig') })
+
+// The physiological view's selection, plotted on a chart of its own (the instance editor has none).
+const selectionPlot = props.instanceId ? null : useSelectionPlot(nodes, edges)
+/** The physiological view is plotting its selection, so the workspace's plots are hidden. */
+const isSelectionMode = computed(() => !!(selectionPlot?.isShown.value && selectionPlot.isOn.value))
+const { charts: selectionPlotCharts } = useSimulationCharts(scopeNodes, {
+  plotConfig: selectionPlot?.plotConfig ?? emptyPlotConfig(),
+})
+// Only its own plot: the charts of inspection modules and protocols are the workspace's.
+const selectionCharts = computed(() =>
+  selectionPlot?.isOn.value ? selectionPlotCharts.value.filter((chart) => chart.plotId === SELECTION_PLOT_ID) : []
+)
+const selectionMessage = computed(() => {
+  if (selectionPlot?.hint.value) return selectionPlot.hint.value
+  if (!store.results) return 'Run the simulation to see the selection’s flows, concentrations, amounts or potential.'
+  if (!selectionCharts.value.length) return 'The last run didn’t simulate the selection.'
+  return null
+})
 
 /** Plays, unless current results of the scope play would run are shown or on their way. */
 function ensureResults() {
@@ -307,6 +342,43 @@ defineExpose({ ensureResults })
   border-top: 1px solid var(--p-content-border-color);
   font-size: 0.8125rem;
   font-weight: 600;
+  color: var(--p-text-muted-color);
+}
+
+.panel-selection-plot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.panel-selection-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-selection-title {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--p-text-muted-color);
+}
+
+.panel-selection-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--p-text-muted-color);
+  cursor: pointer;
+}
+
+.panel-selection-hint {
+  margin: 0;
+  font-size: 0.8125rem;
   color: var(--p-text-muted-color);
 }
 

@@ -1,5 +1,4 @@
-// @vitest-environment happy-dom
-import createLibOpenCOR from '@opencor/libopencor'
+import { createNodeLibOpenCOR } from '../helpers/libopencor.js'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,7 +13,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace: async () => {} }) }))
 vi.mock('../../../src/composables/useWorkflowLayout', () => ({ useWorkflowLayout: () => ({ prepareLayout: canvas.prepareLayout }) }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: () => {} }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: () => {} }) }))
 vi.mock('../../../src/utils/notify', () => ({ notify: { info: vi.fn(), success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
 
 const { useLoadFromCellML } = await import('../../../src/composables/useLoadFromCellml.js')
@@ -23,9 +22,10 @@ const { prepareCellmlImport } = await import('../../../src/services/import/prepa
 const { checkScope, resolveScope } = await import('../../../src/services/simulation/scopedModel.js')
 const { createSimulationSession } = await import('../../../src/services/simulation/engine.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { generateFlattenedModel, hoistEncapsulatedComponents, loadParametersFromCellML, processCellMLData } = await import(
+const { generateFlattenedModel, hoistEncapsulatedComponents, processCellMLData } = await import(
   '../../../src/utils/cellml.js'
 )
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 const { BASELINE_SIMULATION_SETTINGS } = await import('../../../src/utils/constants.js')
 const { notify } = await import('../../../src/utils/notify')
 
@@ -160,7 +160,7 @@ describe('importing a CellML model with encapsulated components (#787)', () => {
   beforeAll(async () => {
     restoreSelectors = patchUnderscoreTagSelectors()
     libcellml = (await ensureLibCellmlReady()).instance
-    libOpenCOR = await createLibOpenCOR()
+    libOpenCOR = await createNodeLibOpenCOR()
   }, 120000)
 
   afterAll(() => restoreSelectors?.())
@@ -184,7 +184,7 @@ describe('importing a CellML model with encapsulated components (#787)', () => {
    * @returns {Promise<{nodes: Array, edges: Array}>}
    */
   async function importModel(xml = encapsulatedModel()) {
-    const cellml = prepareCellmlImport(xml, FILE)
+    const cellml = await prepareCellmlImport(xml, FILE)
     const processed = processCellMLData(cellml)
     expect(processed.type).toBe('success')
     store.addMathFile(FILE, processed.components)
@@ -314,18 +314,18 @@ describe('importing a CellML model with encapsulated components (#787)', () => {
     }
   }, 60000)
 
-  it('leaves a model without encapsulation byte-identical, and says once when containment groups are ignored', () => {
+  it('leaves a model without encapsulation byte-identical, and says once when containment groups are ignored', async () => {
     const raw10 = encapsulatedModel().replace(GROUPS, '')
-    expect(prepareCellmlImport(raw10, FILE)).toBe(raw10)
+    expect(await prepareCellmlImport(raw10, FILE)).toBe(raw10)
     const flat = hoistEncapsulatedComponents(encapsulatedModel()).cellml
-    expect(prepareCellmlImport(flat, FILE)).toBe(flat)
+    expect(await prepareCellmlImport(flat, FILE)).toBe(flat)
     expect(notify.info).not.toHaveBeenCalled()
 
     const containmentOnly = encapsulatedModel(CONTAINMENT).replace(GROUPS, '')
     expect(hoistEncapsulatedComponents(containmentOnly)).toEqual({ cellml: containmentOnly, hoisted: [], ignoredContainment: true, hoistFailed: false })
 
     const xml = encapsulatedModel(CONTAINMENT)
-    const prepared = prepareCellmlImport(xml, FILE)
+    const prepared = await prepareCellmlImport(xml, FILE)
     expect(prepared).toBe(hoistEncapsulatedComponents(xml).cellml)
     expect(notify.info).toHaveBeenCalledTimes(1)
     expect(notify.info).toHaveBeenCalledWith(expect.objectContaining({ title: 'Containment Groups Ignored' }))

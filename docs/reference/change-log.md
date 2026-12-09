@@ -1,6 +1,294 @@
 # Changelog
 
 
+## v0.7.1
+###### Released on 2026-12-08
+
+#### New Features
+* Let a protocol set a boundary condition nothing is connected to by [@FinbarArgus](https://github.com/FinbarArgus) in [#1240](https://github.com/physiomelinks/PhLynx/pull/1240)
+
+
+#### Fixed Bugs
+* Keep module-config variable types; stop run and export on a configured variable nothing sets by [@FinbarArgus](https://github.com/FinbarArgus) in [#1244](https://github.com/physiomelinks/PhLynx/pull/1244)
+* Slide unconnected boundary conditions, and no values a connection supplies by [@FinbarArgus](https://github.com/FinbarArgus) in [#1237](https://github.com/physiomelinks/PhLynx/pull/1237)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/FinbarArgus">
+    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
+    <sub>@FinbarArgus</sub>
+  </a>
+</kbd>
+
+
+
+---
+
+## v0.7.0
+###### Released on 2026-12-08
+
+#### Not Specified
+* Use circulatory_autogen's current parameter names in both directions by [@FinbarArgus](https://github.com/FinbarArgus) in [#858](https://github.com/physiomelinks/PhLynx/pull/858)
+* Refactor the physiology building capability. by [@hsorby](https://github.com/hsorby) in [#1186](https://github.com/physiomelinks/PhLynx/pull/1186)
+* Try a different way to make use of the recover functionality. by [@hsorby](https://github.com/hsorby) in [#1196](https://github.com/physiomelinks/PhLynx/pull/1196)
+* Improve the simulation viewer's controls by [@jmdowrick](https://github.com/jmdowrick) in [#1194](https://github.com/physiomelinks/PhLynx/pull/1194)
+* Give connections a corner style, arrow and width by [@jmdowrick](https://github.com/jmdowrick) in [#830](https://github.com/physiomelinks/PhLynx/pull/830)
+* De-clash PhLynx generated components. by [@hsorby](https://github.com/hsorby) in [#1189](https://github.com/physiomelinks/PhLynx/pull/1189)
+* Move libCellML off the main thread into one worker by [@jmdowrick](https://github.com/jmdowrick) in [#1187](https://github.com/physiomelinks/PhLynx/pull/1187)
+* Add search capability to the documentation. by [@hsorby](https://github.com/hsorby) in [#1179](https://github.com/physiomelinks/PhLynx/pull/1179)
+* Tweak the layouts of the header in the resizable library panel. by [@hsorby](https://github.com/hsorby) in [#1170](https://github.com/physiomelinks/PhLynx/pull/1170)
+* Add a new math module to physiology builder by [@hsorby](https://github.com/hsorby) in [#1168](https://github.com/physiomelinks/PhLynx/pull/1168)
+* Move the minimap minimise icon to the bottom right by [@hsorby](https://github.com/hsorby) in [#1164](https://github.com/physiomelinks/PhLynx/pull/1164)
+* Floating plot header by [@hsorby](https://github.com/hsorby) in [#1165](https://github.com/physiomelinks/PhLynx/pull/1165)
+* Handle modules using imports by [@hsorby](https://github.com/hsorby) in [#1104](https://github.com/physiomelinks/PhLynx/pull/1104)
+* Split the simulation tolerance into absolute and relative by [@hsorby](https://github.com/hsorby) in [#1143](https://github.com/physiomelinks/PhLynx/pull/1143)
+* Draw species fluxes between a cell's processes and its compartments by [@jmdowrick](https://github.com/jmdowrick) in [#1110](https://github.com/physiomelinks/PhLynx/pull/1110)
+* Add some very cool new intracellular glyphs, probably the best ever. by [@hsorby](https://github.com/hsorby) in [#1080](https://github.com/physiomelinks/PhLynx/pull/1080)
+* Add chemical potential to annotation tool. by [@hsorby](https://github.com/hsorby) in [#1079](https://github.com/physiomelinks/PhLynx/pull/1079)
+* Set a global tooltip delay by [@hsorby](https://github.com/hsorby) in [#1067](https://github.com/physiomelinks/PhLynx/pull/1067)
+* Refactor settings dialog by [@hsorby](https://github.com/hsorby) in [#1066](https://github.com/physiomelinks/PhLynx/pull/1066)
+* Improve the physiology bio view by [@hsorby](https://github.com/hsorby) in [#1049](https://github.com/physiomelinks/PhLynx/pull/1049)
+* Draw coupling edges through stored waypoints by [@jmdowrick](https://github.com/jmdowrick) in [#978](https://github.com/physiomelinks/PhLynx/pull/978)
+
+
+#### New Features
+* Couple annotated modules across a drawn edge when they aren't placed by [@jmdowrick](https://github.com/jmdowrick) in [#1284](https://github.com/physiomelinks/PhLynx/pull/1284)
+* Let a transporter be named by its transport process by [@jmdowrick](https://github.com/jmdowrick) in [#1275](https://github.com/physiomelinks/PhLynx/pull/1275)
+* Write libcuflynx's study manifest into exported OMEX archives by [@FinbarArgus](https://github.com/FinbarArgus) in [#1236](https://github.com/physiomelinks/PhLynx/pull/1236)
+* Suggest annotations and let currents name their ion by [@jmdowrick](https://github.com/jmdowrick) in [#1202](https://github.com/physiomelinks/PhLynx/pull/1202)
+* Add a Neuron template to the physiology view by [@FinbarArgus](https://github.com/FinbarArgus) in [#1239](https://github.com/physiomelinks/PhLynx/pull/1239)
+* Style connections from the Properties panel by [@jmdowrick](https://github.com/jmdowrick) in [#831](https://github.com/physiomelinks/PhLynx/pull/831)
+* Tint compartments by a focused species' concentration by [@jmdowrick](https://github.com/jmdowrick) in [#1188](https://github.com/physiomelinks/PhLynx/pull/1188)
+* Add math warning to nodes by [@hsorby](https://github.com/hsorby) in [#1176](https://github.com/physiomelinks/PhLynx/pull/1176)
+* Draw a template's cells and compartments with SVG skins by [@jmdowrick](https://github.com/jmdowrick) in [#1152](https://github.com/physiomelinks/PhLynx/pull/1152)
+* Add a recovery feature to recover unsaved workspace changes. by [@hsorby](https://github.com/hsorby) in [#1147](https://github.com/physiomelinks/PhLynx/pull/1147)
+* Add a species menu to the physiology view by [@jmdowrick](https://github.com/jmdowrick) in [#1109](https://github.com/physiomelinks/PhLynx/pull/1109)
+* Clear stale node fields when a physiology instance changes kind by [@jmdowrick](https://github.com/jmdowrick) in [#1092](https://github.com/physiomelinks/PhLynx/pull/1092)
+* Theme to the icon by [@hsorby](https://github.com/hsorby) in [#1064](https://github.com/physiomelinks/PhLynx/pull/1064)
+* Export modular CellML and assign ids with libCellML's Annotator by [@jmdowrick](https://github.com/jmdowrick) in [#1050](https://github.com/physiomelinks/PhLynx/pull/1050)
+* Keep species-mode flow dashes moving, with a setting to rest them by [@jmdowrick](https://github.com/jmdowrick) in [#1045](https://github.com/physiomelinks/PhLynx/pull/1045)
+* Show each compartment's species and their paths through proteins in species mode by [@jmdowrick](https://github.com/jmdowrick) in [#1038](https://github.com/physiomelinks/PhLynx/pull/1038)
+* Couple annotated ports by where their instances sit in the physiology view by [@jmdowrick](https://github.com/jmdowrick) in [#1037](https://github.com/physiomelinks/PhLynx/pull/1037)
+* Draw protein cartoons from a glyph library the user can extend by [@jmdowrick](https://github.com/jmdowrick) in [#1036](https://github.com/physiomelinks/PhLynx/pull/1036)
+* Add My Templates, and couple template drops to their neighbours by [@jmdowrick](https://github.com/jmdowrick) in [#1035](https://github.com/physiomelinks/PhLynx/pull/1035)
+* Add a physiology view with four built-in templates by [@jmdowrick](https://github.com/jmdowrick) in [#1034](https://github.com/physiomelinks/PhLynx/pull/1034)
+* Add an Annotations tab to the instance editor by [@jmdowrick](https://github.com/jmdowrick) in [#1032](https://github.com/physiomelinks/PhLynx/pull/1032)
+* Keep module side-cars keyed by variable id and carry them through OMEX by [@jmdowrick](https://github.com/jmdowrick) in [#1031](https://github.com/physiomelinks/PhLynx/pull/1031)
+* Name the step undo and redo take, and let a batch roll back by [@jmdowrick](https://github.com/jmdowrick) in [#1029](https://github.com/physiomelinks/PhLynx/pull/1029)
+* Let users choose which toolbar buttons are shown by [@jmdowrick](https://github.com/jmdowrick) in [#1028](https://github.com/physiomelinks/PhLynx/pull/1028)
+* Import parameter sets and export nested parameter JSON by [@jmdowrick](https://github.com/jmdowrick) in [#1027](https://github.com/physiomelinks/PhLynx/pull/1027)
+* Ask whether an instance's port or type edits update its module or fork a new config by [@jmdowrick](https://github.com/jmdowrick) in [#874](https://github.com/physiomelinks/PhLynx/pull/874)
+* Route coupling edges around modules on request by [@jmdowrick](https://github.com/jmdowrick) in [#980](https://github.com/physiomelinks/PhLynx/pull/980)
+* Drag coupling edge segments to reroute them by [@jmdowrick](https://github.com/jmdowrick) in [#979](https://github.com/physiomelinks/PhLynx/pull/979)
+
+
+#### Fixed Bugs
+* Let a transporter be named by its transport process by [@jmdowrick](https://github.com/jmdowrick) in [#1275](https://github.com/physiomelinks/PhLynx/pull/1275)
+* Put a module's math values into its parameter values once by [@FinbarArgus](https://github.com/FinbarArgus) in [#1226](https://github.com/physiomelinks/PhLynx/pull/1226)
+* Show the Files Not Imported warning as the HTML it is built as by [@FinbarArgus](https://github.com/FinbarArgus) in [#1282](https://github.com/physiomelinks/PhLynx/pull/1282)
+* Species playback: read a flow's direction relative to its run, so small-unit flows get arrowheads by [@FinbarArgus](https://github.com/FinbarArgus) in [#1249](https://github.com/physiomelinks/PhLynx/pull/1249)
+* Give CUFLynx's round trip one stable entry point by [@jmdowrick](https://github.com/jmdowrick) in [#1277](https://github.com/physiomelinks/PhLynx/pull/1277)
+* Write params_for_id as libcuflynx 0.8 JSON; read JSON and the old CSV by [@FinbarArgus](https://github.com/FinbarArgus) in [#1241](https://github.com/physiomelinks/PhLynx/pull/1241)
+* Give clashing flat parameter names their instance names by [@FinbarArgus](https://github.com/FinbarArgus) in [#1232](https://github.com/physiomelinks/PhLynx/pull/1232)
+* Warn on import of the files the dialog could not add by [@jmdowrick](https://github.com/jmdowrick) in [#1274](https://github.com/physiomelinks/PhLynx/pull/1274)
+* Make it easier to create bridges when joining compartments. by [@hsorby](https://github.com/hsorby) in [#1270](https://github.com/physiomelinks/PhLynx/pull/1270)
+* A CUFLynx study opens at the parameters its manifest names by [@FinbarArgus](https://github.com/FinbarArgus) in [#1229](https://github.com/physiomelinks/PhLynx/pull/1229)
+* Fix the two unit tests failing on main by [@jmdowrick](https://github.com/jmdowrick) in [#1272](https://github.com/physiomelinks/PhLynx/pull/1272)
+* Match parameter file rows exactly, refuse unit mismatches, and replace globals by [@FinbarArgus](https://github.com/FinbarArgus) in [#1233](https://github.com/physiomelinks/PhLynx/pull/1233)
+* Library cards show a config's module before the maths' bare one by [@FinbarArgus](https://github.com/FinbarArgus) in [#1228](https://github.com/physiomelinks/PhLynx/pull/1228)
+* Write a CUFLynx study's workflow folder back unchanged on export by [@FinbarArgus](https://github.com/FinbarArgus) in [#1225](https://github.com/physiomelinks/PhLynx/pull/1225)
+* Read a sidecar's own entity in the namespace of the file it is in by [@FinbarArgus](https://github.com/FinbarArgus) in [#1243](https://github.com/physiomelinks/PhLynx/pull/1243)
+* Make the browser tests reliable under load by [@jmdowrick](https://github.com/jmdowrick) in [#1200](https://github.com/physiomelinks/PhLynx/pull/1200)
+* Draw species paths into compartments held at their concentration by [@jmdowrick](https://github.com/jmdowrick) in [#1198](https://github.com/physiomelinks/PhLynx/pull/1198)
+* Actually compare boundary values by [@hsorby](https://github.com/hsorby) in [#1177](https://github.com/physiomelinks/PhLynx/pull/1177)
+* Keep the Send to OpenCOR link short enough for every browser by [@jmdowrick](https://github.com/jmdowrick) in [#1163](https://github.com/physiomelinks/PhLynx/pull/1163)
+* Carry units files in OMEX archives and register them on import by [@jmdowrick](https://github.com/jmdowrick) in [#876](https://github.com/physiomelinks/PhLynx/pull/876)
+* Clear stale node fields when a physiology instance changes kind by [@jmdowrick](https://github.com/jmdowrick) in [#1092](https://github.com/physiomelinks/PhLynx/pull/1092)
+* Grow a moved physiology cell to fit its proteins by [@jmdowrick](https://github.com/jmdowrick) in [#1091](https://github.com/physiomelinks/PhLynx/pull/1091)
+* Keep an instance's name in place as it becomes a field by [@jmdowrick](https://github.com/jmdowrick) in [#1120](https://github.com/physiomelinks/PhLynx/pull/1120)
+* Wait out the tab list's timer in the About page tests by [@jmdowrick](https://github.com/jmdowrick) in [#1102](https://github.com/physiomelinks/PhLynx/pull/1102)
+* Save the workspace theme to the project files by [@hsorby](https://github.com/hsorby) in [#1061](https://github.com/physiomelinks/PhLynx/pull/1061)
+* Return none when unit row is empty by [@jmdowrick](https://github.com/jmdowrick) in [#1057](https://github.com/physiomelinks/PhLynx/pull/1057)
+* Let annotation ports take over, and make edge-dialog Done change nothing by [@jmdowrick](https://github.com/jmdowrick) in [#1033](https://github.com/physiomelinks/PhLynx/pull/1033)
+* Ask before a reload or close loses unsaved work by [@jmdowrick](https://github.com/jmdowrick) in [#1030](https://github.com/physiomelinks/PhLynx/pull/1030)
+* Keep edited math to one instance unless Apply to all is ticked by [@jmdowrick](https://github.com/jmdowrick) in [#873](https://github.com/physiomelinks/PhLynx/pull/873)
+* Export each edited instance under a module config of its own by [@jmdowrick](https://github.com/jmdowrick) in [#872](https://github.com/physiomelinks/PhLynx/pull/872)
+* Export inline SVG drawn inside nodes by [@jmdowrick](https://github.com/jmdowrick) in [#981](https://github.com/physiomelinks/PhLynx/pull/981)
+* Let undo remove node data keys an edit added by [@jmdowrick](https://github.com/jmdowrick) in [#977](https://github.com/physiomelinks/PhLynx/pull/977)
+
+
+#### Documentation Updates
+* Document the opt-in that lets an automated browser run the simulator by [@FinbarArgus](https://github.com/FinbarArgus) in [#1238](https://github.com/physiomelinks/PhLynx/pull/1238)
+* Add a what's new page to make a more palatable user focused changes document. by [@hsorby](https://github.com/hsorby) in [#1181](https://github.com/physiomelinks/PhLynx/pull/1181)
+* Document annotations, the physiology view and toolbar settings by [@jmdowrick](https://github.com/jmdowrick) in [#1039](https://github.com/physiomelinks/PhLynx/pull/1039)
+* Document routing connections by [@jmdowrick](https://github.com/jmdowrick) in [#998](https://github.com/physiomelinks/PhLynx/pull/998)
+
+
+#### Maintenance Work
+* Fixes from the code review by [@hsorby](https://github.com/hsorby) in [#1215](https://github.com/physiomelinks/PhLynx/pull/1215)
+* Open CUFLynx study archives with many module configs by [@FinbarArgus](https://github.com/FinbarArgus) in [#1220](https://github.com/physiomelinks/PhLynx/pull/1220)
+* Stop adding CA's pulmonary circuit to the CA export by [@FinbarArgus](https://github.com/FinbarArgus) in [#1219](https://github.com/physiomelinks/PhLynx/pull/1219)
+* Update dependencies for the release by [@jmdowrick](https://github.com/jmdowrick) in [#1171](https://github.com/physiomelinks/PhLynx/pull/1171)
+* Run the exported OMEX's modular model directly in libOpenCOR by [@jmdowrick](https://github.com/jmdowrick) in [#1169](https://github.com/physiomelinks/PhLynx/pull/1169)
+* Free libCellML handles in the modular export by [@jmdowrick](https://github.com/jmdowrick) in [#1162](https://github.com/physiomelinks/PhLynx/pull/1162)
+* Add a workflow to update the main branch of the staging website for PhLynx.com. by [@hsorby](https://github.com/hsorby) in [#1144](https://github.com/physiomelinks/PhLynx/pull/1144)
+* Ensure imported module configs round trip correctly by [@jmdowrick](https://github.com/jmdowrick) in [#1060](https://github.com/physiomelinks/PhLynx/pull/1060)
+* Parallelise running the playwright tests by [@hsorby](https://github.com/hsorby) in [#1071](https://github.com/physiomelinks/PhLynx/pull/1071)
+* Import JSON module arrays and export CA's JSON module array by [@jmdowrick](https://github.com/jmdowrick) in [#1058](https://github.com/physiomelinks/PhLynx/pull/1058)
+* Remove unused port editor dialog by [@jmdowrick](https://github.com/jmdowrick) in [#1056](https://github.com/physiomelinks/PhLynx/pull/1056)
+* Rename WorkspaceArea by [@hsorby](https://github.com/hsorby) in [#1054](https://github.com/physiomelinks/PhLynx/pull/1054)
+* Make adjustments to the UI by [@hsorby](https://github.com/hsorby) in [#1052](https://github.com/physiomelinks/PhLynx/pull/1052)
+* Move dark light mode button to nav bar for global visibility. by [@hsorby](https://github.com/hsorby) in [#1047](https://github.com/physiomelinks/PhLynx/pull/1047)
+* Import parameter sets and export nested parameter JSON by [@jmdowrick](https://github.com/jmdowrick) in [#1027](https://github.com/physiomelinks/PhLynx/pull/1027)
+* Fix up Google tag usage by [@hsorby](https://github.com/hsorby) in [#1024](https://github.com/physiomelinks/PhLynx/pull/1024)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/jmdowrick">
+    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
+    <sub>@jmdowrick</sub>
+  </a>
+</kbd> <kbd>
+  <a href="https://github.com/FinbarArgus">
+    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
+    <sub>@FinbarArgus</sub>
+  </a>
+</kbd> <kbd>
+  <a href="https://github.com/hsorby">
+    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
+    <sub>@hsorby</sub>
+  </a>
+</kbd>
+
+
+
+---
+
+## v0.6.0
+###### Released on 2026-10-30
+
+#### New Features
+* Add the CellDL (beta) diagram editor by [@jmdowrick](https://github.com/jmdowrick) in [#958](https://github.com/physiomelinks/PhLynx/pull/958)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/jmdowrick">
+    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
+    <sub>@jmdowrick</sub>
+  </a>
+</kbd>
+
+
+
+---
+
+## v0.5.4
+###### Released on 2026-10-29
+
+#### Fixed Bugs
+* Split math too wide for libcellml.js before checking it by [@jmdowrick](https://github.com/jmdowrick) in [#867](https://github.com/physiomelinks/PhLynx/pull/867)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/jmdowrick">
+    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
+    <sub>@jmdowrick</sub>
+  </a>
+</kbd>
+
+
+
+---
+
+## v0.5.3
+###### Released on 2026-10-27
+
+#### Not Specified
+* Keep dark-theme colours inside the node colour panel and simulation status by [@jmdowrick](https://github.com/jmdowrick) in [#920](https://github.com/physiomelinks/PhLynx/pull/920)
+* Reject couplings that set a variable more than once by [@jmdowrick](https://github.com/jmdowrick) in [#930](https://github.com/physiomelinks/PhLynx/pull/930)
+* Type a library module's DAE unknowns with the math's stored values by [@jmdowrick](https://github.com/jmdowrick) in [#892](https://github.com/physiomelinks/PhLynx/pull/892)
+* Name each instance's ids after it when flattening by [@jmdowrick](https://github.com/jmdowrick) in [#878](https://github.com/physiomelinks/PhLynx/pull/878)
+
+
+#### New Features
+* Flag couplings whose variables have units of different dimensions by [@jmdowrick](https://github.com/jmdowrick) in [#869](https://github.com/physiomelinks/PhLynx/pull/869)
+
+
+#### Fixed Bugs
+* Derive every edge's couplings with one resolver by [@jmdowrick](https://github.com/jmdowrick) in [#949](https://github.com/physiomelinks/PhLynx/pull/949)
+* Handle per user defined units by [@hsorby](https://github.com/hsorby) in [#915](https://github.com/physiomelinks/PhLynx/pull/915)
+* Keep a workspace's units file over the built-in one, and load it after the library by [@jmdowrick](https://github.com/jmdowrick) in [#875](https://github.com/physiomelinks/PhLynx/pull/875)
+* Type the variables a DAE solves implicitly as computed by [@jmdowrick](https://github.com/jmdowrick) in [#883](https://github.com/physiomelinks/PhLynx/pull/883)
+* Import the units parameter rows use, and name units nothing defines by [@FinbarArgus](https://github.com/FinbarArgus) in [#864](https://github.com/physiomelinks/PhLynx/pull/864)
+
+
+#### Maintenance Work
+* Replace the migration fixture files with synthetic workspaces by [@jmdowrick](https://github.com/jmdowrick) in [#884](https://github.com/physiomelinks/PhLynx/pull/884)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/jmdowrick">
+    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
+    <sub>@jmdowrick</sub>
+  </a>
+</kbd> <kbd>
+  <a href="https://github.com/hsorby">
+    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
+    <sub>@hsorby</sub>
+  </a>
+</kbd> <kbd>
+  <a href="https://github.com/FinbarArgus">
+    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
+    <sub>@FinbarArgus</sub>
+  </a>
+</kbd>
+
+
+
+---
+
+## v0.5.2
+###### Released on 2026-10-19
+
+#### New Features
+* Plot boundary conditions and constants everywhere by [@jmdowrick](https://github.com/jmdowrick) in [#829](https://github.com/physiomelinks/PhLynx/pull/829)
+* Add variable search to the edge connection dialog by [@jmdowrick](https://github.com/jmdowrick) in [#828](https://github.com/physiomelinks/PhLynx/pull/828)
+* Show drag-over and loading cues for dropped models by [@jmdowrick](https://github.com/jmdowrick) in [#837](https://github.com/physiomelinks/PhLynx/pull/837)
+
+
+#### Fixed Bugs
+* Keep unit suggestions above the instance editor by [@jmdowrick](https://github.com/jmdowrick) in [#827](https://github.com/physiomelinks/PhLynx/pull/827)
+* Report a variable of integration whose units can't join the environment by [@jmdowrick](https://github.com/jmdowrick) in [#835](https://github.com/physiomelinks/PhLynx/pull/835)
+* Place one-module CellML exports instead of hanging the load by [@jmdowrick](https://github.com/jmdowrick) in [#855](https://github.com/physiomelinks/PhLynx/pull/855)
+
+
+#### Maintenance Work
+* Speed up large workspaces: lighter handles, search highlight and library by [@jmdowrick](https://github.com/jmdowrick) in [#838](https://github.com/physiomelinks/PhLynx/pull/838)
+
+
+#### Contributors
+
+<kbd>
+  <a href="https://github.com/jmdowrick">
+    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
+    <sub>@jmdowrick</sub>
+  </a>
+</kbd>
+
+
+
+---
+
 ## v0.5.1
 ###### Released on 2026-10-15
 

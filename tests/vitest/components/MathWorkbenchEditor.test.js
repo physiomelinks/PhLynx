@@ -1,12 +1,10 @@
-// @vitest-environment happy-dom
 import { defineComponent, h, nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EquationWorkbench } from 'vue3-math-editor'
 
 import MathWorkbenchEditor from '../../../src/components/MathWorkbenchEditor.vue'
 import { MATH_EDIT_DEBOUNCE_MS } from '../../../src/utils/constants'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   <component name="decay">
@@ -70,9 +68,9 @@ afterEach(() => {
 
 /** Mounts the editor and waits for its `init` report. */
 async function mountEditor({ stub = true, props = {} } = {}) {
-  wrapper = mount(MathWorkbenchEditor, {
+  wrapper = mountWithPrime(MathWorkbenchEditor, {
     props: { modelValue: XML, variableDefinitions: DEFINITIONS, ...props },
-    global: { plugins: [PrimeVue], ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
+    global: { ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
   })
   await nextTick()
   await nextTick()
@@ -318,6 +316,14 @@ describe('MathWorkbenchEditor', () => {
 
   it('passes on the name of a variable clicked in the math', async () => {
     await mountEditor()
+    workbench().vm.$emit('variable-click', { name: 'x', lineId: 'loaded' })
+
+    expect(wrapper.emitted('variable-click')).toEqual([['x']])
+  })
+
+  it('shows the math read-only when asked, and still passes on clicked variables', async () => {
+    await mountEditor({ props: { readonly: true } })
+    expect(workbench().props('readonly')).toBe(true)
     workbench().vm.$emit('variable-click', { name: 'x', lineId: 'loaded' })
 
     expect(wrapper.emitted('variable-click')).toEqual([['x']])

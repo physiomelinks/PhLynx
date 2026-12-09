@@ -27,19 +27,6 @@ describe('CellML integration', () => {
     // vi.spyOn(console, 'log').mockImplementation(() => {})
   })
 
-  it('extracts VOI using real libCellML initialized from plugin bootstrap', async () => {
-    const modelString = await loadModelFixtureAsText()
-
-    const result = extractVoiAndParametersFromModel(modelString, cellmlParameterInfoFixture)
-
-    expect(result).toBeDefined()
-    expect(result.voi).toEqual({
-      name: 'time',
-      componentName: 'environment',
-      units: 'second',
-    })
-  })
-
   it('extracts selected parameters using real libCellML', async () => {
     const modelString = await loadModelFixtureAsText()
 
@@ -58,6 +45,16 @@ describe('CellML integration', () => {
       'soma_SN/Vol': { name: 'soma_SN_Vol', componentName: 'instance_parameters' },
       'var_SN/Vol': { name: 'var_SN_Vol', componentName: 'instance_parameters' },
     })
+  })
+
+  it('maps a boundary condition that uses its own value to its instance parameter, as a constant', async () => {
+    const modelString = await loadModelFixtureAsText()
+    const [constant] = cellmlParameterInfoFixture.selections
+    const selections = [{ ...constant, type: 'boundary_condition' }]
+
+    const result = extractVoiAndParametersFromModel(modelString, { selections })
+
+    expect(result.mappedParameters).toEqual({ 'axon_SN/C': { name: 'C', componentName: 'instance_parameters' } })
   })
 
   it('extracts VOI from a model whose state is initialised by a computed constant', () => {

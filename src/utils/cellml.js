@@ -1,124 +1,45 @@
-import { findVoiNames, inferType, isEmpty, isNumericLiteral } from './variables.js'
+import { findVoiNames, isEmpty } from './variables.js'
 import { analyzeMathXml } from '../services/math/analyzeMath.js'
-import { resolveBoundaryValues } from '../services/export/boundaryValues.js'
+import { isSetAsConstant as isConstantValue, resolveBoundaryValues, unsetMessage, storeOptions } from '../services/export/boundaryValues.js'
+import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
+import { couplingUnitConflicts } from './couplingUnits.js'
+import { loggerMessages } from './libcellmlLogger.js'
+import { serializeXml, tryParseXml } from './xmlDom.js'
 import {
-  STANDARD_UNITS,
+  getCellmlAttributeNode,
+  prefixIdAttributes,
+  splitWideMath,
+  stripCelsiusToArbitraryUnit,
+  stripIdAttributes,
+} from './cellmlDom.js'
+import {
   AFFINE_UNIT_CONVERSIONS,
   CELLML_NS,
   MATHML_NS,
-  PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME,
-  PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME,
-  INSTANCE_PARAMETER_COMPONENT_NAMES,
-  GLOBAL_PARAMETER_COMPONENT_NAMES,
+  PHLYNX_ENVIRONMENT_COMPONENT_ID,
+  PHLYNX_GENERATED_COMPONENTS,
 } from './constants.js'
+import { listWithMore } from './text'
+import { _libcellml } from './cellml/libcellml.js'
+import {
+  addEnvironmentComponent,
+  addGeneratedComponent,
+  addVariableToParameterComponent,
+  connectVariables,
+  createInspectionModuleComponent,
+  createMultiplyComponent,
+  createSummationComponent,
+  findGeneratedComponent,
+  isAffineUnit,
+  isGeneratedComponent,
+  isStandardUnit,
+  requireVariable,
+} from './cellml/generatedComponents.js'
+import { extractComponentsFromCellmlString } from './cellml/components.js'
 
-let _libcellml = null
-let resolveLibCellMLReady
-let rejectLibCellMLReady
-const libcellmlReady = new Promise((resolve, reject) => {
-  resolveLibCellMLReady = resolve
-  rejectLibCellMLReady = reject
-})
-// Avoid an unhandled rejection when nothing is waiting on readiness.
-libcellmlReady.catch(() => {})
 
-export function initLibCellML(instance) {
-  _libcellml = instance
-  resolveLibCellMLReady(instance)
-}
-
-/**
- * Initialises libCellML once the plugin's promise resolves, or fails whenLibCellMLReady() if it rejects.
- *
- * @param {Promise} ready - The plugin's libCellML promise.
- * @returns {Promise} Settles with ready.
- */
-export function bindLibCellML(ready) {
-  return ready.then(initLibCellML, (error) => {
-    rejectLibCellMLReady(error)
-    throw error
-  })
-}
-
-/**
- * Resolves once initLibCellML has been called and CellML parsing is available; rejects if libCellML
- * fails to load.
- */
-export function whenLibCellMLReady() {
-  return libcellmlReady
-}
-
-/**
- * Builds a Map from CellML element id -> variable name by parsing the raw CellML XML.
- * Used to resolve annotation variable ids to human-readable names.
- */
-export function buildVariableIdMap(cellmlString) {
-  const doc = new DOMParser().parseFromString(cellmlString, 'application/xml')
-  const map = new Map()
-  Array.from(doc.getElementsByTagNameNS(CELLML_NS, 'variable')).forEach((v) => {
-    const id = v.getAttribute('id')
-    const name = v.getAttribute('name')
-    if (id && name) map.set(id, name)
-  })
-  return map
-}
-
-export function extractParametersFromCellML(cellmlString, filename) {
-  const doc = new DOMParser().parseFromString(cellmlString, 'application/xml')
-  const model = doc.getElementsByTagName('model')[0]
-  if (!model) return []
-
-  const params = []
-  for (const node of model.childNodes) {
-    if (node.nodeType !== Node.ELEMENT_NODE || node.localName !== 'component') continue
-    for (const variable of node.getElementsByTagName('variable')) {
-      const initialValue = variable.getAttribute('initial_value')
-      if (!initialValue || isNaN(parseFloat(initialValue))) continue
-      params.push({
-        variable_name: variable.getAttribute('name'),
-        units: variable.getAttribute('units'),
-        value: initialValue,
-        data_reference: filename,
-      })
-    }
-  }
-  return params
-}
-
-export function inferPrimaryComponentName(cellmlString) {
-  const doc = new DOMParser().parseFromString(cellmlString, 'application/xml')
-  const model = doc.getElementsByTagName('model')[0]
-  if (!model) return null
-  for (const node of model.childNodes) {
-    if (node.nodeType === Node.ELEMENT_NODE && node.localName === 'component') {
-      return node.getAttribute('name')
-    }
-  }
-  return null
-}
-
-export function inferComponentNameFromConnections(cellmlString, paramsComponentName) {
-  const doc = new DOMParser().parseFromString(cellmlString, 'application/xml')
-
-  // CellML 2.0: component names on <map_components> child of <connection>
-  for (const mapComponents of doc.getElementsByTagName('map_components')) {
-    const c1 = mapComponents.getAttribute('component_1')
-    const c2 = mapComponents.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  // CellML 1.x: component names directly on <connection>
-  for (const connection of doc.getElementsByTagName('connection')) {
-    const c1 = connection.getAttribute('component_1')
-    const c2 = connection.getAttribute('component_2')
-    if (c2 === paramsComponentName) return c1
-    if (c1 === paramsComponentName) return c2
-  }
-
-  return null
-}
+export { loggerMessages }
 
 const ENCAPSULATION_OR_GROUP_PATTERN = /<(?:\w+:)?(?:encapsulation|relationship_ref)\b/
 const ENCAPSULATION_PATTERN = /<(?:\w+:)?encapsulation\b|<(?:\w+:)?relationship_ref\b[^>]*\brelationship\s*=\s*["']encapsulation["']/
@@ -209,12 +130,7 @@ export function processCellMLData(cellmlString) {
   }
 
   if (parser.errorCount()) {
-    const issues = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const e = parser.error(i)
-      issues.push({ description: e.description() })
-      e.delete()
-    }
+    const issues = loggerMessages(parser).map((description) => ({ description }))
     parser.delete()
     model.delete()
     return { type: 'parser', issues }
@@ -227,11 +143,20 @@ export function processCellMLData(cellmlString) {
 
   // --- Extract units into a stripped model ---
   const unitsModel = new _libcellml.Model()
-  unitsModel.setName('OnlyUnitsFrom_' + model.name())
-  const unitsCount = model.unitsCount()
 
-  for (let i = 0; i < unitsCount; i++) {
+  // Once only, so a units file that went through here, e.g. one an OMEX export wrote, keeps its name.
+  const UNITS_PREFIX = 'OnlyUnitsFrom_'
+  unitsModel.setName(model.name().startsWith(UNITS_PREFIX) ? model.name() : UNITS_PREFIX + model.name())
+  let unitsCount = 0
+  for (let i = 0; i < model.unitsCount(); i++) {
     const units = model.unitsByIndex(i)
+    // An imported units is a placeholder for a file the library cannot open; the generator finds
+    // those units by name instead. inlineUnitsImports replaces them first where it can.
+    if (units.isImport()) {
+      units.delete()
+      continue
+    }
+    unitsCount++
     const cloned = units.clone()
     unitsModel.addUnits(cloned)
     units.delete()
@@ -276,461 +201,16 @@ export function isCellML(content) {
   return isValid
 }
 
-function isStandardUnit(name) {
-  return STANDARD_UNITS.includes(name)
-}
-
-function isAffineUnit(name) {
-  return name in AFFINE_UNIT_CONVERSIONS
-}
-
-function nextAvailableVarName(component, baseName) {
-  let candidateName = baseName
-  let index = 1
-  let currentCandidate = component.variableByName(candidateName)
-  while (currentCandidate !== null) {
-    candidateName = `${baseName}_${index}`
-    index++
-    currentCandidate.delete()
-    currentCandidate = component.variableByName(candidateName)
-  }
-  return candidateName
-}
-
-function nextAvailableComponentName(model, baseName) {
-  let candidateName = baseName
-  let index = 1
-  let currentCandidate = model.componentByName(candidateName, true)
-  while (currentCandidate !== null) {
-    candidateName = `${baseName}_${index}`
-    index++
-    currentCandidate.delete()
-    currentCandidate = model.componentByName(candidateName, true)
-  }
-  return candidateName
-}
-
-export function sanitiseCellMLIdentifier(name) {
-  let sanitised = (name ?? '').trim().replace(/[^a-zA-Z0-9_]/g, '_')
-  if (!/^[a-zA-Z_]/.test(sanitised)) {
-    sanitised = `_${sanitised}`
-  }
-  return sanitised || 'inspection_module'
-}
-
-function createAffineConversionComponent(model, v1, v2, v1CompName, v2CompName) {
-  const garbageCollector = new Set()
-  try {
-    const units1 = v1.units()
-    const units2 = v2.units()
-    garbageCollector.add(units1)
-    garbageCollector.add(units2)
-
-    const u1 = units1.name()
-    const u2 = units2.name()
-
-    const conv1 = AFFINE_UNIT_CONVERSIONS[u1]
-    const conv2 = AFFINE_UNIT_CONVERSIONS[u2]
-
-    if (!conv1 && !conv2) return false
-
-    const v1Name = v1.name()
-    const v2Name = v2.name()
-
-    let inVarCompName, inVarName, outVarCompName, outVarName
-    let scale, offset, inUnitName, outUnitName
-
-    if (conv1 && conv2) {
-      if (conv1.baseUnit !== conv2.baseUnit) {
-        throw new Error(
-          `Cannot convert between ${u1} and ${u2}: incompatible base units (${conv1.baseUnit} vs ${conv2.baseUnit})`
-        )
-      }
-      inVarCompName = v1CompName
-      inVarName = v1Name
-      inUnitName = u1
-      outVarCompName = v2CompName
-      outVarName = v2Name
-      outUnitName = u2
-      scale = conv1.scale / conv2.scale
-      offset = (conv1.offset - conv2.offset) / conv2.scale
-
-      // Both sides share the same affine unit
-      if (scale === 1 && offset === 0) {
-        _libcellml.Variable.addEquivalence(v1, v2)
-        return true
-      }
-    } else {
-      const conv = conv1 ?? conv2
-      // Base unit is input (computed), affine unit is output (derived display value)
-      inVarCompName = conv1 ? v2CompName : v1CompName // base unit side
-      inVarName = conv1 ? v2Name : v1Name
-      inUnitName = conv1 ? u2 : u1
-      outVarCompName = conv1 ? v1CompName : v2CompName // affine unit side
-      outVarName = conv1 ? v1Name : v2Name
-      outUnitName = conv1 ? u1 : u2
-      scale = 1 / conv.scale
-      offset = -conv.offset / conv.scale
-    }
-
-    if (!inVarName || !outVarName || !inVarCompName || !outVarCompName) {
-      throw new Error(
-        `Affine conversion: failed to resolve variable or component names (in: ${inVarName}@${inVarCompName}, out: ${outVarName}@${outVarCompName})`
-      )
-    }
-
-    // Get or create the single shared affine conversions component
-    let convComp = model.componentByName('affine_unit_conversions', true)
-    const isNew = convComp === null
-    if (isNew) {
-      convComp = new _libcellml.Component()
-      convComp.setName('affine_unit_conversions')
-    }
-    garbageCollector.add(convComp)
-
-    // Create uniquely named local variables within the shared component
-    const inNewName = nextAvailableVarName(convComp, inVarName)
-
-    const inLocalVar = new _libcellml.Variable()
-    garbageCollector.add(inLocalVar)
-    inLocalVar.setName(inNewName)
-    inLocalVar.setUnitsByName(inUnitName)
-    inLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(inLocalVar)
-
-    const outNewName = nextAvailableVarName(convComp, outVarName)
-    const outLocalVar = new _libcellml.Variable()
-    garbageCollector.add(outLocalVar)
-    outLocalVar.setName(outNewName)
-    outLocalVar.setUnitsByName(outUnitName)
-    outLocalVar.setInterfaceTypeByString('public')
-    convComp.addVariable(outLocalVar)
-
-    const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
-      <apply>
-        <eq/>
-        <ci>${outNewName}</ci>
-        <apply>
-          <plus/>
-          <apply>
-            <times/>
-            <cn cellml:units="dimensionless">${scale}</cn>
-            <ci>${inNewName}</ci>
-          </apply>
-          <cn cellml:units="${outUnitName}">${offset}</cn>
-        </apply>
-      </apply>
-    </math>`
-
-    convComp.appendMath(mathML)
-
-    // Only add to model if newly created
-    if (isNew) {
-      model.addComponent(convComp)
-    }
-
-    // Look up fresh references for equivalence wiring
-    const freshConvComp = model.componentByName('affine_unit_conversions', true)
-    garbageCollector.add(freshConvComp)
-    const freshInLocal = freshConvComp.variableByName(inNewName)
-    garbageCollector.add(freshInLocal)
-    const freshOutLocal = freshConvComp.variableByName(outNewName)
-    garbageCollector.add(freshOutLocal)
-    const inVarComponent = model.componentByName(inVarCompName, true)
-    garbageCollector.add(inVarComponent)
-    const freshInVar = inVarComponent.variableByName(inVarName)
-    garbageCollector.add(freshInVar)
-    const outVarComponent = model.componentByName(outVarCompName, true)
-    garbageCollector.add(outVarComponent)
-    const freshOutVar = outVarComponent.variableByName(outVarName)
-    garbageCollector.add(freshOutVar)
-
-    _libcellml.Variable.addEquivalence(freshInLocal, freshInVar)
-    _libcellml.Variable.addEquivalence(freshOutLocal, freshOutVar)
-  } finally {
-    garbageCollector.forEach((obj) => obj?.delete())
-  }
-
-  return true
-}
-
-/**
- * Creates (or appends to) a shared 'generated_multiplications' component that
- * scales a source variable by a constant factor.
-    outLocalVar.delete()
-    convComp.delete()
-  }
-
-  return true
-}
-
-/**
- * Creates (or appends to) a shared 'generated_multiplications' component that
- * scales a source variable by a constant factor.
- *
- * Generated MathML pattern:
- *   scaled_<sourceVarName> = factor * in_<sourceVarName>
- *
- * Does NOT wire the output variable to any target — the caller is responsible
- * for that, which allows the scaled output to be fed into a summation component
- * rather than directly to a target variable.
- *
- * @param {libcellml.Model}     model           - The model being built.
- * @param {libcellml.Component} sourceComp      - Component owning the variable to scale.
- * @param {string}              sourceVarName   - Name of the variable in sourceComp.
- * @param {number}              factor          - Numeric scaling factor (e.g. 2).
- * @returns {{ outputVarName: string }}         - Name of the scaled output variable
- *                                                inside 'generated_multiplications'.
- */
-function createMultiplyComponent(model, sourceComp, sourceVarName, factor) {
-  // Get or create the shared multiplications component
-  let mulComp = model.componentByName('generated_multiplications', true)
-  if (mulComp === null) {
-    mulComp = new _libcellml.Component()
-    mulComp.setName('generated_multiplications')
-    model.addComponent(mulComp)
-  }
-
-  // Determine units from the source variable
-  const sourceVar = sourceComp.variableByName(sourceVarName)
-  const sourceUnits = sourceVar.units()
-  const unitsName = sourceUnits.name() || 'dimensionless'
-  sourceUnits.delete()
-
-  // Input variable — wired to sourceComp
-  const inputVarName = nextAvailableVarName(mulComp, `in_${sourceVarName}`)
-  const inputVar = new _libcellml.Variable()
-  inputVar.setName(inputVarName)
-  inputVar.setUnitsByName(unitsName)
-  inputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(inputVar)
-  _libcellml.Variable.addEquivalence(inputVar, sourceVar)
-  inputVar.delete()
-  sourceVar.delete()
-
-  // Output variable — left unwired here; caller connects it to its destination
-  const outputVarName = nextAvailableVarName(mulComp, `scaled_${sourceVarName}`)
-  const outputVar = new _libcellml.Variable()
-  outputVar.setName(outputVarName)
-  outputVar.setUnitsByName(unitsName)
-  outputVar.setInterfaceTypeByString('public')
-  mulComp.addVariable(outputVar)
-  outputVar.delete()
-
-  // MathML: scaled_var = factor * in_var
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
-    <apply>
-      <eq/>
-      <ci>${outputVarName}</ci>
-      <apply>
-        <times/>
-        <cn cellml:units="dimensionless">${factor}</cn>
-        <ci>${inputVarName}</ci>
-      </apply>
-    </apply>
-  </math>`
-
-  mulComp.appendMath(mathML)
-  mulComp.delete()
-
-  return { outputVarName }
-}
-
-function createSummationComponent(model, sourceComp, sourceVarName, targetComponentVarNameMap) {
-  // Create the Component
-  let sumComp = model.componentByName('generated_summations', true)
-  if (sumComp === null) {
-    sumComp = new _libcellml.Component()
-    sumComp.setName('generated_summations')
-    model.addComponent(sumComp)
-  }
-
-  // Setup Variables
-  const referenceVar = sourceComp.variableByName(sourceVarName)
-  const referenceUnits = referenceVar.units()
-  const unitsName = referenceUnits.name() || 'dimensionless'
-  referenceUnits.delete()
-
-  const sumVarName = nextAvailableVarName(sumComp, `sum_of_${sourceVarName}`)
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  sumComp.addVariable(sumVar)
-  _libcellml.Variable.addEquivalence(referenceVar, sumVar)
-
-  // Create Input Variables in the Sum Component.
-  // Every term is added, whichever side of the edge the Sum port is on and
-  // whether or not the term comes through a Multiply port, as in
-  // circulatory_autogen: e.g. an upstream Sum port's v_out_sum = +(sum of the
-  // downstream flows).
-  const addVarNames = []
-
-  targetComponentVarNameMap.forEach(({ component, varName: targetVarName }) => {
-    const localVarName = nextAvailableVarName(sumComp, `op_${targetVarName}`)
-    addVarNames.push(localVarName)
-
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
-    opVar.setUnitsByName(unitsName)
-    opVar.setInterfaceTypeByString('public')
-    sumComp.addVariable(opVar)
-
-    const tmpVar = component.variableByName(targetVarName)
-    _libcellml.Variable.addEquivalence(opVar, tmpVar)
-    opVar.delete()
-    tmpVar.delete()
-  })
-
-  referenceVar.delete()
-  sumVar.delete()
-
-  // Generate MathML: sum = a1 + a2 + ..., or 0 with no terms.
-  let rhsMathML
-  if (addVarNames.length === 0) {
-    rhsMathML = `<cn cellml:units="${unitsName}">0</cn>`
-  } else {
-    rhsMathML = `<apply>
-        <plus/>
-        ${addVarNames.map((name) => `<ci>${name}</ci>`).join('\n        ')}
-      </apply>`
-  }
-
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
-    <apply>
-      <eq/>
-      <ci>${sumVarName}</ci>
-      ${rhsMathML}
-    </apply>
-  </math>`
-
-  sumComp.appendMath(mathML)
-  sumComp.delete()
-}
-
-/**
- * Creates a dedicated component — named after the user-provided inspection
- * module name — that sums or subtracts selected variables.
- *
- * @param {libcellml.Model} model
- * @param {{ name: string, units: string, variables: Array<{ nodeId: string, variableName: string, sign?: number, units?: string }> }} module
- * @param {Map<string, libcellml.Component>} nodeComponentMap - NodeID -> component
- */
-function createInspectionModuleComponent(model, module, nodeComponentMap) {
-  let inspectionComp = model.componentByName('inspection_modules', true)
-  if (inspectionComp === null) {
-    inspectionComp = new _libcellml.Component()
-    inspectionComp.setName('inspection_modules')
-    model.addComponent(inspectionComp)
-  }
-
-  const unitsName = module.units || 'dimensionless'
-  const sumVarName = nextAvailableVarName(inspectionComp, sanitiseCellMLIdentifier(module.name))
-
-  const sumVar = new _libcellml.Variable()
-  sumVar.setName(sumVarName)
-  sumVar.setUnitsByName(unitsName)
-  sumVar.setInterfaceTypeByString('public')
-  inspectionComp.addVariable(sumVar)
-  sumVar.delete()
-
-  const addVarNames = []
-  const subVarNames = []
-
-  for (const entry of module.variables ?? []) {
-    const sourceComp = nodeComponentMap.get(entry.nodeId)
-    if (!sourceComp) continue
-
-    const sourceVar = sourceComp.variableByName(entry.variableName)
-    if (!sourceVar) continue
-
-    const localVarName = nextAvailableVarName(inspectionComp, `op_${entry.variableName}`)
-    const opVar = new _libcellml.Variable()
-    opVar.setName(localVarName)
-    const varUnits = entry.units || unitsName
-    opVar.setUnitsByName(model.hasUnitsByName(varUnits) || isStandardUnit(varUnits) ? varUnits : unitsName)
-    opVar.setInterfaceTypeByString('public')
-    inspectionComp.addVariable(opVar)
-
-    _libcellml.Variable.addEquivalence(opVar, sourceVar)
-
-    opVar.delete()
-    sourceVar.delete()
-
-    if (entry.sign === -1) {
-      subVarNames.push(localVarName)
-    } else {
-      addVarNames.push(localVarName)
-    }
-  }
-
-  let rhsMathML
-  if (addVarNames.length === 0 && subVarNames.length === 0) {
-    rhsMathML = `<cn cellml:units="${unitsName}">0</cn>`
-  } else if (subVarNames.length === 0) {
-    rhsMathML =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-  } else if (addVarNames.length === 0) {
-    const subSum =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${subSum}</apply>`
-  } else {
-    const addsPart =
-      addVarNames.length === 1
-        ? `<ci>${addVarNames[0]}</ci>`
-        : `<apply><plus/>${addVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    const subsPart =
-      subVarNames.length === 1
-        ? `<ci>${subVarNames[0]}</ci>`
-        : `<apply><plus/>${subVarNames.map((n) => `<ci>${n}</ci>`).join('')}</apply>`
-    rhsMathML = `<apply><minus/>${addsPart}${subsPart}</apply>`
-  }
-
-  const mathML = `<math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
-    <apply>
-      <eq/>
-      <ci>${sumVarName}</ci>
-      ${rhsMathML}
-    </apply>
-  </math>`
-
-  inspectionComp.appendMath(mathML)
-  inspectionComp.delete()
-}
-
-/**
- * Finds an element's attribute in the CellML namespace, such as a <cn>'s `cellml:units`. happy-dom
- * leaves prefixed attributes un-namespaced, so there it falls back to the `cellml:`-prefixed name;
- * a browser always namespaces them, so the fallback never applies.
- *
- * @param {Element} element
- * @param {string} localName - E.g. `units`.
- * @returns {Attr|null} Read or set its `value`.
- */
-export function getCellmlAttributeNode(element, localName) {
-  return (
-    element.getAttributeNodeNS(CELLML_NS, localName) ??
-    [...element.attributes].find((attr) => attr.namespaceURI === null && attr.name === `cellml:${localName}`) ??
-    null
-  )
-}
-
 function extractUnitsFromMath(multiBlockMathString) {
   const wrappedString = `<root>${multiBlockMathString}</root>`
 
   // Parse the XML String
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(wrappedString, 'application/xml')
+  const { doc, error } = tryParseXml(wrappedString)
 
   // Check for parsing errors (optional safety)
-  const parserError = doc.querySelector('parsererror')
-  if (parserError) {
-    console.error('XML Parse Error:', parserError.textContent)
-    throw new Error('XML Parse Error:', parserError.textContent)
+  if (!doc) {
+    console.error('XML Parse Error:', error)
+    throw new Error(`XML Parse Error: ${error?.message ?? error}`)
   }
 
   // Find all <cn> elements
@@ -753,80 +233,37 @@ function extractUnitsFromMath(multiBlockMathString) {
 }
 
 function handleLoggerErrors(logger, headerMessage, dontThrow = false) {
-  const errMessages = [headerMessage]
+  const messages = loggerMessages(logger).map((description, i) => `[${i + 1}]: ${description}`)
   console.log(headerMessage)
-  for (let i = 0; i < logger.errorCount(); i++) {
-    const error = logger.error(i)
-    console.log(`[${i + 1}]: ${error.description()}`)
-    if (!dontThrow) {
-      errMessages.push(`[${i + 1}]: ${error.description()}`)
-    }
-    error.delete()
-  }
+  messages.forEach((message) => console.log(message))
   if (!dontThrow) {
-    throw new Error(errMessages.join('\n'))
+    throw new Error([headerMessage, ...messages].join('\n'))
   }
 }
 
 /**
- * Adds the `environment` component, holding the model's variable of integration (VoI), and connects each
- * component's VoI to it. The environment's VoI takes the name and units of the first ODE's, so a model that
- * integrates over a distance in metres gets `environment/x` in metres. A model without ODEs is algebraic: it
- * has no VoI, and so no environment.
+ * Splits the math of each of a libcellml model's components, nested ones included, that is too wide for libcellml.js
+ * (see splitWideMath).
  *
- * @param {Object} model - A libcellml Model.
- * @param {Array<{component: Object, voiNames: Set<string>, hasOde: boolean}>} voiVariables - Each component's
- *   VoI names, and whether it has an ODE.
+ * @param {Object} parent - A libcellml Model or Component.
  */
-function addEnvironmentComponent(model, voiVariables) {
-  const odeVoi = voiVariables
-    .filter(({ hasOde }) => hasOde)
-    .flatMap(({ component, voiNames }) => [...voiNames].map((name) => ({ component, name })))
-    .find(({ component, name }) => component.hasVariableByName(name))
-  if (!odeVoi) return
-
-  const environmentComp = new _libcellml.Component()
-  environmentComp.setName('environment')
-  model.addComponent(environmentComp)
-
-  const odeVoiVar = odeVoi.component.variableByName(odeVoi.name)
-  const odeVoiUnits = odeVoiVar.units()
-  const voiVar = new _libcellml.Variable()
-  voiVar.setName(odeVoi.name)
-  voiVar.setUnitsByName(odeVoiUnits.name())
-  voiVar.setInterfaceTypeByString('public')
-  environmentComp.addVariable(voiVar)
-  odeVoiUnits.delete()
-  odeVoiVar.delete()
-
-  const voiUnits = voiVar.units()
-  for (const { component, voiNames } of voiVariables) {
-    for (const name of voiNames) {
-      const voiVarInComp = component.variableByName(name)
-      if (!voiVarInComp) continue
-      const voiVarInCompUnits = voiVarInComp.units()
-      if (_libcellml.Units.compatible(voiUnits, voiVarInCompUnits)) {
-        ensurePublicInterface(voiVarInComp)
-        _libcellml.Variable.addEquivalence(voiVar, voiVarInComp)
-      }
-      voiVarInCompUnits.delete()
-      voiVarInComp.delete()
-    }
+function splitWideComponentMath(parent) {
+  for (let i = 0; i < parent.componentCount(); i++) {
+    const component = parent.componentByIndex(i)
+    const math = component.math()
+    const split = splitWideMath(math)
+    if (split !== math) component.setMath(split)
+    splitWideComponentMath(component)
+    component.delete()
   }
-
-  voiUnits.delete()
-  environmentComp.delete()
-  voiVar.delete()
 }
 
 function prioritizeEnvironmentComponent(xmlString) {
-  const parser = new DOMParser()
-  const doc = parser.parseFromString(xmlString, 'application/xml')
+  const { doc, error } = tryParseXml(xmlString)
 
   // Check for parse errors.
-  const parserError = doc.querySelector('parsererror')
-  if (parserError) {
-    console.error('XML Parse Error during reordering:', parserError.textContent)
+  if (!doc) {
+    console.error('XML Parse Error during reordering:', error)
     return xmlString // Return original if parsing fails
   }
 
@@ -834,10 +271,10 @@ function prioritizeEnvironmentComponent(xmlString) {
   const model = doc.getElementsByTagNameNS(CELLML_NS, 'model')[0]
   if (!model) return xmlString
 
-  // Find the 'environment' component.
+  // Find the environment component PhLynx added.
   const components = Array.from(doc.getElementsByTagNameNS(CELLML_NS, 'component'))
 
-  const envComp = components.find((c) => c.getAttribute('name') === 'environment')
+  const envComp = components.find((c) => c.getAttribute('id') === PHLYNX_ENVIRONMENT_COMPONENT_ID)
 
   // Move it to be the first component child of model.
   if (envComp) {
@@ -848,8 +285,7 @@ function prioritizeEnvironmentComponent(xmlString) {
   }
 
   // Serialize back to string.
-  const serializer = new XMLSerializer()
-  const updatedXmlString = serializer.serializeToString(doc)
+  const updatedXmlString = serializeXml(doc)
 
   // Pretty print using libCellML to ensure valid formatting.
   const parserCellML = new _libcellml.Parser(true)
@@ -865,119 +301,358 @@ function prioritizeEnvironmentComponent(xmlString) {
 }
 
 /**
- * Makes a component's variable public so it can connect to a sibling component. Math saved
- * before variables were always declared public may still have private or missing interfaces.
+ * Imports a units definition from the library's units files, unless the model has it or it is standard.
  *
- * @param {Object} variable - A libcellml Variable.
+ * @param {object} ctx - generateFlattenedModel's model, parser, importer and library store, and its units caches.
+ * @param {string} unitsName
+ * @param {string} usedBy - What uses them, such as `component.variable`, named if no units file defines them.
  */
-function ensurePublicInterface(variable) {
-  const interfaceType = variable.interfaceType()
-  if (interfaceType === 'public' || interfaceType === 'public_and_private') return
-  variable.setInterfaceTypeByString('public')
-}
+function ensureUnitImported(ctx, unitsName, usedBy) {
+  const { model, parser, importer, libraryStore, unitsLibraryCache, unitsImportSourceMap, unresolvedUnits } = ctx
+  // Safety Checks
+  if (!unitsName) return
 
-function addVariableToParameterComponent(model, variable, parameterComponent, parameterData) {
-  let sourceVar = parameterComponent.variableByName(parameterData.name)
+  if (model.hasUnitsByName(unitsName) || isStandardUnit(unitsName)) return
 
-  if (!sourceVar) {
-    sourceVar = new _libcellml.Variable()
-    sourceVar.setName(parameterData.name)
-    // Ensure the initial value is explicitly set to define variable type as 'constant'.
-    sourceVar.setInitialValueByString(parameterData.value)
-    const matchUnits = model.unitsByName(parameterData.units)
-    if (matchUnits) {
-      sourceVar.setUnitsByUnits(matchUnits)
-      matchUnits.delete()
-    } else {
-      sourceVar.setUnitsByName(parameterData.units)
+  // Mask affine units from the validator using the base unit they're offset from
+  if (isAffineUnit(unitsName)) {
+    const { baseUnit } = AFFINE_UNIT_CONVERSIONS[unitsName]
+    const affineUnits = new _libcellml.Units()
+    affineUnits.setName(unitsName)
+    affineUnits.addUnitByReference(baseUnit)
+    model.addUnits(affineUnits)
+    affineUnits.delete()
+    return
+  }
+
+  // Search available libraries.
+  let found = false
+
+  for (const entry of libraryStore.availableUnits) {
+    // Parse library only if not already cached
+    if (!unitsLibraryCache.has(entry.componentFile)) {
+      const libModel = parser.parseModel(stripIdAttributes(entry.model))
+      if (parser.errorCount() === 0) {
+        unitsLibraryCache.set(entry.componentFile, libModel)
+      } else {
+        libModel.delete()
+        handleLoggerErrors(parser, `Parser found ${parser.errorCount()} errors:`)
+        continue
+      }
     }
 
-    sourceVar.setInterfaceTypeByString('public')
-    parameterComponent.addVariable(sourceVar)
-  }
+    const libModel = unitsLibraryCache.get(entry.componentFile)
 
-  // Connect the constant parameter to the module variable.
-  ensurePublicInterface(variable)
-  _libcellml.Variable.addEquivalence(sourceVar, variable)
+    // Check if this library has the unit we need
+    if (libModel.hasUnitsByName(unitsName)) {
+      // Ensure we have an ImportSource for this file
+      if (!unitsImportSourceMap.has(entry.componentFile)) {
+        const importSource = new _libcellml.ImportSource()
+        importSource.setUrl(entry.componentFile)
+        importSource.setModel(libModel)
 
-  sourceVar.delete()
-}
+        // Register model with importer so it doesn't try to load from disk
+        importer.addModel(libModel, entry.componentFile)
 
-/**
- * Post-processes a printed CellML XML string, replacing all celsius unit references
- * with 'dimensionless' and removing the celsius unit definition.
- *
- * IMPORTANT - KNOWN LIMITATION:
- * This substitution is only numerically correct when celsius variables are used
- * exclusively as differences (e.g. (TmpC - 37) / 10), where the 273.15 K offset
- * cancels between the two operands. It will produce WRONG results if celsius is
- * used in any absolute context — for example, a product like (x_per_oC * T_celsius)
- * where 5°C should be treated as 278.15 K, not 5.
- *
- * This is required as the presence of 'celsius' in a cellml model currently causes
- * web OpenCOR to crash.
- *
- */
-function stripCelsiusToArbitraryUnit(xmlString) {
-  const CELSIUS_UNIT_NAME = 'celsius'
+        unitsImportSourceMap.set(entry.componentFile, importSource)
+      }
 
-  const domParser = new DOMParser()
-  const doc = domParser.parseFromString(xmlString, 'application/xml')
+      // Create the Units object in our main model
+      const importSource = unitsImportSourceMap.get(entry.componentFile)
+      const importedUnits = new _libcellml.Units()
+      importedUnits.setName(unitsName)
+      importedUnits.setImportReference(unitsName)
+      importedUnits.setImportSource(importSource)
 
-  const parserError = doc.querySelector('parsererror')
-  if (parserError) {
-    console.warn('stripCelsiusToArbitraryUnit: XML parse error — returning original string unchanged.')
-    return xmlString
-  }
+      model.addUnits(importedUnits)
+      importedUnits.delete()
 
-  // Check celsius is actually declared in this model before doing anything.
-  const unitsElements = Array.from(doc.getElementsByTagNameNS(CELLML_NS, 'units'))
-  const celsiusUnitsDeclared = unitsElements.some((el) => el.getAttribute('name') === CELSIUS_UNIT_NAME)
-  if (!celsiusUnitsDeclared) {
-    return xmlString
-  }
-
-  // Remove the <units name="celsius"> definition.
-  for (const el of unitsElements) {
-    if (el.getAttribute('name') === CELSIUS_UNIT_NAME) {
-      el.parentNode.removeChild(el)
+      found = true
+      break
     }
   }
 
-  // Replace units="celsius" on <variable> elements with "dimensionless".
-  const variableElements = Array.from(doc.getElementsByTagNameNS(CELLML_NS, 'variable'))
-  for (const el of variableElements) {
-    if (el.getAttribute('units') === CELSIUS_UNIT_NAME) {
-      el.setAttribute('units', 'dimensionless')
-    }
+  if (!found) {
+    if (!unresolvedUnits.has(unitsName)) unresolvedUnits.set(unitsName, new Set())
+    unresolvedUnits.get(unitsName).add(usedBy)
   }
-
-  // Replace cellml:units="celsius" on <cn> MathML literals with "dimensionless".
-  const cnElements = Array.from(doc.getElementsByTagNameNS(MATHML_NS, 'cn'))
-  for (const el of cnElements) {
-    const units = getCellmlAttributeNode(el, 'units')
-    if (units?.value === CELSIUS_UNIT_NAME) units.value = 'dimensionless'
-  }
-
-  const serializer = new XMLSerializer()
-  return serializer.serializeToString(doc)
 }
 
 /**
- * Equivalences two variables, through a generated conversion component when
- * their units are affine (e.g. celsius and kelvin).
+ * Names the instance constants of a flattened model's one parameter list. A constant keeps its own name while no other
+ * takes it; otherwise each of those that would share a name takes its instance's, `<instance>_<name>`, so no two share
+ * one value.
+ *
+ * @param {Array<{instance: string, name: string}>} constants - Each instance's constant, once.
+ * @returns {string[]} Each constant's parameter name, in order.
+ * @throws {Error} When constants already named by their instances would still share a name.
  */
-function connectVariables(model, sourceComp, srcVariable, targetComp, tgtVariable) {
-  const v1 = sourceComp.variableByName(srcVariable)
-  const v2 = targetComp.variableByName(tgtVariable)
-  if (v1 && v2) {
-    const handled = createAffineConversionComponent(model, v1, v2, sourceComp.name(), targetComp.name())
-    if (!handled) {
-      _libcellml.Variable.addEquivalence(v1, v2)
+export function instanceParameterNames(constants) {
+  const named = constants.map(({ instance, name }) => ({ instance, name, own: name, qualified: `${instance}_${name}` }))
+  for (;;) {
+    const byName = new Map()
+    for (const entry of named) byName.set(entry.own, [...(byName.get(entry.own) ?? []), entry])
+    const clashes = [...byName].filter(([, entries]) => entries.length > 1)
+    if (!clashes.length) return named.map((entry) => entry.own)
+    for (const [name, entries] of clashes) {
+      const unqualified = entries.filter((entry) => entry.own !== entry.qualified)
+      if (!unqualified.length) {
+        const listed = entries.map((entry) => `${entry.instance}.${entry.name}`).join(' and ')
+        throw new Error(`${listed} would both be instance_parameters/${name}: rename one instance or variable.`)
+      }
+      unqualified.forEach((entry) => (entry.own = entry.qualified))
     }
   }
-  v1?.delete()
-  v2?.delete()
+}
+
+/** A node's variable, as a key. */
+const mappingKeyOf = (nodeId, name) => `${nodeId}::${name}`
+
+/**
+ * Adds a component for each node, from its math, and a parameter for each value its rows set, importing the units
+ * they use. Throws if a row it needs has no value.
+ *
+ * @param {object} ctx - generateFlattenedModel's shared state.
+ * @param {Array} nodes - The workspace nodes.
+ * @param {object} boundaryValues - From resolveBoundaryValues.
+ * @param {object} globalParameterComponent - The component that holds global constants.
+ * @param {object} parameterComponent - The component that holds instance parameters.
+ * @returns {Array} Each component's VoI, for addEnvironmentComponent.
+ */
+function addInstances(ctx, nodes, boundaryValues, globalParameterComponent, parameterComponent) {
+  const { model, parser, libraryStore, nodeComponentMap, exportedIds, instanceSources } = ctx
+  // A value something else supplies is dropped (see resolveBoundaryValues).
+  const isIgnored = (nodeId, v) => !!boundaryValues.ignored.get(nodeId)?.has(v.name)
+  const isSetAsConstant = (nodeId, v) => isConstantValue(boundaryValues, nodeId, v)
+
+  // Each instance constant's name in the one parameter list: its own, or its instance's where names would clash.
+  const constants = nodes.flatMap((node) =>
+    (node.data.variables ?? [])
+      .filter((v) => isSetAsConstant(node.id, v) && !isEmpty(v.value))
+      .map((v) => ({ key: mappingKeyOf(node.id, v.name), instance: node.data.name, name: v.name }))
+  )
+  const parameterNames = new Map(instanceParameterNames(constants).map((name, i) => [constants[i].key, name]))
+
+  // Values live only in the parameter rows, so one left blank leaves its variable uninitialised.
+  const missingValues = []
+
+  // Each component's VoI, connected to the environment's once the model has an ODE.
+  const voiVariables = []
+
+  // ---------------------------------
+  // Process Nodes (Create Components)
+  // ---------------------------------
+  for (const node of nodes) {
+    const mathRef = node.data?.mathRef
+    if (!mathRef) throw new Error(`Node '${node.data?.name ?? node.id}' has no mathRef.`)
+
+    const modelString = libraryStore.availableMath.get(mathRef)
+    if (!modelString) throw new Error(`Missing math definition for '${mathRef}'`)
+
+    // A state a connection drives loses its own equation and initial value, in this instance only.
+    const drivenStates = boundaryValues.driven.get(node.id)
+    const instanceString = drivenStates ? dropDrivenStates(modelString, drivenStates.keys()) : modelString
+    instanceSources?.set(node.id, { mathRef, name: node.data.name, xml: instanceString })
+    // Ids, such as bg2cellml writes, would repeat in each instance of the same math. Annotated variables get
+    // one, so the exported annotations can point at them.
+    const annotated = libraryStore.getParsedModuleAnnotations?.(mathRef)?.variables?.map(({ variable }) => variable)
+    const ids = prefixIdAttributes(instanceString, node.data.name, annotated)
+    const modelFromInstance = parser.parseModel(ids.xml)
+
+    const originalComponent = modelFromInstance.componentByIndex(0)
+    originalComponent.setName(node.data.name)
+    // An annotation's '<./model.cellml#name>' names the instance's component.
+    originalComponent.setId(node.data.name)
+    exportedIds?.set(node.id, { componentId: node.data.name, variableIds: ids.variableIds })
+
+    model.addComponent(originalComponent)
+
+    modelFromInstance.delete()
+
+    nodeComponentMap.set(node.id, originalComponent)
+
+    // The VoI is what the math integrates over, not a name; a value set in the parameter rows makes it a parameter.
+    const analysis = libraryStore.getMathAnalysis?.(mathRef) ?? analyzeMathXml(modelString)
+    const voiNames = findVoiNames(analysis)
+    for (const v of node.data.variables ?? []) {
+      if (v.type === 'global_constant' || isSetAsConstant(node.id, v)) voiNames.delete(v.name)
+    }
+    voiVariables.push({ component: originalComponent, voiNames, hasOde: analysis?.voi?.length > 0 })
+
+    // Add Units found in MathML.
+    const mathUnits = extractUnitsFromMath(originalComponent.math())
+    for (const unitsName of mathUnits) {
+      ensureUnitImported(ctx, unitsName, `${node.data.name}'s math`)
+    }
+
+    // Add Units found in Variables.
+    for (let i = 0; i < originalComponent.variableCount(); i++) {
+      const variable = originalComponent.variableByIndex(i)
+
+      const units = variable.units()
+      const unitsName = units.name()
+
+      const nodeVariable = node.data.variables.find((v) => v.name === variable.name())
+      if (nodeVariable && isIgnored(node.id, nodeVariable)) {
+        const value =
+          nodeVariable.type === 'global_constant' ? libraryStore.getGlobalConstant(variable.name())?.value : nodeVariable.value
+        // A connected boundary condition's value is a fallback, and an empty Sum warns below.
+        const isEmptySum = !!boundaryValues.emptySums.get(node.id)?.has(nodeVariable.name)
+        // A driven state's unused initial value says so in the Parameters tab.
+        const isDrivenInitial = [...(drivenStates?.values() ?? [])].some(({ initialiser }) => initialiser === nodeVariable.name)
+        if (nodeVariable.type !== 'boundary_condition' && !isEmptySum && !isDrivenInitial) {
+          console.warn(`"${node.data.name}" variable "${variable.name()}" is set by a connection; ignoring its parameter value ${value}.`)
+        }
+      } else if (nodeVariable) {
+        if (nodeVariable.type === 'global_constant') {
+          const v = libraryStore.getGlobalConstant(variable.name())
+          if (!isEmpty(v?.value)) {
+            if (v.units !== unitsName) ensureUnitImported(ctx, v.units, `global constant ${variable.name()}`)
+            addVariableToParameterComponent(model, variable, globalParameterComponent, {
+              ...v,
+              name: variable.name(),
+            })
+          } else {
+            missingValues.push(`${node.data.name}.${variable.name()}`)
+          }
+        } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
+          missingValues.push(`${node.data.name}.${variable.name()}`)
+        } else if (isSetAsConstant(node.id, nodeVariable)) {
+          if (!isEmpty(nodeVariable.value)) {
+            if (nodeVariable.units !== unitsName) {
+              ensureUnitImported(ctx, nodeVariable.units, `${node.data.name}.${nodeVariable.name}'s parameter row`)
+            }
+            addVariableToParameterComponent(model, variable, parameterComponent, {
+              ...nodeVariable,
+              name: parameterNames.get(mappingKeyOf(node.id, nodeVariable.name)),
+            })
+          } else {
+            missingValues.push(`${node.data.name}.${variable.name()}`)
+          }
+        }
+      }
+
+      ensureUnitImported(ctx, unitsName, `${node.data.name}.${variable.name()}`)
+
+      variable.delete()
+      units.delete()
+    }
+  }
+
+  if (missingValues.length) {
+    throw new Error(`Missing parameter values: ${listWithMore(missingValues, 10)}.`)
+  }
+
+  return voiVariables
+}
+
+/**
+ * Connects the variables each edge couples, through a multiplication where a Multiply variable is coupled and a
+ * summation for each Sum variable. Throws if a coupling conflicts.
+ *
+ * @param {object} ctx - generateFlattenedModel's shared state.
+ * @param {Array} nodes - The workspace nodes.
+ * @param {Array} edges - The workspace edges.
+ * @param {object} boundaryValues - From resolveBoundaryValues.
+ */
+function addCouplings(ctx, nodes, edges, boundaryValues) {
+  const { model, libraryStore, nodeComponentMap } = ctx
+  // ----------------------------------
+  // Process Edges (Create Connections)
+  // ----------------------------------
+
+  // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
+  // node contributes its terms here, so this is one equation per Sum variable, however many ports.
+  const multiPortSums = new Map()
+  const addSumTerm = (component, varName, term) => {
+    const key = `${component.name()}::${varName}`
+    if (!multiPortSums.has(key)) multiPortSums.set(key, { component, varName, terms: [] })
+    if (term) multiPortSums.get(key).terms.push(term)
+  }
+  const unitsCache = new Map() // for resolveUnits, across the edges' couplings
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  for (const edge of edges) {
+    // Edges only carry source/target node ids plus resolved coupling data
+    // (see WorkspaceView.vue's onConnect) — there is no edge.sourceNode /
+    // edge.targetNode. Resolve components directly from the map addInstances builds.
+    const sourceComp = nodeComponentMap.get(edge.source)
+    const targetComp = nodeComponentMap.get(edge.target)
+
+    if (!sourceComp || !targetComp) continue
+
+    // Read the pre-resolved, slot-correct couplings stored on the edge.
+    // These were computed by resolvePortCouplings at edge-creation time
+    // (and recomputed on any edit), so ordinal slot assignment is already
+    // correct — no need to re-derive from ports here.
+    const couplings = edge.data?.couplings ?? []
+    const sourceRows = nodeById.get(edge.source)?.data.variables
+    const targetRows = nodeById.get(edge.target)?.data.variables
+
+    for (const { sourcePort, targetPort } of couplings) {
+      const [conflict] = couplingConflicts(sourcePort, targetPort).concat(
+        couplingUnitConflicts(sourcePort, targetPort, sourceRows, targetRows, libraryStore.unitDefinitions, unitsCache)
+      )
+      if (conflict) throw new Error(`Cannot connect "${sourceComp.name()}" to "${targetComp.name()}": ${conflict}`)
+      const sourceTypes = variableTypes(sourcePort)
+      const targetTypes = variableTypes(targetPort)
+
+      // Variables pair by position.
+      for (let i = 0; i < Math.min(sourceTypes.length, targetTypes.length); i++) {
+        const ends = [
+          { component: sourceComp, port: sourcePort, varName: sourcePort.variables[i], type: sourceTypes[i] },
+          { component: targetComp, port: targetPort, varName: targetPort.variables[i], type: targetTypes[i] },
+        ]
+        if (!ends[0].varName || !ends[1].varName) continue
+        // A port naming a variable its math lacks (a stale or mismatched side-car port, say) cannot connect.
+        for (const end of ends) requireVariable(end.component, end.varName, end.port).delete()
+        const summed = ends.find((end) => end.type === 'Sum')
+        const scaled = ends.find((end) => end.type === 'Multiply')
+        if (!summed && !scaled) {
+          connectVariables(model, sourceComp, ends[0].varName, targetComp, ends[1].varName)
+          continue
+        }
+
+        // A Multiply variable reaches its neighbour times its factor, whichever end of the edge it is on.
+        let term = ends.find((end) => end !== summed)
+        if (scaled) {
+          const factor = multiplyFactor(scaled.port, i)
+          const { outputVarName } = createMultiplyComponent(model, scaled.component, scaled.varName, factor)
+          ctx.mulComp ??= findGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.multiplications)
+          term = { component: ctx.mulComp, varName: outputVarName }
+        }
+        if (summed) {
+          addSumTerm(summed.component, summed.varName, term)
+        } else {
+          const neighbour = ends.find((end) => end !== scaled)
+          const outputVar = requireVariable(ctx.mulComp, term.varName)
+          try {
+            const neighbourVar = requireVariable(neighbour.component, neighbour.varName, neighbour.port)
+            _libcellml.Variable.addEquivalence(outputVar, neighbourVar)
+            neighbourVar.delete()
+          } finally {
+            outputVar.delete()
+          }
+        }
+      }
+    }
+  }
+
+  // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
+  for (const [nodeId, varNames] of boundaryValues.emptySums) {
+    const component = nodeComponentMap.get(nodeId)
+    const rows = nodeById.get(nodeId)?.data.variables ?? []
+    for (const varName of varNames) {
+      const value = rows.find((row) => row.name === varName)?.value
+      const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
+      console.warn(`"${component.name()}" variable "${varName}" sums over its connections, but none are connected;${ignoring} setting it to 0.`)
+      addSumTerm(component, varName)
+    }
+  }
+
+  // Pass 2: one summation per Sum variable, over its terms (Multiply outputs included).
+  for (const { component, varName, terms } of multiPortSums.values()) {
+    createSummationComponent(model, component, varName, terms)
+  }
 }
 
 /**
@@ -1000,13 +675,17 @@ function connectVariables(model, sourceComp, srcVariable, targetComp, tgtVariabl
  *   time on large models; a simulator that checks the model itself can skip it.
  * @param {boolean} [options.allowBcOnly=false] - Builds boundary conditions coupled only to each other from their own
  *   values, for a scope that cut them off from what computes them, rather than throwing.
+ * @param {Map} [options.exportedIds] - Filled with each node id's `{ componentId, variableIds }`: the ids its
+ *   component and variables have in the model. A variable its math's sidecar annotates always has one.
+ * @param {Map} [options.instanceSources] - Filled with each node id's `{ mathRef, name, xml }`: its math as this
+ *   instance uses it, before its ids are prefixed (see buildModularModel).
  */
 export function generateFlattenedModel(
   nodes,
   edges,
   libraryStore,
   inspectionModules = [],
-  { check = true, allowBcOnly = false } = {}
+  { check = true, allowBcOnly = false, exportedIds = null, instanceSources = null } = {}
 ) {
   const appVersion = __APP_VERSION__ || '0.0.0'
 
@@ -1019,93 +698,38 @@ export function generateFlattenedModel(
   const parser = new _libcellml.Parser(false)
   const importer = new _libcellml.Importer(true)
   const analyser = new _libcellml.Analyser()
-  const globalParameterComponent = new _libcellml.Component()
-  const parameterComponent = new _libcellml.Component()
+  let globalParameterComponent = null
+  let parameterComponent = null
 
   // --- Helper State ---
-  const modelCache = new Map() // Key: mathRef,        Value: libcellml.Model
   const nodeComponentMap = new Map() // Key: NodeID,         Value: libcellml.Component
   const unitsLibraryCache = new Map() // Key: componentFile,  Value: libcellml.Model
   const unitsImportSourceMap = new Map() // Key: componentFile,  Value: libcellml.ImportSource
 
-  const ensureUnitImported = (unitsName) => {
-    // Safety Checks
-    if (!unitsName) return
+  const unresolvedUnits = new Map() // Key: unitsName,      Value: Set of what uses them
 
-    if (model.hasUnitsByName(unitsName) || isStandardUnit(unitsName)) return
-
-    // Mask affine units from the validator using the base unit they're offset from
-    if (isAffineUnit(unitsName)) {
-      const { baseUnit } = AFFINE_UNIT_CONVERSIONS[unitsName]
-      const affineUnits = new _libcellml.Units()
-      affineUnits.setName(unitsName)
-      affineUnits.addUnitByReference(baseUnit)
-      model.addUnits(affineUnits)
-      affineUnits.delete()
-      return
-    }
-
-    // Search available libraries.
-    let found = false
-
-    for (const entry of libraryStore.availableUnits) {
-      // Parse library only if not already cached
-      if (!unitsLibraryCache.has(entry.componentFile)) {
-        const libModel = parser.parseModel(entry.model)
-        if (parser.errorCount() === 0) {
-          unitsLibraryCache.set(entry.componentFile, libModel)
-        } else {
-          libModel.delete()
-          handleLoggerErrors(parser, `Parser found ${parser.errorCount()} errors:`)
-          continue
-        }
-      }
-
-      const libModel = unitsLibraryCache.get(entry.componentFile)
-
-      // Check if this library has the unit we need
-      if (libModel.hasUnitsByName(unitsName)) {
-        // Ensure we have an ImportSource for this file
-        if (!unitsImportSourceMap.has(entry.componentFile)) {
-          const importSource = new _libcellml.ImportSource()
-          importSource.setUrl(entry.componentFile)
-          importSource.setModel(libModel)
-
-          // Register model with importer so it doesn't try to load from disk
-          importer.addModel(libModel, entry.componentFile)
-
-          unitsImportSourceMap.set(entry.componentFile, importSource)
-        }
-
-        // Create the Units object in our main model
-        const importSource = unitsImportSourceMap.get(entry.componentFile)
-        const importedUnits = new _libcellml.Units()
-        importedUnits.setName(unitsName)
-        importedUnits.setImportReference(unitsName)
-        importedUnits.setImportSource(importSource)
-
-        model.addUnits(importedUnits)
-        importedUnits.delete()
-
-        found = true
-        break
-      }
-    }
-
-    if (!found) {
-      console.warn(`Could not find definition for unit '${unitsName}'`)
-    }
+  const ctx = {
+    model,
+    parser,
+    importer,
+    libraryStore,
+    nodeComponentMap,
+    unitsLibraryCache,
+    unitsImportSourceMap,
+    unresolvedUnits,
+    exportedIds,
+    instanceSources,
+    mulComp: null, // generated_multiplications, kept until Pass 2 sums the outputs it holds
   }
 
   try {
-    globalParameterComponent.setName(PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME)
-    model.addComponent(globalParameterComponent)
-
-    parameterComponent.setName(PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME)
-    model.addComponent(parameterComponent)
+    // Added before the instances, so it can't take a name one of them has.
+    const instanceNames = new Set(nodes.map((node) => node.data?.name))
+    globalParameterComponent = addGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.globalParameters, instanceNames)
+    parameterComponent = addGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.instanceParameters, instanceNames)
 
     // A boundary condition's value is used only when nothing in its coupled group supplies one.
-    const boundaryValues = resolveBoundaryValues(nodes, edges)
+    const boundaryValues = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
     // As in circulatory_autogen, nothing gives such a group a value. A scope that cuts it off from what computes it
     // falls back to their own values (see checkScope).
     if (boundaryValues.bcOnly.length && !allowBcOnly) {
@@ -1115,215 +739,25 @@ export function generateFlattenedModel(
     if (boundaryValues.conflicts.length) {
       throw new Error(`Conflicting boundary values: ${boundaryValues.conflicts.join('; ')}.`)
     }
-    // A value something else supplies is dropped (see resolveBoundaryValues).
-    const isIgnored = (nodeId, v) => !!boundaryValues.ignored.get(nodeId)?.has(v.name)
-    // A supplied boundary condition is set like a constant.
-    const isSetAsConstant = (nodeId, v) =>
-      (v.type === 'constant' && !isIgnored(nodeId, v)) ||
-      (v.type === 'boundary_condition' && !!boundaryValues.supplied.get(nodeId)?.has(v.name))
-
-    // Count how many nodes use each constant variable name
-    const constantNameRefCount = new Map()
-    for (const node of nodes) {
-      for (const v of node.data.variables ?? []) {
-        if (isSetAsConstant(node.id, v) && !isEmpty(v.value)) {
-          constantNameRefCount.set(v.name, (constantNameRefCount.get(v.name) ?? 0) + 1)
-        }
-      }
+    // As in circulatory_autogen, a configured variable nothing computes or connects stops the model.
+    if (boundaryValues.unset.length) throw new Error(unsetMessage(boundaryValues.unset))
+    // libCellML would reject a variable set more than once, or accept it as a DAE and drop an equation.
+    if (boundaryValues.overdetermined.length) {
+      throw new Error(boundaryValues.overdetermined.map(({ message }) => message).join(' '))
     }
 
-    // Values live only in the parameter rows, so one left blank leaves its variable uninitialised.
-    const missingValues = []
+    const voiVariables = addInstances(ctx, nodes, boundaryValues, globalParameterComponent, parameterComponent)
 
-    // Each component's VoI, connected to the environment's once the model has an ODE.
-    const voiVariables = []
-
-    // ---------------------------------
-    // Process Nodes (Create Components)
-    // ---------------------------------
-    for (const node of nodes) {
-      const mathRef = node.data?.mathRef
-      if (!mathRef) throw new Error(`Node '${node.data?.name ?? node.id}' has no mathRef.`)
-
-      const modelString = libraryStore.availableMath.get(mathRef)
-      if (!modelString) throw new Error(`Missing math definition for '${mathRef}'`)
-
-      const modelFromInstance = parser.parseModel(modelString)
-
-      const originalComponent = modelFromInstance.componentByIndex(0)
-      originalComponent.setName(node.data.name)
-
-      model.addComponent(originalComponent)
-
-      modelFromInstance.delete()
-
-      nodeComponentMap.set(node.id, originalComponent)
-
-      // The VoI is what the math integrates over, not a name; a value set in the parameter rows makes it a parameter.
-      const analysis = libraryStore.getMathAnalysis?.(mathRef) ?? analyzeMathXml(modelString)
-      const voiNames = findVoiNames(analysis)
-      for (const v of node.data.variables ?? []) {
-        if (v.type === 'global_constant' || isSetAsConstant(node.id, v)) voiNames.delete(v.name)
-      }
-      voiVariables.push({ component: originalComponent, voiNames, hasOde: analysis?.voi?.length > 0 })
-
-      // Add Units found in MathML.
-      const mathUnits = extractUnitsFromMath(originalComponent.math())
-      for (const unitsName of mathUnits) {
-        ensureUnitImported(unitsName)
-      }
-
-      // Add Units found in Variables.
-      for (let i = 0; i < originalComponent.variableCount(); i++) {
-        const variable = originalComponent.variableByIndex(i)
-
-        const units = variable.units()
-        const unitsName = units.name()
-
-        const nodeVariable = node.data.variables.find((v) => v.name === variable.name())
-        if (nodeVariable && isIgnored(node.id, nodeVariable)) {
-          const value =
-            nodeVariable.type === 'global_constant' ? libraryStore.getGlobalConstant(variable.name())?.value : nodeVariable.value
-          // A connected boundary condition's value is a fallback, and an empty Sum warns below.
-          const isEmptySum = !!boundaryValues.emptySums.get(node.id)?.has(nodeVariable.name)
-          if (nodeVariable.type !== 'boundary_condition' && !isEmptySum) {
-            console.warn(`"${node.data.name}" variable "${variable.name()}" is set by a connection; ignoring its parameter value ${value}.`)
-          }
-        } else if (nodeVariable) {
-          if (nodeVariable.type === 'global_constant') {
-            const v = libraryStore.getGlobalConstant(variable.name())
-            if (!isEmpty(v?.value)) {
-              addVariableToParameterComponent(model, variable, globalParameterComponent, {
-                ...v,
-                name: variable.name(),
-              })
-            } else {
-              missingValues.push(`${node.data.name}.${variable.name()}`)
-            }
-          } else if (boundaryValues.missing.get(node.id)?.has(nodeVariable.name)) {
-            missingValues.push(`${node.data.name}.${variable.name()}`)
-          } else if (isSetAsConstant(node.id, nodeVariable)) {
-            const v = node.data.variables.find((cv) => cv.name === nodeVariable.name)
-            if (!isEmpty(v?.value)) {
-              const isShared = (constantNameRefCount.get(v.name) ?? 0) > 1
-              addVariableToParameterComponent(model, variable, parameterComponent, {
-                ...v,
-                name: isShared ? `${node.data.name}_${v.name}` : v.name,
-              })
-            } else {
-              missingValues.push(`${node.data.name}.${variable.name()}`)
-            }
-          }
-        }
-
-        // Use our helper
-        ensureUnitImported(unitsName)
-
-        variable.delete()
-        units.delete()
-      }
+    for (const module of inspectionModules) {
+      ensureUnitImported(ctx, module.units, `inspection module ${module.name}`)
     }
 
-    if (missingValues.length) {
-      const shown = missingValues.slice(0, 10).join(', ')
-      const more = missingValues.length > 10 ? ` and ${missingValues.length - 10} more` : ''
-      throw new Error(`Missing parameter values: ${shown}${more}.`)
+    if (unresolvedUnits.size) {
+      const listed = [...unresolvedUnits].map(([name, users]) => `${name} (used by ${listWithMore([...users], 3)})`)
+      throw new Error(`Units no units file defines: ${listWithMore(listed, 3, { separator: '; ' })}.`)
     }
 
-    // ----------------------------------
-    // Process Edges (Create Connections)
-    // ----------------------------------
-
-    const componentTrashCan = new Set()
-    // The terms of each Sum variable, keyed `component::variable`: every connected Sum port on the
-    // node contributes its terms here, so this is one equation per Sum variable, however many ports.
-    const multiPortSums = new Map()
-    const addSumTerm = (component, varName, term) => {
-      const key = `${component.name()}::${varName}`
-      if (!multiPortSums.has(key)) multiPortSums.set(key, { component, varName, terms: [] })
-      if (term) multiPortSums.get(key).terms.push(term)
-    }
-    let mulComp = null // generated_multiplications, kept until Pass 2 sums the outputs it holds
-    for (const edge of edges) {
-      // Edges only carry source/target node ids plus resolved coupling data
-      // (see WorkspaceArea.vue's onConnect) — there is no edge.sourceNode /
-      // edge.targetNode. Resolve components directly from the map built above.
-      const sourceComp = nodeComponentMap.get(edge.source)
-      const targetComp = nodeComponentMap.get(edge.target)
-
-      if (!sourceComp || !targetComp) continue
-
-      // Read the pre-resolved, slot-correct couplings stored on the edge.
-      // These were computed by resolvePortCouplings at edge-creation time
-      // (and recomputed on any edit), so ordinal slot assignment is already
-      // correct — no need to re-derive from ports here.
-      const couplings = edge.data?.couplings ?? []
-
-      for (const { sourcePort, targetPort } of couplings) {
-        const [conflict] = couplingConflicts(sourcePort, targetPort)
-        if (conflict) throw new Error(`Cannot connect "${sourceComp.name()}" to "${targetComp.name()}": ${conflict}`)
-        const sourceTypes = variableTypes(sourcePort)
-        const targetTypes = variableTypes(targetPort)
-
-        // Variables pair by position.
-        for (let i = 0; i < Math.min(sourceTypes.length, targetTypes.length); i++) {
-          const ends = [
-            { component: sourceComp, port: sourcePort, varName: sourcePort.variables[i], type: sourceTypes[i] },
-            { component: targetComp, port: targetPort, varName: targetPort.variables[i], type: targetTypes[i] },
-          ]
-          if (!ends[0].varName || !ends[1].varName) continue
-          const summed = ends.find((end) => end.type === 'Sum')
-          const scaled = ends.find((end) => end.type === 'Multiply')
-          if (!summed && !scaled) {
-            connectVariables(model, sourceComp, ends[0].varName, targetComp, ends[1].varName)
-            continue
-          }
-
-          // A Multiply variable reaches its neighbour times its factor, whichever end of the edge it is on.
-          let term = ends.find((end) => end !== summed)
-          if (scaled) {
-            const factor = multiplyFactor(scaled.port, i)
-            const { outputVarName } = createMultiplyComponent(model, scaled.component, scaled.varName, factor)
-            mulComp ??= model.componentByName('generated_multiplications', true)
-            term = { component: mulComp, varName: outputVarName }
-          }
-          if (summed) {
-            addSumTerm(summed.component, summed.varName, term)
-          } else {
-            const neighbour = ends.find((end) => end !== scaled)
-            const outputVar = mulComp.variableByName(term.varName)
-            const neighbourVar = neighbour.component.variableByName(neighbour.varName)
-            if (outputVar && neighbourVar) {
-              _libcellml.Variable.addEquivalence(outputVar, neighbourVar)
-            }
-            outputVar?.delete()
-            neighbourVar?.delete()
-          }
-        }
-      }
-    }
-
-    // A Sum variable with nothing connected sums over nothing: it is 0, whatever its value (as in circulatory_autogen).
-    for (const [nodeId, varNames] of boundaryValues.emptySums) {
-      const component = nodeComponentMap.get(nodeId)
-      const rows = nodes.find((node) => node.id === nodeId)?.data.variables ?? []
-      for (const varName of varNames) {
-        const value = rows.find((row) => row.name === varName)?.value
-        const ignoring = isEmpty(value) ? '' : ` ignoring its value ${value} and`
-        console.warn(`"${component.name()}" variable "${varName}" sums over its connections, but none are connected;${ignoring} setting it to 0.`)
-        addSumTerm(component, varName)
-      }
-    }
-
-    // Pass 2: one summation per Sum variable, over its terms (Multiply outputs included).
-    for (const { component, varName, terms } of multiPortSums.values()) {
-      createSummationComponent(model, component, varName, terms)
-    }
-    mulComp?.delete()
-
-    for (const comp of componentTrashCan) {
-      comp && comp.delete()
-    }
+    addCouplings(ctx, nodes, edges, boundaryValues)
 
     // ------------------------------------------
     // Process Inspection Modules (Create Components)
@@ -1337,11 +771,11 @@ export function generateFlattenedModel(
     addEnvironmentComponent(model, voiVariables)
 
     if (globalParameterComponent.variableCount() === 0) {
-      model.removeComponentByName(PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME, true)
+      model.removeComponentByName(globalParameterComponent.name(), true)
     }
 
     if (parameterComponent.variableCount() === 0) {
-      model.removeComponentByName(PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME, true)
+      model.removeComponentByName(parameterComponent.name(), true)
     }
 
     // ------------------
@@ -1361,9 +795,13 @@ export function generateFlattenedModel(
       handleLoggerErrors(importer, `Importer error count: ${importer.errorCount()}`)
     }
 
+    // Before anything in libcellml.js reads the math, which wide math crashes.
+    splitWideComponentMath(flattenedModel)
+
     if (check) {
       validator.validateModel(flattenedModel)
       if (validator.errorCount()) {
+        flattenedModel.delete()
         handleLoggerErrors(validator, `Validator error count: ${validator.errorCount()}`)
       }
 
@@ -1392,7 +830,7 @@ export function generateFlattenedModel(
     // -------
 
     // Delete Component/Module Caches.
-    for (const cachedModel of modelCache.values()) cachedModel.delete()
+    ctx.mulComp?.delete()
     for (const component of nodeComponentMap.values()) component.delete()
 
     // Delete Unit Caches.
@@ -1400,8 +838,8 @@ export function generateFlattenedModel(
     for (const importSource of unitsImportSourceMap.values()) importSource.delete()
 
     // Delete Main Objects.
-    parameterComponent.delete()
-    globalParameterComponent.delete()
+    parameterComponent?.delete()
+    globalParameterComponent?.delete()
     analyser.delete()
     model.delete()
     printer.delete()
@@ -1411,177 +849,31 @@ export function generateFlattenedModel(
   }
 }
 
-function isPossibleParameter(variable, voiNames, includeInitialised = false) {
-  if (voiNames.has(variable.name())) return false
-  if (!includeInitialised && variable.initialValue() !== '') return false
-  return true
-}
-
 /**
- * Extracts unique variable names from a CellML model/component. A variable the math computes is a
- * `variable`; anything else is a `constant` until someone says otherwise.
- */
-export function extractVariablesFromMath(math, includeInitialisedVariables = true) {
-  const garbageCollector = new Set() // To track created objects for cleanup.
-  try {
-    const variables = []
-    if (math) {
-      const analysis = analyzeMathXml(math)
-      const roles = {
-        states: new Set(analysis?.stateVariables),
-        assigned: new Set(analysis?.assigned),
-        voi: findVoiNames(analysis),
-      }
-      const parser = new _libcellml.Parser(false)
-      garbageCollector.add(parser)
-      const model = parser.parseModel(math)
-      garbageCollector.add(model)
-      if (model.componentCount() > 1) throw new Error(`More than one component detected in ${model.modelName()}.`)
-      const comp = model.componentByIndex(0)
-      garbageCollector.add(comp)
-      if (!comp) throw new Error(`No component found in file.`)
-      for (let v = 0; v < comp.variableCount(); v++) {
-        const variable = comp.variableByIndex(v)
-        garbageCollector.add(variable)
-        const units = variable.units()
-        garbageCollector.add(units)
-        if (isPossibleParameter(variable, roles.voi, includeInitialisedVariables)) {
-          const initialValue = variable.initialValue()
-          variables.push({
-            name: variable.name(),
-            units: units.name(),
-            value: isNumericLiteral(initialValue) ? initialValue : '',
-            type: inferType(variable.name(), roles),
-            access: 'access',
-            data_reference: 'unknown',
-          })
-        }
-      }
-    }
-
-    return variables
-  } finally {
-    garbageCollector.forEach((obj) => obj?.delete())
-  }
-}
-
-function removeComments(node) {
-  const children = Array.from(node.childNodes)
-
-  for (const child of children) {
-    if (child.nodeType === 8) {
-      // 8 = Node.COMMENT_NODE
-      node.removeChild(child)
-    } else if (child.nodeType === 1) {
-      // 1 = Element
-      removeComments(child)
-    }
-  }
-}
-
-function hasParserError(parsedDocument) {
-  var parser = new DOMParser(),
-    errorneousParse = parser.parseFromString('<', 'application/xml'),
-    parsererrorNS = errorneousParse.getElementsByTagName('parsererror')[0].namespaceURI
-
-  if (parsererrorNS === 'http://www.w3.org/1999/xhtml') {
-    return parsedDocument.getElementsByTagName('parsererror').length > 0
-  }
-
-  return parsedDocument.getElementsByTagNameNS(parsererrorNS, 'parsererror').length > 0
-}
-
-export function extractComponentsFromCellmlString(cellmlString) {
-  if (!cellmlString) {
-    return { xml: null, errors: ['CellML string not provided'] }
-  }
-  const parser = new _libcellml.Parser(false)
-  const model = parser.parseModel(cellmlString)
-
-  if (!model || parser.errorCount() > 0) {
-    const errors = []
-    for (let i = 0; i < parser.errorCount(); i++) {
-      const error = parser.error(i)
-      errors.push(error.description())
-      error.delete()
-    }
-    model && model.delete()
-    parser.delete()
-    return { xml: null, errors }
-  }
-
-  const modelName = model.name() || 'UnnamedModel'
-
-  const extractedComponents = []
-  const printer = new _libcellml.Printer()
-
-  if (model.componentCount() > 0) {
-    for (let i = 0; i < model.componentCount(); i++) {
-      const component = model.componentByIndex(i)
-      const newModel = new _libcellml.Model()
-      newModel.setName('PhLynxComponent')
-      const compClone = component.clone()
-      newModel.addComponent(compClone)
-
-      extractedComponents.push({
-        name: component.name(),
-        math: printer.printModel(newModel, false),
-        variables: extractVariablesFromMath(printer.printModel(newModel, false)),
-      })
-
-      component.delete()
-      compClone.delete()
-      newModel.delete()
-    }
-    model.delete()
-    parser.delete()
-    printer.delete()
-  } else {
-    model.delete()
-    parser.delete()
-    printer.delete()
-    return { xml: null, errors: [`No components found in '${modelName}'`] }
-  }
-
-  return { xml: extractedComponents, errors: [] }
-}
-
-export function doesComponentExistInModel(cellmlString, componentName) {
-  if (cellmlString) {
-    const parser = new _libcellml.Parser(false)
-    const model = parser.parseModel(cellmlString)
-    const component = model.componentByName(componentName, true)
-    const hasComponent = component !== null
-    if (component) component.delete()
-    model.delete()
-    parser.delete()
-    return hasComponent
-  }
-  return false
-}
-
-/**
- * Puts the components of several one-component models (as the library stores math) into one model.
+ * Puts the components of several one-component models (as the library stores math) into one model. Their ids must
+ * not repeat across the models (see uniqueComponentIds).
  *
  * @param {string} modelName - The combined model's name.
  * @param {string[]} componentModels - CellML models, each holding one component.
+ * @param {Array<string|undefined>} [names] - A new name for each model's component, where given.
  * @returns {string} The combined model's CellML, one element per line.
  */
-export function combineComponentModels(modelName, componentModels) {
+export function combineComponentModels(modelName, componentModels, names = []) {
   const parser = new _libcellml.Parser(false)
   const printer = new _libcellml.Printer()
   const model = new _libcellml.Model()
   model.setName(modelName)
   try {
-    for (const componentModel of componentModels) {
+    componentModels.forEach((componentModel, index) => {
       const source = parser.parseModel(componentModel)
       const component = source.componentByIndex(0)
       const clone = component.clone()
+      if (names[index]) clone.setName(names[index])
       model.addComponent(clone)
       clone.delete()
       component.delete()
       source.delete()
-    }
+    })
     return printer.printModel(model, false)
   } finally {
     model.delete()
@@ -1590,61 +882,13 @@ export function combineComponentModels(modelName, componentModels) {
   }
 }
 
-export function mergeModelComponents(targetModelString, sourceModelString, newComponentName, oldComponentName) {
-  const parser = new _libcellml.Parser(false)
-
-  let targetModel = null
-  if (targetModelString && targetModelString.trim().length > 0) {
-    try {
-      targetModel = parser.parseModel(targetModelString)
-    } catch (error) {
-      parser.delete()
-      return ''
-      // Handle parsing error if needed
-    }
-  }
-
-  if (!targetModel) {
-    targetModel = new _libcellml.Model()
-    targetModel.setName('User_Modules')
-  }
-
-  let sourceModel = null
-  try {
-    sourceModel = parser.parseModel(sourceModelString)
-  } catch (error) {
-    targetModel.delete()
-    parser.delete()
-    return ''
-  }
-
-  if (sourceModel.componentCount() > 0) {
-    const component = sourceModel.componentByIndex(0)
-    const existingComponent = targetModel.componentByName(oldComponentName || newComponentName, true)
-
-    if (existingComponent) {
-      targetModel.removeComponentByName(oldComponentName || newComponentName, true)
-      existingComponent.delete()
-    }
-
-    const clonedComponent = component.clone()
-    clonedComponent.setName(newComponentName)
-    targetModel.addComponent(clonedComponent)
-    clonedComponent.delete()
-    component.delete()
-  }
-
-  const printer = new _libcellml.Printer()
-  const mergedModelString = printer.printModel(targetModel, false)
-
-  targetModel.delete()
-  sourceModel.delete()
-  parser.delete()
-  printer.delete()
-
-  return mergedModelString
-}
-
+/**
+ * Checks whether two CellML models are the same, whatever their order or whitespace between tags.
+ *
+ * @param {string} modelAString
+ * @param {string} modelBString
+ * @returns {boolean} False when either is blank.
+ */
 export function areModelsEquivalent(modelAString, modelBString) {
   if (!modelAString || !modelBString) {
     return false
@@ -1653,6 +897,11 @@ export function areModelsEquivalent(modelAString, modelBString) {
   if (modelAString.trim() === '' || modelBString.trim() === '') {
     return false
   }
+  // libcellml compares math as text, which the browser's build parses with or without its indentation from one parse
+  // to the next, so indentation is dropped first.
+  const collapse = (xml) => xml.replace(/>\s+</g, '><')
+  modelAString = collapse(modelAString)
+  modelBString = collapse(modelBString)
 
   const garbageCollector = new Set() // To track created objects for cleanup
   try {
@@ -1686,50 +935,6 @@ export function getModelComponentNames(modelString) {
     parser.delete()
   }
   return componentNames
-}
-
-/**
- * Renames a component in a CellML model, along with every encapsulation and connection reference to it.
- *
- * @param {string} modelString - CellML XML.
- * @param {string} fromName
- * @param {string} toName
- * @returns {string} The renamed model's XML.
- */
-export function renameModelComponent(modelString, fromName, toName) {
-  const doc = new DOMParser().parseFromString(modelString, 'application/xml')
-  const renameAttribute = (tagName, attribute) => {
-    Array.from(doc.getElementsByTagNameNS(CELLML_NS, tagName)).forEach((el) => {
-      if (el.getAttribute(attribute) === fromName) el.setAttribute(attribute, toName)
-    })
-  }
-  renameAttribute('component', 'name')
-  renameAttribute('component_ref', 'component')
-  renameAttribute('map_components', 'component_1')
-  renameAttribute('map_components', 'component_2')
-  renameAttribute('connection', 'component_1')
-  renameAttribute('connection', 'component_2')
-  return new XMLSerializer().serializeToString(doc)
-}
-
-/**
- * Renames a component in a CellML text layout, so its comments still match it after a rename.
- *
- * @param {import('cellml-text-editor').TextLayout | null} layout
- * @param {string} fromName
- * @param {string} toName
- * @returns {import('cellml-text-editor').TextLayout | null} A renamed copy, or the layout unchanged when empty.
- */
-export function renameLayoutComponent(layout, fromName, toName) {
-  if (!layout) return layout
-  const rename = (item) => (item.name === fromName ? { ...item, name: toName } : item)
-  return {
-    ...layout,
-    components: layout.components.map(rename),
-    ...(layout.model && {
-      model: { ...layout.model, blocks: layout.model.blocks.map((block) => (block.kind === 'comp' ? rename(block) : block)) },
-    }),
-  }
 }
 
 export function extractVoiAndParametersFromModel(modelString, parameterInfo) {
@@ -1768,13 +973,14 @@ export function extractVoiAndParametersFromModel(modelString, parameterInfo) {
             const mappedParent = eqVar.parent()
             garbageCollector.add(mappedParent)
             const mappedParentName = mappedParent?.name()
-            if (param.type === 'global_constant' && mappedParentName === PHLYNX_GLOBAL_PARAMETERS_COMPONENT_NAME) {
+            if (param.type === 'global_constant' && isGeneratedComponent(mappedParent, PHLYNX_GENERATED_COMPONENTS.globalParameters)) {
               mappedParameters[`${param.nodeName}/${param.parameterName}`] = {
                 name: eqVar.name(),
                 componentName: mappedParentName,
               }
               break
-            } else if (param.type === 'constant' && mappedParentName === PHLYNX_INSTANCE_PARAMETERS_COMPONENT_NAME) {
+            } else if (param.type !== 'global_constant' && isGeneratedComponent(mappedParent, PHLYNX_GENERATED_COMPONENTS.instanceParameters)) {
+              // A boundary condition that uses its own value is an instance parameter too.
               mappedParameters[`${param.nodeName}/${param.parameterName}`] = {
                 name: eqVar.name(),
                 componentName: mappedParentName,
@@ -1804,95 +1010,4 @@ export function extractVoiAndParametersFromModel(modelString, parameterInfo) {
   } finally {
     garbageCollector.forEach((obj) => obj?.delete())
   }
-}
-
-function findComponentByAnyName(model, names) {
-  for (const name of names) {
-    const comp = model.componentByName(name, true)
-    if (comp) return comp
-  }
-  return null
-}
-
-function collectComponentParameters(sourceComponent) {
-  const byComponent = {}
- 
-  for (let i = 0; i < sourceComponent.variableCount(); i++) {
-    const variable = sourceComponent.variableByIndex(i)
-    const units = variable.units()
-    const value = variable.initialValue()
-    const equivalentCount = variable.equivalentVariableCount()
- 
-    if (equivalentCount === 0) {
-      console.warn(
-        `Parameter variable '${variable.name()}' has no equivalent variables. It is not connected to any component and will be ignored.`
-      )
-    }
- 
-    for (let j = 0; j < equivalentCount; j++) {
-      const eqVar = variable.equivalentVariable(j)
-      const parentComp = eqVar.parent()
-      const componentName = parentComp?.name() || ''
-      const variableName = eqVar.name() || ''
- 
-      if (componentName) {
-        if (!byComponent[componentName]) {
-          byComponent[componentName] = []
-        }
-        byComponent[componentName].push({
-          name: variableName,
-          value,
-          units: units.name(),
-        })
-      }
- 
-      eqVar.delete()
-      parentComp.delete()
-    }
- 
-    units.delete()
-    variable.delete()
-  }
- 
-  return byComponent
-}
-
-export function loadParametersFromCellML(modelString) {
-  const parameterData = { parameters: {}, globalParameters: [] }
-  if (modelString) {
-    const parser = new _libcellml.Parser(false)
-    const model = parser.parseModel(modelString)
-
-    const parameterComponent = findComponentByAnyName(model, INSTANCE_PARAMETER_COMPONENT_NAMES)
-    if (parameterComponent) {
-      const byComponent = collectComponentParameters(parameterComponent)
-      for (const [componentName, params] of Object.entries(byComponent)) {
-        if (!parameterData.parameters[componentName]) {
-          parameterData.parameters[componentName] = []
-        }
-        parameterData.parameters[componentName].push(...params)
-      }
-      parameterComponent.delete()
-    }
-
-    const globalParameterComponent = findComponentByAnyName(model, GLOBAL_PARAMETER_COMPONENT_NAMES)
-    if (globalParameterComponent) {
-      for (let i = 0; i < globalParameterComponent.variableCount(); i++) {
-        const variable = globalParameterComponent.variableByIndex(i)
-        const units = variable.units()
-        parameterData.globalParameters.push({
-          name: variable.name(),
-          value: variable.initialValue(),
-          units: units.name(),
-        })
-        units.delete()
-        variable.delete()
-      }
-      globalParameterComponent.delete()
-    }
-    model.delete()
-    parser.delete()
-  }
-
-  return parameterData
 }

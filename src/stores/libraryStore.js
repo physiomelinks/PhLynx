@@ -1,21 +1,29 @@
 import { defineStore } from 'pinia'
 import { parseLayout } from 'cellml-text-editor'
-import { ref, computed, markRaw } from 'vue'
-import { normaliseConfig, buildModule, parseMathRef, uniqueModuleRef } from '../utils/config'
+import { ref, computed, markRaw, shallowReactive, watch } from 'vue'
+import { normaliseConfig, buildModule, parseModuleRef, uniqueModuleRef } from '../utils/config'
 import {
-  AFFINE_UNIT_CONVERSIONS,
-  GENERATED_UNITS_FILE,
-  PROTECTED_MATH_REFS,
-  GHOST_MATH_REF,
-  STANDARD_UNITS,
-} from '../utils/constants'
+  baseNameOf,
+  moduleRefOf,
+  resolveComponentFile,
+  namespaceOfFileKey,
+  namespaceOfModuleRef,
+  splitMathRef,
+} from '../utils/namespaces'
+import { areModelsEquivalentInBackground } from '../services/libcellml/modelQueries'
+import { PROTECTED_MATH_REFS, GHOST_MATH_REF, NEW_MODULE_REF } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
-import { expandUnits, extractUnitDefinitions, extractUnitNames, mergeUnitDefinitions } from '../utils/units'
-import { unitsModelXml } from '../utils/unitExpression'
 import { analyzeMathXml } from '../services/math/analyzeMath'
 import { analyzeBatchInBackground, analyzeInBackground } from '../services/math/mathWorkerClient'
+import { NO_FINDINGS } from '../services/math/checkMath'
+import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
+import { fillBlankValues } from '../services/math/reconcileRows'
+import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
+import { createAnnotations } from './library/annotations'
+import { createGlobalConstants } from './library/globalConstants'
+import { createUnits } from './library/units'
 
 function mergeIntoStore(newModules, target) {
   const moduleMap = new Map(target.map((mod) => [mod.componentFile, mod]))
@@ -33,6 +41,19 @@ function mergeIntoStore(newModules, target) {
   target.push(...moduleMap.values())
 }
 
+/**
+ * Labels a grouping for the library: its stem, spaced, and the format of a grouping not of CellML, e.g.
+ * `User Modules (CellDL)` for `User_Modules.celldl`.
+ *
+ * @param {string} fileName - A grouping.
+ * @returns {string}
+ */
+function formatDisplayLabel(fileName) {
+  if (!fileName) return ''
+  const label = fileName.replace(/\.(cellml|celldl)$/i, '').replace(/_/g, ' ')
+  return /\.celldl$/i.test(fileName) ? `${label} (CellDL)` : label
+}
+
 function mergeIn(sourceMap, targetMap) {
   for (const [key, value] of sourceMap) {
     targetMap.set(key, value)
@@ -47,8 +68,26 @@ export const useLibraryStore = defineStore('library', () => {
   const availableMath = ref(new Map())
   const mathHashIndex = ref(new Map())
   const mathRefHash = ref(new Map())
-  const availableUnits = ref([])
-  const globalConstants = ref(new Map())
+  const {
+    availableUnits,
+    addUnitsFile,
+    removeUnitsFile,
+    addGeneratedUnits,
+    availableUnitNames,
+    unitDefinitions,
+    unitExpansions,
+    builtInUnitExpansions,
+    generatedBaseUnits,
+  } = createUnits()
+  const {
+    globalConstants,
+    globalVariables,
+    resetGlobalConstants,
+    assignGlobalConstant,
+    getGlobalConstant,
+    removeGlobalConstant,
+    cleanupUnusedGlobalConstants,
+  } = createGlobalConstants()
 
   // mathRef -> Map of the values that came with that math when it was added. They only seed new
   // instances: an existing instance's rows never read them, so math and parameters stay separate.
@@ -57,50 +96,30 @@ export const useLibraryStore = defineStore('library', () => {
   // mathRef -> TextLayout: the comments, blank lines and typed statements the math XML can't hold.
   const mathLayouts = ref(new Map())
 
+  // mathRef -> MathSource: the document a math's CellML is generated from. A math with none is CellML.
+  const mathSources = ref(new Map())
+
   // mathRef -> MathAnalysis. Non-reactive, since analyses are large and only read imperatively.
   const availableMathAnalysis = markRaw(new Map())
+  // mathRef -> what checkModel finds in it; checked when asked for, and dropped when the math or units change.
+  const mathChecks = shallowReactive(new Map())
+
+  const {
+    moduleAnnotations,
+    getModuleAnnotations,
+    setModuleAnnotations,
+    getParsedModuleAnnotations,
+    ensureModuleAnnotations,
+    resetAnnotations,
+  } = createAnnotations(availableMath)
+
+  // The maps keyed by mathRef that hold nothing other state depends on, so removeMath simply deletes a math's entry
+  // from each and resetState empties them. The stored math, its hashes and analysis go only with stored math, and the
+  // sidecar caches through setModuleAnnotations, so those are handled where they are. A function, as
+  // pendingAnalysis is made further down.
+  const plainMathMaps = () => [mathDefaults.value, mathLayouts.value, mathSources.value, pendingAnalysis, mathChecks]
 
   // --- ACTIONS ---
-  function resetGlobalConstants() {
-    globalConstants.value.clear()
-  }
-
-  function assignGlobalConstant(variableName, value, units, data_reference, overwrite = false) {
-    if (globalConstants.value.has(variableName) && overwrite === false) return
-    globalConstants.value.set(variableName, { value, units, data_reference })
-  }
-
-  function getGlobalConstant(variableName) {
-    return globalConstants.value.get(variableName)
-  }
-
-  function removeGlobalConstant(variableName) {
-    globalConstants.value.delete(variableName)
-  }
-
-  function cleanupUnusedGlobalConstants(activeNodes) {
-    if (globalConstants.value.size === 0) return []
-
-    const activeVariableNames = new Set()
-    activeNodes.forEach((node) => {
-      node.data?.variables?.forEach((variable) => {
-        if (variable.name) {
-          activeVariableNames.add(variable.name.trim())
-        }
-      })
-    })
-
-    const removedConstants = []
-    for (const [key, value] of globalConstants.value.entries()) {
-      if (!activeVariableNames.has(key)) {
-        removedConstants.push({ name: key, ...value })
-        globalConstants.value.delete(key)
-      }
-    }
-
-    return removedConstants
-  }
-
   function resetState() {
     resetGlobalConstants()
     availableMath.value.clear()
@@ -109,10 +128,11 @@ export const useLibraryStore = defineStore('library', () => {
     availableCollections.value.clear()
     availableModules.value.clear()
     availableUnits.value = []
-    mathDefaults.value.clear()
-    mathLayouts.value.clear()
+    plainMathMaps().forEach((map) => map.clear())
     availableMathAnalysis.clear()
-    pendingAnalysis.clear()
+    resetAnnotations()
+    // A check still running for the old library is dropped when it lands, so the same math loaded again is checked anew.
+    pendingMathChecks.clear()
   }
 
   function createMathHash(math) {
@@ -165,7 +185,18 @@ export const useLibraryStore = defineStore('library', () => {
 
   // --- SETTERS ---
 
-  function addConfigFile(filename, configs) {
+  /**
+   * Adds the modules of a config file, in a namespace: qualified by it, on the math of that namespace.
+   *
+   * @param {string} filename - The config file's key.
+   * @param {Object[]} configs
+   * @param {Object} [options]
+   * @param {string|null} [options.namespace] - The namespace to load into; by default the file key's.
+   * @param {boolean} [options.replace] - Replace modules already under the same refs, as when the user
+   *   chose to overwrite a namespace's clashes; otherwise the loaded ones stay.
+   * @returns {number} How many modules were added or replaced.
+   */
+  function addConfigFile(filename, configs, { namespace = namespaceOfFileKey(filename), replace = false } = {}) {
     let totalAdded = 0
 
     if (!configs || !Array.isArray(configs)) {
@@ -174,12 +205,139 @@ export const useLibraryStore = defineStore('library', () => {
 
     configs.forEach((config) => {
       if (!config.component_file || typeof config.component_file !== 'string') {
-        return totalAdded
+        return
       }
 
-      if (addModule(normaliseConfig(config))) totalAdded++
+      const module = configModule(config, namespace)
+      fillModuleValues(module)
+      if (replace && availableModules.value.has(module.moduleRef)) {
+        replaceModule(module)
+        totalAdded++
+      } else if (addModule(module)) {
+        totalAdded++
+      }
     })
     return totalAdded
+  }
+
+  /** Keys of every CellML file with math or units in the library. */
+  function loadedFileKeys() {
+    const keys = new Set(availableUnits.value.map((file) => file.componentFile))
+    for (const mathRef of availableMath.value.keys()) {
+      const file = splitMathRef(mathRef)?.file
+      if (file) keys.add(file)
+    }
+    return keys
+  }
+
+  /**
+   * The module a config gives in a namespace, on the file its `component_file` names there.
+   *
+   * @param {Object} config
+   * @param {string|null} namespace
+   * @returns {Object}
+   */
+  function configModule(config, namespace) {
+    const componentFile = resolveComponentFile(namespace || null, config.component_file)
+    return normaliseConfig({ ...config, component_file: componentFile }, { namespace: namespace || null })
+  }
+
+  /**
+   * Every namespace with files or modules in the library; none is not one.
+   *
+   * @returns {Set<string>}
+   */
+  function loadedNamespaces() {
+    const namespaces = new Set()
+    for (const key of loadedFileKeys()) {
+      const namespace = namespaceOfFileKey(key)
+      if (namespace) namespaces.add(namespace)
+    }
+    for (const moduleRef of availableModules.value.keys()) {
+      const namespace = namespaceOfModuleRef(moduleRef)
+      if (namespace) namespaces.add(namespace)
+    }
+    return namespaces
+  }
+
+  /**
+   * The namespaces ('' for none) holding any of the named files: where a config naming them, or a
+   * file of parameters for their modules, fits.
+   *
+   * @param {Iterable<string>} fileNames - Bare file names, such as a config's `component_file`s.
+   * @returns {Set<string>}
+   */
+  function namespacesWithFiles(fileNames) {
+    const names = new Set([...fileNames].filter(Boolean).map(baseNameOf))
+    const namespaces = new Set()
+    for (const key of loadedFileKeys()) {
+      if (names.has(baseNameOf(key))) namespaces.add(namespaceOfFileKey(key) ?? '')
+    }
+    return namespaces
+  }
+
+  /**
+   * Finds what incoming files would change in the library: math, units or configs under keys the
+   * library already has, with different content. Nothing is changed. Each clash carries both
+   * versions, for whatever shows the user the difference.
+   *
+   * @param {Object} incoming
+   * @param {Array<{ key: string, components: Array<{ name: string, math: string }> }>} [incoming.mathFiles]
+   * @param {Array<{ key: string, model: string }>} [incoming.unitsFiles]
+   * @param {Array<{ key: string, configs: Object[], namespace?: string|null }>} [incoming.configFiles] - namespace
+   *   is where the configs load, by default their key's.
+   * @returns {Promise<Array<{ kind: 'math'|'units'|'module', key: string, existing: any, incoming: any }>>} Models are
+   *   compared in the libCellML worker.
+   */
+  async function findClashes({ mathFiles = [], unitsFiles = [], configFiles = [] } = {}) {
+    const mathClashes = mathFiles.flatMap(({ key, components }) =>
+      (components ?? []).map(async (component) => {
+        const mathRef = `${key}:${component.name}`
+        const stored = availableMath.value.get(mathRef)
+        if (stored === undefined) return null
+        const { math, values } = separateParameters(component.math)
+        const sameDefaults = sameValues(getMathDefaults(mathRef), values)
+        if (sameDefaults && (await areModelsEquivalentInBackground(stored, math))) return null
+        return {
+          kind: 'math',
+          key: mathRef,
+          existing: { math: stored, defaults: getMathDefaults(mathRef) },
+          incoming: { math, defaults: values },
+        }
+      })
+    )
+    const unitsClashes = unitsFiles.map(async ({ key, model }) => {
+      const stored = availableUnits.value.find((file) => file.componentFile === key)
+      if (!stored || !model || (await areModelsEquivalentInBackground(stored.model, model))) return null
+      return { kind: 'units', key, existing: stored.model, incoming: model }
+    })
+    const clashes = (await Promise.all([...mathClashes, ...unitsClashes])).filter(Boolean)
+
+    for (const { key, configs, namespace = namespaceOfFileKey(key) } of configFiles) {
+      for (const config of configs ?? []) {
+        if (!config?.component_file) continue
+        const module = configModule(config, namespace)
+        const moduleRef = module.moduleRef
+        const stored = availableModules.value.get(moduleRef)
+        if (!stored) continue
+        if (!sameModuleConfig(stored, module)) clashes.push({ kind: 'module', key: moduleRef, existing: stored, incoming: module })
+      }
+    }
+
+    return clashes
+  }
+
+  function sameValues(a, b) {
+    if (a.size !== b.size) return false
+    for (const [name, value] of a) if (b.get(name) !== value) return false
+    return true
+  }
+
+  /** Whether two modules made from configs say the same: the same math, ports, variables and parameterisation. */
+  function sameModuleConfig(a, b) {
+    const comparable = ({ mathRef, ports, variables, defaultParameterisation }) =>
+      JSON.stringify(detachReactivity({ mathRef, ports, variables, defaultParameterisation: defaultParameterisation ?? null }))
+    return comparable(a) === comparable(b)
   }
 
   /**
@@ -191,14 +349,13 @@ export const useLibraryStore = defineStore('library', () => {
    */
   function addModule(module) {
     // Recomputed every time, since a module put back by undo may carry a stale flag.
-    if (!availableMath.value.has(module.mathRef) && module.mathRef !== GHOST_MATH_REF) {
-      module.isStub = true
-    } else {
-      delete module.isStub
-    }
+    markStub(module)
 
     const existing = availableModules.value.get(module.moduleRef)
-    if (!existing) availableModules.value.set(module.moduleRef, module)
+    if (!existing) {
+      fillModuleValues(module)
+      availableModules.value.set(module.moduleRef, module)
+    }
 
     // SMELL - still only really using cellml file origin, but now extensible if we include other metadata
     if (!existing || existing.mathRef === module.mathRef) updateCollections(module.mathRef, module.moduleRef)
@@ -253,6 +410,7 @@ export const useLibraryStore = defineStore('library', () => {
    */
   function scheduleMathAnalysis(mathRef, math) {
     availableMathAnalysis.delete(mathRef)
+    mathChecks.delete(mathRef)
     pendingAnalysis.set(mathRef, math)
     if (!isAnalysisFlushScheduled) {
       isAnalysisFlushScheduled = true
@@ -293,9 +451,25 @@ export const useLibraryStore = defineStore('library', () => {
   function addMathFile(filename, components) {
     components.forEach((component) => {
       const mathRef = `${filename}:${component.name}`
+      // Only modules waiting for this math take its values: one that had it keeps a value cleared since.
+      const waiting = [...(availableCollections.value.get(mathRef) ?? [])]
+        .map((moduleRef) => availableModules.value.get(moduleRef))
+        .filter((module) => module?.isStub)
       addMath(mathRef, component.math, true, component.layout)
       createModuleForMath(mathRef)
+      waiting.forEach(fillModuleValues)
     })
+  }
+
+  /**
+   * Gives a module's blank parameter values the values found in its math, so the module holds them as its own. Run
+   * as modules and math come into the library: an instance takes only its module's values, and a value left blank is
+   * reported missing. A saved workspace's modules already hold them (see workspaceMigrator, 1.4.0).
+   *
+   * @param {Object} module
+   */
+  function fillModuleValues(module) {
+    if (module.variables) module.variables = fillBlankValues(module.variables, getMathDefaults(module.mathRef))
   }
 
   /**
@@ -324,6 +498,17 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
+   * Replaces the values that came with a math, e.g. to keep a module's defaults when its source regenerates it.
+   *
+   * @param {string} mathRef
+   * @param {Map<string, string>} defaults
+   */
+  function setMathDefaults(mathRef, defaults) {
+    if (defaults.size) mathDefaults.value.set(mathRef, new Map(defaults))
+    else mathDefaults.value.delete(mathRef)
+  }
+
+  /**
    * Gets the text layout saved with a math.
    *
    * @param {string} mathRef
@@ -342,6 +527,37 @@ export const useLibraryStore = defineStore('library', () => {
   function setMathLayout(mathRef, layout) {
     if (layout) mathLayouts.value.set(mathRef, layout)
     else mathLayouts.value.delete(mathRef)
+  }
+
+  /**
+   * Gets the source a math's CellML is generated from.
+   *
+   * @param {string} mathRef
+   * @returns {{ format: string, document: string|null, documentUri: string } | null} Null for CellML math.
+   */
+  function getMathSource(mathRef) {
+    return mathSources.value.get(mathRef) ?? null
+  }
+
+  /**
+   * Saves the source a math's CellML is generated from, or removes it when the source is null.
+   *
+   * @param {string} mathRef
+   * @param {ReturnType<typeof getMathSource>} source
+   */
+  function setMathSource(mathRef, source) {
+    if (source) mathSources.value.set(mathRef, source)
+    else mathSources.value.delete(mathRef)
+  }
+
+  /**
+   * Gets the id of the format a math is authored in (see services/moduleFormats).
+   *
+   * @param {string} mathRef
+   * @returns {string}
+   */
+  function getMathFormat(mathRef) {
+    return mathSources.value.get(mathRef)?.format ?? DEFAULT_MODULE_FORMAT
   }
 
   /**
@@ -364,16 +580,15 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
-   * Removes math with its defaults, layout and analysis, marking its modules as stubs.
+   * Removes math with its defaults, layout, source and analysis, marking its modules as stubs.
    *
    * @param {string} mathRef
    */
   function removeMath(mathRef) {
     if (PROTECTED_MATH_REFS.has(mathRef)) return
 
-    mathDefaults.value.delete(mathRef)
-    mathLayouts.value.delete(mathRef)
-    pendingAnalysis.delete(mathRef)
+    plainMathMaps().forEach((map) => map.delete(mathRef))
+    setModuleAnnotations(mathRef, null)
     if (!availableMath.value.has(mathRef)) return
 
     removeMathHashEntry(mathRef, mathRefHash.value.get(mathRef))
@@ -387,18 +602,26 @@ export const useLibraryStore = defineStore('library', () => {
    * Gets a copy of everything stored for a math, for restoreMathEntry.
    *
    * @param {string} mathRef
-   * @returns {{ math: string, defaults: Map<string, string>, layout: Object|null } | null} Null if there is no such math.
+   * @returns {{ math: string, defaults: Map<string, string>, layout: Object|null, source: Object|null,
+   *   annotations: string|null } | null} Null if there is no such math.
    */
   function getMathEntry(mathRef) {
     const math = availableMath.value.get(mathRef)
     if (math === undefined) return null
     const layout = getMathLayout(mathRef)
-    return { math, defaults: new Map(getMathDefaults(mathRef)), layout: layout && detachReactivity(layout) }
+    const source = getMathSource(mathRef)
+    return {
+      math,
+      defaults: new Map(getMathDefaults(mathRef)),
+      layout: layout && detachReactivity(layout),
+      source: source && detachReactivity(source),
+      annotations: getModuleAnnotations(mathRef),
+    }
   }
 
   /**
-   * Puts a math back as getMathEntry found it, replacing its defaults and layout, or removes it
-   * when the entry is null.
+   * Puts a math back as getMathEntry found it, replacing its defaults, layout, source and sidecar, or removes it
+   * when the entry is null. An entry without an annotations field keeps the sidecar.
    *
    * @param {string} mathRef
    * @param {ReturnType<typeof getMathEntry>} entry
@@ -410,9 +633,23 @@ export const useLibraryStore = defineStore('library', () => {
     if (entry.defaults.size) mathDefaults.value.set(mathRef, new Map(entry.defaults))
     else mathDefaults.value.delete(mathRef)
     setMathLayout(mathRef, entry.layout && detachReactivity(entry.layout))
+    setMathSource(mathRef, entry.source && detachReactivity(entry.source))
+    if ('annotations' in entry) setModuleAnnotations(mathRef, entry.annotations)
     addMathHashEntry(mathRef, entry.math)
     updateStubStatus(mathRef)
     scheduleMathAnalysis(mathRef, entry.math)
+  }
+
+  /**
+   * Gets the ref createModuleForMath would give a module for math.
+   *
+   * @param {string} mathRef
+   * @returns {string}
+   */
+  function defaultModuleRef(mathRef) {
+    const { file: componentFile, component: componentName } = splitMathRef(mathRef) ?? {}
+    const wanted = moduleRefOf(componentName, 'default', namespaceOfFileKey(componentFile))
+    return uniqueModuleRef(wanted, mathRef, (ref) => availableModules.value.get(ref))
   }
 
   /**
@@ -422,42 +659,55 @@ export const useLibraryStore = defineStore('library', () => {
    * @param {Object} [options]
    * @param {Array} [options.ports] - The module's ports, else none.
    * @param {Array} [options.variables] - The module's rows, else the math's variables.
+   * @param {Object} [options.source] - What made the module, such as the instance it is its own config of (see
+   *   configOwnership).
    * @returns {string|null} The module's ref, or null for protected math.
    */
-  function createModuleForMath(mathRef, { ports, variables } = {}) {
+  function createModuleForMath(mathRef, { ports, variables, source } = {}) {
     if (PROTECTED_MATH_REFS.has(mathRef)) return null
 
-    const { componentName } = parseMathRef(mathRef)
-    const moduleRef = uniqueModuleRef(`${componentName}:default`, mathRef, (ref) => availableModules.value.get(ref))
+    const moduleRef = defaultModuleRef(mathRef)
     const module = variables
       ? { moduleRef, mathRef, ports: [], variables }
-      : buildModule(moduleRef, mathRef, availableMath.value.get(mathRef))
+      : buildModule(moduleRef, mathRef, availableMath.value.get(mathRef), getMathDefaults(mathRef))
     if (ports) module.ports = ports
+    if (source) module.source = source
     addModule(module)
     return moduleRef
   }
 
   // Move one moduleRef from one mathRef's Set to another
   function moveModule(moduleRef, fromMathRef, toMathRef) {
-    const fromSet = availableCollections.value.get(fromMathRef)
-    if (!fromSet?.has(moduleRef)) return
+    if (!availableCollections.value.get(fromMathRef)?.has(moduleRef)) return
 
-    fromSet.delete(moduleRef)
-    if (fromSet.size === 0) availableCollections.value.delete(fromMathRef)
-
+    leaveCollection(moduleRef, fromMathRef)
     ensureSet(toMathRef).add(moduleRef)
   }
 
-  // Replace a mathRef key, carrying its entire Set over
-  function updateMathRef(oldMathRef, newMathRef) {
-    if (!availableCollections.value.has(oldMathRef)) return
+  /**
+   * Takes a module out of a math's collection, dropping the collection once it is empty.
+   *
+   * @param {string} moduleRef
+   * @param {string} mathRef
+   */
+  function leaveCollection(moduleRef, mathRef) {
+    const set = availableCollections.value.get(mathRef)
+    if (!set) return
+    set.delete(moduleRef)
+    if (set.size === 0) availableCollections.value.delete(mathRef)
+  }
 
-    const existingSet = availableCollections.value.get(oldMathRef)
-    existingSet.forEach((moduleRef) => {
-      availableModules.value.get(moduleRef).mathRef = newMathRef
-    })
-    availableCollections.value.delete(oldMathRef)
-    availableCollections.value.set(newMathRef, existingSet)
+  /**
+   * Replaces a stored module in place, moving it to its math's collection if that changed.
+   *
+   * @param {Object} module
+   */
+  function replaceModule(module) {
+    const existing = availableModules.value.get(module.moduleRef)
+    if (!existing) return addModule(module)
+    if (existing.mathRef !== module.mathRef) moveModule(module.moduleRef, existing.mathRef, module.mathRef)
+    markStub(module)
+    availableModules.value.set(module.moduleRef, module)
   }
 
   /**
@@ -468,14 +718,20 @@ export const useLibraryStore = defineStore('library', () => {
   function removeModule(moduleRef) {
     if (!availableModules.value.has(moduleRef)) return
 
-    const mathRef = availableModules.value.get(moduleRef).mathRef
-    const set = availableCollections.value.get(mathRef)
-    if (set) {
-      set.delete(moduleRef)
-      if (set.size === 0) availableCollections.value.delete(mathRef)
-    }
+    leaveCollection(moduleRef, availableModules.value.get(moduleRef).mathRef)
 
     availableModules.value.delete(moduleRef)
+  }
+
+  /**
+   * Flags a module as a stub while its math is missing. The ghost module's math is never stored, so it is never one.
+   *
+   * @param {Object} module
+   * @param {string} [mathRef=module.mathRef] - The math it is listed under.
+   */
+  function markStub(module, mathRef = module.mathRef) {
+    if (!availableMath.value.has(mathRef) && mathRef !== GHOST_MATH_REF) module.isStub = true
+    else delete module.isStub
   }
 
   function updateStubStatus(mathRef) {
@@ -483,12 +739,7 @@ export const useLibraryStore = defineStore('library', () => {
 
     availableCollections.value.get(mathRef)?.forEach((moduleRef) => {
       const module = availableModules.value.get(moduleRef)
-      if (!module) return
-      if (availableMath.value.has(mathRef)) {
-        delete module.isStub
-      } else {
-        module.isStub = true
-      }
+      if (module) markStub(module, mathRef)
     })
   }
 
@@ -526,6 +777,23 @@ export const useLibraryStore = defineStore('library', () => {
       }
     }
 
+    if (Array.isArray(state.moduleAnnotations)) {
+      // Only [mathRef, text] entries are kept: anything else can't be a sidecar.
+      for (const entry of state.moduleAnnotations) {
+        if (Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string') {
+          setModuleAnnotations(entry[0], entry[1])
+        }
+      }
+    }
+
+    if (state.mathSources) {
+      // A malformed source is skipped, leaving its math as plain CellML.
+      for (const [mathRef, source] of state.mathSources) {
+        const checked = checkMathSource(source)
+        if (checked) mathSources.value.set(mathRef, checked)
+      }
+    }
+
     if (state.availableModules) {
       mergeIn(new Map(state.availableModules), availableModules.value)
     }
@@ -539,35 +807,6 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
-  function removeCollection(componentFile) {
-    delete availableCollections.value.get(componentFile)
-  }
-
-  // TODO - move to a storage of units - currently store entire units files.
-  function addUnitsFile(payload) {
-    const existingFile = availableUnits.value.find((f) => f.componentFile === payload.componentFile) // SMELL - units files also called component files
-    if (existingFile) {
-      existingFile.model = payload.model
-    } else {
-      availableUnits.value.push(payload)
-    }
-  }
-
-  /**
-   * Adds a units made from a typed expression, or a new base units, to the generated units file, creating the file
-   * if needed.
-   *
-   * @param {{ name: string, parts: Array<{ units: string, prefix: number, exponent: number, multiplier: number }> }} units
-   *   From interpretUnitExpression, every part a CellML built-in units or a base units in the generated file; or no
-   *   parts for a new base units.
-   */
-  function addGeneratedUnits({ name, parts }) {
-    const file = availableUnits.value.find((f) => f.componentFile === GENERATED_UNITS_FILE)
-    const definitions = extractUnitDefinitions(file?.model)
-    definitions.set(name, parts)
-    addUnitsFile({ componentFile: GENERATED_UNITS_FILE, model: unitsModelXml(definitions) })
-  }
-
   // ---- GETTERS ----
 
   function getState() {
@@ -578,55 +817,130 @@ export const useLibraryStore = defineStore('library', () => {
       ]),
       availableMath: Array.from(availableMath.value.entries()),
       availableModules: Array.from(availableModules.value.entries()),
-      availableUnits: availableUnits.value,
+      availableUnits: [...availableUnits.value],
       globalConstants: Array.from(globalConstants.value.entries()),
       mathDefaults: Array.from(mathDefaults.value.entries(), ([mathRef, values]) => [mathRef, Array.from(values)]),
       mathLayouts: Array.from(mathLayouts.value.entries()),
+      mathSources: Array.from(mathSources.value.entries()),
+      // Until the format version that records sidecars, a library without any saves as before.
+      ...(moduleAnnotations.value.size ? { moduleAnnotations: Array.from(moduleAnnotations.value.entries()) } : {}),
     }
   }
 
-  const globalVariables = computed(() => globalConstants.value)
+  // The library as LibraryArea lists it, three levels deep:
+  //   componentFile (file of origin)
+  //     -> componentName (one card per type)
+  //          -> Modules (the moduleSubtype siblings, switched via the card's internal selector)
+  const libraryGroups = computed(() => {
+    const byFile = new Map() // componentFile -> Map(componentName -> Modules[])
 
-  const availableUnitNames = computed(() => {
-    const names = new Set([...STANDARD_UNITS, ...Object.keys(AFFINE_UNIT_CONVERSIONS)])
-    for (const file of availableUnits.value) {
-      extractUnitNames(file.model).forEach((name) => names.add(name))
+    for (const [mathRef, moduleRefs] of availableCollections.value) {
+      const parts = splitMathRef(mathRef)
+      if (!parts) continue
+      const { file: componentFile, component: componentName } = parts
+
+      let byComponent = byFile.get(componentFile)
+      if (!byComponent) {
+        byComponent = new Map()
+        byFile.set(componentFile, byComponent)
+      }
+
+      for (const moduleRef of moduleRefs) {
+        const module = availableModules.value.get(moduleRef)
+        if (!module) continue
+
+        const { moduleSubtype } = parseModuleRef(moduleRef)
+
+        let modules = byComponent.get(componentName)
+        if (!modules) {
+          modules = []
+          byComponent.set(componentName, modules)
+        }
+        modules.push({ ...module, moduleSubtype })
+      }
     }
-    return names
+
+    const result = []
+    for (const [componentFile, byComponent] of byFile) {
+      const cards = []
+      for (const [componentName, modules] of byComponent) {
+        cards.push({
+          cardKey: `${componentFile}::${componentName}`,
+          componentName,
+          label: componentName,
+          modules
+        })
+      }
+      cards.sort((a, b) => a.label.localeCompare(b.label))
+
+      // Labelled by file name, with the namespace beside it, so same-named files of different namespaces sit together.
+      result.push({
+        componentFile,
+        label: formatDisplayLabel(baseNameOf(componentFile)),
+        namespace: namespaceOfFileKey(componentFile),
+        cards
+      })
+    }
+    result.sort(
+      (a, b) =>
+        a.label.localeCompare(b.label) ||
+        (a.namespace ?? '').localeCompare(b.namespace ?? '') ||
+        a.componentFile.localeCompare(b.componentFile)
+    )
+
+    return result
   })
+  /** The library's new, empty module, which "New Module Here" and the Bio view's Module tile add; null until loaded. */
+  const newInstanceModule = computed(() => availableModules.value.get(NEW_MODULE_REF) ?? null)
 
-  /** Every library units definition, the first of each name winning. Derived, so never saved. */
-  const unitDefinitions = computed(() => mergeUnitDefinitions(availableUnits.value.map((file) => file.model)))
+  const pendingMathChecks = new Set()
 
-  /** Each units name's SI base-unit expansion, for display. Derived, so never saved. */
-  const unitExpansions = computed(() => expandUnits(availableUnits.value.map((file) => file.model)))
+  // A units file added, edited or removed can change whether any math is valid or balances.
+  watch(unitDefinitions, () => mathChecks.clear())
 
-  /** Each units name expanded only as far as CellML's built-in units, e.g. "10⁻³ V". Derived, so never saved. */
-  const builtInUnitExpansions = computed(() =>
-    expandUnits(availableUnits.value.map((file) => file.model), { builtIn: true })
-  )
+  /**
+   * Gets what checkModel finds in a math: whether it's valid CellML on its own, and which equations' units don't
+   * balance. The first call for a math checks it in a worker and finds nothing; reactive callers update when the
+   * check lands.
+   *
+   * @param {string} mathRef
+   * @returns {{ invalid: string[], imbalances: string[] }} libCellML's descriptions.
+   */
+  function getMathCheck(mathRef) {
+    const found = mathChecks.get(mathRef)
+    if (found) return found
+    const math = availableMath.value.get(mathRef)
+    if (!math || pendingMathChecks.has(mathRef)) return NO_FINDINGS
 
-  /** Base units in the generated units file, e.g. `number_of_sharks`, which new generated units can build on. */
-  const generatedBaseUnits = computed(() => {
-    const file = availableUnits.value.find((f) => f.componentFile === GENERATED_UNITS_FILE)
-    const definitions = extractUnitDefinitions(file?.model)
-    return new Set([...definitions].filter(([, parts]) => !parts.length).map(([name]) => name))
-  })
-
-  function hasUnits(name) {
-    return availableUnitNames.value.has(name)
+    pendingMathChecks.add(mathRef)
+    const definitions = unitDefinitions.value
+    checkMathInBackground(math, definitions)
+      .catch((err) => {
+        console.error(`Failed to check the math of "${mathRef}":`, err)
+        return NO_FINDINGS
+      })
+      .then((result) => {
+        pendingMathChecks.delete(mathRef)
+        const isCurrent = availableMath.value.get(mathRef) === math && unitDefinitions.value === definitions
+        // Edited while it was checked: nothing reactive changed for the node to ask again, so check the new math.
+        if (isCurrent) mathChecks.set(mathRef, result)
+        else getMathCheck(mathRef)
+      })
+    return NO_FINDINGS
   }
 
   return {
     // State
     availableCollections,
     availableMath,
-    mathHashIndex,
     availableModules,
     availableUnits,
+    moduleAnnotations,
 
     // Derived State 
     globalVariables,
+    libraryGroups,
+    newInstanceModule,
     availableUnitNames,
     unitExpansions,
     builtInUnitExpansions,
@@ -635,18 +949,23 @@ export const useLibraryStore = defineStore('library', () => {
 
     // Actions
     addConfigFile,
+    findClashes,
+    loadedNamespaces,
+    namespacesWithFiles,
     addModule,
     addMathFile,
     createModuleForMath,
+    defaultModuleRef,
     addMath,
     addUnitsFile,
+    removeUnitsFile,
     addGeneratedUnits,
     assignGlobalConstant,
     createMathHash,
     resetGlobalConstants,
     loadState,
     removeModule,
-    removeCollection,
+    replaceModule,
     removeGlobalConstant,
     removeMath,
     getMathEntry,
@@ -654,16 +973,23 @@ export const useLibraryStore = defineStore('library', () => {
     cleanupUnusedGlobalConstants,
     findMathRefByMath,
     getMathHashByRef,
-    getMathRefsByHash,
     getMathAnalysis,
     ensureMathAnalysis,
+    getMathCheck,
     getMathDefaults,
+    setMathDefaults,
     getMathLayout,
     setMathLayout,
+    getMathSource,
+    setMathSource,
+    getMathFormat,
+    getModuleAnnotations,
+    setModuleAnnotations,
+    ensureModuleAnnotations,
+    getParsedModuleAnnotations,
 
     // Query
     getGlobalConstant,
-    hasUnits,
     getState,
   }
 })

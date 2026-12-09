@@ -1,0 +1,775 @@
+/**
+ * The one CellDL editor PhLynx mounts. The editor works as a singleton (fixed element ids, and window and
+ * document listeners it never removes), so CelldlEditorHost mounts it once, on first request, and keeps it:
+ * a pane claims it to show it, and it is parked off screen between claims rather than recreated.
+ *
+ * Commands go to the editor through its `editorCommand` prop, which it watches by reference, so each is a
+ * new object.
+ */
+import { ref, shallowRef, watch } from 'vue'
+
+import { chooseOpenView, lastView, rememberView } from '../utils/celldlView.js'
+import { viewerAnnotations } from '../services/celldl/viewerAnnotations.js'
+import { createCommandTransport } from './celldlCommandTransport.js'
+import { createDiagramMarks, ERROR_CLASS, FLASH_CLASS, LIVE_ISSUE_CLASS } from './celldlDiagramMarks.js'
+import { createEditorClaim, isEditorKey } from './celldlEditorClaim.js'
+
+export { ERROR_CLASS, FLASH_CLASS, LIVE_ISSUE_CLASS, isEditorKey }
+
+/** How long to wait for the editor to mount, and to answer a command. */
+const READY_TIMEOUT_MS = 30000
+const COMMAND_TIMEOUT_MS = 10000
+/** How long a reorganise may take, as it searches many layouts. */
+const REORGANISE_TIMEOUT_MS = 120000
+
+/**
+ * The editor's options: hovering an element shows its info's tooltip, the variables it has, and its element
+ * list follows every diagram change, for the Parameters tab.
+ */
+export const EDITOR_OPTIONS = Object.freeze({ tooltip: 'tooltip', elementList: true })
+
+/**
+ * The editor's chrome: the chemical element palette above the canvas places elements, as right-click "Add element…"
+ * does, and bonds are drawn by dragging from a hovered element, so the left toolbar shows no tools: an empty list
+ * (not `false`, which hides the toolbar) keeps its Undo and Redo buttons. No pointer-position readout. The
+ * Properties panel shows values read-only: they're set per instance, in the Parameters tab. The right-hand panels
+ * are listed so the Variables panel stays hidden; Annotations takes ontology terms (Rhea, SBO and UniProt on
+ * reactions, ChEBI and GO on species), which the diagram keeps. The Reactions panel shows no Reorganise controls: the
+ * CellDL tab's status line has them. The context menu has no Group or Ungroup: groups mean nothing to the model, and
+ * bg2cellml ignores them (diagrams that have them still open and convert).
+ */
+export const EDITOR_CHROME = Object.freeze({
+  tools: Object.freeze([]),
+  // No Undo/Redo column (the keys still work) and no status bar; the editor's alerts come as `message` events.
+  undo: false,
+  statusBar: false,
+  palette: 'top',
+  paletteDomain: 'chemical',
+  statusPosition: false,
+  values: 'readonly',
+  valuesHint: 'Set values in the Parameters tab',
+  panels: Object.freeze(['properties', 'metadata', 'style', 'reactions', 'annotations']),
+  reorganise: false,
+  grouping: false,
+})
+
+/** What Reorganise can do before the editor says: nothing. */
+const NO_REORGANISE = Object.freeze({ modes: [], enabled: false, busy: false })
+
+/** The class marking a diagram element a conversion failed on. */
+/** The softer class marking an element the live conversion has an issue with, as diagrams mid-edit often do. */
+/** The class briefly flashing an element the user is taken to (revealElement), and how long it stays. */
+
+/** The editor's message for a document it can't open: its name, which is the module's minted IRI, then why. */
+const OPEN_ERROR = /^Cannot open \S+ -- invalid CellDL file\?\s*([\s\S]*)$/
+
+/**
+ * Says what the editor's error means for the module, without the IRI the module's diagram is read under.
+ *
+ * @param {string} message - e.g. `Cannot open https://…/rc.celldl -- invalid CellDL file?\n\nTypeError: …`.
+ * @returns {string}
+ */
+export function describeEditorError(message) {
+  const match = OPEN_ERROR.exec(message)
+  if (!match) return message
+  const reason = match[1].trim()
+  return `The CellDL editor can't open this module's diagram${reason ? ` (${reason})` : ''}. Its CellML still runs.`
+}
+
+/** The diagram's own objects, which a blank diagram has none of. */
+const OBJECT_SELECTOR = ['Annotation', 'Component', 'Connector', 'Connection', 'Conduit', 'Compartment', 'InterfacePort']
+  .map((name) => `.celldl-${name}`)
+  .join(', ')
+
+/**
+ * Creates a host's state. The app uses the one useCelldlEditorHost returns; tests make their own.
+ *
+ * @param {Object} [options]
+ * @param {number} [options.readyTimeout]
+ * @param {number} [options.commandTimeout]
+ * @param {number} [options.reorganiseTimeout]
+ */
+export function createCelldlEditorHost({
+  readyTimeout = READY_TIMEOUT_MS,
+  commandTimeout = COMMAND_TIMEOUT_MS,
+  reorganiseTimeout = REORGANISE_TIMEOUT_MS,
+} = {}) {
+  const { isRequested, target, isActive, isEngaged, claim, release, tellPane, onPointerOrFocus, onKeyDown } =
+    createEditorClaim()
+  const command = shallowRef(null)
+  const isReady = ref(false)
+  /**
+   * Whether the diagram was edited since it was opened or marked clean. A hint, as the editor reports any change but
+   * not an undo or redo, except for a diagram opened blank: that is edited while it has anything on it.
+   */
+  const isDirty = ref(false)
+  /** The editor's last error, e.g. a document it couldn't open. */
+  const error = ref('')
+  /** Whether the editor is opening a source, so still shows the one before. */
+  const isSyncing = ref(false)
+  /** The shown source's elements as the editor's annotations, by SVG id: their variables, primary one and tooltip. */
+  const annotations = shallowRef({})
+  /** The shown diagram's bond-graph elements, as the editor lists them (its `elements` emit); empty while opening. */
+  const elements = shallowRef([])
+  /** The diagram revision `elements` was listed at, or -1 before any list. */
+  const elementsRevision = ref(-1)
+  /**
+   * The shown diagram's unit system, as its element list tells: `'si'` or `'cellular'`, null while opening or when the
+   * editor doesn't know it (an unknown or repeated one in the diagram).
+   */
+  const unitSystem = ref(null)
+  /** The element selected in the diagram, as its viewer events tell, and whether the host selected it. */
+  const selection = shallowRef({ id: null, isHostSelection: false })
+  /** The editor's current alert, such as why a bond was refused, or null. */
+  const message = shallowRef(null)
+  /** Whether Reorganise can run, and its modes, as the editor's `reorganise-state` event says. */
+  const reorganiseState = shallowRef(NO_REORGANISE)
+
+  let root = null
+  let readyWaiters = []
+  // The source the dialog last asked for, and the one the editor shows.
+  let wanted = null
+  let shown = null
+  let baseline = null
+  let isOpening = false
+  // Whether the shown diagram was opened blank and not saved since.
+  let isOpenedBlank = false
+  let contentObserver = null
+  // The documentUri the shown diagram's view is remembered under, once it has opened.
+  let viewKey = null
+  // Whether a pane next claiming the editor sets the view a diagram opens at, for a source shown already.
+  let isViewDue = false
+  // The element the host last selected, whose `select` event the pane is told about as the host's own.
+  let hostSelection = null
+  let annotationCount = 0
+  // Who hears the diagram as it changes or opens (onChange).
+  const changeListeners = new Set()
+
+  const svgOf = () => root?.querySelector('#svg-container > svg') ?? null
+  const { highlight, flash, whileSerialising } = createDiagramMarks(() => root, svgOf)
+
+  /**
+   * Records the source the editor shows, and annotates its elements. A source's elements are those it was saved
+   * with, so an element added since has no annotation.
+   *
+   * @param {{source: Object|null}|null} request
+   */
+  function setShown(request) {
+    shown = request
+    const elements = request?.source?.elements
+    const count = ++annotationCount
+    if (!elements || !Object.keys(elements).length) {
+      annotations.value = {}
+      return
+    }
+    viewerAnnotations(elements).then(
+      (next) => {
+        if (count === annotationCount) annotations.value = next
+      },
+      (e) => console.error('CellDL annotations failed:', e)
+    )
+  }
+
+  /**
+   * Waits until a test passes, checking it as the editor's root changes or it reports an error.
+   *
+   * @param {() => boolean} isDone
+   * @param {number} timeout
+   * @param {string} what - Named in the timeout's error.
+   * @returns {Promise<void>}
+   */
+  function waitFor(isDone, timeout, what) {
+    if (isDone()) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        if (!isDone()) return
+        finish()
+        resolve()
+      }
+      const observer = new MutationObserver(check)
+      const stopWatching = watch(error, check, { flush: 'sync' })
+      const timer = setTimeout(() => {
+        finish()
+        reject(new Error(`The CellDL editor didn't ${what} in time`))
+      }, timeout)
+      const finish = () => {
+        observer.disconnect()
+        stopWatching()
+        clearTimeout(timer)
+      }
+      observer.observe(root, { childList: true, subtree: true })
+    })
+  }
+
+  /**
+   * Resolves once the editor has mounted and drawn its first, blank diagram. It mounts in a timeout after its
+   * component does, so its component mounting isn't enough.
+   *
+   * @returns {Promise<void>}
+   */
+  function whenReady() {
+    if (isReady.value) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        readyWaiters = readyWaiters.filter((waiter) => waiter.resolve !== done)
+        reject(new Error("The CellDL editor didn't start in time"))
+      }, readyTimeout)
+      const done = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+      readyWaiters.push({ resolve: done })
+    })
+  }
+
+  /**
+   * Records the host's root element, once mounted, and watches it for the editor's diagram.
+   *
+   * @param {HTMLElement} element
+   */
+  function attach(element) {
+    root = element
+    contentObserver?.disconnect()
+    contentObserver = new MutationObserver(checkBlankEdits)
+    contentObserver.observe(root, { childList: true, subtree: true })
+    waitFor(() => svgOf() !== null, readyTimeout, 'start').then(
+      () => {
+        isReady.value = true
+        readyWaiters.forEach((waiter) => waiter.resolve())
+        readyWaiters = []
+      },
+      (e) => (error.value = e.message)
+    )
+  }
+
+  const { send, sendAwaiting, settle } = createCommandTransport(command, commandTimeout)
+
+  /**
+   * Asks the editor for its diagram in one of its formats.
+   *
+   * @param {'data'|'rdf'} action - `data` for the CellDL document, `rdf` for its BG-RDF Turtle.
+   * @returns {Promise<string>}
+   */
+  async function request(action) {
+    const reply = await sendAwaiting((kind) => ({ command: 'file', options: { action, kind } }), 'return its diagram')
+    return reply.data ?? ''
+  }
+
+  /**
+   * Sets the diagram's unit system, as one undoable edit the editor reports as any other. Its stored values are
+   * converted to the same quantities in the new system's units, so the diagram stays in one system.
+   *
+   * @param {'si'|'cellular'} id
+   * @returns {Promise<{ok: boolean, unitSystem: string|null, error?: string}>} The diagram's unit system after.
+   */
+  async function setUnitSystem(id) {
+    await whenReady()
+    const { data, error: reason } = await sendAwaiting(
+      (kind) => ({ command: 'document', options: { action: 'set-unit-system', kind, id, convert: true } }),
+      'set its unit system'
+    )
+    const after = data || null
+    if (!reason) unitSystem.value = after
+    return { ok: !reason, unitSystem: after, ...(reason && { error: reason }) }
+  }
+
+  /**
+   * Asks the editor for the diagram's elements, which also become `elements`.
+   *
+   * @returns {Promise<Object[]>} Its DiagramElements.
+   */
+  async function listElements() {
+    await whenReady()
+    const change = await sendAwaiting(
+      (kind) => ({ command: 'element', options: { action: 'list', kind } }),
+      'list its elements'
+    )
+    return change.elements
+  }
+
+  /**
+   * Edits elements' fields in the diagram, as one undoable step; the editor then reports the change as any edit.
+   *
+   * @param {{id: string, field: string, value: string}[]} edits - Its ElementEdits.
+   * @returns {Promise<{ok: boolean, errors?: {id: string, field: string, message: string}[]}>}
+   */
+  async function setElement(edits) {
+    await whenReady()
+    const { kind, ...result } = await sendAwaiting(
+      (kind) => ({ command: 'element', options: { action: 'set', kind, edits } }),
+      'edit the diagram'
+    )
+    return result
+  }
+
+  /**
+   * Selects one element in the diagram, or none, panning to it if asked. Its `select` event reaches the pane marked
+   * as the host's own (`isHostSelection`).
+   *
+   * @param {string|null} id
+   * @param {boolean|'if-hidden'} [centre]
+   * @returns {Promise<{ok: boolean}>}
+   */
+  async function selectElement(id, centre = false) {
+    await whenReady()
+    hostSelection = id
+    try {
+      const { kind, ...result } = await sendAwaiting(
+        (kind) => ({ command: 'element', options: { action: 'select', kind, id, centre } }),
+        'select the element'
+      )
+      return result
+    } finally {
+      // The editor emits its select before it replies.
+      if (hostSelection === id) hostSelection = null
+    }
+  }
+
+  /**
+   * Takes the user to an element: selects it, pans to centre it without zooming, and briefly flashes it.
+   *
+   * @param {string} id - Its SVG id.
+   * @returns {Promise<{ok: boolean}>} Not ok when the diagram no longer has it.
+   */
+  async function revealElement(id) {
+    const result = await selectElement(id, true)
+    if (result.ok) flash(id)
+    return result
+  }
+
+  /**
+   * Reorganises the diagram by location, as one undoable edit the editor reports as any other.
+   *
+   * @param {string} [mode] - One of `reorganiseState`'s modes; the editor's default without one.
+   * @returns {Promise<{ok: boolean, mode: string, improved: boolean, status: string, error?: string}>} Its
+   *   ReorganiseResult: `status` says what changed, `error` why it couldn't run.
+   */
+  async function reorganise(mode) {
+    await whenReady()
+    const { kind, ...result } = await sendAwaiting(
+      (kind) => ({ command: 'edit', options: { action: 'reorganise', kind, ...(mode && { mode }) } }),
+      'reorganise the diagram',
+      reorganiseTimeout
+    )
+    return result
+  }
+
+  /**
+   * Takes the editor's `reorganise-state` event.
+   *
+   * @param {{modes: {id: string, label: string, description: string}[], enabled: boolean, busy: boolean}} state
+   */
+  function onReorganiseState(state) {
+    reorganiseState.value = {
+      modes: Array.isArray(state?.modes) ? state.modes : [],
+      enabled: !!state?.enabled,
+      busy: !!state?.busy,
+    }
+  }
+
+  /**
+   * Passes on the editor's `reorganise-result` event to the command it answers.
+   *
+   * @param {{kind?: string, ok: boolean}} result
+   */
+  function onReorganiseResult(result) {
+    settle(result)
+  }
+
+  /**
+   * Takes the editor's `elements` emit: a reply to a list, or the list after a diagram change. A list made while a
+   * source opens is the old diagram's, so is dropped.
+   *
+   * @param {{kind?: string, revision: number, elements: Object[]}} change
+   */
+  function onElements(change) {
+    settle(change)
+    if (!Array.isArray(change?.elements) || isOpening) return
+    elements.value = change.elements
+    elementsRevision.value = change.revision ?? -1
+    unitSystem.value = change.unitSystem ?? null
+  }
+
+  /**
+   * Passes on the editor's `element-result` event to the `set` or `select` it answers.
+   *
+   * @param {{kind?: string, ok: boolean, errors?: Object[]}} result
+   */
+  function onElementResult(result) {
+    settle(result)
+  }
+
+  /**
+   * Gets the diagram as CellDL. The editor deselects everything to serialise it.
+   *
+   * @returns {Promise<string>}
+   */
+  async function serialise() {
+    await whenReady()
+    return whileSerialising(() => request('data'))
+  }
+
+  /**
+   * Gets the diagram's BG-RDF Turtle, which, unlike serialising, leaves the selection alone.
+   *
+   * @returns {Promise<string>}
+   */
+  async function readRdf() {
+    await whenReady()
+    return request('rdf')
+  }
+
+  /**
+   * Annotates the diagram's elements as the live conversion found them, so an element added since the save shows
+   * its variables too. Opening a source annotates it as saved again.
+   *
+   * @param {Object} next - Viewer annotations by SVG id (bg2cellml's toViewerAnnotations).
+   */
+  function setLiveAnnotations(next) {
+    annotationCount += 1
+    annotations.value = next
+  }
+
+  /**
+   * Hears the diagram as it changes, as a source starts opening (`rdf` null: the diagram heard so far is going), and
+   * once it has opened.
+   *
+   * @param {(change: {rdf: string|null, documentUri: string|null, isOpened: boolean}) => void} listener
+   * @returns {() => void} Stops listening.
+   */
+  function onChange(listener) {
+    changeListeners.add(listener)
+    return () => changeListeners.delete(listener)
+  }
+
+  function notifyChange(rdf, isOpened) {
+    if (rdf === null) {
+      elements.value = []
+      elementsRevision.value = -1
+      unitSystem.value = null
+      selection.value = { id: null, isHostSelection: false }
+    }
+    const change = { rdf, documentUri: shown?.source?.documentUri ?? null, isOpened }
+    changeListeners.forEach((listener) => listener(change))
+  }
+
+  /**
+   * Passes on the editor's `diagram-changed` emit while a pane holds the editor. Opening a source emits none.
+   *
+   * @param {{revision: number, rdf: string}} change
+   */
+  function onDiagramChanged(change) {
+    if (isActive.value && !isOpening && typeof change?.rdf === 'string') notifyChange(change.rdf, false)
+  }
+
+  /** Lists the opened source's elements, and tells the listeners which diagram it opened as. */
+  function announceOpened() {
+    listElements().catch((e) => console.error("CellDL diagram's elements couldn't be listed:", e))
+    if (!changeListeners.size) return
+    readRdf().then(
+      (rdf) => notifyChange(rdf, true),
+      (e) => console.error("CellDL diagram's RDF couldn't be read:", e)
+    )
+  }
+
+  /**
+   * Passes on the editor's `editor-data` event to the command it answers.
+   *
+   * @param {{data: string, kind?: string, error?: string}} payload
+   */
+  function onEditorData(payload = {}) {
+    settle(payload)
+  }
+
+  /**
+   * Passes on the editor's `editor-state` event, which carries its errors.
+   *
+   * @param {{error?: string}} state
+   */
+  function onEditorState(state) {
+    error.value = describeEditorError(state?.error ?? '')
+  }
+
+  /**
+   * Keeps the editor's latest alert, from its `message` event; an empty text clears it.
+   *
+   * @param {{text: string, level: string}} event
+   */
+  function onMessage(event) {
+    message.value = event?.text ? { text: event.text, level: event.level || 'info' } : null
+  }
+
+  /**
+   * Shows a source in the editor: its document, read under its documentUri, or a blank diagram for none. Rejects
+   * with the editor's error for a document it can't open.
+   *
+   * @param {{document: string|null, documentUri: string}|null} source
+   * @returns {Promise<void>}
+   */
+  async function open(source) {
+    await whenReady()
+    isOpening = true
+    isViewDue = false
+    viewKey = null
+    error.value = ''
+    message.value = null
+    try {
+      const previous = svgOf()
+      send(
+        source?.document
+          ? { command: 'file', options: { action: 'open', data: source.document, name: source.documentUri } }
+          : { command: 'file', options: { action: 'close' } }
+      )
+      await waitFor(() => svgOf() !== previous || error.value !== '', commandTimeout, 'open the diagram')
+      if (error.value) throw new Error(error.value)
+      // The editor finishes setting the diagram up a tick after drawing it, and may flag it edited as it does.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      baseline = await serialise()
+      isOpenedBlank = !source?.document
+      isDirty.value = false
+      await setOpenView(source?.documentUri ?? null)
+    } finally {
+      isOpening = false
+    }
+  }
+
+  /**
+   * Sets the view a diagram opens at (chooseOpenView), and remembers its view under its documentUri from then on.
+   * An editor that doesn't report its view keeps its own.
+   *
+   * @param {string|null} key - The source's documentUri.
+   * @returns {Promise<void>}
+   */
+  async function setOpenView(key) {
+    viewKey = null
+    const view = (options) =>
+      sendAwaiting((kind) => ({ command: 'view', options: { ...options, kind } }), 'set its view')
+    try {
+      const state = await view({})
+      await view(chooseOpenView(state, lastView(key)))
+    } catch (e) {
+      console.warn("CellDL diagram's view couldn't be set:", e)
+    }
+    viewKey = key
+  }
+
+  /**
+   * Takes the editor's `view-state` emit: a reply to a `view` command, or the view after the user pans or zooms,
+   * remembered for the shown diagram while a pane holds it.
+   *
+   * @param {{kind?: string, scale: number, centre: {x: number, y: number}}} state
+   */
+  function onViewState(state) {
+    if (!settle(state) && !state?.kind && !isOpening && isActive.value) {
+      rememberView(viewKey, state)
+    }
+  }
+
+  let syncing = null
+
+  /**
+   * Asks for a source to be shown: now if a pane holds the editor, e.g. a dialog reloading after a save, or else
+   * the next time a pane claims it.
+   *
+   * @param {Object|null} source
+   */
+  function prepare(source) {
+    // The editor already shows an unedited source, e.g. the one just saved.
+    const isShown = !!shown && !isDirty.value && isSameSource(shown.source, source)
+    wanted = { source }
+    // Its elements may be newer, e.g. a stored source saved since. Shown again in a pane, rather than reloaded in
+    // one after a save, it opens at its opening view, as if opened anew.
+    if (isShown) setShown(wanted)
+    isViewDue = isShown && !isActive.value
+    isDirty.value = false
+    if (isActive.value) sync().catch((e) => (error.value = e.message))
+  }
+
+  /**
+   * Opens the wanted source, unless the editor already shows it.
+   *
+   * @returns {Promise<void>}
+   */
+  async function sync() {
+    isSyncing.value = true
+    try {
+      while (wanted && shown !== wanted) {
+        const request = wanted
+        // A source that failed leaves the editor's diagram unknown, so the next sync opens it again.
+        if (!syncing) notifyChange(null, false)
+        syncing ??= open(request.source)
+          .then(
+            () => {
+              setShown(request)
+              announceOpened()
+            },
+            (e) => {
+              setShown(null)
+              throw e
+            }
+          )
+          .finally(() => (syncing = null))
+        await syncing
+      }
+      if (isViewDue && shown === wanted) {
+        isViewDue = false
+        await setOpenView(shown.source?.documentUri ?? null)
+      }
+    } finally {
+      isSyncing.value = !!syncing
+    }
+  }
+
+  /** Marks the diagram saved, in the editor's undo history too. */
+  function markClean() {
+    send({ command: 'edit', options: { action: 'clean' } })
+    isDirty.value = false
+  }
+
+  /**
+   * Marks the diagram saved as a source, so a dialog reloading after the save keeps it rather than opening it again.
+   *
+   * @param {{document: string, documentUri: string}} source - The source saved, its document as serialised.
+   */
+  function markSaved(source) {
+    markClean()
+    isOpenedBlank = false
+    baseline = source.document
+    wanted = { source }
+    setShown(wanted)
+  }
+
+  /**
+   * Checks whether the diagram differs from the one opened, by its serialisation.
+   *
+   * @returns {Promise<{isChanged: boolean, document: string}>}
+   */
+  async function compareWithBaseline() {
+    const document = await serialise()
+    return { isChanged: document !== baseline, document }
+  }
+
+  /**
+   * Passes on the editor's viewer `event` to the claiming pane.
+   *
+   * @param {Object} event
+   */
+  function onViewerEvent(event) {
+    const id = event?.component?.id ?? null
+    const isOwn = event?.type === 'select' && hostSelection !== null && id === hostSelection
+    if (isOwn) hostSelection = null
+    if (event?.type === 'select' && id) selection.value = { id, isHostSelection: isOwn }
+    else if (event?.type === 'unselect' && id === selection.value.id) selection.value = { id: null, isHostSelection: false }
+    tellPane(isOwn ? { ...event, isHostSelection: true } : event)
+  }
+
+  function onFileEdited() {
+    if (isActive.value && !isOpening) isDirty.value = !isOpenedBlank || hasObjects()
+  }
+
+  /** Whether the diagram has anything on it. */
+  const hasObjects = () => !!svgOf()?.querySelector(OBJECT_SELECTOR)
+
+  /**
+   * Follows a diagram opened blank through undo and redo, which the editor doesn't report as edits. Its objects
+   * are added and removed as elements, which the host watches for.
+   */
+  function checkBlankEdits() {
+    if (isOpenedBlank && isActive.value && !isOpening) isDirty.value = hasObjects()
+  }
+
+  /** Listens for the editor's edits, and gates its keys. The host listens while it is mounted. */
+  function listen() {
+    document.addEventListener('file-edited', onFileEdited)
+    document.addEventListener('pointerdown', onPointerOrFocus, true)
+    document.addEventListener('focusin', onPointerOrFocus)
+    document.addEventListener('keydown', onKeyDown)
+  }
+
+  function unlisten() {
+    contentObserver?.disconnect()
+    contentObserver = null
+    document.removeEventListener('file-edited', onFileEdited)
+    document.removeEventListener('pointerdown', onPointerOrFocus, true)
+    document.removeEventListener('focusin', onPointerOrFocus)
+    document.removeEventListener('keydown', onKeyDown)
+  }
+
+  return {
+    isRequested,
+    target,
+    isActive,
+    command,
+    isReady,
+    isDirty,
+    error,
+    isEngaged,
+    isSyncing,
+    annotations,
+    elements,
+    elementsRevision,
+    unitSystem,
+    selection,
+    message,
+    reorganiseState,
+    attach,
+    whenReady,
+    open,
+    prepare,
+    sync,
+    serialise,
+    readRdf,
+    compareWithBaseline,
+    markClean,
+    markSaved,
+    highlight,
+    setLiveAnnotations,
+    onChange,
+    claim,
+    release,
+    onEditorData,
+    onEditorState,
+    onMessage,
+    onViewerEvent,
+    onDiagramChanged,
+    onElements,
+    onElementResult,
+    onViewState,
+    onReorganiseState,
+    onReorganiseResult,
+    reorganise,
+    listElements,
+    setElement,
+    setUnitSystem,
+    selectElement,
+    revealElement,
+    listen,
+    unlisten,
+  }
+}
+
+/**
+ * Checks whether two sources open as the same diagram.
+ *
+ * @param {Object|null} source
+ * @param {Object|null} other
+ * @returns {boolean}
+ */
+function isSameSource(source, other) {
+  return source?.document === other?.document && source?.documentUri === other?.documentUri
+}
+
+// The app's host is made by a factory on first use, rather than living in the module as the small shared states
+// (useFloatingViewer) do: it holds an editor and its timers, so it is made only when a pane wants the editor, and
+// tests make their own with createCelldlEditorHost. useLiveCelldlConvert is made the same way.
+let host = null
+
+/**
+ * Gets the app's CellDL editor host.
+ *
+ * @returns {ReturnType<typeof createCelldlEditorHost>}
+ */
+export function useCelldlEditorHost() {
+  host ??= createCelldlEditorHost()
+  return host
+}
