@@ -96,7 +96,7 @@ Sliders are saved with the workspace, and also listed in **Simulation Settings â
 Track a run to keep its lines on the charts while you try other values.
 
 1. Run the model and move a slider to the value you want to keep.
-2. Click **Track this run** (bookmark icon) in the toolbar. **Runs** now shows **(1)**, and each chart's legend lists the tracked run's lines, dashed and named with **[#1]**, beside the live run's.
+2. Click **Track this run** (bookmark icon) in the toolbar. **Runs** now shows **(1)**, and each chart's legend lists the tracked run's lines, dashed and named with **[#1]**, alongside the live run's.
 3. Move the slider again. The live line changes and #1 stays put.
 4. Open **Runs** to manage them. Each run lists the slider values it ran with.
    - Click a run's name to rename it, then press Enter. The chart key uses the new name.

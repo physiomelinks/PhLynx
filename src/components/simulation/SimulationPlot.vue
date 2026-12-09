@@ -28,6 +28,7 @@
         class="plot-chart"
         :data="plotData"
         :theme="isDarkMode ? 'dark' : 'light'"
+        v-model:legend-position="shownLegendPosition"
         :show-legend="plotData.traces.length > 1"
         :x-axis-align="alignGroup"
         :x-axis-sync="isLinked ? alignGroup : undefined"
@@ -84,6 +85,8 @@ const props = defineProps({
   zoomKey: { type: String, default: null },
   // A line under the title, such as why the plot isn't against the variable it is set to plot against.
   note: { type: String, default: null },
+  // The plot edge the legend starts on ('top', 'left', 'right', or 'bottom'); below suits a narrow plot.
+  legendPosition: { type: String, default: 'right' },
 })
 
 // Names the x-axis in the heading when it isn't time, as the axis title does too.
@@ -95,6 +98,12 @@ const readoutNote = computed(() => {
 })
 
 const plotRef = ref(null)
+// Where the legend is, kept when the user moves it from the context menu.
+const shownLegendPosition = ref(props.legendPosition)
+watch(
+  () => props.legendPosition,
+  (position) => (shownLegendPosition.value = position)
+)
 const { isDarkMode } = useColorScheme()
 // The live run's values first, then each tracked run's.
 const readoutOrder = computed(() => [...props.series].sort((a, b) => (a.run?.number ?? 0) - (b.run?.number ?? 0)))

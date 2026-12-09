@@ -10,8 +10,8 @@ const setRanges = vi.fn()
 vi.mock('@opencor/plot', () => ({
   default: defineComponent({
     name: 'OpenCORPlot',
-    props: ['data', 'theme', 'showLegend', 'xAxisAlign', 'xAxisSync', 'contextMenuItems'],
-    emits: ['rangesUpdated'],
+    props: ['data', 'theme', 'showLegend', 'legendPosition', 'xAxisAlign', 'xAxisSync', 'contextMenuItems'],
+    emits: ['rangesUpdated', 'update:legendPosition'],
     setup(_, { expose }) {
       expose({ setRanges })
       return () => h('div', { class: 'fake-plot' })
@@ -62,6 +62,16 @@ describe('SimulationPlot', () => {
   it('shows no legend for a single line, which the title names', () => {
     wrapper = mountPlot()
     expect(plot().props('showLegend')).toBe(false)
+  })
+
+  it('puts the legend where asked, and keeps it where the user moves it', async () => {
+    wrapper = mountPlot()
+    expect(plot().props('legendPosition')).toBe('right')
+    await wrapper.setProps({ legendPosition: 'bottom' })
+    expect(plot().props('legendPosition')).toBe('bottom')
+    plot().vm.$emit('update:legendPosition', 'top')
+    await wrapper.vm.$nextTick()
+    expect(plot().props('legendPosition')).toBe('top')
   })
 
   it('sizes the drawing to its height, or to its container when filling', async () => {

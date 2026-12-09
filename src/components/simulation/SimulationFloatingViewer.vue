@@ -210,6 +210,7 @@
               :note="chart.note"
               :series="chart.series"
               :references="chart.references"
+              legend-position="bottom"
               fill
             />
           </template>

@@ -67,6 +67,7 @@
               :series="chart.series"
               :height="chartHeight"
               :sync-key="chart.x ? null : 'simulation-panel'"
+              legend-position="bottom"
               data-testid="selection-plot"
             />
             <p v-if="selectionPlot.note.value" class="panel-selection-hint">{{ selectionPlot.note.value }}</p>
@@ -88,6 +89,7 @@
             :references="chart.references"
             :height="chartHeight"
             :sync-key="chart.x ? null : 'simulation-panel'"
+            legend-position="bottom"
           />
           <section v-if="predictionPlotCharts.length" class="panel-prediction-plots" aria-labelledby="panel-prediction-plots-title">
             <h3 id="panel-prediction-plots-title" class="panel-prediction-plots-title">Prediction plots</h3>
