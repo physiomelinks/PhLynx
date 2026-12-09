@@ -566,9 +566,10 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   const isPartOf = partOf[0] ?? null
 
   const species = is.filter((curie) => hasPrefix(curie, 'CHEBI'))
-  // Beside a species, any GO term is where the species is; alone, only the three places every cell has, as another
-  // GO term may be what the entity is (a complex, say).
-  const goTerms = is.filter((curie) => GO_LOCATIONS.has(curie) || (species.length > 0 && isGoPlace(curie)))
+  // Beside a species, or on a side node such as 'local:side_GO_<id>', any GO term is a place; alone on another node,
+  // only the three places every cell has, as another GO term may be what the entity is (a complex, say).
+  const isSide = isLocalResource(entityTerm.value) && isSideFragment(splitSubject(entityTerm.value)?.fragment)
+  const goTerms = is.filter((curie) => GO_LOCATIONS.has(curie) || ((species.length > 0 || isSide) && isGoPlace(curie)))
   const unknown = is.filter((curie) => !species.includes(curie) && !goTerms.includes(curie))
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
