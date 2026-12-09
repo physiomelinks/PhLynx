@@ -141,6 +141,21 @@ function buildTopology(pieces) {
     }
     bulks.set(membrane.id, loose.length === 1 ? loose[0] : null)
   }
+  /** Bulk id -> the membrane it fills. */
+  const bulkMembranes = new Map([...bulks].filter(([, bulk]) => bulk).map(([membraneId, bulk]) => [bulk, membraneId]))
+
+  /**
+   * The cell's or organelle's inside a microdomain lies open to: its parent, where that is a membrane's bulk and no
+   * membrane closes the compartment off from it, as an organelle's membrane does its lumen.
+   *
+   * @param {string} compartmentId
+   * @returns {string|null} The bulk; null for any other compartment.
+   */
+  function microdomainHostOf(compartmentId) {
+    const piece = byId.get(compartmentId)
+    if (piece?.kind !== 'compartment' || enclosedBy.has(compartmentId) || bulkMembranes.has(compartmentId)) return null
+    return bulkMembranes.has(piece.parent) ? piece.parent : null
+  }
 
   /** Membrane id -> its spans, side by side, each with the side it is on and its path. */
   const spans = new Map(
@@ -376,6 +391,11 @@ function buildTopology(pieces) {
       for (const outside of outsideOf(path)) pair(path, outside, 'outside', 'protein', context)
     }
   }
+  // A microdomain is open to the inside it lies within, as a dyadic cleft is to the cytosol.
+  for (const compartment of ofKind('compartment')) {
+    const host = microdomainHostOf(compartment.id)
+    if (host) pair(compartment.id, host, 'around', 'within', { membrane: bulkMembranes.get(host) })
+  }
   for (const zone of ofKind('zone')) pair(zone.id, zone.compartment, 'inside', 'process')
   // A tube lies along the way from its first end to its second.
   for (const tube of ofKind('tube')) {
@@ -502,6 +522,7 @@ function buildTopology(pieces) {
     enclosureOf: (compartmentId) => enclosedBy.get(compartmentId) ?? null,
     /** @param {string} membraneId @returns {string|null} The compartment filling it that no side is docked to. */
     bulkOf: (membraneId) => bulks.get(membraneId) ?? null,
+    microdomainHostOf,
     depthOf,
     tubeGroupOf,
     junctionNeighbours,

@@ -260,6 +260,13 @@
         "as": [
           "self"
         ]
+      },
+      {
+        "key": "myocyte",
+        "kind": "cytosol",
+        "as": [
+          "GO:0005737"
+        ]
       }
     ]
   },

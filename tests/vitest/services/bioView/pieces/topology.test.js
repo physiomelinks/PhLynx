@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { dockCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { template, valid } from '../../../helpers/pieces.js'
@@ -33,10 +34,11 @@ const table = (raw) => {
 
 // Each table is a built-in template's siteNeighbours.
 describe('neighbours of the built-in templates’ sites', () => {
-  it('joins a cardiomyocyte’s fold to the cleft inside it and the SR’s sides to the cleft and cytosol', () => {
+  it('joins a cardiomyocyte’s fold to the cleft inside it, the cleft to the cytosol, and the SR’s sides to the cleft and cytosol', () => {
     expect(table(CARDIOMYOCYTE)).toEqual({
       myocyte: [
         'cytosol',
+        'cleft within',
         'mitochondria process',
         'myofilaments process',
         'sarcolemma membrane',
@@ -65,7 +67,7 @@ describe('neighbours of the built-in templates’ sites', () => {
       'sr-membrane.junctional': ['membraneProtein', 'cleft outside', 'sr inside', 'sr-membrane membrane'],
       'sr-membrane.network': ['membraneProtein', 'myocyte outside', 'sr inside', 'sr-membrane membrane'],
       extracellular: ['region', 'sarcolemma.surface protein', 't-tubule protein'],
-      cleft: ['region', 'sr-membrane.junctional protein', 't-tubule protein'],
+      cleft: ['region', 'myocyte around', 'sr-membrane.junctional protein', 't-tubule protein'],
     })
   })
 
@@ -205,6 +207,29 @@ describe('neighbours of the built-in templates’ sites', () => {
       'a-membrane.lateral-left protein',
       'a-membrane.lateral-right protein',
     ])
+  })
+})
+
+describe('microdomains', () => {
+  it('joins a microdomain to the inside it lies open to, and an organelle’s lumen to nothing across its membrane', () => {
+    const { pieces, id } = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const t = topologyOf(valid(pieces))
+    expect(t.microdomainHostOf(id)).toBe('myocyte')
+    expect(t.neighbours(id)).toContainEqual({
+      path: 'myocyte',
+      relation: 'around',
+      context: { kind: 'compartment', membrane: 'sarcolemma' },
+    })
+    expect(t.neighbours('myocyte')).toContainEqual(expect.objectContaining({ path: id, relation: 'within' }))
+    expect(t.microdomainHostOf('sr')).toBeNull()
+    expect(t.microdomainHostOf('myocyte')).toBeNull()
+    expect(t.microdomainHostOf('extracellular')).toBeNull()
   })
 })
 
