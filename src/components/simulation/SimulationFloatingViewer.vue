@@ -2,14 +2,18 @@
   <Dialog
     v-model:visible="state.visible"
     :modal="false"
-    draggable
+    :draggable="false"
     position="bottomright"
     :close-on-escape="false"
     :content-style="{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: '0 12px 12px' }"
     :pt="{
       root: { class: ['simulation-floating-viewer', { 'simulation-floating-viewer--parked': !isCanvasShown }] },
       // The container the header's width is queried on, to make its buttons smaller as it narrows.
-      header: { style: { padding: '8px 12px', containerType: 'inline-size' } },
+      // Its header drags it, as our own drag, which nothing under the window can take over.
+      header: {
+        style: { padding: '8px 12px', containerType: 'inline-size', cursor: 'move', touchAction: 'none' },
+        onPointerdown: (event) => startHeaderDrag(event, event.currentTarget.closest('.simulation-floating-viewer')),
+      },
     }"
     aria-label="Floating simulation viewer"
     @show="pinWhereShown"
@@ -281,6 +285,7 @@ import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../s
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { startHeaderDrag } from '../../utils/headerDrag'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
