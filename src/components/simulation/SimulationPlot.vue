@@ -22,7 +22,7 @@
       </li>
     </ul>
     <!-- The plot's legend names and hides the lines; a single line needs none, as the title names it. -->
-    <div v-else class="plot-area" role="group" :aria-label="ariaLabel" :style="fill ? null : { height: `${height}px` }">
+    <div v-else class="plot-area" role="group" :aria-label="ariaLabel" :style="fill ? null : { height: `${height + legendHeight}px` }">
       <OpenCORPlot
         ref="plotRef"
         class="plot-chart"
@@ -51,6 +51,7 @@ import OpenCORPlot from '@opencor/plot'
 import PlotHead from './PlotHead.vue'
 import RunSwatch from './RunSwatch.vue'
 import { useColorScheme } from '../../composables/useColorScheme'
+import { useLegendHeight } from '../../composables/useLegendHeight'
 import { formatValue } from '../../services/simulation/chartStyle'
 import { getChartZoom, setChartZoom } from '../../services/simulation/chartZoom'
 import { plotGroup } from '../../services/simulation/plotGroups'
@@ -76,6 +77,7 @@ const props = defineProps({
   // to, value }], `role` 'obs' (dashed) or 'calc' (solid); or a recorded series' `points` ([{ x, y }]), orientation
   // 'points'. A line up the chart (orientation 'vertical') isn't drawn.
   references: { type: Array, default: () => [] },
+  // The drawing's height, which a legend above or below it adds to.
   height: { type: Number, default: 220 },
   // Fills the height its container gives it, the drawing taking what its heading and keys leave, in place of `height`.
   fill: { type: Boolean, default: false },
@@ -97,7 +99,13 @@ const readoutNote = computed(() => {
   return readout ? ` (${readout.label.toLowerCase()} of each run)` : ''
 })
 
+const emit = defineEmits(['legendHeight'])
+
 const plotRef = ref(null)
+// A legend above or below the plot takes its room from the drawing, so the chart grows by as much; a filling chart
+// can't, so it tells its container, which can.
+const { legendHeight } = useLegendHeight(plotRef)
+watch(legendHeight, (height) => emit('legendHeight', height))
 // Where the legend is, kept when the user moves it from the context menu.
 const shownLegendPosition = ref(props.legendPosition)
 watch(

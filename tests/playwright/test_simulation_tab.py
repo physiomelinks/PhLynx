@@ -337,9 +337,15 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_role("textbox", name="Run name").fill("Fast decay")
         page.keyboard.press("Enter")
         expect(run_key).to_have_text(["x [Fast decay]", "x"])
-        # Hidden from the list, its line goes, and with one line left the legend does too.
+        # The legend sits under the sidebar's chart, which grows by its height rather than squeezing the drawing.
+        area_height = "document.querySelector('.simulation-panel .plot-area').offsetHeight"
+        with_legend = page.evaluate(area_height)
+        legend_height = page.evaluate("document.querySelector('.simulation-panel .legend').offsetHeight")
+        self.assertGreater(legend_height, 0)
+        # Hidden from the list, its line goes, and with one line left the legend does too, and the chart shrinks back.
         page.get_by_role("button", name="Hide Fast decay", exact=True).click()
         expect(run_key).to_have_count(0)
+        page.wait_for_function(f"{area_height} === {with_legend - legend_height}")
         page.get_by_role("button", name="Show Fast decay", exact=True).click()
         expect(run_key).to_have_text(["x [Fast decay]", "x"])
         page.get_by_role("button", name="Stop tracking Fast decay", exact=True).click()

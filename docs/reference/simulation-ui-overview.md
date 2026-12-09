@@ -27,7 +27,7 @@ Views: **Plots**, **Sliders**, **Sweep**, **Runs**. Search matches every typed w
 - **Add plot**; ⋯ menu: **Rename**, **Move up**, **Move down**, **Remove plot**.
 - **Phase plots:** ⋯ ▸ **Plot against a variable…**; **Plot against time** returns to the VoI, whatever it is.
 - **Zoom:** drag in, double-click out, wheel to zoom, Shift+drag to pan. Hovering shows every line's value. Charts against time zoom and hover together; untick **X axis** ▸ **Linked** in a chart's right-click menu to zoom it alone.
-- **Legend:** lines go by their variable's name, and keep the instance only when two would share a name. Click a line to hide it, double-click to show only it. In the sidebar and the floating viewer it sits under the chart; right-click to move it to another edge. The unit is at the top right.
+- **Legend:** lines go by their variable's name, and keep the instance only when two would share a name. Click a line to hide it, double-click to show only it. In the sidebar and the floating viewer it sits under the chart, which grows to make room for it; right-click to move it to another edge. The unit is at the top right.
 - **Image:** right-click a chart to copy it, or save it as PNG or SVG.
 
 ### Sliders {#sliders}
