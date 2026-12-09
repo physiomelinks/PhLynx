@@ -13,6 +13,7 @@ import {
   quantityOfPort,
 } from '../../../../src/services/annotations/couple.js'
 import { PLACEMENT_SOURCE } from '../../../../src/services/annotations/locationSources.js'
+import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { matchCouplings } from '../../../../src/services/annotations/match.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
 import { portIdentity } from '../../../../src/utils/portIdentity.js'
@@ -310,6 +311,20 @@ describe('annotated ports on placed nodes', () => {
     expect(annotatedCouplingsBetween(porterIn, cell, [cell, porterIn], toy.context([cell, porterIn])).couplings).toEqual(
       []
     )
+  })
+})
+
+describe('annotated ports in a microdomain', () => {
+  it('couples a module in a microdomain with the cell it lies open to', () => {
+    const pieces = getBuiltInPieceTemplate('cardiomyocyte').pieces
+    const cell = toy.node('cell', [], { bioView: { site: 'pieces/myocyte' } })
+    // A porter's inner side reads and adds to the cytoplasm, which from the cleft is the cell's inside.
+    const inCleft = toy.node('porter_in', [], { bioView: { site: 'pieces/cleft' } })
+    const nodes = [cell, inCleft]
+    const context = buildCouplingContext({ sidecarFor: toy.sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    const { couplings } = annotatedCouplingsBetween(inCleft, cell, nodes, context)
+    const pairs = couplings.map(({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`)
+    expect(pairs).toEqual(expect.arrayContaining(['c_A_i -> c_A', 'v_A_i -> v_A']))
   })
 })
 
