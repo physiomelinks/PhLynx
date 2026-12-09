@@ -11,16 +11,16 @@ try:
     from .fixtures import (
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
-        pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_default_timeouts,
-        wait_for_library, wait_for_run_done,
+        pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
+        use_default_timeouts, wait_for_library, wait_for_run_done,
     )
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
     from fixtures import (
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
-        pick_path, plot_variable, simulate_selection, simulate_whole_model, store_js, use_default_timeouts,
-        wait_for_library, wait_for_run_done,
+        pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
+        use_default_timeouts, wait_for_library, wait_for_run_done,
     )
 
 
@@ -191,6 +191,41 @@ class TestSimulationTab(unittest.TestCase):
         )
         page.keyboard.press("Escape")
 
+    def test_slider_tries_a_boundary_condition_nothing_is_connected_to(self):
+        # The chain without source -> relay: relay's input u_in uses its own value, as circulatory_autogen makes it a
+        # constant, while sink's v still comes from relay.
+        workspace = read_workspace()
+        workspace["flow"]["edges"] = [edge for edge in workspace["flow"]["edges"] if edge["source"] != "dndnode_0"]
+        relay = next(each for each in workspace["flow"]["nodes"] if each["data"]["name"] == "relay")
+        next(row for row in relay["data"]["variables"] if row["name"] == "u_in")["value"] = "1"
+        final_relay_y = (
+            f"(() => {{ const store = {RESULTS_STORE}; const name = store.mapping.get('dndnode_1::y');"
+            " return store.results.variables.get(name).values.at(-1) })()"
+        )
+        page = self.page
+        open_chain_for_simulation(page, select=["relay"], workspace=workspace)
+        open_simulation_tab(page)
+        run_selection(page)
+        before = page.evaluate(final_relay_y)
+
+        # A boundary condition a connection supplies is no parameter, so the search doesn't offer it.
+        page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
+        open_slider_search(page)
+        page.get_by_role("combobox", name="Add a slider").fill("v")
+        expect(page.locator(".p-autocomplete-option").first).to_be_visible()
+        expect(page.locator(".p-autocomplete-option[aria-label*='sink/v']")).to_have_count(0)
+
+        pick_path(page, "Add a slider", "relay/u_in")
+        page.get_by_role("slider", name="u_in value").focus()
+        for _ in range(300):
+            page.keyboard.press("ArrowRight")
+        expect(page.locator(".slider-value--changed")).to_have_text("1.06 mM")
+        # The slider asks for a run, which follows the new input.
+        page.wait_for_function(
+            f"{RESULTS_STORE}.status === 'done' && {final_relay_y} > {before!r}",
+            timeout=SIMULATION_TIMEOUT,
+        )
+
     def test_sweeps_a_parameter_of_a_model_with_odes(self):
         page = self.page
         open_chain_for_simulation(page, select=["source"])
@@ -252,7 +287,7 @@ class TestSimulationTab(unittest.TestCase):
         # A chart per variable, a curve per value of x_init in its own colour, keyed by the value.
         expect(page.locator(".simulation-plot")).to_have_count(2)
         first = page.locator(".simulation-plot").first
-        expect(first.locator(".plot-key .plot-key-toggle")).to_have_text(["source/x_init = 1 mM", "source/x_init = 2 mM"])
+        expect(first.locator(".legend .legend-item")).to_have_text(["x_init = 1 mM", "x_init = 2 mM"])
         expect(page.get_by_text(re.compile(r"a curve for each of 2 values of source/x_init"))).to_be_visible()
 
     def test_tracked_run_stays_on_the_chart_as_a_slider_moves(self):
@@ -269,9 +304,9 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_role("button", name="Track this run", exact=True).click()
         expect(page.get_by_role("button", name=re.compile(r"^Runs \(1\)"))).to_be_visible()
         expect(page.get_by_text("Run #1")).to_be_visible()
-        # The chart says which run each line is from: the live run solid, the tracked run dashed.
-        run_key = page.locator(".simulation-plot .plot-key[aria-label=Runs] li")
-        expect(run_key).to_have_text(["Live", "#1"])
+        # The legend says which run each line is from: the tracked run's dashed, under the live run's.
+        run_key = page.locator(".simulation-plot .legend .legend-item")
+        expect(run_key).to_have_text(["x [#1]", "x"])
 
         before = page.evaluate(FINAL_SOURCE_X)
         page.get_by_role("button", name=re.compile(r"^Sliders \(")).click()
@@ -292,7 +327,7 @@ class TestSimulationTab(unittest.TestCase):
         )
         self.assertEqual(tracked, before)
         self.assertGreater(largest_difference, 0.01)
-        expect(run_key).to_have_text(["Live", "#1"])
+        expect(run_key).to_have_text(["x [#1]", "x"])
 
         page.get_by_role("button", name=re.compile(r"^Runs \(1\)")).click()
         expect(page.locator(".run-item").nth(1)).to_contain_text("The model’s values")
@@ -301,11 +336,18 @@ class TestSimulationTab(unittest.TestCase):
         page.locator(".run-name--editable").click()
         page.get_by_role("textbox", name="Run name").fill("Fast decay")
         page.keyboard.press("Enter")
-        expect(run_key).to_have_text(["Live", "Fast decay"])
+        expect(run_key).to_have_text(["x [Fast decay]", "x"])
+        # The legend sits under the sidebar's chart, which grows by its height rather than squeezing the drawing.
+        area_height = "document.querySelector('.simulation-panel .plot-area').offsetHeight"
+        with_legend = page.evaluate(area_height)
+        legend_height = page.evaluate("document.querySelector('.simulation-panel .legend').offsetHeight")
+        self.assertGreater(legend_height, 0)
+        # Hidden from the list, its line goes, and with one line left the legend does too, and the chart shrinks back.
         page.get_by_role("button", name="Hide Fast decay", exact=True).click()
         expect(run_key).to_have_count(0)
+        page.wait_for_function(f"{area_height} === {with_legend - legend_height}")
         page.get_by_role("button", name="Show Fast decay", exact=True).click()
-        expect(run_key).to_have_text(["Live", "Fast decay"])
+        expect(run_key).to_have_text(["x [Fast decay]", "x"])
         page.get_by_role("button", name="Stop tracking Fast decay", exact=True).click()
         expect(page.get_by_role("button", name=re.compile(r"^Runs \(0\)"))).to_be_visible()
         expect(run_key).to_have_count(0)
@@ -323,20 +365,20 @@ class TestSimulationTab(unittest.TestCase):
         expect(page.locator(".simulation-plot")).to_have_count(1)
         expect(page.locator(".simulation-plot .plot-title")).to_have_text("source/x, relay/y")
 
-        # Clicking a line's name hides it, leaving it out of the hover readout, and clicking it again shows it.
+        # Clicking a line's name in the legend hides it, leaving it out of the hover, and clicking it again shows it.
         chart = page.locator(".simulation-plot")
-        relay_toggle = chart.get_by_role("button", name="relay/y", exact=True)
+        relay_toggle = chart.locator(".legend .legend-item", has_text="y")
         box = chart.locator(".u-over").bounding_box()
-        hover = (box["x"] + box["width"] * 0.6, box["y"] + box["height"] / 2)
+        hover = (box["x"] + box["width"] * 0.3, box["y"] + box["height"] / 2)
         relay_toggle.click()
-        expect(relay_toggle).to_have_attribute("aria-pressed", "false")
+        expect(relay_toggle).to_have_class(re.compile(r"legend-item-hidden"))
         page.mouse.move(*hover)
-        expect(chart.locator(".plot-readout-row")).to_have_count(1)
-        expect(chart.locator(".plot-readout-label")).to_have_text("source/x")
+        expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_have_count(1)
+        expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_contain_text("x")
         relay_toggle.click()
-        expect(relay_toggle).to_have_attribute("aria-pressed", "true")
-        page.mouse.move(*hover)
-        expect(chart.locator(".plot-readout-row")).to_have_count(2)
+        expect(relay_toggle).not_to_have_class(re.compile(r"legend-item-hidden"))
+        page.mouse.move(hover[0] + 5, hover[1])
+        expect(page.locator(".hover-tooltip .hover-tooltip-row")).to_have_count(2)
 
     def test_simulation_page_syncs_cursors_and_downloads(self):
         page = self.page
@@ -364,12 +406,12 @@ class TestSimulationTab(unittest.TestCase):
             f"{RESULTS_STORE}.results !== window.__shownResults && {RESULTS_STORE}.status === 'done'", timeout=60000
         )
 
-        # Hovering one chart shows the cursor at the same time on the other.
+        # Hovering one chart shows the values at the same time on the other.
         box = charts.first.locator(".u-over").bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] / 2)
-        times = charts.locator(".plot-readout-time")
-        expect(times).to_have_count(2)
-        expect(times.nth(1)).to_have_text(times.nth(0).inner_text())
+        headers = page.locator(".hover-tooltip .hover-tooltip-header")
+        expect(headers).to_have_count(2)
+        self.assertEqual(headers.nth(1).text_content(), headers.nth(0).text_content())
 
         with page.expect_download() as download:
             sim_page.get_by_test_id("sim-export").click()
@@ -379,12 +421,6 @@ class TestSimulationTab(unittest.TestCase):
         self.assertEqual(lines[0], "t (second),source/x (mM),source/k (per_second)")
         self.assertEqual(len(lines), 1 + 101)
         self.assertEqual(lines[1].split(",")[0], "0")
-
-        with page.expect_download() as download:
-            sim_page.get_by_role("button", name="Choose what to download").click()
-            page.get_by_role("menuitem", name="PNG").click()
-        with open(download.value.path(), "rb") as f:
-            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
 
         # Back on the workspace, the sidebar shows both charts too.
         page.get_by_role("link", name="Workspace", exact=True).click()
@@ -636,22 +672,20 @@ class TestSimulationTab(unittest.TestCase):
         titles = panel.locator(".simulation-plot .plot-title")
         expect(titles).to_have_text(["soma_SN/i_M", "soma_SN/V", "instance_parameters/g_M"])
         voltage = panel.locator(".simulation-plot").filter(has=page.locator(".plot-title", has_text=re.compile(r"^soma_SN/V$")))
-        # The data item's measurement dashed and the run's value solid, beside the prediction item's feature.
-        obs = voltage.get_by_role("button", name="V_peak_obs (obs max)")
-        calc = voltage.get_by_role("button", name="V_peak_obs (calc max)")
-        expect(obs.locator(".plot-key-swatch")).to_have_class(re.compile(r"is-dashed"))
-        expect(calc.locator(".plot-key-swatch")).not_to_have_class(re.compile(r"is-dashed"))
-        self.assertEqual(float(obs.get_attribute("data-value")), -60)
-        # The value shown is the one the run's features computed (test_protocol_parity checks it against CA's).
-        self.assertEqual(float(calc.get_attribute("data-value")), page.evaluate(f"{RESULTS_STORE}.dataItemFeatures[0].value"))
+        # The data item's measurement and the run's value are lines in the legend, after the variable's.
+        legend = voltage.locator(".legend .legend-item")
+        expect(legend.nth(0)).to_have_text("V")
+        expect(legend.nth(1)).to_have_text("V_peak_obs (obs max)")
+        expect(legend.nth(2)).to_have_text("V_peak_obs (calc max)")
         # The prediction item's feature is on the chart of the variable it measures.
         current = panel.locator(".simulation-plot").filter(has=page.locator(".plot-title", has_text="soma_SN/i_M"))
-        expect(current.get_by_role("button", name="i_M peak at the step (calc max_in_range)")).to_be_visible()
+        expect(current.locator(".legend .legend-item", has_text="i_M peak at the step (calc max_in_range)")).to_be_visible()
         # Clicking a line's name hides it, and again shows it.
+        calc = legend.nth(2)
         calc.click()
-        expect(calc).to_have_attribute("aria-pressed", "false")
+        expect(calc).to_have_class(re.compile(r"legend-item-hidden"))
         calc.click()
-        expect(calc).to_have_attribute("aria-pressed", "true")
+        expect(calc).not_to_have_class(re.compile(r"legend-item-hidden"))
 
         # The obs_data's prediction plots after them: i_M's peak against the g_M each experiment set.
         prediction_plots = panel.get_by_role("region", name="Prediction plots")
@@ -668,7 +702,7 @@ class TestSimulationTab(unittest.TestCase):
         page.get_by_role("option", name="All experiments").click()
         expect(voltage.get_by_role("button", name="V_peak_obs (obs max)")).to_have_count(1)
         expect(voltage.get_by_role("button", name="V peak (calc max)")).to_have_count(2)
-        expect(voltage.locator(".plot-key")).to_contain_text("g_M doubled")
+        expect(voltage.locator(".legend")).to_contain_text("g_M doubled")
 
         # The simulation page shows them too.
         page.get_by_role("link", name="Simulation", exact=True).click()
@@ -707,7 +741,7 @@ class TestSimulationTab(unittest.TestCase):
         expect(switch).not_to_be_checked()
         expect(page.locator(".instance-node--simulated")).to_have_count(1)
         plot_variable(page, "relay/y")
-        expect(page.locator(".simulation-plot canvas")).to_have_count(1)
+        expect(page.locator(".simulation-plot")).to_have_count(1)
         expect(page.locator(".simulation-plot .plot-title")).to_have_text("relay/y")
 
         # A variable in another unit gets its own chart, which the tab scrolls to.

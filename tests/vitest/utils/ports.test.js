@@ -61,9 +61,11 @@ describe('canCouple', () => {
     expect(canCouple(labelled('c_A'), cell, toy.port('porter_in', 'c_A_i'), porterIn, context)).toBe(false)
   })
 
-  it('does not couple annotated ports while their nodes have no place', () => {
-    const context = toy.context()
-    expect(canCouple(toy.port('cell', 'c_A'), toy.unplaced('cell'), toy.port('porter_in', 'c_A_i'), toy.unplaced('porter_in'), context)).toBe(false)
+  it('couples annotated ports across the edge while their nodes have no place', () => {
+    const [cell, porterIn] = [toy.unplaced('cell'), toy.unplaced('porter_in')]
+    expect(canCouple(toy.port('cell', 'c_A'), cell, toy.port('porter_in', 'c_A_i'), porterIn, toy.context())).toBe(true)
+    // Still never two readers.
+    expect(canCouple(toy.port('porter_in', 'c_A_o'), porterIn, toy.port('porter_in', 'c_A_i'), toy.unplaced('porter_out'), toy.context())).toBe(false)
   })
 })
 

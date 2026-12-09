@@ -166,7 +166,8 @@ describe('useEdgeCouplings with annotated ports', () => {
       targetPorts: [toy.port('cell', 'c_A')],
     })
     const pair = (state) => [uidOf(state.localSrcPorts, 'c_A_i'), uidOf(state.localTgtPorts, 'c_A')]
-    expect(unplaced.connectPorts(...pair(unplaced), [])).toEqual([])
+    // Unplaced, the edge is where they meet.
+    expect(unplaced.connectPorts(...pair(unplaced), [])).toHaveLength(1)
 
     const state = openToy({
       sourcePorts: [placed(toy.port('porter_in', 'c_A_i')), placed(toy.port('porter_in', 'c_A_o'), { key: 'lumen' })],
@@ -192,10 +193,10 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect(state.connectPorts(partner._uid, copy._uid, [])).toEqual([{ srcUid: partner._uid, tgtUid: copy._uid }])
   })
 
-  it('makes no copy of an annotated port that has no place', () => {
+  it('mirrors an unplaced annotated port at a location relative to the edge', () => {
     const state = openToy({ sourcePorts: [toy.port('porter_in', 'c_A_i')], targetPorts: [] })
-    expect(state.activateGhost('target', state.localSrcPorts.value[0])).toBeNull()
-    expect(state.localTgtPorts.value).toEqual([])
+    const copy = state.activateGhost('target', state.localSrcPorts.value[0])
+    expect(copy).toMatchObject({ annotation: { role: 'owner', location: 'self', source: { kind: 'copied' } } })
   })
 
   it('marks only the annotated port another edge uses as taken, though all labels are empty', () => {

@@ -294,7 +294,8 @@ describe('buildNotAddedWarning', () => {
         ['c.ttl', 'Invalid Turtle: x'],
       ])
     )
-    expect(warning).toMatchObject({ type: 'warning', title: 'Files Not Imported' })
+    // Built as HTML with its names escaped, so notify must not escape it again.
+    expect(warning).toMatchObject({ type: 'warning', title: 'Files Not Imported', html: true })
     expect(warning.message).toContain('a.ttl')
     expect(warning.message).toContain('b.ttl')
     expect(warning.message).toContain('c.ttl — Invalid Turtle: x')

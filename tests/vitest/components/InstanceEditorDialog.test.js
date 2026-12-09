@@ -1498,6 +1498,22 @@ describe('InstanceEditorDialog connection status', () => {
     expect(wrapper.vm.issueChips.map((chip) => chip.key)).not.toContain('unconnected')
   })
 
+  it('flags a configured variable its own math only reads once nothing connected sets it', async () => {
+    const configured = variables.map((row) => (row.name === 'k' ? { ...row, type: 'variable' } : row))
+    useLibraryStore().addModule({ moduleRef: 'decay:config', mathRef: MATH_REF, ports: [kPort], variables: configured })
+    flowNodes.value[1].data = { ...flowNodes.value[1].data, mathRef: MATH_REF, moduleRef: 'decay:config', variables: configured }
+    mountDialog({ variables: configured, initialPorts: [kPort] })
+    const editor = await open()
+    await report(editor, 'init', XML)
+
+    expect(wrapper.vm.parameterRows.find((row) => row.name === 'k').type).toBe('variable')
+    expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'connected', from: ['Src.k_src'] })
+
+    await deletePort(0)
+    await flushPromises()
+    expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'unset', from: [] })
+  })
+
   it('says which connection supplies a value export ignores', async () => {
     const valued = variables.map((row) => (row.name === 'k' ? { ...row, value: '2' } : row))
     mountDialog({ variables: valued, initialPorts: [kPort] })
@@ -3232,6 +3248,20 @@ local:sink_vdecayx01 semsim:hasPhysicalEntityReference local:entity_self .
   it('does not save a transporter without a UniProt accession', async () => {
     const tab = await openTab()
     await editDraft(tab, (draft, sidecar) => setDraftKind(draft, sidecar, 'transporter'))
+
+    await clickButton('Save')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+  })
+
+  it('does not save a transporter whose saved protein was cleared, rather than keeping it', async () => {
+    const protein = SIDECAR.replaceAll('sbo:0000290', 'uniprot:P11168').replace(
+      '@prefix m:',
+      '@prefix uniprot: <https://identifiers.org/uniprot/> .\n@prefix m:'
+    )
+    useLibraryStore().setModuleAnnotations(MATH_REF, protein)
+    const tab = await openTab()
+    expect(tab.props('sidecar').component.kind).toBe('transporter')
+    await editDraft(tab, (draft, sidecar) => setDraftKind(draft, sidecar, 'transporter', null))
 
     await clickButton('Save')
     expect(wrapper.emitted('confirm')).toBeUndefined()

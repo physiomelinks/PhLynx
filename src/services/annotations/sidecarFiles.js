@@ -10,7 +10,7 @@ import { mathRefOf } from '../../utils/namespaces'
 
 /**
  * Finds the component a sidecar annotates: the one subject without a '.' in its fragment whose bqbiol:is says
- * what a module is (uniprot, GO:0005886 or SBO:0000290), never the sidecar's own 'local:' entities.
+ * what a module is (see componentKind), never the sidecar's own 'local:' entities.
  *
  * @param {string} text - The sidecar RDF.
  * @param {{ format?: string }} [options]

@@ -9,6 +9,7 @@ import {
   resolveParamsForIdExport,
   resolveParamsForIdRows,
 } from '../../../../src/services/simulation/paramsForId.js'
+import { slidableTest } from '../../../../src/services/simulation/parameterSliders.js'
 
 // A real CUFLynx params_for_id.csv, whitespace-padded as CA writes it.
 const EXAMPLE_CSV = `vessel_name,                  param_name,       param_type,  min,        max,     name_for_plotting
@@ -37,7 +38,11 @@ const nodes = [
     id: 'n1',
     data: {
       name: 'aortic_root',
-      variables: [{ name: 'C', type: 'constant', value: '2e-8', units: 'F' }],
+      variables: [
+        { name: 'C', type: 'constant', value: '2e-8', units: 'F' },
+        { name: 'P_out', type: 'boundary_condition', value: '5', units: 'Pa' },
+        { name: 'q_in', type: 'constant', value: '1', units: 'm3_per_s' },
+      ],
     },
   },
   {
@@ -57,6 +62,10 @@ const nodes = [
     data: { name: 'heart__lv', variables: [{ name: 'E_A', type: 'constant', value: '3' }] },
   },
 ]
+// The heart computes aortic_root's q_in, so its value is ignored.
+const port = (variables) => ({ label: 'p', variables })
+const edges = [{ source: 'n2', target: 'n1', data: { couplings: [{ sourcePort: port(['v']), targetPort: port(['q_in']) }] } }]
+const isSlidable = slidableTest(nodes, edges)
 
 describe('params_for_id', () => {
   it('recognises a params_for_id file, CSV or JSON, but not a study step’s own', () => {
@@ -115,7 +124,7 @@ describe('params_for_id', () => {
 
   it('resolves rows against the workspace, as sliders with the file’s range and label', () => {
     const { rows } = parseParamsForId(EXAMPLE_CSV, 'p.csv')
-    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant)
+    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable)
     expect(warnings).toEqual([])
     expect(selections).toHaveLength(4)
     expect(selections.find((s) => s.parameterName === 'C')).toMatchObject({
@@ -137,28 +146,45 @@ describe('params_for_id', () => {
 
   it('resolves a JSON nested-vessel target to its instance', () => {
     const { rows } = parseParamsForId(EXAMPLE_JSON, 'p.json')
-    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant)
+    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable)
     expect(warnings).toEqual([])
     expect(selections.find((s) => s.parameterName === 'E_A')).toMatchObject({ nodeId: 'n3', nodeName: 'heart__lv', min: 1, max: 5 })
   })
 
   it('warns about and skips a row that names no variable in the workspace', () => {
     const { rows } = parseParamsForId('vessel_name,param_name,param_type,min,max,name_for_plotting\nghost_vessel,x,const,0,1,\n', 'p.csv')
-    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant)
+    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable)
     expect(selections).toEqual([])
     expect(warnings).toEqual(['ghost_vessel/x: not found in this workspace.'])
   })
 
-  it('warns about and skips a row naming a non-slidable variable', () => {
-    const { rows } = parseParamsForId('vessel_name,param_name,param_type,min,max,name_for_plotting\nheart,v,const,0,1,\n', 'p.csv')
-    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant)
+  it('warns about and skips a row naming a variable the math or a connection sets, as CA refuses it', () => {
+    const csv = 'vessel_name,param_name,param_type,min,max,name_for_plotting\nheart,v,const,0,1,\naortic_root,q_in,const,0,1,\n'
+    const { rows } = parseParamsForId(csv, 'p.csv')
+    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable)
     expect(selections).toEqual([])
-    expect(warnings).toEqual(["heart/v: not a constant, so it can't have a slider."])
+    expect(warnings).toEqual([
+      "heart/v: its math computes it, so it can't have a slider.",
+      "aortic_root/q_in: a connection sets it, or it has no value, so it can't have a slider.",
+    ])
+  })
+
+  it('slides a boundary condition nothing is connected to, as CA identifies it', () => {
+    const csv = 'vessel_name,param_name,param_type,min,max,name_for_plotting\naortic_root,P_out,const,1,10,P_{out}\n'
+    const { rows } = parseParamsForId(csv, 'p.csv')
+    const { selections, warnings } = resolveParamsForIdRows(rows, nodes, getGlobalConstant, isSlidable)
+    expect(warnings).toEqual([])
+    expect(selections).toEqual([
+      expect.objectContaining({ key: 'n1::P_out', type: 'boundary_condition', min: 1, max: 10, default: 5, label: 'P_{out}' }),
+    ])
+    expect(paramsForIdFromSelections(selections).params).toEqual([
+      { targets: ['aortic_root/P_out'], min: 1, max: 10, name_for_plotting: 'P_{out}' },
+    ])
   })
 
   it('writes sliders as JSON entries: instance/variable, global/variable, a nested vessel by its path', () => {
     const { rows } = parseParamsForId(EXAMPLE_CSV, 'p.csv')
-    const { selections } = resolveParamsForIdRows([...rows, { vesselName: 'heart__lv', paramName: 'E_A', min: 1, max: 5 }], nodes, getGlobalConstant)
+    const { selections } = resolveParamsForIdRows([...rows, { vesselName: 'heart__lv', paramName: 'E_A', min: 1, max: 5 }], nodes, getGlobalConstant, isSlidable)
     const document = paramsForIdFromSelections(selections)
     expect(document.version).toBe(1)
     expect(document.params).toEqual([
@@ -172,7 +198,7 @@ describe('params_for_id', () => {
 
   it('round-trips an imported JSON file: other keys and unslidable entries kept, edited ranges and labels written', () => {
     const parsed = parseParamsForId(EXAMPLE_JSON, 'p.json')
-    const { selections } = resolveParamsForIdRows(parsed.rows, nodes, getGlobalConstant)
+    const { selections } = resolveParamsForIdRows(parsed.rows, nodes, getGlobalConstant, isSlidable)
     const c = selections.find((s) => s.parameterName === 'C')
     c.max = 9e-8
     c.label = null
