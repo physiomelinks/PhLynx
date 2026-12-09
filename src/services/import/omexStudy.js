@@ -85,7 +85,9 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
     for (const location of filesIn(archive, folder, 'parameterisations/[^/]+/[^/]+_parameters\\.json')) {
       try {
         const file = await parseParametersJson(await readText(archive, location), location)
-        if (file.kind === 'module') parameterSets.push({ location, file })
+        if (file.kind !== 'module') continue
+        parameterSets.push({ location, file })
+        warnings.push(...file.warnings.map((warning) => `${location}: ${warning}`))
       } catch (error) {
         warnings.push(`${location}: ${error.message}`)
       }

@@ -109,6 +109,20 @@ describe('CUFLynx study archives', () => {
     expect(study.warnings).toEqual([])
   })
 
+  it('keeps a parameter set physiome_schemas refuses, warning of it by file', async () => {
+    const location = 'workflow/modules/cell/pump/versions/v01/parameterisations/default/default_parameters.json'
+    const zip = await studyArchive({
+      extra: { [location]: ['application/json', { schema_version: 1, k: { value: 1, units: 'per_s', origin: 'set_by_hand' } }] },
+    })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.modules[0].parameterSets[0].file.values.get('k').value).toBe('1')
+    expect(study.warnings).toEqual([
+      `${location}: doesn't follow physiome_schemas v0.1.0, so the CA export is refused until it does: k has no "reason"`,
+    ])
+  })
+
   it("refuses a module config or module array physiome_schemas refuses, naming the file and the problem", async () => {
     const configZip = await studyArchive()
     const location = 'workflow/modules/cell/store/versions/v01/store_v01_modules_config.json'
