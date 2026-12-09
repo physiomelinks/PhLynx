@@ -372,7 +372,6 @@ function buildTopology(pieces) {
     if (a && b && offered.has(a) && offered.has(b)) pairs.push([a, b, toA, toB, context])
   }
   for (const membrane of membranes) {
-    const bulk = bulks.get(membrane.id)
     const context = { membrane: membrane.id }
     // A membrane is joined to every compartment it encloses, bulk or docked to a side, as each meets it.
     for (const id of membrane.encloses) pair(id, membrane.id, 'membrane', 'inside', context)
@@ -384,9 +383,8 @@ function buildTopology(pieces) {
     ]
     for (const path of walls) {
       const inside = insideOf(path)
+      // Only what it meets inside: a stretch against a microdomain reaches the cell through it, not past it.
       pair(path, inside, 'inside', 'protein', context)
-      // It is still in its membrane, whose area and potential are the bulk's to give.
-      if (bulk && inside !== bulk) pair(path, bulk, 'membrane', 'embedded', context)
       pair(path, membrane.id, 'membrane', 'protein', context)
       for (const outside of outsideOf(path)) pair(path, outside, 'outside', 'protein', context)
     }
@@ -470,7 +468,7 @@ function buildTopology(pieces) {
    * @param {string} path
    * @returns {Array<{path: string, relation: string, context: {kind: string, membrane?: string, flux?: string,
    *   end?: number}}>} relation: how the neighbour lies to the site ('inside', 'outside', 'membrane', 'protein',
-   *   'process', 'embedded', 'upstream' or 'downstream'); context.kind: the neighbour's kind of piece; membrane:
+   *   'process', 'around', 'within', 'upstream' or 'downstream'); context.kind: the neighbour's kind of piece; membrane:
    *   the membrane the two meet across or in; flux and end: a tube's, and which of its ends the compartment is.
    */
   function neighbours(path) {

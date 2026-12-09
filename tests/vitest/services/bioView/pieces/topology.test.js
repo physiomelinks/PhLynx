@@ -44,7 +44,6 @@ describe('neighbours of the built-in templates’ sites', () => {
         'sarcolemma membrane',
         'sarcolemma.surface protein',
         'sr-membrane.network protein',
-        't-tubule embedded',
       ],
       sarcolemma: ['membrane', 'myocyte inside', 'sarcolemma.surface protein', 't-tubule protein'],
       'sarcolemma.surface': [
@@ -57,7 +56,6 @@ describe('neighbours of the built-in templates’ sites', () => {
         'membraneProtein',
         'cleft inside',
         'extracellular outside',
-        'myocyte membrane',
         'sarcolemma membrane',
       ],
       myofilaments: ['cytosolic', 'myocyte inside'],
@@ -230,6 +228,25 @@ describe('microdomains', () => {
     expect(t.microdomainHostOf('sr')).toBeNull()
     expect(t.microdomainHostOf('myocyte')).toBeNull()
     expect(t.microdomainHostOf('extracellular')).toBeNull()
+  })
+
+  it('joins a stretch of membrane against a microdomain to the microdomain inside, not the cytosol past it', () => {
+    const { pieces, id } = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const t = topologyOf(valid(pieces))
+    const span = t.spansOf('sarcolemma').find((each) => t.insideOf(each.path) === id)
+    expect(span).toBeDefined()
+    expect(
+      t
+        .neighbours(span.path)
+        .map((n) => `${n.path} ${n.relation}`)
+        .sort(),
+    ).toEqual([`${id} inside`, 'sarcolemma membrane'])
   })
 })
 
