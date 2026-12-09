@@ -63,7 +63,9 @@ Views: **Plots**, **Sliders**, **Sweep**, **Runs**. Search matches every typed w
 
 ## Floating Viewer {#floating-viewer}
 
-One plot at a time (picker, or **New plot**), with **Edit this plot's variables**, scope, Play/Stop, **Sliders**, **Track this run** and **Back to the Simulation tab**.
+One plot at a time (picker, or **New plot**), with **Edit this plot's variables**, scope, Play/Stop, **Auto-update**, **Sliders**, **Track this run** and **Back to the Simulation tab**.
+
+- **Auto-update** (sync icon): off by default, and remembered. When it's on, results rerun after you change the model or the simulation settings, once you stop editing for a moment, so you don't need to press Play. A sweep of a model with ODEs still waits for Play, because it runs a time course for every point.
 
 ## Simulation Settings {#simulation-settings}
 

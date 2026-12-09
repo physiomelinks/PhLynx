@@ -839,6 +839,19 @@ class TestSimulationTab(unittest.TestCase):
             f"{RESULTS_STORE}.results !== window.__shownResults && {RESULTS_STORE}.status === 'done'", timeout=60000
         )
 
+        # A change of the settings waits for play, until auto-update is switched on, which reruns the model.
+        page.evaluate(f"window.__shownResults = {RESULTS_STORE}.results")
+        settings = store_js("simulationSettings")
+        page.evaluate(f"{settings}.setSimulationSettings({{ ...{settings}.simulationSettings, endingPoint: 2 }})")
+        page.wait_for_timeout(1500)
+        self.assertTrue(page.evaluate(f"{RESULTS_STORE}.results === window.__shownResults"))
+        viewer.get_by_role("button", name="Auto-update").click()
+        expect(viewer.get_by_role("button", name="Auto-update")).to_have_attribute("aria-pressed", "true")
+        page.wait_for_function(
+            f"{RESULTS_STORE}.results !== window.__shownResults && {RESULTS_STORE}.status === 'done'", timeout=60000
+        )
+        viewer.get_by_role("button", name="Auto-update").click()
+
         # Back to the tab closes the window and opens the sidebar on the Simulation tab.
         viewer.get_by_role("button", name="Back to the Simulation tab").click()
         expect(viewer).to_have_count(0)

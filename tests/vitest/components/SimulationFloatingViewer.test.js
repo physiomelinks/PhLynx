@@ -141,21 +141,26 @@ describe('SimulationFloatingViewer header overflow menu', () => {
   const moreButton = () => document.querySelector('button[aria-label="More viewer actions"]')
 
   it('moves as few buttons as fit into the menu, the least used first, keeping play and the switch', async () => {
-    // Shown, the grip, the picker, the pencil, the spacer, the switch, play, sliders, track and back to the tab: nine,
-    // or 270px. Three hidden, and the more button shown, makes seven, or 210px; two hidden would make 240px.
+    // Shown, the grip, the picker, the pencil, the spacer, the switch, play, auto-update, sliders, track and back to the
+    // tab: ten, or 300px. Four hidden, and the more button shown, makes seven, or 210px; three hidden would make 240px.
     layout.width = 210
     const wrapper = mountViewer(true)
     await flushPromises()
 
-    expect(menuLabels(wrapper)).toEqual(['Show the sliders', expect.stringMatching(/^Track this run/), 'Back to the Simulation tab'])
+    expect(menuLabels(wrapper)).toEqual([
+      expect.stringMatching(/^Turn auto-update (on|off)$/),
+      'Show the sliders',
+      expect.stringMatching(/^Track this run/),
+      'Back to the Simulation tab',
+    ])
     expect(moreButton()).not.toBeNull()
     const head = document.querySelector('.viewer-head')
     expect(head.querySelector('.viewer-scope')).not.toBeNull()
     expect(head.querySelector('button[aria-label="Simulate the whole model"]').style.display).not.toBe('none')
 
-    wrapper.vm.$.setupState.moreItems[0].command()
+    wrapper.vm.$.setupState.moreItems[1].command()
     expect(wrapper.vm.$.setupState.showSliders).toBe(true)
-    wrapper.vm.$.setupState.moreItems[2].command()
+    wrapper.vm.$.setupState.moreItems[3].command()
     expect(state.visible).toBe(false)
     wrapper.unmount()
   })
