@@ -429,6 +429,14 @@ describe('AnnotationTab', () => {
       expect(port('x').attributes('aria-label')).toBe('Port exists')
     })
 
+    it('warns of a port that could couple at more than one place, naming them', async () => {
+      await mountTab({ portStatus: new Map([['x', 'exists']]), ambiguous: new Map([['x', ['capillary_gut', 'capillary_liver']]]) })
+      expect(port('x').text()).toBe('⚠')
+      expect(port('x').attributes('aria-label')).toBe(
+        'Could couple to capillary_gut and capillary_liver, so isn’t coupled. Give it a place only one of them is, or connect it by hand.'
+      )
+    })
+
     it('says no port for a row with a place but no property', async () => {
       await mountTab()
       await edit('J', 'whose', 'self')

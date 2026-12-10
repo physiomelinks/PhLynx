@@ -538,7 +538,7 @@ import {
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
-import { plural } from '../../utils/text'
+import { joinWithAnd, plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -558,6 +558,9 @@ const props = defineProps({
   sharedCount: { type: Number, default: 1 },
   // Each annotated variable's port: 'connected' or 'exists'; a variable without one gets it on save.
   portStatus: { type: Map, default: () => new Map() },
+  // Annotated variables that could couple at more than one place, so couple at none, each with the instances it
+  // could couple to (see ambiguousVariables).
+  ambiguous: { type: Map, default: () => new Map() },
   // ChEBI CURIEs other sidecars in the workspace use.
   workspaceTerms: { type: Array, default: () => [] },
   // Finds species for typed text, as { curie, label }; may return a promise. Defaults to the local table.
@@ -919,6 +922,14 @@ function portOf(name, entry) {
   if (!entry) return { kind: 'none', mark: '–', text: 'Not annotated, so no port' }
   if (!isCompleteAnnotation(entry)) {
     return { kind: 'incomplete', mark: '⚠', text: `No port until it has ${missingOf(entry)}` }
+  }
+  const candidates = props.ambiguous.get(name)
+  if (candidates?.length) {
+    return {
+      kind: 'ambiguous',
+      mark: '⚠',
+      text: `Could couple to ${joinWithAnd(candidates)}, so isn’t coupled. Give it a place only one of them is, or connect it by hand.`,
+    }
   }
   return PORT_STATUS[props.portStatus.get(name)] ?? { kind: 'new', mark: '○', text: 'Port will be created on save' }
 }
@@ -2127,7 +2138,8 @@ defineExpose({ importFile })
   color: var(--p-text-muted-color);
 }
 
-.annotation-port--incomplete {
+.annotation-port--incomplete,
+.annotation-port--ambiguous {
   color: var(--p-orange-500);
 }
 
