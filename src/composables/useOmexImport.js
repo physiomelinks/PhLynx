@@ -114,7 +114,6 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         defaultParameters: defaultParametersStore,
       })
       await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
-      defaultParametersStore.addDerivations(study.derivations)
       if (study.parameters) {
         // The study's globals win over those the parameterisations seeded, without asking.
         for (const [name, { value, units, data_reference }] of study.parameters.globals) {
@@ -126,6 +125,8 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         })
         study.warnings.push(...(applied.warnings ?? []))
       }
+      // After the parameters, so the values the derivations read are in place when they are evaluated.
+      defaultParametersStore.addDerivations(study.derivations)
       if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
     } else {
       // Without a flow snapshot or a study's module array, the workspace is built from the CellML file alone. An archive's module configuration

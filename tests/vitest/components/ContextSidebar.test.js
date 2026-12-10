@@ -309,3 +309,34 @@ describe('ContextSidebar opening and closing', () => {
     expect(widths().at(-1)).toBeGreaterThan(0)
   })
 })
+
+describe('ContextSidebar derivation inputs', () => {
+  const RESISTANCE = '<model xmlns="http://www.cellml.org/cellml/2.0#" name="r"><component name="c"><variable name="MAP" units="mmHg"/><variable name="R" units="mmHg"/></component></model>'
+
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
+    useDefaultParametersStore().addDerivations([
+      { name: 'R_T0', cellml: RESISTANCE, entry: { name: 'R_T0', inputs: { MAP: { data_item: 'MAP' } }, outputs: { R: 'a/R' } } },
+    ])
+    nodes.value = [reactive({ id: 'a', data: { name: 'a', variables: [{ name: 'R', value: '4', type: 'constant', derivation: 'R_T0' }] } })]
+  })
+
+  it('shows a derived row read-only, and sets a derivation input as its own parameter, which undo takes back', async () => {
+    const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
+    const defaults = useDefaultParametersStore()
+    await mountOnParams()
+    expect(wrapper.vm.isDerivedRow(findRow('R'))).toBe(true)
+
+    const [input] = wrapper.vm.derivationInputs
+    expect(input).toMatchObject({ key: 'R_T0/MAP', source: 'data_item MAP', value: '', isOwn: false })
+    wrapper.vm.setDerivationInput({ ...input, units: 'mmHg' }, ' 93 ')
+    await flushPromises()
+    expect(defaults.derivationParameters.get('R_T0').get('MAP')).toEqual({ value: '93', units: 'mmHg', data_reference: 'phlynx', extra: {} })
+    expect(wrapper.vm.derivationInputs[0]).toMatchObject({ value: '93', isOwn: true })
+
+    await useFlowHistoryStore().undo()
+    await flushPromises()
+    expect(defaults.derivationParameters.has('R_T0')).toBe(false)
+  })
+})

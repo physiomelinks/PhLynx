@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
+import { derivedRowUpdates } from '../../../../src/utils/parameters/derivedRows.js'
 
 const notified = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }))
 vi.mock('../../../../src/utils/notify', () => ({ notify: notified }))
@@ -571,6 +572,29 @@ describe('generateExportZip', () => {
         expect(parameters.a.derivation_a_E.ratio.value).toBe(0.5)
         expect(JSON.parse(files['heart_derivations.json'])).toEqual({ derivations: [derivations.get('a_E').entry] })
         expect(files['derivations/ratio.cellml']).toBe(cellml)
+      })
+
+      it('writes the value the derivation computes from its inputs', async () => {
+        const doubled = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="double"><component name="c">
+          <variable name="C" units="J_per_m3"/><variable name="E" units="J_per_m3"/>
+          <math xmlns="http://www.w3.org/1998/Math/MathML" xmlns:cellml="http://www.cellml.org/cellml/2.0#">
+            <apply><eq/><ci>E</ci><apply><times/><cn cellml:units="dimensionless">2</cn><ci>C</ci></apply></apply>
+          </math></component></model>`
+        const node = nodeWith('a', [
+          { name: 'E', type: 'constant', units: 'J_per_m3', value: '4', data_reference: 'derived', derivation: 'a_E' },
+          { name: 'C', type: 'constant', units: 'J_per_m3', value: '8', data_reference: 'paper' },
+        ])
+        const derivations = new Map([['a_E', { ...derivation('a_E', 'a/E', { C: { parameter: 'a/C' } }), cellml: doubled }]])
+        const { variablesById } = derivedRowUpdates([node], {
+          derivations,
+          ownParameters: new Map(),
+          globalConstant: () => undefined,
+          libraryUnits: new Map(),
+        })
+        node.data.variables = variablesById.get(node.id)
+        const parameters = parametersOf(await exportFiles([node], { derivations }))
+
+        expect(parameters.a.E).toEqual({ value: 16, units: 'J_per_m3', data_reference: 'derived', origin: 'derived', derivation: 'a_E' })
       })
 
       it('leaves out a derivation whose instance or data the export lacks, its row a plain value', async () => {
