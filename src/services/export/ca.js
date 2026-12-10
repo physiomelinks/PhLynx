@@ -13,6 +13,7 @@ import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
+import { assertSchema } from '../../utils/schemas'
 import { connectionLabel, nodeNamesById } from '../../utils/nodes'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
@@ -41,6 +42,7 @@ const CA_LEVEL_SEPARATOR = '__'
  * @param {(mathRef: string, paramRef: string) => Object|null} [options.getParameterSet] - Gives a loaded parameter
  *   set; each one an instance uses, chosen or its module's default, is written to `parameters/`.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
+ * @throws {Error} When the workspace can't go to CA, or a parameters file doesn't follow physiome_schemas.
  */
 export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore)
@@ -57,6 +59,9 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   warnCellmlChanges(renamedComponents, missingUnits)
 
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
+  // CA refuses a parameters file physiome_schemas refuses, so the export does too, naming what to fix.
+  assertSchema('parameters', JSON.parse(parametersText), parametersFileName(fileName))
+  for (const [name, { text }] of parameterFiles) assertSchema('parameters', JSON.parse(text), `${PARAMETERS_DIR}/${name}`)
 
   return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles })
 }

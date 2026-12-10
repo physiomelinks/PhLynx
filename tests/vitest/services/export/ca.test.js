@@ -385,6 +385,23 @@ describe('generateExportZip', () => {
     expect(JSON.parse(files['parameters/a_parameters.json']).E.value).toBe(5)
   })
 
+  it('refuses a parameter set physiome_schemas refuses, naming its file and problem, and exports it once fixed', async () => {
+    library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
+    const setWith = (extra) => ({
+      ref: 'vp',
+      source: { file: 'vp_parameters.json', importedAt: '' },
+      globals: new Map(),
+      values: new Map([['E', { value: '1', units: 'J_per_m3', data_reference: 'paper', extra }]]),
+    })
+    const exportWith = (set) => generateExportZip('heart', [nodeWith('vp', [])], [], library, null, { getParameterSet: () => set })
+
+    await expect(exportWith(setWith({ origin: 'set_by_hand' }))).rejects.toThrow(
+      'parameters/vp_parameters.json doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: E has no "reason".'
+    )
+    const files = await readZip(await exportWith(setWith({ origin: 'set_by_hand', reason: 'fits the trace' })))
+    expect(JSON.parse(files['parameters/vp_parameters.json']).E.reason).toBe('fits the trace')
+  })
+
   it('writes no parameters folder without a parameter set lookup', async () => {
     library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
     const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library))
@@ -560,12 +577,12 @@ describe('generateExportZip', () => {
     library.assignGlobalConstant('unused', '1', 'dimensionless')
     const nodes = [
       nodeWith('aortic_root', [
-        { name: 'C', type: 'constant', units: 'm3_per_J', value: '1e-8', data_reference: 'doe2020' },
-        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', value: '' },
-        { name: 'rho', type: 'global_constant', units: 'kg_per_m3' },
-        { name: 'q_C', type: 'variable', units: 'm3' },
+        { name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '1e-8', data_reference: 'doe2020' },
+        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', access: 'access', value: '' },
+        { name: 'rho', type: 'global_constant', units: 'kg_per_m3', access: 'access' },
+        { name: 'q_C', type: 'variable', units: 'm3', access: 'access' },
       ]),
-      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', value: '2e-8' }]),
+      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '2e-8' }]),
     ]
     const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: { couplings: [] } }]
     const files = await readZip(await generateExportZip('small', nodes, edges, library))
