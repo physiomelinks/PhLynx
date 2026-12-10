@@ -652,6 +652,16 @@ describe('generateExportZip', () => {
     expect(files['modules/BG_modules.cellml']).toContain('<component name="zero_flow">')
   })
 
+  it('takes zero_flow from whichever library file has it', async () => {
+    const zeroFlowFile = 'zero_flow_ArgusUNPUBLISHED_v01_modules.cellml'
+    library.removeMath('BG_modules.cellml:zero_flow')
+    library.addMath(`${zeroFlowFile}:zero_flow`, UNUSED_MATH.replace('unused_type', 'zero_flow'))
+    library.addModule({ moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] })
+    const node = { id: 'h', data: { name: 'heart', moduleRef: 'heart:simple', mathRef: BG_MATH_REF, ports: [], variables: [] } }
+    const files = await readZip(await generateExportZip('heart', [node], [], library))
+    expect(files[`modules/${zeroFlowFile}`]).toContain('<component name="zero_flow">')
+  })
+
   it("keeps obs_data out of the modules folder, as CA reads every JSON file there as a module config", async () => {
     const obsData = '{"protocol_info": {}}'
     const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library, obsData))

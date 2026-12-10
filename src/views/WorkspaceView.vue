@@ -637,6 +637,7 @@ import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
 import { createUrlLoaders } from '../services/urlLoaders'
 import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
+import { loadModuleLibrary } from '../services/library/moduleLibrary'
 import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
 import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -880,10 +881,10 @@ const helperLineHorizontal = ref(null)
 const helperLineVertical = ref(null)
 const alignment = ref('edge')
 
-// Settles once registerBuiltInLibrary finishes or fails. Workspace and OMEX loads wait on it, so a loaded
-// library always lands after the built-in one, whatever the timing.
-let markBuiltInLibraryReady
-const builtInLibraryReady = new Promise((resolve) => (markBuiltInLibraryReady = resolve))
+// Settles once the built-in library and the module library have loaded or failed to. Workspace and OMEX loads wait
+// on it, so a loaded workspace's library always lands after them, whatever the timing.
+let markLibraryReady
+const libraryReady = new Promise((resolve) => (markLibraryReady = resolve))
 const instanceEditorDefaultTab = ref('parameters')
 const instanceEditorDialogVisible = dialogFlag()
 const saveDialogVisible = dialogFlag()
@@ -1122,7 +1123,7 @@ const {
 })
 
 const { processImportedOmexArchive } = useOmexImport({
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
   loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
   diagram: {
@@ -1148,7 +1149,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
   processImportedOmexArchive,
   onDragOverModule,
   onDropModule,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   planImport: (files) =>
     planNamespaceImport(
       files.map(({ key }) => key),
@@ -1166,7 +1167,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
 
 const { onImportConfirm } = useImportRunner({
   importMode: currentImportMode,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   loaders: { loadParametersData, loadParameterRows, loadConfigData, notifyParametersReport, processImportedOmexArchive },
   files: { loadFromInstanceArray, loadCellMLFiles, loadCelldlFiles, importSidecars },
   parameters: { retryCsvAsModule, importParameterFiles, holdLinkReports },
@@ -1574,7 +1575,7 @@ async function handleLoadWorkspace(event) {
   if (!file) return
 
   const apply = async (state) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'json' })
   }
   if (await loadWorkspaceFile(file, apply)) {
@@ -1586,7 +1587,7 @@ const urlLoaders = createUrlLoaders({
   applyWorkspaceState,
   importOmexFile,
   processImportedOmexArchive,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
 })
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
@@ -1646,15 +1647,28 @@ const handleKeyDown = (event) => {
   runShortcuts(event, shortcuts)
 }
 
+/** The module library settings, as one value, so restoring all three loads the library once. */
+const librarySettings = computed(() => ({
+  source: appSettings.librarySource,
+  ref: appSettings.libraryRef,
+  manifest: appSettings.libraryManifest,
+}))
+const addModuleLibrary = (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore })
+
+// A changed setting adds the new library; modules already loaded stay, as a workspace may use them.
+watch(librarySettings, (settings, previous) => {
+  if (JSON.stringify(settings) !== JSON.stringify(previous)) void addModuleLibrary(settings)
+})
+
 onMounted(async () => {
   setWorkspaceMounted(true)
 
   void registerBuiltInLibrary({ loadCellMLData, libraryStore })
-    .catch((error) => {
-      console.error('Failed to initialize libCellML resources in background:', error)
-    })
+    .catch((error) => console.error('Failed to load the built-in library:', error))
+    .then(() => addModuleLibrary(librarySettings.value))
+    .catch((error) => console.error('Failed to load the module library:', error))
     .finally(() => {
-      markBuiltInLibraryReady()
+      markLibraryReady()
       // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
       document.documentElement.dataset.libraryReady = 'true'
     })
@@ -1693,7 +1707,7 @@ const recovery = useWorkspaceRecovery({
     nodeCount: nodes.value.length,
   }),
   applyState: async (state, draft) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'recovery' })
     // Saved nowhere yet, and its undo history stayed with the tab it came from.
     historyStore.clear()

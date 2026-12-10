@@ -13,8 +13,8 @@ import { baseNameOf, fileSafeNamespace, flatFileNames, mathRefOf, namespaceOfFil
 import { compareText, listWithMore } from '../../utils/text'
 import { uniqueName } from '../../utils/identifiers'
 
-// CA adds this component when a heart has one venous input; it comes from CA's built-in BG modules.
-const ZERO_FLOW_MATH_REF = 'BG_modules.cellml:zero_flow'
+// CA adds this component when a heart has one venous input; the export takes it from whichever library file has it.
+const ZERO_FLOW = 'zero_flow'
 const MAX_NAMED = 3
 // Flow and volume units CA's junction, terminal and volume-sum components use.
 const CA_GLUE_UNITS = ['m3', 'm3_per_s', 'L_per_s']
@@ -134,9 +134,9 @@ export async function buildCaCellmlFiles(fileName, moduleConfig, libraryStore) {
   }
 
   for (const entry of moduleConfig) add(entry.component_file, entry.component_type)
-  if (moduleConfig.some((entry) => isHeart(entry.module_type)) && !allTypes.has('zero_flow')) {
-    const { file, component } = splitMathRef(ZERO_FLOW_MATH_REF)
-    if (libraryStore.availableMath.has(ZERO_FLOW_MATH_REF)) add(file, component)
+  if (moduleConfig.some((entry) => isHeart(entry.module_type)) && !allTypes.has(ZERO_FLOW)) {
+    const zeroFlow = [...libraryStore.availableMath.keys()].find((mathRef) => splitMathRef(mathRef)?.component === ZERO_FLOW)
+    if (zeroFlow) add(splitMathRef(zeroFlow).file, ZERO_FLOW)
   }
 
   const mathRefs = [...typesByFile].flatMap(([file, types]) => [...types].map((type) => mathRefOf(file, type)))

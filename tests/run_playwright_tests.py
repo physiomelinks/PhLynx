@@ -56,7 +56,7 @@ def run(test_id):
 
 
 def warm_up():
-    """Loads the app once, through to its built-in library, before the tests start.
+    """Loads the app once, through to its libraries, before the tests start.
 
     The dev server compiles each module the first time it is asked for; warmed up, the tests that start together
     don't all wait on that at once.
@@ -64,11 +64,12 @@ def warm_up():
     sys.path.insert(0, playwright_tests)
     from playwright.sync_api import sync_playwright
     from config import BASE_URL
-    from fixtures import wait_for_library
+    from fixtures import use_test_defaults, wait_for_library
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page()
+        use_test_defaults(page)
         page.set_default_navigation_timeout(180000)
         page.goto(BASE_URL)
         try:

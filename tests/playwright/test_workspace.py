@@ -12,13 +12,13 @@ try:
     from .config import HEADLESS_MODE
     from .fixtures import (
         CHAIN_NODES, DROP_CELLML_JS, centre, ghost_handle, node, open_app, open_chain, read_synthetic,
-        undo_with_key, use_default_timeouts, wait_for_viewport,
+        undo_with_key, use_test_defaults, wait_for_viewport,
     )
 except ImportError:
     from config import HEADLESS_MODE
     from fixtures import (
         CHAIN_NODES, DROP_CELLML_JS, centre, ghost_handle, node, open_app, open_chain, read_synthetic,
-        undo_with_key, use_default_timeouts, wait_for_viewport,
+        undo_with_key, use_test_defaults, wait_for_viewport,
     )
 
 
@@ -150,7 +150,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         # A fixed, roomy viewport keeps the canvas layout identical between runs and machines.
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 900})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):
@@ -168,7 +168,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
 
     def open_empty_workspace(self):
         """Open the app with nothing loaded and wait until CellML files can be imported."""
-        # A dropped CellML file waits for the built-in library, so wait for it first.
+        # A dropped CellML file waits for the libraries, so wait for it first.
         open_app(self.page)
 
     def drop_cellml(self, name):

@@ -4,10 +4,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import HEADLESS_MODE
-    from .fixtures import open_chain, undo_with_key, use_default_timeouts, wait_for_viewport, wait_until_still
+    from .fixtures import open_chain, undo_with_key, use_test_defaults, wait_for_viewport, wait_until_still
 except ImportError:
     from config import HEADLESS_MODE
-    from fixtures import open_chain, undo_with_key, use_default_timeouts, wait_for_viewport, wait_until_still
+    from fixtures import open_chain, undo_with_key, use_test_defaults, wait_for_viewport, wait_until_still
 
 
 # The screen point a fraction of the way along an edge's path: the first edge's, or [fraction, index] for another.
@@ -50,7 +50,7 @@ class TestEdgeRouting(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.page = self.browser.new_page(viewport={"width": 1400, "height": 900})
-        use_default_timeouts(self.page)
+        use_test_defaults(self.page)
         open_settled_chain(self.page)
 
     def tearDown(self):

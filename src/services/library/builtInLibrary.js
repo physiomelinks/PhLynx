@@ -1,8 +1,4 @@
-/** The modules, units and module configs bundled with the app, added to the library as it starts. */
-
-import { nextTick } from 'vue'
-
-import { notify } from '../../utils/notify'
+/** PhLynx's own modules, units and module configs, bundled with the app and added to the library as it starts. */
 
 const cellmlModules = import.meta.glob('../../assets/modules/*.cellml', {
   query: 'raw',
@@ -19,8 +15,9 @@ const moduleConfigs = import.meta.glob('../../assets/module_configs/*.json', {
 })
 
 /**
- * Adds the bundled modules, units and configs to the library. Never waits on the network, and
- * never displaces a units file already loaded under the same name, such as a workspace's own units.cellml.
+ * Adds PhLynx's own library: the new-module template, the ghost module and the base units, which every module's
+ * units build on. Never waits on the network, and never displaces a units file already loaded under the same name,
+ * such as a workspace's own units.cellml. Logs, without a toast, any file that fails to load.
  *
  * @param {Object} options
  * @param {(content: string, name: string, options: Object) => Promise<{ok: boolean}>} options.loadCellMLData - Loads
@@ -29,33 +26,14 @@ const moduleConfigs = import.meta.glob('../../assets/module_configs/*.json', {
  * @returns {Promise<void>}
  */
 export async function registerBuiltInLibrary({ loadCellMLData, libraryStore }) {
-  const promises = []
-  for (const [path, content] of Object.entries(cellmlModules)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false }))
-  }
-
-  for (const [path, content] of Object.entries(cellmlUnits)) {
-    promises.push(loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false }))
-  }
-
-  const results = await Promise.all(promises)
-  const successCount = results.filter((result) => result?.ok).length
-  const failCount = results.length - successCount
-
-  if (successCount > 0) {
-    notify.success({
-      title: 'Resource Loading',
-      message: `Successfully loaded ${successCount} file${successCount > 1 ? 's' : ''}.`,
-    })
-  }
-
-  if (failCount > 0) {
-    if (successCount > 0) await nextTick()
-    notify.warning({
-      title: 'Resource Loading',
-      message: `${failCount} file${failCount > 1 ? 's' : ''} failed to load.`,
-    })
-  }
+  const files = [...Object.entries(cellmlModules), ...Object.entries(cellmlUnits)]
+  const results = await Promise.all(
+    files.map(([path, content]) =>
+      loadCellMLData(content.default, path.split('/').pop(), { notify: false, replaceUnits: false })
+    )
+  )
+  const failed = files.filter((_, index) => !results[index]?.ok).map(([path]) => path.split('/').pop())
+  if (failed.length) console.error('Built-in library files failed to load:', failed)
 
   for (const [path, content] of Object.entries(moduleConfigs)) {
     libraryStore.addConfigFile(path.split('/').pop(), content.default)

@@ -45,6 +45,7 @@ See [Coupling with Annotations](../guides/annotation-coupling.md).
 
 - **Tidier connections.** Arrows can be reshaped by dragging their segments, or routed around the instances in their way. See [Routing connections](../reference/ui-overview.md#routing).
 - **A Build tab.** The build palette has moved into the library as a **Build** tab, and **New Module** opens the editor and couples the new module as you save its ports.
+- **Modules from any repository.** The module library is now read from [physiome-modules](https://github.com/physiomelinks/physiome-modules) when PhLynx starts, so new modules arrive without a PhLynx release. Point it at another GitHub repository, branch or tag in [Settings ▸ Module library](../reference/ui-overview.md#settings).
 - **Edits that stay where you make them.** Editing an instance's math changes only that instance unless you tick **Apply to all**, and changing its ports or type asks whether to update the module or make a new one.
 
 ## Simulation {#simulation}

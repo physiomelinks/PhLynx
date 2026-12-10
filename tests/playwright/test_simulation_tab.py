@@ -12,7 +12,7 @@ try:
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
         pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
-        use_default_timeouts, wait_for_library, wait_for_run_done,
+        use_test_defaults, wait_for_library, wait_for_run_done,
     )
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
@@ -20,7 +20,7 @@ except ImportError:
         ADD_FEATURES_PROTOCOL, APP_READY_TIMEOUT, FEATURES_SETTINGS, OPT_IN_TO_ISOLATION,
         RESULTS_STORE, SIMULATION_TIMEOUT, SIMULATOR_READY, node, open_chain_for_simulation, open_simulation_tab,
         pick_path, plot_variable, read_workspace, simulate_selection, simulate_whole_model, store_js,
-        use_default_timeouts, wait_for_library, wait_for_run_done,
+        use_test_defaults, wait_for_library, wait_for_run_done,
     )
 
 
@@ -150,7 +150,7 @@ class TestSimulationTab(unittest.TestCase):
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000}, accept_downloads=True)
         self.context.add_init_script(OPT_IN_TO_ISOLATION)
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):
