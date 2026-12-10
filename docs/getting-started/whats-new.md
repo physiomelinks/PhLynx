@@ -1,6 +1,6 @@
 # What's New in PhLynx 0.7
 
-PhLynx 0.7 adds a whole new way to look at your model, makes your work harder to lose, and exports models that keep their modules. These are the highlights; every change is listed in the [Changelog](../reference/change-log.md).
+PhLynx 0.7 adds a whole new way to look at your model, makes your work harder to lose, and exports models that keep their modules. These are the highlights, updated for 0.7.2; every change is listed in the [Changelog](../reference/change-log.md).
 
 ## The Physiology View {#physiology-view}
 
@@ -37,7 +37,9 @@ See [Coupling with Annotations](../guides/annotation-coupling.md).
 - **Run modes always in view.** **Time course**, **Protocol** and **Sweep** sit beside the new Run button (a runner) wherever you simulate. A mode that isn't set up yet is greyed out, and its tooltip says how to set it up.
 - **Sweep from a slider.** A slider's sweep button sweeps its parameter across the slider's range, or adds a curve for each of a few of its values. See [Sweeping from a Slider](../guides/simulating-your-model.md#sweep-from-slider).
 - **Keep the editor's plot.** The Instance Editor's Plot tab can add its plot to the workspace's plots. It now always plots the variable you click, with less in its toolbar.
-- **A tidier simulation page.** An action bar like the workspace's, with a single **Export** button for CSV, PNG and SED-ML.
+- **A tidier simulation page.** An action bar like the workspace's, with a single **Export** button for CSV and SED-ML.
+- **New charts** *(0.7.2)*. Charts are drawn with OpenCOR's plotting component: scroll to zoom, Shift+drag to pan, and hover to read every line's value. Click a line in the legend to hide it, and right-click a chart to copy it or save it as PNG or SVG. See [Plots](../reference/simulation-ui-overview.md#plots).
+- **Boundary conditions nothing connects to** *(0.7.1)*. A protocol can set them, and they can have sliders. Values a connection supplies no longer offer a slider.
 
 ## Building Models {#building-models}
 
@@ -56,3 +58,9 @@ See [Coupling with Annotations](../guides/annotation-coupling.md).
 - **Themes travel with your work.** A workspace's node colour theme is saved with it.
 - **Light and dark** is now a switch in the top bar, on every page.
 - **Notices.** The bell beside **About** shows announcements from the PhLynx team, such as upcoming changes to supported file formats, and counts the ones you haven't seen yet.
+
+## Fixes Since 0.7.0 {#fixes}
+
+- **Simulating.** Variable types set in a module config are kept, and a run or export stops with a message if a configured variable is never set. The floating viewer drags reliably, and the variable pickers show names in full.
+- **Physiology view.** Microdomains couple to the part of the cell they lie open to, a protein placed against a microdomain links to it alone, and a volume's microdomain place is kept when its annotation is reopened.
+- **CUFLynx studies.** A study with no workflow opens from its CellML.
