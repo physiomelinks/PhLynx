@@ -2,14 +2,18 @@
   <Dialog
     v-model:visible="state.visible"
     :modal="false"
-    draggable
+    :draggable="false"
     position="bottomright"
     :close-on-escape="false"
     :content-style="{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: '0 12px 12px' }"
     :pt="{
       root: { class: ['simulation-floating-viewer', { 'simulation-floating-viewer--parked': !isCanvasShown }] },
       // The container the header's width is queried on, to make its buttons smaller as it narrows.
-      header: { style: { padding: '8px 12px', containerType: 'inline-size' } },
+      // Its header drags it, as our own drag, which nothing under the window can take over.
+      header: {
+        style: { padding: '8px 12px', containerType: 'inline-size', cursor: 'move', touchAction: 'none' },
+        onPointerdown: (event) => startHeaderDrag(event, event.currentTarget.closest('.simulation-floating-viewer')),
+      },
     }"
     aria-label="Floating simulation viewer"
     @show="pinWhereShown"
@@ -28,7 +32,6 @@
           size="small"
           class="viewer-chart-select"
           aria-label="Plot to show"
-          @mousedown.stop
         >
           <template #option="{ option }">
             <span :class="{ 'viewer-new-plot': option.id === NEW_PLOT }">
@@ -48,7 +51,6 @@
           aria-haspopup="true"
           v-hint.top="'Edit this plot’s variables'"
           class="viewer-plot-edit"
-          @mousedown.stop
           @click="(event) => plotEditor.toggle(event)"
         />
         <span class="viewer-spacer"></span>
@@ -57,7 +59,6 @@
           class="viewer-scope"
           aria-label="Simulate the whole model, not the selection"
           v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedNodeIds.length})`"
-          @mousedown.stop
         />
         <Button
           v-if="isRunning"
@@ -68,7 +69,6 @@
           severity="danger"
           aria-label="Stop the simulation"
           v-hint.top="'Stop'"
-          @mousedown.stop
           @click="stop"
         />
         <Button
@@ -79,7 +79,6 @@
           :disabled="!canPlay"
           :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedNodeIds.length})`"
           v-tooltip.top="playHint"
-          @mousedown.stop
           @click="play"
         >
           <template #icon><RunIcon class="viewer-run-icon" aria-hidden="true" /></template>
@@ -94,7 +93,6 @@
           :aria-pressed="showSliders"
           aria-label="Show the sliders"
           v-hint.top="'Sliders'"
-          @mousedown.stop
           @click="showSliders = !showSliders"
         />
         <!-- Keeps the shown run's lines on the plot, as the Simulation tab's toolbar does. -->
@@ -108,7 +106,6 @@
           :disabled="!!trackBlocker"
           :aria-label="`Track this run (${store.trackedRuns.length} of ${MAX_TRACKED_RUNS} tracked)`"
           v-tooltip.top="trackBlocker ?? `Track this run (${store.trackedRuns.length} of ${MAX_TRACKED_RUNS} tracked)`"
-          @mousedown.stop
           @click="track"
         />
         <Button
@@ -120,7 +117,6 @@
           severity="secondary"
           aria-label="Back to the Simulation tab"
           v-hint.top="'Back to the Simulation tab'"
-          @mousedown.stop
           @click="returnToTab"
         />
         <Button
@@ -135,7 +131,6 @@
           aria-label="More viewer actions"
           aria-haspopup="true"
           v-hint.top="'More'"
-          @mousedown.stop
           @click="(event) => moreMenu.toggle(event)"
         />
         <Menu ref="moreMenu" :model="moreItems" popup />
@@ -281,6 +276,7 @@ import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../s
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { startHeaderDrag } from '../../utils/headerDrag'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },

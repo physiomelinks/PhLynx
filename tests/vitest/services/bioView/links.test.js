@@ -80,6 +80,15 @@ describe('siteLinks', () => {
     ])
   })
 
+  it('exchanges between a microdomain and the inside it lies within, whichever is dropped last', () => {
+    expect(siteLinks('md', 'region', [{ id: 'cell', relation: 'around' }])).toEqual([
+      { from: 'md', to: 'cell', kind: 'exchange' },
+    ])
+    expect(siteLinks('cell', 'cytosol', [{ id: 'md', relation: 'within' }])).toEqual([
+      { from: 'cell', to: 'md', kind: 'exchange' },
+    ])
+  })
+
   it('runs conduits upstream to downstream', () => {
     expect(
       siteLinks('c', 'region', [
