@@ -575,7 +575,20 @@ describe('AnnotationTab', () => {
       await kind.vm.$emit('update:modelValue', 'transporter')
       expect(places('J').map(([value]) => value)).toEqual(['GO:0005737', 'GO:0005576', 'GO:0005886'])
       await kind.vm.$emit('update:modelValue', 'none')
-      expect(places('J')).toHaveLength(5)
+      expect(places('J')).toHaveLength(7)
+      expect(places('J').slice(-2)).toEqual([
+        ['end:upstream', 'Upstream end'],
+        ['end:downstream', 'Downstream end'],
+      ])
+    })
+
+    it('offers a module placed on a tube the tube’s ends, named by what is at each', async () => {
+      await mountTab({ sideNames: { 'end:upstream': 'capillary_gut', 'end:downstream': 'capillary_liver' } })
+      const kind = wrapper.findComponent('[data-test="module-kind"]')
+      await kind.vm.$emit('update:modelValue', 'transporter')
+      const labels = cell('J', 'whose').props('options').map(({ label }) => label)
+      expect(labels).toContain('Upstream end · capillary_gut')
+      expect(labels).toContain('Downstream end · capillary_liver')
     })
 
     it('leaves Whose empty on an unannotated row', async () => {

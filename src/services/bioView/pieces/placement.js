@@ -7,7 +7,7 @@
  * the inside of the cell or organelle it lies within, reaches that inside as cytoplasm.
  */
 
-import { GO } from '../../annotations/iris.js'
+import { GO, TUBE_END } from '../../annotations/iris.js'
 import { pieceSiteRef } from './layout.js'
 import { topologyOf } from './topology.js'
 
@@ -100,17 +100,22 @@ export function piecePlaces(pieces, path) {
     case 'zone':
       return [place(piecePlaceKey(path), piece.label, 'cytosolic', []), compartment(piece.compartment, [GO.cytoplasm])]
     case 'tube': {
-      // Each end by what it is: a cell's inside, a space within a membrane (by its own term where it has one, as all
-      // are cytoplasm), or a space outside every membrane.
+      // Each end by what it is: a cell's inside (by its own term too, as a soma's), a space within a membrane (by its
+      // own term where it has one, as all are cytoplasm), or a space outside every membrane; and by which end it is,
+      // upstream first, for a tube quantity annotated at one end (TUBE_END).
       const end = (id) => {
-        if (bulks.has(id)) return compartment(id, [GO.cytoplasm])
         const own = topology.piece(id)
+        if (bulks.has(id)) return compartment(id, own.term ? [GO.cytoplasm, own.term] : [GO.cytoplasm])
         if (topology.depthOf(id) > 0) {
           return place(piecePlaceKey(id), own.label, 'region', [own.term ?? GO.cytoplasm], { sides: sidesOf(id) })
         }
         return compartment(id, [GO.extracellularRegion])
       }
-      return [place(piecePlaceKey(path), piece.label, 'cytosolic', []), ...piece.ends.map(end)]
+      const atEnd = (id, i) => {
+        const found = end(id)
+        return { ...found, as: [...found.as, i === 0 ? TUBE_END.upstream : TUBE_END.downstream] }
+      }
+      return [place(piecePlaceKey(path), piece.label, 'cytosolic', []), ...piece.ends.map(atEnd)]
     }
     default:
       return null

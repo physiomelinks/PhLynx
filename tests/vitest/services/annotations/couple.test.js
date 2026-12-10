@@ -449,4 +449,22 @@ describe('a tube whose two ends answer to the same place', () => {
     // A compartment owning its own quantity rightly couples to many, so isn't ambiguous.
     expect(ambiguousVariables(nodes, nodes[0], context).size).toBe(0)
   })
+
+  it('couples each end’s quantities to the compartment at that end, when they are annotated by end', async () => {
+    const pipe = await parseSidecar(readToy('pipe.ttl'), { mathRef: 'pipe.cellml:duct', cellml: readToy('duct.cellml') })
+    const byEnd = (mathRef) => (mathRef === pipe.mathRef ? pipe : sidecarFor(mathRef))
+    const nodes = [
+      placed('up', 'pool.cellml:pool', 'upstream'),
+      placed('down', 'pool.cellml:pool', 'downstream'),
+      placed('pipe', 'pipe.cellml:duct', 'pipe'),
+    ]
+    const context = buildCouplingContext({ sidecarFor: byEnd, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    const pairs = (other) =>
+      annotatedCouplingsBetween(nodes[2], other, nodes, context).couplings.map(
+        ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+      )
+    expect(pairs(nodes[0])).toEqual(['c_A_a -> c_A', 'v_A_a -> v_A'])
+    expect(pairs(nodes[1])).toEqual(['c_A_b -> c_A', 'v_A_b -> v_A'])
+    expect(ambiguousVariables(nodes, nodes[2], context).size).toBe(0)
+  })
 })

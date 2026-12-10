@@ -7,7 +7,7 @@
  */
 
 import { rankPlace } from '../bioView/placement.js'
-import { GO, ownPlaceLocation } from './iris.js'
+import { GO, TUBE_END, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
 import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
 import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
@@ -134,12 +134,12 @@ const locateAt = (node, location, context) =>
  *
  * @param {Object} node
  * @param {Object} context - From buildCouplingContext.
- * @returns {Object<string, string>} The places' labels by GO term, for the cytoplasm and extracellular sides that
- *   resolve; empty for a node not placed.
+ * @returns {Object<string, string>} The places' labels by location, for the cytoplasm and extracellular sides, and a
+ *   tube's ends, that resolve; empty for a node not placed.
  */
 export function sideNamesOf(node, context) {
   const names = {}
-  for (const side of [GO.cytoplasm, GO.extracellularRegion]) {
+  for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream]) {
     const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
     if (labels.length) names[side] = labels.join(' / ')
   }

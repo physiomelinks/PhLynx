@@ -259,6 +259,21 @@ export const ownPlaceLocation = (term) => `${OWN_PLACE_PREFIX}${term}`
 export const isSelfLocation = (location) => location === 'self' || ownPlaceTerm(location) !== null
 
 /**
+ * A tube's two ends as locations: the place its own process takes from, and the place it delivers to. A side-car
+ * names neither by a term: they are its untyped local places, told apart by the direction of a process between them
+ * (see readSidecar). Placement gives the tube's first end 'upstream' and its second 'downstream'.
+ */
+export const TUBE_END = Object.freeze({ upstream: 'end:upstream', downstream: 'end:downstream' })
+
+/**
+ * Whether a location is one of a tube's ends.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {boolean}
+ */
+export const isTubeEnd = (location) => location === TUBE_END.upstream || location === TUBE_END.downstream
+
+/**
  * A CURIE as the name of a local node, its letters and digits kept and the rest made '_', e.g. 'CHEBI_29101'.
  *
  * @param {string} curie

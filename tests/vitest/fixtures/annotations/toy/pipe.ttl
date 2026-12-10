@@ -1,0 +1,27 @@
+# Toy tube sidecar, on the duct's math: _a is at the tube's upstream end and _b at its downstream end. Neither end is
+# named by a term; the flow from one to the other says which is which.
+@prefix bqbiol: <http://biomodels.net/biology-qualifiers/> .
+@prefix semsim: <http://bime.uw.edu/semsim/> .
+@prefix m: <./duct.cellml#> .
+@prefix local: <./pipe.ttl#> .
+
+m:duct bqbiol:is <http://identifiers.org/uniprot/Q0TOY2> .
+local:entity_self bqbiol:is <http://identifiers.org/uniprot/Q0TOY2> .
+local:Na_up bqbiol:is <http://purl.obolibrary.org/obo/CHEBI_29101> ;
+    bqbiol:isPartOf local:upstream .
+local:Na_down bqbiol:is <http://purl.obolibrary.org/obo/CHEBI_29101> ;
+    bqbiol:isPartOf local:downstream .
+
+m:ca bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00340> ;
+    bqbiol:isPropertyOf local:Na_up .
+m:cb bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00340> ;
+    bqbiol:isPropertyOf local:Na_down .
+# The flow along the tube: from its upstream end to its downstream end.
+m:vb bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00592> ;
+    bqbiol:isPropertyOf local:advection_Na .
+local:advection_Na semsim:hasSourceParticipant [ semsim:hasPhysicalEntityReference local:Na_up ] ;
+    semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:Na_down ] .
+# What the upstream end gains from the tube (negative while the tube takes from it).
+m:va bqbiol:isVersionOf <http://identifiers.org/opb/OPB_00592> ;
+    bqbiol:isPropertyOf local:process_va .
+local:process_va semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:Na_up ] .

@@ -505,7 +505,9 @@ import {
   hasPrefix,
   isFlowProperty,
   isProcessTerm,
+  isTubeEnd,
   takesSpecies,
+  TUBE_END,
 } from '../../services/annotations/iris'
 import { displayLabel } from '../../services/annotations/labels'
 import { aggregatorVariables } from '../../services/annotations/heldConstant'
@@ -659,7 +661,15 @@ const PLACE = {
   cytoplasm: GO.cytoplasm,
   extracellular: GO.extracellularRegion,
   plasmaMembrane: GO.plasmaMembrane,
+  upstream: TUBE_END.upstream,
+  downstream: TUBE_END.downstream,
 }
+
+// A tube's ends: the place at each end of it, whatever that is (see TUBE_END).
+const END_OPTIONS = [
+  { value: PLACE.upstream, label: 'Upstream end' },
+  { value: PLACE.downstream, label: 'Downstream end' },
+]
 
 // The places each module kind offers; without a kind, all of them.
 const LOCATION_OPTIONS = {
@@ -683,6 +693,7 @@ const LOCATION_OPTIONS = {
     { value: PLACE.cytoplasm, label: 'Cytoplasm' },
     { value: PLACE.extracellular, label: 'Extracellular' },
     { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
+    ...END_OPTIONS,
   ],
 }
 
@@ -889,7 +900,15 @@ const withSideNames = (options) =>
   options.map((option) =>
     props.sideNames[option.value] ? { ...option, label: `${option.label} · ${props.sideNames[option.value]}` } : option
   )
-const kindLocations = computed(() => withSideNames(LOCATION_OPTIONS[kindValue.value]))
+// A module placed on a tube is offered its ends whatever its kind; one of no kind always is.
+const isOnTube = computed(() => Object.values(TUBE_END).some((end) => props.sideNames[end]))
+const endOptions = computed(() => (isOnTube.value || kindValue.value === 'none' ? END_OPTIONS : []))
+const kindLocations = computed(() =>
+  withSideNames([
+    ...LOCATION_OPTIONS[kindValue.value],
+    ...endOptions.value.filter((end) => !LOCATION_OPTIONS[kindValue.value].includes(end)),
+  ])
+)
 const isSelfLocation = (location) => !!location && (location === 'self' || location.startsWith('self+'))
 
 /** A place as the table reads it, e.g. 'cytoplasm' or 'this compartment'. */
@@ -1329,7 +1348,7 @@ function locationOptionsOf(entry) {
   const location = entry?.location
   if (!location || kindLocations.value.some(({ value }) => value === location)) return [...kindLocations.value, OTHER_PLACE_OPTION]
   // One of the usual places that this kind of module doesn't usually have is flagged; a place searched for is not.
-  const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location)
+  const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location) || isTubeEnd(location)
   const note = kindValue.value === 'none' || !isUsualElsewhere ? '' : ` (not usual for a ${kindValue.value})`
   const name = capitalise(placeName(location))
   return [...kindLocations.value, { value: location, label: `${name}${note}`, name, isUnusual: Boolean(note) }, OTHER_PLACE_OPTION]
@@ -1354,7 +1373,7 @@ const unusualLocationOf = (row, value) =>
 function fromOptionsOf(entry) {
   const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
-  const usual = withSideNames(FROM_OPTIONS.filter(({ value }) => value !== location))
+  const usual = withSideNames([...FROM_OPTIONS, ...endOptions.value].filter(({ value }) => value !== location))
   // The place it has, if it is one that was searched for.
   const own = from && !usual.some(({ value }) => value === from) ? [{ value: from, label: capitalise(placeName(from)) }] : []
   return [...usual, ...own, OTHER_PLACE_OPTION]
