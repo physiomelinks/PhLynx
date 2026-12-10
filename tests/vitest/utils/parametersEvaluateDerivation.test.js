@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { evaluateCellml, fixedConstantValues } from '../../../src/utils/parameters/evaluateDerivation.js'
-import { derivedRowUpdates, orderDerivations } from '../../../src/utils/parameters/derivedRows.js'
+import { derivationInputRows, derivedRowUpdates, orderDerivations } from '../../../src/utils/parameters/derivedRows.js'
 
 const RESISTANCE = readFileSync('tests/vitest/fixtures/derivations/derivations/systemic_resistance.cellml', 'utf8')
 const MMHG = 133.322
@@ -148,6 +148,23 @@ describe('derivedRowUpdates', () => {
     expect(result.variablesById.size).toBe(0)
     expect(result.warnings).toEqual([
       "Derivation R_T0: input 'MAP' (data_item 'MAP'): no obs_data has it, nor the derivation's own parameters; its parameters keep their stored values.",
+    ])
+  })
+})
+
+describe('derivationInputRows', () => {
+  it("lists each data and input item and fixed constant, with its own value, else the obs_data's or the CellML's", () => {
+    const withFixed = model(['a dimensionless', 'k dimensionless 2', 'b dimensionless'], '<apply><eq/><ci>b</ci><apply><times/><ci>a</ci><ci>k</ci></apply></apply>')
+    const derivations = new Map([
+      R_T0,
+      ['B', { name: 'B', cellml: withFixed, entry: { name: 'B', inputs: { a: { parameter: 'S/a' } }, outputs: { b: 'S/b' }, fixed_constants: [{ name: 'k' }] } }],
+    ])
+    const own = new Map([['R_T0', new Map([['CVP', { value: '7', units: 'mmHg', data_reference: '', extra: {} }]])]])
+
+    expect(derivationInputRows(derivations, own, obsDocument)).toEqual([
+      { derivation: 'R_T0', symbol: 'MAP', source: 'data_item MAP', value: '93', units: 'mmHg', isOwn: false },
+      { derivation: 'R_T0', symbol: 'CVP', source: 'input_item CVP_toy', value: '7', units: 'mmHg', isOwn: true },
+      { derivation: 'B', symbol: 'k', source: 'fixed constant', value: '2', units: 'dimensionless', isOwn: false },
     ])
   })
 })
