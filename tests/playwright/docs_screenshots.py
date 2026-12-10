@@ -152,7 +152,7 @@ def phlynx_ui(page):
     open_workspace(page)
     run_whole_model(page)
     plot_variable(page, "soma_SN/V")
-    expect(page.get_by_test_id("simulation-plot").locator("canvas")).to_have_count(1)
+    expect(page.get_by_test_id("simulation-plot").locator("canvas").first).to_be_visible()
     close_search(page)
     dismiss_toasts(page)
     save(page, "phlynx_ui")

@@ -526,9 +526,10 @@ function openMenu(event, plot) {
   white-space: nowrap;
 }
 
+/* It never shrinks, as even a fraction of a pixel ends it in an ellipsis; only a name wider than the box is cut. */
 .plot-variable-name {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
@@ -536,7 +537,7 @@ function openMenu(event, plot) {
 }
 
 .plot-variable-component {
-  flex: 0 100 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

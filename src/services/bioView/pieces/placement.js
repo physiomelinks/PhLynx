@@ -3,7 +3,8 @@
  * placement.js, whose vocabulary these keep): the piece the site is, and the places next to it, read from the
  * topology. Sides are relative: a membrane protein's inside is what that stretch of membrane meets on its inner face,
  * its outside what it meets on its outer face, whatever membrane it is on, so the plasma-membrane reading of GO terms
- * (cytoplasm inside, extracellular region outside) holds for an organelle's membrane too.
+ * (cytoplasm inside, extracellular region outside) holds for an organelle's membrane too. A microdomain, open to
+ * the inside of the cell or organelle it lies within, reaches that inside as cytoplasm.
  */
 
 import { GO } from '../../annotations/iris.js'
@@ -83,9 +84,14 @@ export function piecePlaces(pieces, path) {
   switch (piece.kind) {
     case 'compartment': {
       const enclosure = bulks.has(path) && membranes.find((each) => topology.bulkOf(each.id) === path)
+      const host = topology.microdomainHostOf(path)
       return enclosure
         ? [compartment(path, [SELF]), membrane(enclosure.id, [SELF_MEMBRANE])]
-        : [place(piecePlaceKey(path), piece.label, 'region', [SELF], { sides: sidesOf(path) })]
+        : [
+            place(piecePlaceKey(path), piece.label, 'region', [SELF], { sides: sidesOf(path) }),
+            // A microdomain reaches the inside it lies open to as cytoplasm.
+            ...(host ? [compartment(host, [GO.cytoplasm])] : []),
+          ]
     }
     case 'membrane': {
       const bulk = topology.bulkOf(path)

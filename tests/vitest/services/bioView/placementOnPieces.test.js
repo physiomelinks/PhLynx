@@ -64,6 +64,17 @@ describe('places of nodes on the built-in templates’ sites, as the old templat
   })
 })
 
+describe('a microdomain', () => {
+  // The fixture's cleft gained the cytosol since it was recorded (#1297).
+  it('reaches the inside it lies open to as cytoplasm', () => {
+    const prepared = preparePlacement({ pieces: valid(CARDIOMYOCYTE) })
+    expect(locatePlace(boundTo('pieces/cleft'), prepared).map(({ key, kind, as }) => [key, kind, as])).toEqual([
+      ['site:pieces/cleft', 'region', ['self']],
+      ['site:pieces/myocyte', 'cytosol', [GO.cytoplasm]],
+    ])
+  })
+})
+
 describe('relative sides on an organelle', () => {
   it('put a protein on the SR membrane between the SR lumen inside and the cytosol outside', () => {
     const prepared = preparePlacement({ pieces: valid(CARDIOMYOCYTE) })

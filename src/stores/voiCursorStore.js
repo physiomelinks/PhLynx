@@ -83,30 +83,11 @@ export const useVoiCursorStore = defineStore('voiCursor', () => {
     return { from: values[range.value[0]], to: values[range.value[1]] }
   })
 
-  /**
-   * What a chart against the VoI marks while the cursor is followed: `{ value, from, to }` in the VoI's units,
-   * `value` null until the cursor is moved and `from` and `to` null over the whole run; null when it isn't followed.
-   */
-  const marker = computed(() => {
-    if (!isFollowed.value || !voi.value) return null
-    return { value: isActive.value ? value.value : null, from: window.value ? span.value.from : null, to: window.value ? span.value.to : null }
-  })
-
   /** Moves the cursor to a point of the run, kept within the window. */
   function seek(point) {
     if (!range.value) return
     const [first, last] = range.value
     position.value = voi.value.values[Math.min(last, Math.max(first, Math.round(point)))]
-  }
-
-  /** Moves the cursor to the point nearest a value of the VoI, kept within the window. */
-  function seekValue(value) {
-    const values = voi.value?.values
-    if (!values || !Number.isFinite(value)) return
-    const before = indexAt(values, value)
-    const after = Math.min(before + 1, values.length - 1)
-    isPlaying.value = false
-    seek(value - values[before] <= values[after] - value ? before : after)
   }
 
   /** Puts the cursor back at the window's start, and stops playing. */
@@ -183,14 +164,12 @@ export const useVoiCursorStore = defineStore('voiCursor', () => {
     flowScale,
     concentrationScale,
     isFollowed,
-    marker,
     range,
     isActive,
     index,
     value,
     span,
     seek,
-    seekValue,
     rewind,
     step,
     play,
