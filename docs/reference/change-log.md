@@ -1,6 +1,38 @@
 # Changelog
 
 
+## Unreleased
+###### Includes changes up to 2026-12-10
+
+#### Fixed Bugs
+* Link a protein against a microdomain to it alone by [@jmdowrick](https://github.com/jmdowrick) in [#1307](https://github.com/physiomelinks/PhLynx/pull/1307)
+* Open a CUFLynx study that has no workflow from its CellML by [@jmdowrick](https://github.com/jmdowrick) in [#1305](https://github.com/physiomelinks/PhLynx/pull/1305)
+* Drag the floating viewer with our own pointer-captured drag by [@jmdowrick](https://github.com/jmdowrick) in [#1299](https://github.com/physiomelinks/PhLynx/pull/1299)
+* Couple a microdomain to the cell inside it lies open to by [@jmdowrick](https://github.com/jmdowrick) in [#1302](https://github.com/physiomelinks/PhLynx/pull/1302)
+* Keep a volume's microdomain place when the annotation is reopened by [@jmdowrick](https://github.com/jmdowrick) in [#1301](https://github.com/physiomelinks/PhLynx/pull/1301)
+* Keep the variable's name whole in the variable pickers by [@jmdowrick](https://github.com/jmdowrick) in [#1295](https://github.com/physiomelinks/PhLynx/pull/1295)
+
+#### Documentation Updates
+* Update whats new for 0.7.2 by [@hsorby](https://github.com/hsorby) in [#1310](https://github.com/physiomelinks/PhLynx/pull/1310)
+
+#### Feature Improvements
+* Changelog avatars by [@hsorby](https://github.com/hsorby) in [#1312](https://github.com/physiomelinks/PhLynx/pull/1312)
+
+#### Maintenance Work
+* Run the CUFLynx round trip through the app's OMEX import by [@jmdowrick](https://github.com/jmdowrick) in [#1308](https://github.com/physiomelinks/PhLynx/pull/1308)
+* Draw simulation charts with OpenCOR's plotting component by [@jmdowrick](https://github.com/jmdowrick) in [#1287](https://github.com/physiomelinks/PhLynx/pull/1287)
+
+#### Contributors
+
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
+
+
+
+---
+
 ## v0.7.1
 ###### Released on 2026-12-08
 
@@ -15,12 +47,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 
@@ -31,27 +60,10 @@
 
 #### Not Specified
 * Use circulatory_autogen's current parameter names in both directions by [@FinbarArgus](https://github.com/FinbarArgus) in [#858](https://github.com/physiomelinks/PhLynx/pull/858)
-* Refactor the physiology building capability. by [@hsorby](https://github.com/hsorby) in [#1186](https://github.com/physiomelinks/PhLynx/pull/1186)
-* Try a different way to make use of the recover functionality. by [@hsorby](https://github.com/hsorby) in [#1196](https://github.com/physiomelinks/PhLynx/pull/1196)
-* Improve the simulation viewer's controls by [@jmdowrick](https://github.com/jmdowrick) in [#1194](https://github.com/physiomelinks/PhLynx/pull/1194)
 * Give connections a corner style, arrow and width by [@jmdowrick](https://github.com/jmdowrick) in [#830](https://github.com/physiomelinks/PhLynx/pull/830)
-* De-clash PhLynx generated components. by [@hsorby](https://github.com/hsorby) in [#1189](https://github.com/physiomelinks/PhLynx/pull/1189)
-* Move libCellML off the main thread into one worker by [@jmdowrick](https://github.com/jmdowrick) in [#1187](https://github.com/physiomelinks/PhLynx/pull/1187)
-* Add search capability to the documentation. by [@hsorby](https://github.com/hsorby) in [#1179](https://github.com/physiomelinks/PhLynx/pull/1179)
-* Tweak the layouts of the header in the resizable library panel. by [@hsorby](https://github.com/hsorby) in [#1170](https://github.com/physiomelinks/PhLynx/pull/1170)
-* Add a new math module to physiology builder by [@hsorby](https://github.com/hsorby) in [#1168](https://github.com/physiomelinks/PhLynx/pull/1168)
-* Move the minimap minimise icon to the bottom right by [@hsorby](https://github.com/hsorby) in [#1164](https://github.com/physiomelinks/PhLynx/pull/1164)
 * Floating plot header by [@hsorby](https://github.com/hsorby) in [#1165](https://github.com/physiomelinks/PhLynx/pull/1165)
-* Handle modules using imports by [@hsorby](https://github.com/hsorby) in [#1104](https://github.com/physiomelinks/PhLynx/pull/1104)
-* Split the simulation tolerance into absolute and relative by [@hsorby](https://github.com/hsorby) in [#1143](https://github.com/physiomelinks/PhLynx/pull/1143)
-* Draw species fluxes between a cell's processes and its compartments by [@jmdowrick](https://github.com/jmdowrick) in [#1110](https://github.com/physiomelinks/PhLynx/pull/1110)
-* Add some very cool new intracellular glyphs, probably the best ever. by [@hsorby](https://github.com/hsorby) in [#1080](https://github.com/physiomelinks/PhLynx/pull/1080)
-* Add chemical potential to annotation tool. by [@hsorby](https://github.com/hsorby) in [#1079](https://github.com/physiomelinks/PhLynx/pull/1079)
-* Set a global tooltip delay by [@hsorby](https://github.com/hsorby) in [#1067](https://github.com/physiomelinks/PhLynx/pull/1067)
-* Refactor settings dialog by [@hsorby](https://github.com/hsorby) in [#1066](https://github.com/physiomelinks/PhLynx/pull/1066)
-* Improve the physiology bio view by [@hsorby](https://github.com/hsorby) in [#1049](https://github.com/physiomelinks/PhLynx/pull/1049)
+* Add chemical potential to annotation tool by [@hsorby](https://github.com/hsorby) in [#1079](https://github.com/physiomelinks/PhLynx/pull/1079)
 * Draw coupling edges through stored waypoints by [@jmdowrick](https://github.com/jmdowrick) in [#978](https://github.com/physiomelinks/PhLynx/pull/978)
-
 
 #### New Features
 * Couple annotated modules across a drawn edge when they aren't placed by [@jmdowrick](https://github.com/jmdowrick) in [#1284](https://github.com/physiomelinks/PhLynx/pull/1284)
@@ -63,9 +75,8 @@
 * Tint compartments by a focused species' concentration by [@jmdowrick](https://github.com/jmdowrick) in [#1188](https://github.com/physiomelinks/PhLynx/pull/1188)
 * Add math warning to nodes by [@hsorby](https://github.com/hsorby) in [#1176](https://github.com/physiomelinks/PhLynx/pull/1176)
 * Draw a template's cells and compartments with SVG skins by [@jmdowrick](https://github.com/jmdowrick) in [#1152](https://github.com/physiomelinks/PhLynx/pull/1152)
-* Add a recovery feature to recover unsaved workspace changes. by [@hsorby](https://github.com/hsorby) in [#1147](https://github.com/physiomelinks/PhLynx/pull/1147)
+* Add a recovery feature to recover unsaved workspace changes by [@hsorby](https://github.com/hsorby) in [#1147](https://github.com/physiomelinks/PhLynx/pull/1147)
 * Add a species menu to the physiology view by [@jmdowrick](https://github.com/jmdowrick) in [#1109](https://github.com/physiomelinks/PhLynx/pull/1109)
-* Clear stale node fields when a physiology instance changes kind by [@jmdowrick](https://github.com/jmdowrick) in [#1092](https://github.com/physiomelinks/PhLynx/pull/1092)
 * Theme to the icon by [@hsorby](https://github.com/hsorby) in [#1064](https://github.com/physiomelinks/PhLynx/pull/1064)
 * Export modular CellML and assign ids with libCellML's Annotator by [@jmdowrick](https://github.com/jmdowrick) in [#1050](https://github.com/physiomelinks/PhLynx/pull/1050)
 * Keep species-mode flow dashes moving, with a setting to rest them by [@jmdowrick](https://github.com/jmdowrick) in [#1045](https://github.com/physiomelinks/PhLynx/pull/1045)
@@ -83,7 +94,6 @@
 * Route coupling edges around modules on request by [@jmdowrick](https://github.com/jmdowrick) in [#980](https://github.com/physiomelinks/PhLynx/pull/980)
 * Drag coupling edge segments to reroute them by [@jmdowrick](https://github.com/jmdowrick) in [#979](https://github.com/physiomelinks/PhLynx/pull/979)
 
-
 #### Fixed Bugs
 * Let a transporter be named by its transport process by [@jmdowrick](https://github.com/jmdowrick) in [#1275](https://github.com/physiomelinks/PhLynx/pull/1275)
 * Put a module's math values into its parameter values once by [@FinbarArgus](https://github.com/FinbarArgus) in [#1226](https://github.com/physiomelinks/PhLynx/pull/1226)
@@ -93,7 +103,7 @@
 * Write params_for_id as libcuflynx 0.8 JSON; read JSON and the old CSV by [@FinbarArgus](https://github.com/FinbarArgus) in [#1241](https://github.com/physiomelinks/PhLynx/pull/1241)
 * Give clashing flat parameter names their instance names by [@FinbarArgus](https://github.com/FinbarArgus) in [#1232](https://github.com/physiomelinks/PhLynx/pull/1232)
 * Warn on import of the files the dialog could not add by [@jmdowrick](https://github.com/jmdowrick) in [#1274](https://github.com/physiomelinks/PhLynx/pull/1274)
-* Make it easier to create bridges when joining compartments. by [@hsorby](https://github.com/hsorby) in [#1270](https://github.com/physiomelinks/PhLynx/pull/1270)
+* Make it easier to create bridges when joining compartments by [@hsorby](https://github.com/hsorby) in [#1270](https://github.com/physiomelinks/PhLynx/pull/1270)
 * A CUFLynx study opens at the parameters its manifest names by [@FinbarArgus](https://github.com/FinbarArgus) in [#1229](https://github.com/physiomelinks/PhLynx/pull/1229)
 * Fix the two unit tests failing on main by [@jmdowrick](https://github.com/jmdowrick) in [#1272](https://github.com/physiomelinks/PhLynx/pull/1272)
 * Match parameter file rows exactly, refuse unit mismatches, and replace globals by [@FinbarArgus](https://github.com/FinbarArgus) in [#1233](https://github.com/physiomelinks/PhLynx/pull/1233)
@@ -118,13 +128,33 @@
 * Export inline SVG drawn inside nodes by [@jmdowrick](https://github.com/jmdowrick) in [#981](https://github.com/physiomelinks/PhLynx/pull/981)
 * Let undo remove node data keys an edit added by [@jmdowrick](https://github.com/jmdowrick) in [#977](https://github.com/physiomelinks/PhLynx/pull/977)
 
-
 #### Documentation Updates
 * Document the opt-in that lets an automated browser run the simulator by [@FinbarArgus](https://github.com/FinbarArgus) in [#1238](https://github.com/physiomelinks/PhLynx/pull/1238)
-* Add a what's new page to make a more palatable user focused changes document. by [@hsorby](https://github.com/hsorby) in [#1181](https://github.com/physiomelinks/PhLynx/pull/1181)
+* Add a what's new page to make a more palatable user focused changes document by [@hsorby](https://github.com/hsorby) in [#1181](https://github.com/physiomelinks/PhLynx/pull/1181)
 * Document annotations, the physiology view and toolbar settings by [@jmdowrick](https://github.com/jmdowrick) in [#1039](https://github.com/physiomelinks/PhLynx/pull/1039)
 * Document routing connections by [@jmdowrick](https://github.com/jmdowrick) in [#998](https://github.com/physiomelinks/PhLynx/pull/998)
 
+#### Feature Adjustments
+* Try a different way to make use of the recover functionality by [@hsorby](https://github.com/hsorby) in [#1196](https://github.com/physiomelinks/PhLynx/pull/1196)
+* De-clash PhLynx generated components by [@hsorby](https://github.com/hsorby) in [#1189](https://github.com/physiomelinks/PhLynx/pull/1189)
+* Move libCellML off the main thread into one worker by [@jmdowrick](https://github.com/jmdowrick) in [#1187](https://github.com/physiomelinks/PhLynx/pull/1187)
+* Refactor settings dialog by [@hsorby](https://github.com/hsorby) in [#1066](https://github.com/physiomelinks/PhLynx/pull/1066)
+* Rename WorkspaceArea by [@hsorby](https://github.com/hsorby) in [#1054](https://github.com/physiomelinks/PhLynx/pull/1054)
+* Make adjustments to the UI by [@hsorby](https://github.com/hsorby) in [#1052](https://github.com/physiomelinks/PhLynx/pull/1052)
+
+#### Feature Improvements
+* Refactor the physiology building capability by [@hsorby](https://github.com/hsorby) in [#1186](https://github.com/physiomelinks/PhLynx/pull/1186)
+* Improve the simulation viewer's controls by [@jmdowrick](https://github.com/jmdowrick) in [#1194](https://github.com/physiomelinks/PhLynx/pull/1194)
+* Add search capability to the documentation by [@hsorby](https://github.com/hsorby) in [#1179](https://github.com/physiomelinks/PhLynx/pull/1179)
+* Tweak the layouts of the header in the resizable library panel by [@hsorby](https://github.com/hsorby) in [#1170](https://github.com/physiomelinks/PhLynx/pull/1170)
+* Add a new math module to physiology builder by [@hsorby](https://github.com/hsorby) in [#1168](https://github.com/physiomelinks/PhLynx/pull/1168)
+* Move the minimap minimise icon to the bottom right by [@hsorby](https://github.com/hsorby) in [#1164](https://github.com/physiomelinks/PhLynx/pull/1164)
+* Handle modules using imports by [@hsorby](https://github.com/hsorby) in [#1104](https://github.com/physiomelinks/PhLynx/pull/1104)
+* Split the simulation tolerance into absolute and relative by [@hsorby](https://github.com/hsorby) in [#1143](https://github.com/physiomelinks/PhLynx/pull/1143)
+* Draw species fluxes between a cell's processes and its compartments by [@jmdowrick](https://github.com/jmdowrick) in [#1110](https://github.com/physiomelinks/PhLynx/pull/1110)
+* Add some very cool new intracellular glyphs, probably the best ever by [@hsorby](https://github.com/hsorby) in [#1080](https://github.com/physiomelinks/PhLynx/pull/1080)
+* Set a global tooltip delay by [@hsorby](https://github.com/hsorby) in [#1067](https://github.com/physiomelinks/PhLynx/pull/1067)
+* Improve the physiology bio view by [@hsorby](https://github.com/hsorby) in [#1049](https://github.com/physiomelinks/PhLynx/pull/1049)
 
 #### Maintenance Work
 * Fixes from the code review by [@hsorby](https://github.com/hsorby) in [#1215](https://github.com/physiomelinks/PhLynx/pull/1215)
@@ -133,36 +163,24 @@
 * Update dependencies for the release by [@jmdowrick](https://github.com/jmdowrick) in [#1171](https://github.com/physiomelinks/PhLynx/pull/1171)
 * Run the exported OMEX's modular model directly in libOpenCOR by [@jmdowrick](https://github.com/jmdowrick) in [#1169](https://github.com/physiomelinks/PhLynx/pull/1169)
 * Free libCellML handles in the modular export by [@jmdowrick](https://github.com/jmdowrick) in [#1162](https://github.com/physiomelinks/PhLynx/pull/1162)
-* Add a workflow to update the main branch of the staging website for PhLynx.com. by [@hsorby](https://github.com/hsorby) in [#1144](https://github.com/physiomelinks/PhLynx/pull/1144)
+* Add a workflow to update the main branch of the staging website for PhLynx.com by [@hsorby](https://github.com/hsorby) in [#1144](https://github.com/physiomelinks/PhLynx/pull/1144)
 * Ensure imported module configs round trip correctly by [@jmdowrick](https://github.com/jmdowrick) in [#1060](https://github.com/physiomelinks/PhLynx/pull/1060)
 * Parallelise running the playwright tests by [@hsorby](https://github.com/hsorby) in [#1071](https://github.com/physiomelinks/PhLynx/pull/1071)
 * Import JSON module arrays and export CA's JSON module array by [@jmdowrick](https://github.com/jmdowrick) in [#1058](https://github.com/physiomelinks/PhLynx/pull/1058)
 * Remove unused port editor dialog by [@jmdowrick](https://github.com/jmdowrick) in [#1056](https://github.com/physiomelinks/PhLynx/pull/1056)
 * Rename WorkspaceArea by [@hsorby](https://github.com/hsorby) in [#1054](https://github.com/physiomelinks/PhLynx/pull/1054)
 * Make adjustments to the UI by [@hsorby](https://github.com/hsorby) in [#1052](https://github.com/physiomelinks/PhLynx/pull/1052)
-* Move dark light mode button to nav bar for global visibility. by [@hsorby](https://github.com/hsorby) in [#1047](https://github.com/physiomelinks/PhLynx/pull/1047)
+* Move dark light mode button to nav bar for global visibility by [@hsorby](https://github.com/hsorby) in [#1047](https://github.com/physiomelinks/PhLynx/pull/1047)
 * Import parameter sets and export nested parameter JSON by [@jmdowrick](https://github.com/jmdowrick) in [#1027](https://github.com/physiomelinks/PhLynx/pull/1027)
 * Fix up Google tag usage by [@hsorby](https://github.com/hsorby) in [#1024](https://github.com/physiomelinks/PhLynx/pull/1024)
 
-
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -177,12 +195,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -197,12 +212,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -236,22 +248,11 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 
@@ -278,12 +279,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -312,17 +310,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -385,17 +376,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -417,17 +401,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -443,12 +420,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -498,17 +472,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -527,12 +494,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -642,17 +606,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 ---
@@ -682,17 +639,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -740,17 +690,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -777,17 +720,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -807,12 +743,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 ---
@@ -876,22 +809,11 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 ---
@@ -909,17 +831,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 ---
