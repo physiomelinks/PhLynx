@@ -175,6 +175,24 @@ describe('useOmexImport', () => {
     expect(diagram.updateNodeData).toHaveBeenCalledWith('n1', { ports: [{ label: 'p' }] })
   })
 
+  it("builds a CUFLynx study without a workflow from its CellML, as CUFLynx sends a model's study", async () => {
+    const { processImportedOmexArchive, loaders } = setUp()
+    mocks.prepareCellmlImport.mockResolvedValue('<prepared/>')
+    mocks.parseCellMLConnections.mockReturnValue({ payload: true })
+    const study = { schema: 1, study_name: 'flat', model: 'flat.cellml', params_for_id: 'flat_params_for_id.json' }
+    const archive = await archiveOf({ 'flat.cellml': '<model/>', 'flat_cuflynx_study.json': JSON.stringify(study) })
+    await processImportedOmexArchive(
+      archive,
+      { files: { cellml: 'flat.cellml', study: 'flat_cuflynx_study.json', moduleConfigs: ['module_config.json'] } },
+      'url_imported.omex',
+    )
+
+    expect(loaders.loadFromCellML).toHaveBeenCalledWith({ payload: true }, 'flat.cellml', {
+      parameters: { heart: [] },
+      globalParameters: [],
+    })
+  })
+
   it('fails when the CellML has no modules to place', async () => {
     const { processImportedOmexArchive, loaders } = setUp()
     loaders.loadFromCellML.mockResolvedValue(false)

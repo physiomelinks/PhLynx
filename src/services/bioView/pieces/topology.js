@@ -141,6 +141,21 @@ function buildTopology(pieces) {
     }
     bulks.set(membrane.id, loose.length === 1 ? loose[0] : null)
   }
+  /** Bulk id -> the membrane it fills. */
+  const bulkMembranes = new Map([...bulks].filter(([, bulk]) => bulk).map(([membraneId, bulk]) => [bulk, membraneId]))
+
+  /**
+   * The cell's or organelle's inside a microdomain lies open to: its parent, where that is a membrane's bulk and no
+   * membrane closes the compartment off from it, as an organelle's membrane does its lumen.
+   *
+   * @param {string} compartmentId
+   * @returns {string|null} The bulk; null for any other compartment.
+   */
+  function microdomainHostOf(compartmentId) {
+    const piece = byId.get(compartmentId)
+    if (piece?.kind !== 'compartment' || enclosedBy.has(compartmentId) || bulkMembranes.has(compartmentId)) return null
+    return bulkMembranes.has(piece.parent) ? piece.parent : null
+  }
 
   /** Membrane id -> its spans, side by side, each with the side it is on and its path. */
   const spans = new Map(
@@ -357,7 +372,6 @@ function buildTopology(pieces) {
     if (a && b && offered.has(a) && offered.has(b)) pairs.push([a, b, toA, toB, context])
   }
   for (const membrane of membranes) {
-    const bulk = bulks.get(membrane.id)
     const context = { membrane: membrane.id }
     // A membrane is joined to every compartment it encloses, bulk or docked to a side, as each meets it.
     for (const id of membrane.encloses) pair(id, membrane.id, 'membrane', 'inside', context)
@@ -369,12 +383,16 @@ function buildTopology(pieces) {
     ]
     for (const path of walls) {
       const inside = insideOf(path)
+      // Only what it meets inside: a stretch against a microdomain reaches the cell through it, not past it.
       pair(path, inside, 'inside', 'protein', context)
-      // It is still in its membrane, whose area and potential are the bulk's to give.
-      if (bulk && inside !== bulk) pair(path, bulk, 'membrane', 'embedded', context)
       pair(path, membrane.id, 'membrane', 'protein', context)
       for (const outside of outsideOf(path)) pair(path, outside, 'outside', 'protein', context)
     }
+  }
+  // A microdomain is open to the inside it lies within, as a dyadic cleft is to the cytosol.
+  for (const compartment of ofKind('compartment')) {
+    const host = microdomainHostOf(compartment.id)
+    if (host) pair(compartment.id, host, 'around', 'within', { membrane: bulkMembranes.get(host) })
   }
   for (const zone of ofKind('zone')) pair(zone.id, zone.compartment, 'inside', 'process')
   // A tube lies along the way from its first end to its second.
@@ -450,7 +468,7 @@ function buildTopology(pieces) {
    * @param {string} path
    * @returns {Array<{path: string, relation: string, context: {kind: string, membrane?: string, flux?: string,
    *   end?: number}}>} relation: how the neighbour lies to the site ('inside', 'outside', 'membrane', 'protein',
-   *   'process', 'embedded', 'upstream' or 'downstream'); context.kind: the neighbour's kind of piece; membrane:
+   *   'process', 'around', 'within', 'upstream' or 'downstream'); context.kind: the neighbour's kind of piece; membrane:
    *   the membrane the two meet across or in; flux and end: a tube's, and which of its ends the compartment is.
    */
   function neighbours(path) {
@@ -502,6 +520,7 @@ function buildTopology(pieces) {
     enclosureOf: (compartmentId) => enclosedBy.get(compartmentId) ?? null,
     /** @param {string} membraneId @returns {string|null} The compartment filling it that no side is docked to. */
     bulkOf: (membraneId) => bulks.get(membraneId) ?? null,
+    microdomainHostOf,
     depthOf,
     tubeGroupOf,
     junctionNeighbours,

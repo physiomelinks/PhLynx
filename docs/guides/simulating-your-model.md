@@ -96,7 +96,7 @@ Sliders are saved with the workspace, and also listed in **Simulation Settings �
 Track a run to keep its lines on the charts while you try other values.
 
 1. Run the model and move a slider to the value you want to keep.
-2. Click **Track this run** (bookmark icon) in the toolbar. **Runs** now shows **(1)**, and each chart's key lists **Live** (solid) and **#1** (dashed).
+2. Click **Track this run** (bookmark icon) in the toolbar. **Runs** now shows **(1)**, and each chart's legend lists the tracked run's lines, dashed and named with **[#1]**, alongside the live run's.
 3. Move the slider again. The live line changes and #1 stays put.
 4. Open **Runs** to manage them. Each run lists the slider values it ran with.
    - Click a run's name to rename it, then press Enter. The chart key uses the new name.
@@ -182,7 +182,7 @@ The sweep is saved with the workspace, but Run starts on **Time course** when yo
 
 ### Exporting Sweep Results {#sweep-export}
 
-On the simulation page, **Export** ▸ **CSV** downloads the plotted series against the swept parameter, and **PNG** downloads the charts. **SED-ML** is off while **Sweep** is on; switch back to the time course to export the run. Web OpenCOR can't run sweeps, so an **OpenCOR** export simulates the model once, at the parameter's own value.
+On the simulation page, **Export** ▸ **CSV** downloads the plotted series against the swept parameter; right-click a chart to save it as an image. **SED-ML** is off while **Sweep** is on; switch back to the time course to export the run. Web OpenCOR can't run sweeps, so an **OpenCOR** export simulates the model once, at the parameter's own value.
 
 ## Protocols {#protocols}
 
@@ -191,4 +191,4 @@ A **protocol** runs a set of experiments, each setting parameters and recording 
 ## Floating Viewer and Simulation Page {#floating-viewer-and-simulation-page}
 
 * **Float over the canvas** (window icon) shows the results in a small window, so you can keep building. See [Floating Viewer](../reference/simulation-ui-overview.md#floating-viewer).
-* The [simulation page](../reference/simulation-ui-overview.md#simulation-page) has larger charts, the run settings and the [CSV, PNG and SED-ML downloads](../reference/simulation-ui-overview.md#downloads).
+* The [simulation page](../reference/simulation-ui-overview.md#simulation-page) has larger charts, the run settings and the [CSV and SED-ML downloads](../reference/simulation-ui-overview.md#downloads).

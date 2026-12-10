@@ -80,6 +80,17 @@ describe('editSidecar', () => {
     expect(written).toContain('local:entity_self bqbiol:is sbo:0000290 .\nlocal:inside bqbiol:is go:0005737 .\n')
   })
 
+  it('keeps any GO place of a quantity without a species, as a volume in a membrane microdomain', async () => {
+    const written = await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', {
+      variables: new Map([['volume', { property: 'OPB:00154', species: [], location: 'GO:0098857' }]]),
+      cellml: POOL,
+    })
+    expect(written).toContain('local:side_GO_0098857 bqbiol:is go:0098857 .')
+    const { byVariable, warnings } = await readToySidecar(written, 'pool')
+    expect(warnings).toEqual([])
+    expect(byVariable.volume).toMatchObject({ property: 'OPB:00154', species: [], location: 'GO:0098857' })
+  })
+
   it.each(['pool', 'wall'])('writes the toy %s sidecar the same however often it is set', async (name) => {
     const text = readToy(`${name}.ttl`)
     const mathRef = `${name}.cellml:${name}`

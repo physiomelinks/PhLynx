@@ -1,5 +1,5 @@
 <template>
-  <div ref="pageEl" class="simulation-view" data-testid="simulation-view" @keydown.f9.prevent="canPlay && play()">
+  <div class="simulation-view" data-testid="simulation-view" @keydown.f9.prevent="canPlay && play()">
     <!-- Named for screen readers and focused on arrival; the global nav shows which page this is. -->
     <h1 ref="titleEl" class="visually-hidden" tabindex="-1">Simulation</h1>
     <!-- An action bar, as the workspace's: run and what it runs, track and the protocol, then the exports. -->
@@ -84,7 +84,6 @@
               v-for="chart in charts"
               :key="chart.key"
               :zoom-key="`page:${chart.key}`"
-              :ref="(plot) => setPlot(chart.key, plot)"
               :title="chart.title"
               :title-parts="chart.titleParts"
               :unit="chart.unit"
@@ -100,8 +99,7 @@
               <FeaturePlot
                 v-for="chart in predictionPlotCharts"
                 :key="chart.key"
-                :ref="(plot) => setPlot(chart.key, plot)"
-                :title="chart.title"
+                  :title="chart.title"
                 :unit="chart.unit"
                 :x="chart.x"
                 :y-label="chart.yLabel"
@@ -154,7 +152,7 @@ import { useSedmlExport } from '../composables/useSedmlExport'
 import { useSimulationCharts } from '../composables/useSimulationCharts'
 import { useSimulationRunner } from '../composables/useSimulationRunner'
 import { useSliderReruns } from '../composables/useSliderReruns'
-import { buildResultsCsv, collectResultColumns, composeChartsImage } from '../services/simulation/resultsExport'
+import { buildResultsCsv, collectResultColumns } from '../services/simulation/resultsExport'
 import { legacyDownload } from '../utils/save'
 
 const FILE_NAME = 'simulation-results'
@@ -215,7 +213,6 @@ const onNarrowChange = (event) => (isNarrow.value = event.matches)
 narrowMedia?.addEventListener?.('change', onNarrowChange)
 onBeforeUnmount(() => narrowMedia?.removeEventListener?.('change', onNarrowChange))
 
-const pageEl = ref(null)
 const chartsEl = ref(null)
 const chartsHeight = ref(0)
 let chartsObserver = null
@@ -238,20 +235,6 @@ onMounted(() => {
 })
 onBeforeUnmount(() => chartsObserver?.disconnect())
 
-// The mounted charts, by chart key.
-const plots = new Map()
-
-/**
- * Keeps a chart's component, or forgets it once unmounted.
- *
- * @param {string} key
- * @param {Object|null} plot
- */
-function setPlot(key, plot) {
-  if (plot) plots.set(key, plot)
-  else plots.delete(key)
-}
-
 const columns = computed(() => collectResultColumns(xAxis.value, charts.value))
 
 // The downloads, the export button running the one picked last, as the workspace's Export does.
@@ -263,14 +246,6 @@ const exportOptions = computed(() => [
     hint: 'Download the plotted values as CSV',
     disabledReason: hasCharts.value ? null : 'Plot a variable to download its values',
     action: downloadCsv,
-  },
-  {
-    key: 'png',
-    label: 'PNG',
-    icon: 'pi pi-image',
-    hint: 'Download the charts as one PNG image',
-    disabledReason: xAxis.value.isSteadyState ? 'A steady state has no time-course charts' : hasFigures.value ? null : 'Plot a variable to download its chart',
-    action: downloadPng,
   },
   {
     key: 'sedml',
@@ -299,15 +274,6 @@ const exportMenuItems = computed(() =>
 /** Downloads every plotted series as CSV, at full precision. */
 function downloadCsv() {
   legacyDownload(`${FILE_NAME}.csv`, new Blob([buildResultsCsv(columns.value)], { type: 'text/csv' }))
-}
-
-/** Downloads the charts, as shown, as one PNG on the page's background, the prediction plots after them. */
-function downloadPng() {
-  const snapshots = [...charts.value, ...predictionPlotCharts.value].map((chart) => plots.get(chart.key)?.snapshot()).filter(Boolean)
-  if (!snapshots.length) return
-  const style = getComputedStyle(pageEl.value)
-  const image = composeChartsImage(snapshots, { background: style.backgroundColor, text: style.color })
-  image.toBlob((blob) => blob && legacyDownload(`${FILE_NAME}.png`, blob), 'image/png')
 }
 </script>
 
