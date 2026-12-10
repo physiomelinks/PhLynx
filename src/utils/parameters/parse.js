@@ -9,6 +9,9 @@
  * @property {Map<string, Param>} globals
  * @property {Map<string, Param>} values - Kind `module`.
  * @property {Map<string, Map<string, Param>>} instances - Kind `model`, by instance path (`inst/sub` when nested).
+ * @property {Map<string, Map<string, Param>>} derivations - The derivations' own parameters (their inputs from data,
+ *   and fixed constants) from the groups `derivation_<name>`: by `<name>` at the top, by `<instance>/<name>` in an
+ *   instance (an instance's own values for its parameterisation's derivation).
  * @property {Array<Object>} [rows] - A `<variable>_<instance>` CSV's rows, as `applyParametersToNodes` takes them.
  * @property {string[]} warnings
  */
@@ -24,6 +27,9 @@ const RESERVED_NAMES = new Set(['global', 'value', 'schema_version'])
 export const EMPTY_VALUE = 'EMPTY_MUST_BE_FILLED'
 /** Values that mean the file leaves a parameter to be filled. */
 const EMPTY_VALUES = new Set(['', EMPTY_VALUE])
+
+/** The prefix of a top key holding a derivation's own parameters. */
+export const DERIVATION_KEY_PREFIX = 'derivation_'
 
 /** The columns every parameters CSV has; the rest are kept as extras. */
 const CSV_COLUMNS = new Set(['variable_name', 'units', 'value', 'data_reference'])
@@ -119,19 +125,34 @@ function readEntries(entries, prefix = '') {
 }
 
 /**
- * Reads an instance's entries, and those of instances nested in it as `inst/sub`.
+ * Gives the derivation a `derivation_<name>` key names, or null for any other key.
+ *
+ * @param {string} key
+ * @param {*} entry
+ * @returns {string|null}
+ */
+function derivationNameOf(key, entry) {
+  return key.startsWith(DERIVATION_KEY_PREFIX) && isObject(entry) && !isLeaf(entry)
+    ? key.slice(DERIVATION_KEY_PREFIX.length)
+    : null
+}
+
+/**
+ * Reads an instance's entries, those of instances nested in it as `inst/sub`, and its derivations' own parameters.
  *
  * @param {string} path - The instance path.
  * @param {Object} entries
- * @param {Map<string, Map<string, Param>>} instances - Added to.
+ * @param {ParameterFile} file - Its `instances` and `derivations` are added to.
  */
-function readInstance(path, entries, instances) {
+function readInstance(path, entries, file) {
   const leaves = {}
   for (const [name, entry] of Object.entries(entries)) {
-    if (isGroup(entry)) readInstance(`${path}/${name}`, entry, instances)
+    const derivation = derivationNameOf(name, entry)
+    if (derivation) file.derivations.set(`${path}/${derivation}`, readEntries(entry, `${path}.${name}.`))
+    else if (isGroup(entry)) readInstance(`${path}/${name}`, entry, file)
     else leaves[name] = entry
   }
-  instances.set(path, readEntries(leaves, `${path}.`))
+  file.instances.set(path, readEntries(leaves, `${path}.`))
 }
 
 /**
@@ -166,7 +187,7 @@ function withUnfilledWarning(file) {
  * @returns {ParameterFile}
  */
 function emptyFile(kind, ref) {
-  return { kind, ref, globals: new Map(), values: new Map(), instances: new Map(), warnings: [] }
+  return { kind, ref, globals: new Map(), values: new Map(), instances: new Map(), derivations: new Map(), warnings: [] }
 }
 
 /**
@@ -183,7 +204,14 @@ export async function parseParametersJson(input, fileName = input?.name ?? '') {
   const parsed = parseKeepingNumberText(text)
   if (!isObject(parsed)) throw unrelatedError('Parameters file must be a JSON object.')
 
-  const { schema_version: version, global: globals = {}, ...entries } = parsed
+  const { schema_version: version, global: globals = {}, ...rest } = parsed
+  const entries = {}
+  const derivations = {}
+  for (const [key, entry] of Object.entries(rest)) {
+    const derivation = derivationNameOf(key, entry)
+    if (derivation) derivations[derivation] = entry
+    else entries[key] = entry
+  }
   if (version === undefined) {
     const hasEntries = Object.values(entries).some((entry) => isLeaf(entry) || (isObject(entry) && Object.values(entry).some(isLeaf)))
     if (!hasEntries) throw unrelatedError('Not a parameters file.')
@@ -197,11 +225,14 @@ export async function parseParametersJson(input, fileName = input?.name ?? '') {
   const isModel = Object.values(entries).some(isGroup)
   const file = emptyFile(isModel ? 'model' : 'module', parameterRefOf(fileName))
   file.globals = readEntries(globals, 'global.')
+  for (const [name, own] of Object.entries(derivations)) {
+    file.derivations.set(name, readEntries(own, `${DERIVATION_KEY_PREFIX}${name}.`))
+  }
   if (!isModel) file.values = readEntries(entries)
   else {
     const loose = {}
     for (const [name, entry] of Object.entries(entries)) {
-      if (isGroup(entry)) readInstance(name, entry, file.instances)
+      if (isGroup(entry)) readInstance(name, entry, file)
       else loose[name] = entry
     }
     // Entries beside instances have no instance to go to: checked, then left out.
