@@ -155,6 +155,19 @@ describe('reconcileRows (simple mode)', () => {
     expect(rows.t.data_reference).toBeNull()
   })
 
+  it('keeps the derivation that sets a row in either mode', () => {
+    const previous = [
+      { name: 'R', value: '3', type: 'constant', derivation: 'R_T0' },
+      { name: 'C', value: '1', type: 'constant' },
+    ]
+    const declared = ['R', 'C'].map((name) => ({ name, units: 'm', interface: 'public', initialValue: '' }))
+    for (const mode of ['simple', 'advanced']) {
+      const rows = byName(reconcileRows(analysis({ referenced: ['R', 'C'], declared }), previous, { mode }))
+      expect(rows.R.derivation).toBe('R_T0')
+      expect(rows.C).not.toHaveProperty('derivation')
+    }
+  })
+
   it('gives an initialiser whose units drifted its state units', () => {
     const previous = [
       { name: 'x', stateRole: 'state', initialiser: 'x_init', units: 'metre', type: 'variable' },

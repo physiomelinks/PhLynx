@@ -90,6 +90,7 @@ export function savedRowShown(row, getGlobalConstant) {
     type: row.type,
     access: row.access,
     data_reference: row.data_reference,
+    ...(row.derivation && { derivation: row.derivation }),
   }
 }
 
