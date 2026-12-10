@@ -4,7 +4,7 @@
  *
  * @typedef {import('./parse').Param} Param
  */
-import { EMPTY_VALUE, PARAMETERS_SCHEMA_VERSION } from './parse'
+import { DERIVATION_KEY_PREFIX, EMPTY_VALUE, PARAMETERS_SCHEMA_VERSION } from './parse'
 
 /** A JSON number, which a value is written as when its text is one, so `1e-07` stays `1e-07`. */
 const JSON_NUMBER = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/
@@ -62,23 +62,46 @@ function documentJson(globals, rest) {
 export const parametersJson = (set) => documentJson(set.globals, set.values)
 
 /**
- * Writes a model's parameters file text (`<prefix>_parameters.json`): its globals under `global`, then each instance
- * by path, `inst/sub` nested as `{"inst": {"sub": ...}}`. Of an entry and a group of one name, the first is kept.
+ * Gives the group at an instance path in a tree; null where an entry holds one of its levels, or, unless `make`, where
+ * a level is missing.
  *
- * @param {{globals: Map<string, Param>, instances: Map<string, Map<string, Param>>}} model - Instances in order.
+ * @param {ParamTree} tree
+ * @param {string} path - `inst/sub`.
+ * @param {boolean} [make] - Makes the missing levels.
+ * @returns {ParamTree|null}
+ */
+function groupAt(tree, path, make = false) {
+  let node = tree
+  for (const level of path.split('/')) {
+    if (!node.has(level) && make) node.set(level, new Map())
+    node = node.get(level)
+    if (!(node instanceof Map)) return null
+  }
+  return node
+}
+
+/**
+ * Writes a model's parameters file text (`<prefix>_parameters.json`): its globals under `global`, then each instance
+ * by path, `inst/sub` nested as `{"inst": {"sub": ...}}`, then the derivations' own parameters as `derivation_<name>`
+ * groups, an instance's own in that instance when the file has it. Of an entry and a group of one name, the first is
+ * kept.
+ *
+ * @param {{globals: Map<string, Param>, instances: Map<string, Map<string, Param>>,
+ *   derivations?: Map<string, Map<string, Param>>}} model - Instances in order; derivations' own parameters by
+ *   `<name>`, or `<instance>/<name>` for an instance's own, written inside that instance.
  * @returns {string}
  */
-export function modelParametersJson({ globals, instances }) {
+export function modelParametersJson({ globals, instances, derivations = new Map() }) {
   const tree = new Map()
-  for (const [path, params] of instances) {
-    let node = tree
-    for (const level of path.split('/')) {
-      if (!node.has(level)) node.set(level, new Map())
-      node = node.get(level)
-      if (!(node instanceof Map)) break
-    }
-    if (!(node instanceof Map)) continue
-    for (const [name, param] of params) if (!node.has(name)) node.set(name, param)
+  const add = (node, params) => {
+    for (const [name, param] of params) if (node && !node.has(name)) node.set(name, param)
+  }
+  for (const [path, params] of instances) add(groupAt(tree, path, true), params)
+  for (const [key, params] of derivations) {
+    const at = key.lastIndexOf('/')
+    const group = `${DERIVATION_KEY_PREFIX}${key.slice(at + 1)}`
+    const node = at < 0 ? tree : groupAt(tree, key.slice(0, at))
+    if (node && !node.has(group)) node.set(group, new Map(params))
   }
   return documentJson(globals, tree)
 }

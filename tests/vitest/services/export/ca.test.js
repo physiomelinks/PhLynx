@@ -545,6 +545,48 @@ describe('generateExportZip', () => {
       expect(a.E).toEqual({ value: 3, units: 'J_per_m3', data_reference: 'paper', sourced: 'no' })
       expect(a.C).toEqual({ value: 5, units: 'J_per_m3', data_reference: 'paper' })
     })
+
+    describe('with the study\'s derivations', () => {
+      const cellml = '<model name="ratio"/>'
+      const derivation = (name, output, inputs = {}) => ({
+        name,
+        entry: { name, inputs, outputs: { E: output }, cellml: 'derivations/ratio.cellml' },
+        cellml,
+      })
+      const ratio = new Map([['ratio', { value: '0.5', units: 'dimensionless', data_reference: 'paper', extra: {} }]])
+
+      it('marks a derived row, writes its own parameters, and writes the derivations file and CellML beside', async () => {
+        const node = nodeWith('a', [
+          { name: 'E', type: 'constant', units: 'J_per_m3', value: '4', data_reference: 'derived', derivation: 'a_E' },
+          { name: 'C', type: 'constant', units: 'J_per_m3', value: '8', data_reference: 'paper' },
+        ])
+        const derivations = new Map([['a_E', derivation('a_E', 'a/E', { E_in: { parameter: 'a/C' } })]])
+        const derivationParameters = new Map([['a_E', ratio], ['a/a_E', ratio]])
+        const files = await exportFiles([node], { derivations, derivationParameters })
+
+        const parameters = parametersOf(files)
+        expect(parameters.a.E).toEqual({ value: 4, units: 'J_per_m3', data_reference: 'derived', origin: 'derived', derivation: 'a_E' })
+        expect(parameters.a.C).toEqual({ value: 8, units: 'J_per_m3', data_reference: 'paper' })
+        expect(parameters.derivation_a_E.ratio.value).toBe(0.5)
+        expect(parameters.a.derivation_a_E.ratio.value).toBe(0.5)
+        expect(JSON.parse(files['heart_derivations.json'])).toEqual({ derivations: [derivations.get('a_E').entry] })
+        expect(files['derivations/ratio.cellml']).toBe(cellml)
+      })
+
+      it('leaves out a derivation whose instance or data the export lacks, its row a plain value', async () => {
+        const node = nodeWith('a', [{ name: 'E', type: 'constant', units: 'J_per_m3', value: '4', derivation: 'gone' }])
+        const derivations = new Map([
+          ['gone', derivation('gone', 'b/E')],
+          ['data', derivation('data', 'a/E', { MAP: { data_item: 'MAP' } })],
+        ])
+        const files = await exportFiles([node], { derivations, derivationParameters: new Map([['gone', ratio]]) })
+
+        const parameters = parametersOf(files)
+        expect(parameters.a.E).toEqual({ value: 4, units: 'J_per_m3', data_reference: 'phlynx' })
+        expect(parameters.derivation_gone).toBeUndefined()
+        expect(files['heart_derivations.json']).toBeUndefined()
+      })
+    })
   })
 
   it('leaves out a global constant no exported module declares, as CA refuses it', async () => {

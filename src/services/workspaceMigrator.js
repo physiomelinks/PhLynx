@@ -392,6 +392,9 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  *   which a missing key means. The file may have an `appearance` block `{connections}`, the appearance new
  *   connections start with, left out while it is the built-in one. Files without them load with the
  *   built-in ones, so they need no migration.
+ * - Any version: `parameters` may have `derivations` (the study's CellML derivations, `{name, entry, cellml}`) and
+ *   `derivationParameters` (their own parameters by `<name>` or `<instance>/<name>`), and a node's row a
+ *   `derivation`, the name of the derivation that sets its value. Files without them have no derivations.
  */
 const LEGACY_VERSION = 'legacy'
 

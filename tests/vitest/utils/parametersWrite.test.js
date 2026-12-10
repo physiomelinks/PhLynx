@@ -59,3 +59,26 @@ describe('modelParametersJson', () => {
     })
   })
 })
+
+describe('modelParametersJson derivations', () => {
+  it("writes the derivations' own parameters as derivation_<name> groups, at the top or in their instance", async () => {
+    const param = (value) => ({ value, units: 'dimensionless', data_reference: 'paper', extra: {} })
+    const entry = (value) => ({ value, units: 'dimensionless', data_reference: 'paper' })
+    const text = modelParametersJson({
+      globals: new Map(),
+      instances: new Map([['a', new Map([['R', param('1')]])]]),
+      derivations: new Map([
+        ['R_T0', new Map([['k', param('2')]])],
+        ['a/R_T0', new Map([['k', param('3')]])],
+        ['missing/x', new Map([['k', param('4')]])],
+      ]),
+    })
+    expect(JSON.parse(text)).toEqual({
+      schema_version: 1,
+      a: { R: entry(1), derivation_R_T0: { k: entry(3) } },
+      derivation_R_T0: { k: entry(2) },
+    })
+    const file = await parseParametersJson(text, 'toy_parameters.json')
+    expect([...file.derivations.keys()]).toEqual(['R_T0', 'a/R_T0'])
+  })
+})

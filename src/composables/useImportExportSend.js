@@ -248,6 +248,8 @@ export function useImportExportSend({
       action: (finalName) =>
         generateExportZip(finalName, nodes.value, edges.value, libraryStore, protocolStore.source?.entry.payload ?? null, {
           getParameterSet: defaultParametersStore.getSet,
+          derivations: defaultParametersStore.derivations,
+          derivationParameters: defaultParametersStore.derivationParameters,
         }),
       successMessage: () => 'Circulatory Autogen export zip generated.',
     },
