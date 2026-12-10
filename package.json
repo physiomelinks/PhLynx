@@ -91,7 +91,7 @@
     "vue3-math-editor": "^0.3.5"
   },
   "devDependencies": {
-    "@hsorby/changelog": "^4.0.0",
+    "@hsorby/changelog": "^4.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vitest/coverage-v8": "^5.1.0",
