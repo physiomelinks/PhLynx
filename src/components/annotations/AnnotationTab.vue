@@ -619,16 +619,23 @@ const FILTER_OPTIONS = [
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
+// The two species flows told apart by their units: an amount per time, and a concentration per time.
+const UNITS_HINTS = {
+  [OPB.molarFlowRate]: ' (e.g. fmol/s)',
+  [OPB.amountDensityFlowRate]: ' (e.g. mM/s)',
+}
+
 const BULK_PROPERTY_OPTIONS = [
   OPB.concentration,
   OPB.amount,
   OPB.molarFlowRate,
+  OPB.amountDensityFlowRate,
   OPB.fluidVolume,
   OPB.spatialArea,
   OPB.chemicalPotential,
   OPB.electricalPotential,
   OPB.chargeFlowRate,
-].map((curie) => ({ value: curie, label: capitalise(displayLabel(curie)) }))
+].map((curie) => ({ value: curie, label: capitalise(displayLabel(curie)) + (UNITS_HINTS[curie] ?? '') }))
 
 // 'None' clears the row's annotation.
 const NONE = 'none'

@@ -155,7 +155,8 @@ export const OPB = {
   concentration: 'OPB:00340',
   amount: 'OPB:00425',
   molarFlowRate: 'OPB:00592',
-  // OPB's "chemical amount density flow rate": still read as a flow from older side-cars, never offered.
+  // OPB's "chemical amount density flow rate": a concentration's rate of change, such as mM/s, offered as a
+  // concentration flow rate.
   amountDensityFlowRate: 'OPB:00593',
   fluidVolume: 'OPB:00154',
   spatialArea: 'OPB:00295',
@@ -164,7 +165,7 @@ export const OPB = {
   chargeFlowRate: 'OPB:00318',
 }
 
-// Flows of a species: a molar flow rate, or the density flow rate older side-cars use.
+// Flows of a species: a molar flow rate (an amount per time, or per area and time), or a concentration flow rate.
 export const MOLAR_FLOW_PROPERTIES = new Set([OPB.molarFlowRate, OPB.amountDensityFlowRate])
 
 /**

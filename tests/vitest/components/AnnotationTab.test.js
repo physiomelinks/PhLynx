@@ -444,12 +444,13 @@ describe('AnnotationTab', () => {
       expect(port('J').attributes('aria-label')).toBe('No port until it has what')
     })
 
-    it('offers the eight properties in words, Amount among them, and None to clear', async () => {
+    it('offers the nine properties in words, Amount among them, and None to clear', async () => {
       await mountTab()
       expect(cell('x', 'what').props('options').map(({ label }) => label)).toEqual([
         'Concentration',
         'Amount',
-        'Molar flow rate',
+        'Molar flow rate (e.g. fmol/s)',
+        'Concentration flow rate (e.g. mM/s)',
         'Fluid volume',
         'Spatial area',
         'Chemical potential',
@@ -462,12 +463,11 @@ describe('AnnotationTab', () => {
       expect(port('x').text()).toBe('–')
     })
 
-    it('keeps showing an older side-car’s density flow rate, without offering it elsewhere', async () => {
+    it('shows a side-car’s concentration flow rate as the one it offers', async () => {
       await mountTab({}, SIDECAR.replace('opb:00340', 'opb:00593'))
       const labels = (name) => cell(name, 'what').props('options').map(({ label }) => label)
       expect(cell('x', 'what').props('modelValue')).toBe('OPB:00593')
-      expect(labels('x')[0]).toBe('Chemical amount density flow rate')
-      expect(labels('J')).not.toContain('Chemical amount density flow rate')
+      expect(labels('x').filter((label) => label.startsWith('Concentration flow rate'))).toHaveLength(1)
     })
 
     it('lets a current name the ion that carries it, keeping it when the current becomes a molar flow', async () => {

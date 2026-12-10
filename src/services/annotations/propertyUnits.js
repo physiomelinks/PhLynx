@@ -1,6 +1,7 @@
 /**
  * Whether a variable's units suit the property it is annotated with: an amount is moles, a concentration an amount
- * per volume, a molar flow rate an amount per time, or per area and time, and so on. Only
+ * per volume, a molar flow rate an amount per time, or per area and time, a concentration flow rate a concentration per time,
+ * and so on. Only
  * a check: nothing is changed.
  */
 
@@ -17,7 +18,7 @@ const PROPERTY_UNITS = {
   [OPB.concentration]: { noun: 'a concentration', allowed: dimensions({ mol: 1, m: -3 }) },
   [OPB.amount]: { noun: 'an amount', allowed: dimensions({ mol: 1 }) },
   [OPB.molarFlowRate]: { noun: 'a molar flow rate', allowed: dimensions(FLOW, FLUX) },
-  [OPB.amountDensityFlowRate]: { noun: 'a molar flow rate', allowed: dimensions(FLOW, FLUX) },
+  [OPB.amountDensityFlowRate]: { noun: 'a concentration flow rate', allowed: dimensions({ mol: 1, m: -3, s: -1 }) },
   [OPB.chargeFlowRate]: { noun: 'a charge flow rate', allowed: dimensions({ A: 1 }, { A: 1, m: -2 }) },
   [OPB.fluidVolume]: { noun: 'a volume', allowed: dimensions({ m: 3 }) },
   [OPB.spatialArea]: { noun: 'an area', allowed: dimensions({ m: 2 }) },
