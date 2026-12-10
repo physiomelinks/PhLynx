@@ -517,23 +517,19 @@ describe('loading a workspace with annotated ports', () => {
     return saved
   }
 
-  it('couples connections between placed annotated nodes through their annotated ports, keeping the manual ones', async () => {
+  it('adds annotated couplings to connections between placed annotated nodes, beside the manual ones', async () => {
     const saved = await saveToy()
     await view.applyWorkspaceState(saved)
 
     const [edge] = edges.value
-    expect(edge.data.manualCouplings).toEqual([coupling])
+    // The manual c_A_i -> c_A stays in use; the matcher's, joining the same variables, isn't added.
+    expect(edge.data.couplings[0]).toEqual(coupling)
     expect(edge.data.couplings.map(pairOf).sort()).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
+    expect(edge.data).not.toHaveProperty('manualCouplings')
     expect(notify.success).toHaveBeenCalledWith({
       title: 'Workflow loaded successfully!',
-      message: '1 connection now uses annotation ports.',
+      message: '1 connection also couples through annotation ports.',
     })
-
-    // Saved again, the manual couplings stay with the edge.
-    flow.toObject.mockReturnValue({ nodes: nodes.value, edges: edges.value, viewport: FLOW.viewport })
-    await view.onSaveConfirm('again')
-    const again = await readBlob(save.legacyDownload.mock.calls.at(-1)[1])
-    expect(again.flow.edges[0].data.manualCouplings).toEqual([coupling])
   })
 
   it('leaves the stored couplings of unplaced nodes as they were', async () => {

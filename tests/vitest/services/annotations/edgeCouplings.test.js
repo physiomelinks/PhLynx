@@ -47,21 +47,23 @@ describe('driveEdgesByAnnotations', () => {
     return { porterIn, cell, edge, nodes: [porterIn, cell] }
   }
 
-  it('switches an edge between placed annotated nodes to the matched couplings', () => {
+  it('adds the matched couplings beside the label ones, except those joining the same variables', () => {
     const { porterIn, cell, edge, nodes } = annotatedPair()
     const context = toy.context(nodes)
     const { edges, changed, ports } = driveEdgesByAnnotations({ nodes, edges: [edge], context })
 
     const accepted = annotatedCouplingsBetween(porterIn, cell, nodes, context).couplings
-    expect(edges[0].data.couplings).toEqual(accepted)
-    expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
+    expect(variablesOf(accepted)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
     expect(annotatedCouplingsForEdge(porterIn, cell, { nodes, context }).couplings).toEqual(accepted)
-    expect(edges[0].data.manualCouplings).toEqual([manualCoupling('c_A_i', 'c_A')])
-    expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'switched' })])
+    // The label coupling stays; the matcher's c_A_i -> c_A joins the same variables, so isn't added.
+    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
+    expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
+    expect(edges[0].data).not.toHaveProperty('manualCouplings')
+    expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'added' })])
     expect(ports.size).toBe(0)
-    expect(drivenSummary(changed)).toBe('1 connection now uses annotation ports.')
+    expect(drivenSummary(changed)).toBe('1 connection also couples through annotation ports.')
     // Pure: the input edge is unchanged.
-    expect(edge.data.manualCouplings).toBeUndefined()
+    expect(edge.data.couplings).toEqual([manualCoupling('c_A_i', 'c_A')])
   })
 
   it('is idempotent', () => {
@@ -73,27 +75,32 @@ describe('driveEdgesByAnnotations', () => {
     expect(twice.edges[0]).toBe(once.edges[0])
   })
 
-  it('restores the manual couplings once an end has no annotated ports', () => {
-    const { porterIn, cell, edge, nodes } = annotatedPair()
-    const driven = driveEdgesByAnnotations({ nodes, edges: [edge], context: toy.context(nodes) }).edges[0]
+  // As an older workspace saved a driven edge: its label couplings kept aside, out of use.
+  const keptAside = (edge) => ({ ...edge, data: { couplings: [], manualCouplings: edge.data.couplings } })
+
+  it('restores the manual couplings an older workspace kept aside', () => {
+    const { porterIn, cell, edge } = annotatedPair()
     const bare = { ...cell, data: { ...cell.data, ports: [manualPort('c_A')] } }
-    // As dropping the annotated ports leaves it: no couplings through them.
-    const stripped = { ...driven, data: { ...driven.data, couplings: [] } }
     const after = [porterIn, bare]
-    const { edges, changed } = driveEdgesByAnnotations({ nodes: after, edges: [stripped], context: toy.context(after) })
+    const { edges, changed } = driveEdgesByAnnotations({ nodes: after, edges: [keptAside(edge)], context: toy.context(after) })
     expect(edges[0].data.couplings).toEqual([manualCoupling('c_A_i', 'c_A')])
     expect(edges[0].data).not.toHaveProperty('manualCouplings')
     expect(changed[0].kind).toBe('restored')
     expect(drivenSummary(changed)).toBeNull()
   })
 
+  it('restores them beside the matched couplings while both ends are annotated', () => {
+    const { edge, nodes } = annotatedPair()
+    const { edges } = driveEdgesByAnnotations({ nodes, edges: [keptAside(edge)], context: toy.context(nodes) })
+    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
+    expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
+  })
+
   it('restores no manual coupling whose port has since gone', () => {
-    const { porterIn, cell, edge, nodes } = annotatedPair()
-    const driven = driveEdgesByAnnotations({ nodes, edges: [edge], context: toy.context(nodes) }).edges[0]
+    const { porterIn, cell, edge } = annotatedPair()
     const bare = { ...cell, data: { ...cell.data, ports: [manualPort('c_B')] } }
-    const stripped = { ...driven, data: { ...driven.data, couplings: [] } }
     const after = [porterIn, bare]
-    const { edges } = driveEdgesByAnnotations({ nodes: after, edges: [stripped], context: toy.context(after) })
+    const { edges } = driveEdgesByAnnotations({ nodes: after, edges: [keptAside(edge)], context: toy.context(after) })
     expect(edges[0].data).toEqual({ couplings: [] })
   })
 
@@ -106,7 +113,7 @@ describe('driveEdgesByAnnotations', () => {
     expect(edges[0]).toBe(edge)
   })
 
-  it('switches an edge at an unplaced node across the edge, once the pool says it is a cell’s inside', () => {
+  it('couples an edge at an unplaced node across the edge, once the pool says it is a cell’s inside', () => {
     const { porterIn, cell, edge } = annotatedPair()
     const unplaced = { ...cell, data: { ...cell.data, bioView: undefined } }
     const nodes = [porterIn, unplaced]
@@ -117,9 +124,11 @@ describe('driveEdgesByAnnotations', () => {
     const sidecarFor = (mathRef) => inside(toy.sidecarFor(mathRef))
     const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces: [] } })
     const { edges, changed } = driveEdgesByAnnotations({ nodes, edges: [edge], context })
+    // The label coupling stays, with the matcher's beside it.
+    expect(edges[0].data.couplings[0]).toEqual(manualCoupling('c_A_i', 'c_A'))
     expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
-    expect(edges[0].data.manualCouplings).toEqual([manualCoupling('c_A_i', 'c_A')])
-    expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'switched' })])
+    expect(edges[0].data).not.toHaveProperty('manualCouplings')
+    expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'added' })])
   })
 
   it('keeps the stored couplings of an edge at an unplaced pool of unknown kind, as its pairings are ambiguous', () => {
@@ -131,13 +140,11 @@ describe('driveEdgesByAnnotations', () => {
     expect(edges[0].data.couplings).toEqual([manualCoupling('c_A_i', 'c_A')])
   })
 
-  it('restores the manual couplings once an end is no longer placed', () => {
-    const { porterIn, cell, edge, nodes } = annotatedPair()
-    const driven = driveEdgesByAnnotations({ nodes, edges: [edge], context: toy.context(nodes) }).edges[0]
+  it('restores the manual couplings kept aside once an end is no longer placed', () => {
+    const { porterIn, cell, edge } = annotatedPair()
     const unplaced = { ...cell, data: { ...cell.data, bioView: undefined } }
-    const stripped = { ...driven, data: { ...driven.data, couplings: [] } }
     const after = [porterIn, unplaced]
-    const { edges, changed } = driveEdgesByAnnotations({ nodes: after, edges: [stripped], context: toy.context(after) })
+    const { edges, changed } = driveEdgesByAnnotations({ nodes: after, edges: [keptAside(edge)], context: toy.context(after) })
     expect(edges[0].data.couplings).toEqual([manualCoupling('c_A_i', 'c_A')])
     expect(changed[0].kind).toBe('restored')
   })

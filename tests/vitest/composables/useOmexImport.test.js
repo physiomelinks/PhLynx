@@ -68,7 +68,7 @@ function setUp() {
     recomputeMissingCouplings: vi.fn(),
     snapshotFlowState: vi.fn(() => '{}'),
   }
-  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'switched' }]) }
+  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'added' }]) }
   const { processImportedOmexArchive } = useOmexImport({
     libraryReady: Promise.resolve(),
     stores: { libraryStore, simulationSettingsStore, omexStore },
@@ -155,7 +155,7 @@ describe('useOmexImport', () => {
       manifestXml: '<omexManifest/>',
       extras: [expect.objectContaining({ location: 'notes.txt', format: 'text/plain' })],
     })
-    expect(driven).toBe('1 connection now uses annotation ports.')
+    expect(driven).toBe('1 connection also couples through annotation ports.')
   })
 
   it('builds the workspace from its CellML alone without a flow snapshot, restoring its ports', async () => {
