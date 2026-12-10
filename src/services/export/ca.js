@@ -11,6 +11,7 @@ import { resolveBoundaryValues, storeOptions, unitOptions, unsetMessage } from '
 import { configuredTypes, findConfigTypeClashes } from '../math/reconcileRows'
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
+import { derivationsFiles } from '../../utils/parameters/derivations'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
 import { connectionLabel, nodeNamesById } from '../../utils/nodes'
@@ -40,13 +41,31 @@ const CA_LEVEL_SEPARATOR = '__'
  * @param {Object} [options]
  * @param {(mathRef: string, paramRef: string) => Object|null} [options.getParameterSet] - Gives a loaded parameter
  *   set; each one an instance uses, chosen or its module's default, is written to `parameters/`.
+ * @param {Map<string, import('../../utils/parameters/derivations').Derivation>} [options.derivations] - The study's
+ *   CellML derivations, written as `<fileName>_derivations.json` with their CellML; those whose instances or data
+ *   the export lacks are left out.
+ * @param {Map<string, Map>} [options.derivationParameters] - Their own parameters, by `<name>` or `<instance>/<name>`.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
-export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet } = {}) {
+export async function generateExportZip(
+  fileName,
+  nodes,
+  edges,
+  libraryStore,
+  obsData = null,
+  { getParameterSet, derivations = new Map(), derivationParameters = new Map() } = {}
+) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore)
   if (blocker) throw new Error(blocker)
 
-  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet)
+  const kept = exportedDerivations(derivations, new Set(nodes.map((node) => node.data.name)), obsData != null)
+  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(
+    nodes,
+    edges,
+    libraryStore,
+    getParameterSet,
+    new Set(kept.map(({ name }) => name))
+  )
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
   warnConfigTypeClashes(nodes, libraryStore)
@@ -56,9 +75,32 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
   warnCellmlChanges(renamedComponents, missingUnits)
 
-  const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
+  const keptNames = new Set(kept.map(({ name }) => name))
+  const ownParameters = new Map([...derivationParameters].filter(([key]) => keptNames.has(key.split('/').pop())))
+  const parametersText = modelParametersText(libraryStore, instanceParameters, module_config, ownParameters)
+  const derivationFiles = kept.length ? derivationsFiles(kept, `${fileName}_derivations.json`) : null
 
-  return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles })
+  return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles, derivationFiles })
+}
+
+/**
+ * The derivations the export can carry: those whose outputs and parameter inputs name exported instances, and whose
+ * data inputs (`data_item`, `input_item`) have the obs data to come from.
+ *
+ * @param {Map<string, import('../../utils/parameters/derivations').Derivation>} derivations
+ * @param {Set<string>} instanceNames
+ * @param {boolean} hasObsData
+ * @returns {import('../../utils/parameters/derivations').Derivation[]}
+ */
+export function exportedDerivations(derivations, instanceNames, hasObsData) {
+  const hasInstance = (path) => typeof path === 'string' && instanceNames.has(path.slice(0, path.lastIndexOf('/')))
+  return [...derivations.values()].filter(({ entry }) => {
+    const inputs = Object.values(entry.inputs ?? {})
+    return (
+      Object.values(entry.outputs).every(hasInstance) &&
+      inputs.every((input) => (input.parameter === undefined ? hasObsData : hasInstance(input.parameter)))
+    )
+  })
 }
 
 /**
@@ -98,7 +140,7 @@ function connectedInstances(node, edges, nodeNameMap) {
  * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
  *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
  */
-function collectInstances(nodes, edges, libraryStore, getParameterSet) {
+function collectInstances(nodes, edges, libraryStore, getParameterSet, derivationNames) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -144,7 +186,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet) {
     configs.get(signature).rows.push(row)
     instance_array.push(row)
     addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet)
-    const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
+    const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet, derivationNames)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
   return { configsByRef, instance_array, instanceParameters, parameterFiles }
@@ -180,14 +222,14 @@ function warnCellmlChanges(renamedComponents, missingUnits) {
  * @param {Array<Object>} moduleConfig - The config entries.
  * @returns {string}
  */
-function modelParametersText(libraryStore, instanceParameters, moduleConfig) {
+function modelParametersText(libraryStore, instanceParameters, moduleConfig, derivations) {
   const declaredGlobals = new Set(
     moduleConfig.flatMap((entry) => entry.variables_and_units.filter((v) => v[3] === 'global_constant').map((v) => v[0]))
   )
   const globals = new Map(
     [...libraryStore.globalVariables].filter(([name]) => declaredGlobals.has(name)).map(([name, { value, units, data_reference }]) => [name, toParam(value, units, data_reference)])
   )
-  return modelParametersJson({ globals, instances: instanceParameters })
+  return modelParametersJson({ globals, instances: instanceParameters, derivations })
 }
 
 /**
@@ -197,13 +239,21 @@ function modelParametersText(libraryStore, instanceParameters, moduleConfig) {
  * @param {Object} files
  * @returns {Promise<Blob>}
  */
-async function zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles }) {
+async function zipExport(
+  fileName,
+  { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles, derivationFiles }
+) {
   const zip = new JSZip()
   zip.file(`${MODULES_DIR}/${fileName}_module_config.json`, JSON.stringify(module_config, null, 2))
   // At the root: CA reads every JSON file in modules/ as a config.
   zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
   zip.file(parametersFileName(fileName), parametersText)
   if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
+  if (derivationFiles) {
+    // Beside the parameters file, as CA finds it; the CellML at the paths it names.
+    zip.file(`${fileName}_derivations.json`, derivationFiles.text)
+    for (const [path, text] of derivationFiles.files) zip.file(path, text)
+  }
   for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
   for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
 
@@ -232,14 +282,16 @@ function toParam(value, units, dataReference, extra = {}) {
 
 /**
  * Gives an instance's constants and boundary conditions as model parameters file entries. An entry keeps the extra
- * keys (such as `sourced`) of the set the instance uses while its value is still that set's.
+ * keys (such as `sourced`) of the set the instance uses while its value is still that set's; one an exported
+ * derivation sets is marked `origin: derived` with the derivation's name, as CA reads it.
  *
  * @param {Object} node
  * @param {string|null|undefined} paramRef - The set the instance uses.
  * @param {Function} [getParameterSet]
+ * @param {Set<string>} [derivationNames] - The derivations exported.
  * @returns {Map<string, import('../../utils/parameters/parse').Param>}
  */
-function nodeParameters(node, paramRef, getParameterSet) {
+function nodeParameters(node, paramRef, getParameterSet, derivationNames = new Set()) {
   const set = paramRef ? getParameterSet?.(node.data.mathRef, paramRef) : null
   const params = new Map()
   for (const variable of node.data.variables || []) {
@@ -247,6 +299,9 @@ function nodeParameters(node, paramRef, getParameterSet) {
     const param = toParam(variable.value, variable.units, variable.data_reference)
     const stored = set?.values?.get(variable.name)
     if (stored?.extra && stored.value === param.value) param.extra = { ...stored.extra }
+    if (derivationNames.has(variable.derivation)) {
+      param.extra = { ...param.extra, origin: 'derived', derivation: variable.derivation }
+    }
     params.set(variable.name, param)
   }
   return params

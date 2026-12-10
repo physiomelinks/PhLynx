@@ -131,4 +131,12 @@ describe('savedRowShown', () => {
     })
     expect(savedRowShown({ name: 'k', value: '2', type: 'constant' }, shared).value).toBe('2')
   })
+
+  it('keeps the derivation that sets a row, so the instance editor shows it read-only', () => {
+    expect(savedRowShown({ name: 'R', value: '3', type: 'constant', derivation: 'R_T0' }, () => undefined)).toMatchObject({
+      value: '3',
+      derivation: 'R_T0',
+    })
+    expect(savedRowShown({ name: 'C', value: '1', type: 'constant' }, () => undefined)).not.toHaveProperty('derivation')
+  })
 })

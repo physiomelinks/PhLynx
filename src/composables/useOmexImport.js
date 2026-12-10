@@ -114,6 +114,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         defaultParameters: defaultParametersStore,
       })
       await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
+      defaultParametersStore.addDerivations(study.derivations)
       if (study.parameters) {
         // The study's globals win over those the parameterisations seeded, without asking.
         for (const [name, { value, units, data_reference }] of study.parameters.globals) {

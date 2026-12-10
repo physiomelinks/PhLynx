@@ -10,10 +10,12 @@ import { listWithMore } from '../text'
 const MAX_NAMED_SKIPPED = 3
 
 /**
- * Applies values to a node's rows, keeping each row's type.
+ * Applies values to a node's rows, keeping each row's type. A row whose value a derivation set (`origin` `derived`)
+ * keeps the derivation's name as `derivation`.
  *
  * @param {Array} variables - The node's rows.
- * @param {(name: string) => ({value?: string, data_reference?: string}|undefined)} valueFor - The value for a row name.
+ * @param {(name: string) => ({value?: string, data_reference?: string, extra?: Object<string, string>}|undefined)}
+ *   valueFor - The value for a row name.
  * @returns {{variables: Array, updated: number, skipped: string[]}} New rows, how many took a value, and the names of
  *   computed rows whose value was not applied.
  */
@@ -28,7 +30,14 @@ export function applyParameterValues(variables, valueFor) {
       return variable
     }
     updated++
-    return { ...variable, value: match.value?.trim() ?? '', data_reference: match.data_reference?.trim() ?? '' }
+    const { derivation: _was, ...row } = variable
+    const derivation = match.extra?.origin === 'derived' ? match.extra.derivation : undefined
+    return {
+      ...row,
+      value: match.value?.trim() ?? '',
+      data_reference: match.data_reference?.trim() ?? '',
+      ...(derivation && { derivation }),
+    }
   })
   return { variables: rows, updated, skipped }
 }
