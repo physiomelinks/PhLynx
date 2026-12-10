@@ -17,6 +17,7 @@
 import { portDisplayName, portIdentity, samePort } from './portIdentity'
 
 const TYPES = { none: 'None', true: 'True', sum: 'Sum', multiply: 'Multiply' }
+const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 const isPlain = (type) => type === 'None' || type === 'True'
 const unmixed = (types) => (types.every((type) => type === 'None') ? types : types.map((type) => (type === 'None' ? 'True' : type)))
@@ -29,13 +30,86 @@ function typeOf(value) {
 }
 
 /**
- * A multi_port value as stored on a port: anything unknown is 'None', and a list is copied as written
- * unless its entries all agree, when it is that one value.
+ * Converts a list-form multi_port entry to the form circulatory_autogen takes.
+ *
+ * @param {*} entry
+ * @returns {'True'|'sum'|'multiply'|undefined} Undefined for an entry CA refuses.
+ */
+function toListEntry(entry) {
+  if (entry === true || entry === 'True') return 'True'
+  const type = typeof entry === 'string' ? TYPES[entry.toLowerCase()] : undefined
+  return type === 'Sum' || type === 'Multiply' ? LIST_ENTRY[type] : undefined
+}
+
+/**
+ * Parses a multi_port value leniently, as old workspaces need: anything unknown is 'None', a list whose
+ * entries are all None is 'None', and any other list is copied as written.
+ *
+ * @param {*} value
+ * @returns {'None'|'True'|'Sum'|'Multiply'|Array}
  */
 export function parseMultiport(value) {
   if (!Array.isArray(value)) return typeOf(value) ?? 'None'
-  const types = value.map(typeOf)
-  return types[0] && types.every((type) => type === types[0]) ? types[0] : [...value]
+  return value.every((entry) => (typeOf(entry) ?? 'None') === 'None') ? 'None' : [...value]
+}
+
+/**
+ * Parses a config port's multi_port strictly, refusing what circulatory_autogen refuses, with its messages
+ * (generators/multi_port.py). A list stays a list.
+ *
+ * @param {Object} port - The config's port, with port_type, variables and multi_port.
+ * @param {string} description - The config entry, to start each message.
+ * @returns {'None'|'True'|'Sum'|'Multiply'|string[]}
+ * @throws {Error} for a value CA refuses.
+ */
+export function parseConfigMultiport(port, description) {
+  const value = port.multi_port
+  const variables = Array.isArray(port.variables) ? port.variables : []
+  const where = `${description}: port "${port.port_type}"`
+  if (value == null || value === false) return 'None'
+  if (Array.isArray(value)) {
+    if (value.length !== variables.length) {
+      throw new Error(
+        `${where} has a list-form multi_port ${JSON.stringify(value)} of length ${value.length}, but ${variables.length} variables ${JSON.stringify(variables)}. The list must have one entry per port variable.`
+      )
+    }
+    return value.map((entry, i) => {
+      const entryType = toListEntry(entry)
+      if (!entryType) throw new Error(`${where} has multi_port entry ${JSON.stringify(entry)} for variable "${variables[i]}". List-form entries must be "sum", "True" or "multiply".`)
+      return entryType
+    })
+  }
+  const type = typeof value === 'string' || value === true ? typeOf(value) : undefined
+  if (type === 'Sum' && !variables.length) {
+    throw new Error(`${where} has multi_port "${value}" but no variables. A "Sum" port must map at least one variable.`)
+  }
+  if (type === 'Multiply' && variables.length !== 1) {
+    throw new Error(`${where} has multi_port "${value}" but variables ${JSON.stringify(variables)}. A "Multiply" port must map exactly one variable.`)
+  }
+  if (type === 'True' || type === 'Sum' || type === 'Multiply') return type
+  throw new Error(
+    `${where} has multi_port ${JSON.stringify(value)}. It must be "True", "Sum" or "Multiply" (any case), true/false, or a list with one entry per port variable.`
+  )
+}
+
+/**
+ * Builds a port's multi_port for a CA config: a list as a list (a None entry as 'True'), and a whole-port
+ * Sum or Multiply over several variables as a list, as CA takes a whole-port Multiply on one variable only.
+ *
+ * @param {Object} port - A PhLynx port, with multiportType and variables.
+ * @returns {'True'|'Sum'|'Multiply'|string[]|undefined} Undefined for a port that takes one connection.
+ */
+export function unparseMultiport(port) {
+  const value = port.multiportType
+  if (Array.isArray(value)) {
+    const types = value.map(typeOf)
+    if (types.every((type) => type === 'None')) return undefined
+    return value.map((entry, i) => LIST_ENTRY[types[i] === 'None' ? 'True' : types[i]] ?? entry)
+  }
+  const type = typeOf(value)
+  if (!type || type === 'None') return undefined
+  if (type !== 'True' && (port.variables ?? []).length > 1) return port.variables.map(() => LIST_ENTRY[type])
+  return type
 }
 
 /**
@@ -196,7 +270,6 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
 // ── Editing ─────────────────────────────────────────────────────────────────
 
 const CYCLE = ['True', 'Sum', 'Multiply']
-const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 // Lenient, for the editors: a missing or unknown entry reads as None.
 const spread = (port) =>

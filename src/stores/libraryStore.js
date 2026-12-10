@@ -19,6 +19,7 @@ import { NO_FINDINGS } from '../services/math/checkMath'
 import { checkMathInBackground } from '../services/math/mathCheckClient'
 import { separateParameters } from '../services/math/separateParameters'
 import { detachReactivity } from '../utils/reactivity'
+import { notify } from '../utils/notify'
 import { fillBlankValues } from '../services/math/reconcileRows'
 import { DEFAULT_MODULE_FORMAT, checkMathSource } from '../services/moduleFormats'
 import { createAnnotations } from './library/annotations'
@@ -186,7 +187,8 @@ export const useLibraryStore = defineStore('library', () => {
   // --- SETTERS ---
 
   /**
-   * Adds the modules of a config file, in a namespace: qualified by it, on the math of that namespace.
+   * Adds the modules of a config file, in a namespace: qualified by it, on the math of that namespace. An entry
+   * circulatory_autogen would refuse is left out, and one warning names each refused entry and why.
    *
    * @param {string} filename - The config file's key.
    * @param {Object[]} configs
@@ -203,12 +205,19 @@ export const useLibraryStore = defineStore('library', () => {
       return totalAdded
     }
 
+    const refused = []
     configs.forEach((config) => {
       if (!config.component_file || typeof config.component_file !== 'string') {
         return
       }
 
-      const module = configModule(config, namespace)
+      let module
+      try {
+        module = configModule(config, namespace)
+      } catch (err) {
+        refused.push(err.message)
+        return
+      }
       fillModuleValues(module)
       if (replace && availableModules.value.has(module.moduleRef)) {
         replaceModule(module)
@@ -217,6 +226,12 @@ export const useLibraryStore = defineStore('library', () => {
         totalAdded++
       }
     })
+    if (refused.length) {
+      notify.warning({
+        title: 'Module Configs Not Loaded',
+        message: `${refused.length} of ${filename}'s entries weren't loaded. ${refused.join(' ')}`,
+      })
+    }
     return totalAdded
   }
 
