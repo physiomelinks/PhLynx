@@ -15,12 +15,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 
@@ -147,22 +144,11 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -177,12 +163,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -197,12 +180,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -236,22 +216,11 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 
@@ -278,12 +247,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -312,17 +278,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -385,17 +344,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -417,17 +369,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -443,12 +388,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -498,17 +440,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -527,12 +462,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -642,17 +574,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 ---
@@ -682,17 +607,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -740,17 +658,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+</div>
 
 
 
@@ -777,17 +688,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 
@@ -807,12 +711,9 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 ---
@@ -876,22 +777,11 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/FinbarArgus">
-    <img src="https://avatars.githubusercontent.com/u/64084030?v=4&s=100" width="50" height="50"><br>
-    <sub>@FinbarArgus</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+<a class="changelog-contributor" href="https://github.com/FinbarArgus" title="@FinbarArgus"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/64084030?v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@FinbarArgus</span></a>
+</div>
 
 
 ---
@@ -909,17 +799,10 @@
 
 #### Contributors
 
-<kbd>
-  <a href="https://github.com/jmdowrick">
-    <img src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&v=4&s=100" width="50" height="50"><br>
-    <sub>@jmdowrick</sub>
-  </a>
-</kbd> <kbd>
-  <a href="https://github.com/hsorby">
-    <img src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&v=4&s=100" width="50" height="50"><br>
-    <sub>@hsorby</sub>
-  </a>
-</kbd>
+<div class="changelog-contributors">
+<a class="changelog-contributor" href="https://github.com/jmdowrick" title="@jmdowrick"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/146781982?u=94c7295b017c61161e81ba34c929524b31a423c2&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@jmdowrick</span></a>
+<a class="changelog-contributor" href="https://github.com/hsorby" title="@hsorby"><img class="changelog-contributor-avatar" src="https://avatars.githubusercontent.com/u/778048?u=31d6ee5b17c95630c61a61e7cfe0c008b138b769&amp;v=4&amp;s=96" alt="" width="48" height="48"> <span class="changelog-contributor-login">@hsorby</span></a>
+</div>
 
 
 ---
