@@ -509,11 +509,11 @@ watch(
 }
 
 /* Solid underlines tell links from the text around them, which the accent alone is too close to; glossary terms
-   keep their dotted one. */
+   keep their dotted one, and contributor tiles (assets/changelog-contributors.css) have none. */
 .docs-page .markdown-body a {
   color: var(--p-primary-color);
 }
-.docs-page .markdown-body a[href]:not(.glossary-link) {
+.docs-page .markdown-body a[href]:not(.glossary-link):not(.changelog-contributor) {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }

@@ -20,7 +20,7 @@ import { cleanName } from '../../utils/identifiers'
 import { isEmpty, isNumericLiteral } from '../../utils/variables'
 import { findComputedNames } from '../math/reconcileRows'
 import { variableTypes } from '../../utils/multiport'
-import { portDisplayName } from '../../utils/portIdentity'
+import { isAnnotatedPort, isHiddenPort, portDisplayName } from '../../utils/portIdentity'
 import { resolveUnits, sameDimensions } from '../../utils/units'
 import { joinWithAnd } from '../../utils/text'
 import { MODULE_FORMATS } from '../moduleFormats'
@@ -250,7 +250,11 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
     map.get(nodeId).add(row.name)
   }
   for (const node of nodes) {
-    for (const port of node.data?.ports ?? []) {
+    const ports = node.data?.ports ?? []
+    // A label port an annotated one hides has no say over the variables the annotated ports carry.
+    const annotatedVariables = new Set(ports.filter(isAnnotatedPort).flatMap((port) => port.variables ?? []))
+    for (const port of ports) {
+      const hidden = isHiddenPort(port, ports)
       let types
       try {
         types = variableTypes(port)
@@ -262,6 +266,7 @@ export function resolveBoundaryValues(nodes, edges, getMathAnalysis = null, { is
         const member = rows.get(key)
         // A row its own math computes is set by it.
         if (type !== 'Sum' || computed.has(key) || !member || solvesItself(member)) return
+        if (hidden && annotatedVariables.has(port.variables[i])) return
         computed.add(key)
         equations.set(key, new Set(['sum']))
         addTo(emptySums, member)

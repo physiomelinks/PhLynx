@@ -395,15 +395,15 @@ function buildTopology(pieces) {
     if (host) pair(compartment.id, host, 'around', 'within', { membrane: bulkMembranes.get(host) })
   }
   for (const zone of ofKind('zone')) pair(zone.id, zone.compartment, 'inside', 'process')
-  // A tube lies along the way from its first end to its second.
+  // A tube lies along the way from its first end to its second, and so from the membrane of the cell at its first end
+  // to that at its second, whose potential an axon carries.
+  const membraneOfBulk = new Map([...bulks].filter(([, bulk]) => bulk).map(([membrane, bulk]) => [bulk, membrane]))
   for (const tube of ofKind('tube')) {
-    pair(tube.id, tube.ends[0], 'upstream', 'downstream', {
-      flux: tube.flux,
-      end: 0,
-    })
-    pair(tube.id, tube.ends[1], 'downstream', 'upstream', {
-      flux: tube.flux,
-      end: 1,
+    tube.ends.forEach((end, index) => {
+      const [toTube, toEnd] = index === 0 ? ['upstream', 'downstream'] : ['downstream', 'upstream']
+      const context = { flux: tube.flux, end: index }
+      pair(tube.id, end, toTube, toEnd, context)
+      pair(tube.id, membraneOfBulk.get(end), toTube, toEnd, context)
     })
   }
 

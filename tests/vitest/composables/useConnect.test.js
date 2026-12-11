@@ -519,8 +519,14 @@ describe('useConnect', () => {
       ;({ connectNodes } = useConnect(deps))
     })
 
-    it('joins two nodes the way round that couples their ports, on facing ghost handles', async () => {
-      const edge = await connectNodes({ source: 'b', target: 'a' })
+    it('joins two nodes the given way, never turned round to couple more', async () => {
+      const backwards = await connectNodes({ source: 'b', target: 'a' })
+      expect(backwards).toMatchObject({ id: 'b--a', source: 'b', target: 'a' })
+      expect(backwards.data.couplings).toEqual([])
+    })
+
+    it('couples the source’s exit to the target’s entrance, on facing ghost handles', async () => {
+      const edge = await connectNodes({ source: 'a', target: 'b' })
       expect(edge).toMatchObject({ id: 'a--b', source: 'a', target: 'b', type: 'conduit' })
       expect(edge.sourceHandle).toBe('handle_a-bottom')
       expect(edge.targetHandle).toBe('handle_b-top')

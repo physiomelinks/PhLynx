@@ -21,7 +21,16 @@
  */
 
 import { ARROW_SIZES, BUILT_IN_EDGE_APPEARANCE, EDGE_PATHS, EDGE_WIDTHS, TARGET_COMPATIBLE } from './constants'
-import { activePorts, findPort, isAnnotatedPort, isHiddenPort, portIdentity } from './portIdentity'
+import {
+  activePorts,
+  findPort,
+  isAnnotatedCoupling,
+  isAnnotatedPort,
+  isHiddenPort,
+  portDisplayName,
+  portIdentity,
+  preferAnnotated,
+} from './portIdentity'
 import { canKeepCoupling } from './ports'
 import { nextSequentialId } from './identifiers'
 import { isSame } from './misc'
@@ -404,7 +413,8 @@ export function previewCouplings(nodeId, ports, nodes, edges, { context, portCha
       if (context && isChanged && !canKeepCoupling(source, sourceNode, target, targetNode, context)) return []
       return [{ ...rest, sourcePort: source, targetPort: target }]
     })
-    const result = carryDrivesState(stored, [...resolved, ...kept])
+    const label = [...resolved, ...kept.filter((coupling) => !isAnnotatedCoupling(coupling))]
+    const result = carryDrivesState(stored, preferAnnotated([...label, ...kept.filter(isAnnotatedCoupling)]))
     couplings.set(edge.id, result)
     current = current.map((other) => (other.id === edge.id ? { ...other, data: { ...other.data, couplings: result } } : other))
   }

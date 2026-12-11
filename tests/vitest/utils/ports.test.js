@@ -7,27 +7,14 @@ const labelled = (label, variables = ['x'], portType = 'general_ports') => ({ po
 describe('isCompatible', () => {
   const TYPES = ['entrance_ports', 'exit_ports', 'general_ports']
 
-  const allowed = (annotated) =>
-    TYPES.flatMap((source) =>
-      TYPES.filter((target) => isCompatible(source, target, annotated)).map((target) => [source, target])
+  it('couples a source’s exit or general port to a target’s entrance or general port, as physiome_schemas defines them', () => {
+    const allowed = TYPES.flatMap((source) =>
+      TYPES.filter((target) => isCompatible(source, target)).map((target) => [source, target])
     )
-
-  it('pairs labelled ports as CA does: exit and general ports into entrance and general ports', () => {
-    expect(allowed(false)).toEqual([
+    expect(allowed).toEqual([
       ['exit_ports', 'entrance_ports'],
       ['exit_ports', 'general_ports'],
       ['general_ports', 'entrance_ports'],
-      ['general_ports', 'general_ports'],
-    ])
-  })
-
-  it('also pairs annotated ports from an entrance port to a general one, and from a general port to an exit one', () => {
-    expect(allowed(true)).toEqual([
-      ['entrance_ports', 'general_ports'],
-      ['exit_ports', 'entrance_ports'],
-      ['exit_ports', 'general_ports'],
-      ['general_ports', 'entrance_ports'],
-      ['general_ports', 'exit_ports'],
       ['general_ports', 'general_ports'],
     ])
   })

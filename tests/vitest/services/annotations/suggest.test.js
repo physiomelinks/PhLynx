@@ -16,6 +16,7 @@ const DEFINITIONS = new Map([
   ['mM', [part('mole', -3), part('litre', 0, -1)]],
   ['fmol', [part('mole', -15)]],
   ['fmol_per_s', [part('mole', -15), part('second', 0, -1)]],
+  ['mM_per_s', [part('mole', -3), part('litre', 0, -1), part('second', 0, -1)]],
   ['pA', [part('ampere', -12)]],
   ['mV', [part('volt', -3)]],
   ['pL', [part('litre', -12)]],
@@ -30,7 +31,8 @@ const entryOf = (result, name) => result.variables.get(name)?.entry
 describe('propertiesForUnits', () => {
   it('lists every property units suit, and none for unknown units', () => {
     expect(propertiesForUnits('mM', DEFINITIONS)).toEqual([OPB.concentration])
-    expect(propertiesForUnits('fmol_per_s', DEFINITIONS)).toEqual([OPB.molarFlowRate, OPB.amountDensityFlowRate])
+    expect(propertiesForUnits('fmol_per_s', DEFINITIONS)).toEqual([OPB.molarFlowRate])
+    expect(propertiesForUnits('mM_per_s', DEFINITIONS)).toEqual([OPB.amountDensityFlowRate])
     expect(propertiesForUnits('widgets', DEFINITIONS)).toEqual([])
     expect(propertiesForUnits('per_s', DEFINITIONS)).toEqual([])
   })

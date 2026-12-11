@@ -471,6 +471,12 @@ describe('junctionNeighbours and junctionGroupOf', () => {
     expect(t.junctionGroupOf('a')).toEqual([])
     expect(t.junctionNeighbours('ab')).toEqual([])
   })
+
+  it('runs a tube from each cell at its ends and its membrane, as an axon carries the potential on', () => {
+    expect(table(pieces).cd).toEqual(['cytosolic', 'c upstream', 'cm upstream', 'd downstream', 'dm downstream'])
+    expect(table(pieces).cm).toContain('cd downstream')
+    expect(table(pieces).dm).toContain('cd upstream')
+  })
 })
 
 describe('necks', () => {
