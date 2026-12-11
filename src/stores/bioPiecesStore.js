@@ -9,7 +9,7 @@ const NONE = Object.freeze([])
 const NO_IMAGES = Object.freeze({})
 
 /**
- * The pieces the physiology view is built from (schema 4): compartments, membranes, tubes, folds, process zones and
+ * The pieces the physiology view is built from (schema 4): compartments, membranes, tubes, folds, flux zones and
  * images, with the pictures the images are drawn with.
  * They are the workspace's own; a template dropped on the view adds copies of
  * its pieces here. The list is frozen and replaced, never changed in place, so the same list means the same pieces.

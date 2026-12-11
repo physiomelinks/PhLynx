@@ -171,7 +171,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
     if (!byId.has(id) && !place.piece) continue
     switch (place.kind) {
       case 'zone': {
-        // A process zone of the pieces, over the compartment it is within.
+        // A flux zone of the pieces, over the compartment it is within.
         const { x, y, width, height } = place.rect
         parents.push({
           ...base(id),
@@ -384,7 +384,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
         })
         break
       case 'cytosolic': {
-        // In a process zone of the pieces: its symbol, named under it, as a protein on a membrane is. It can be
+        // In a flux zone of the pieces: its symbol, named under it, as a protein on a membrane is. It can be
         // dragged out of the zone, to another site or none.
         const cell = layout.get(place.cell).rect
         children.push({

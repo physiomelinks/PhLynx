@@ -2,7 +2,7 @@
  * A compartment, membrane or tube is its module: each offers one one-module site, and is never without a module on
  * it. The two live in separate stores (the pieces, and the diagram's nodes bound to their sites), so the pairing is
  * kept where either is edited: an edit to the pieces is given a module for each such piece it leaves without one, and
- * deleting such a module deletes its piece. Slots (a membrane's spans, folds and process zones) hold a row of modules,
+ * deleting such a module deletes its piece. Slots (a membrane's spans, folds and flux zones) hold a row of modules,
  * which may be empty.
  */
 

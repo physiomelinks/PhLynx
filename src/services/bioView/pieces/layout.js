@@ -8,7 +8,7 @@
  * 3. Tubes, between their ends: a right-angle path, or a joint where the two ends touch.
  *
  * The places are in the vocabulary the view already draws (see bioFlowNodes): a membrane is a 'cell', a compartment
- * that isn't a bulk a 'region', a tube a 'link'; a process zone is a 'zone', an image an 'image'. Each is keyed by
+ * that isn't a bulk a 'region', a tube a 'link'; a flux zone is a 'zone', an image an 'image'. Each is keyed by
  * pieceKey(id) and says
  * which piece it is (`piece`) and which site it offers (`site`, a pieceSiteRef, or null).
  */
@@ -98,7 +98,7 @@ export function layoutPieces(pieces, options) {
     // What is docked out from a membrane standing in a compartment reaches past it, and the compartment is laid out
     // again to hold that too.
     for (const [id, outset] of laid.wants.outsets) grown.outsets.set(id, widest(grown.outsets.get(id), outset))
-    // A cleft too narrow for the process zones in it has the two it lies between pushed that far apart.
+    // A cleft too narrow for the flux zones in it has the two it lies between pushed that far apart.
     for (const [id, wide] of laid.wants.gaps) grown.gaps.set(id, Math.max(grown.gaps.get(id) ?? 0, wide))
     // One too short along a fold's wall has the fold dip in deeper.
     for (const [id, depth] of laid.wants.folds) grown.folds.set(id, Math.max(grown.folds.get(id) ?? 0, depth))

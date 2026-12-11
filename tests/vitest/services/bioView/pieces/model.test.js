@@ -313,6 +313,22 @@ describe('validatePieces', () => {
   })
 })
 
+describe('a zone saved when zones were process zones', () => {
+  const labelOf = (label) =>
+    validatePieces([
+      { id: 'cell', kind: 'compartment', label: 'Cell' },
+      { id: 'z', kind: 'zone', label, compartment: 'cell' },
+    ]).pieces[1].label
+
+  it.each([
+    ['Process zone', 'Flux zone'],
+    ['Process zone 3', 'Flux zone 3'],
+    ['Metabolism', 'Metabolism'],
+    ['Process zone of the rod', 'Process zone of the rod'],
+    ['Flux zone 2', 'Flux zone 2'],
+  ])('reads %j as %j', (saved, read) => expect(labelOf(saved)).toBe(read))
+})
+
 describe('validatePiecesTemplate', () => {
   const template = {
     schemaVersion: 4,

@@ -26,7 +26,7 @@ export function overlapOf(a, b) {
 }
 
 /**
- * Gives the widest stretch of a band across a cell that no fold cuts into: a process zone runs along the wider side
+ * Gives the widest stretch of a band across a cell that no fold cuts into: a flux zone runs along the wider side
  * of a fold it would cross, where it is, rather than moving.
  *
  * @param {Object} band - The zone, as it would span its cell.

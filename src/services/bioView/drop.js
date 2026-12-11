@@ -145,7 +145,7 @@ export function dropSites(sites, dragged = null) {
           occupant: occupants[order] ?? null,
         })
       )
-      // A drop on a process zone's row of cards goes last in it; an empty zone takes a drop anywhere in it, as its hint
+      // A drop on a flux zone's row of cards goes last in it; an empty zone takes a drop anywhere in it, as its hint
       // asks, while one with cards leaves the rest of itself to the cell.
       if (site.process) {
         const rect = !occupants.length && site.rect ? site.rect : cardsRect(site.slots, size)
