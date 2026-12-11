@@ -111,9 +111,12 @@ export const CONNECT_AUTOSCROLL_SPEED = 12
  * The port types a coupling's target may have, by its source's port type. An entrance port is never a source, so it
  * has no entry: the source types are this table's keys.
  */
+// An edge couples its source's exit or general ports to its target's entrance or general ports, as physiome_schemas
+// defines them (entrance ports take the instances in the inp list, exit ports those in the out list, general ports
+// either) and circulatory_autogen connects them.
 export const TARGET_COMPATIBLE = {
   exit_ports: new Set(['entrance_ports', 'general_ports']),
-  general_ports: new Set(['entrance_ports', 'exit_ports', 'general_ports']),
+  general_ports: new Set(['entrance_ports', 'general_ports']),
 }
 export const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
 export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'

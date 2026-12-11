@@ -7,7 +7,6 @@ import {
   fillPlacementCouplings,
   isPlacementEdge,
   linkCouplings,
-  placementLink,
   siteLabel,
   siteLinks,
   staleLinks,
@@ -20,6 +19,11 @@ const io = (id) => ({
   ports: [port('entrance_ports', 'vessel_port', ['v_in', 'u']), port('exit_ports', 'vessel_port', ['v', 'u_out'])],
 })
 const bare = (id) => ({ id, ports: [] })
+
+/** The edge a placement link makes, as connectNodes makes it: its way, coupled as every edge is. */
+function placementLink(from, to, kind, edges = []) {
+  return { from, to, couplings: linkCouplings(from, to, edges) }
+}
 
 /** The sites of a template's pieces, and the sites next to each (see topologyOf). */
 const topologyOfTemplate = (templateId) => topologyOf(getBuiltInPieceTemplate(templateId).pieces)
@@ -60,7 +64,7 @@ const summary = (edges) =>
   )
 
 describe('siteLinks', () => {
-  it('runs a membrane protein from outside to inside, and exchanges with its membrane', () => {
+  it('runs a membrane protein from outside to inside, and from its membrane to it', () => {
     const links = siteLinks('p', 'membraneProtein', [
       { id: 'lumen', relation: 'outside' },
       { id: 'cell', relation: 'inside' },
@@ -69,7 +73,16 @@ describe('siteLinks', () => {
     expect(links).toEqual([
       { from: 'lumen', to: 'p', kind: 'across' },
       { from: 'p', to: 'cell', kind: 'across' },
-      { from: 'p', to: 'mem', kind: 'exchange' },
+      { from: 'mem', to: 'p', kind: 'exchange' },
+    ])
+  })
+
+  it('runs a membrane, and the bulk a protein is embedded in, to the protein whichever is dropped last', () => {
+    expect(siteLinks('mem', 'membrane', [{ id: 'p', relation: 'protein' }])).toEqual([
+      { from: 'mem', to: 'p', kind: 'exchange' },
+    ])
+    expect(siteLinks('cell', 'cytosol', [{ id: 'p', relation: 'embedded' }])).toEqual([
+      { from: 'cell', to: 'p', kind: 'exchange' },
     ])
   })
 
@@ -97,34 +110,34 @@ describe('siteLinks', () => {
 
 describe('linkCouplings', () => {
   it('couples an exit to an entrance along a directed link, never the other way', () => {
-    const couplings = linkCouplings(io('a'), io('b'), 'across')
+    const couplings = linkCouplings(io('a'), io('b'))
     expect(summary([{ source: 'a', target: 'b', kind: 'across', data: { couplings } }])).toEqual([
       'a → b across: v>v_in',
     ])
   })
 
-  it('couples on an exchange only into a general port, leaving entrances to directed links', () => {
-    expect(linkCouplings(io('a'), io('b'), 'exchange')).toEqual([])
+  it('couples a source’s exit or general port to a target’s entrance or general port, never into an exit', () => {
     const general = (id) => ({ id, ports: [port('general_ports', 'potential', ['V'])] })
-    expect(linkCouplings(general('a'), general('b'), 'exchange')).toHaveLength(1)
     const exit = { id: 'm', ports: [port('exit_ports', 'potential', ['V'])] }
-    expect(linkCouplings(exit, general('c'), 'exchange')).toHaveLength(1)
     const entrance = { id: 'n', ports: [port('entrance_ports', 'potential', ['V_in'])] }
-    expect(linkCouplings(general('c'), entrance, 'exchange')).toEqual([])
+    expect(linkCouplings(general('a'), general('b'))).toHaveLength(1)
+    expect(linkCouplings(exit, general('c'))).toHaveLength(1)
+    expect(linkCouplings(general('c'), entrance)).toHaveLength(1)
+    expect(linkCouplings(general('c'), exit)).toEqual([])
   })
 
   it('never couples a single-connection outlet a second time', () => {
-    const first = { source: 'a', target: 'b', data: { couplings: linkCouplings(io('a'), io('b'), 'across') } }
-    expect(linkCouplings(io('a'), io('c'), 'across', [first])).toEqual([])
+    const first = { source: 'a', target: 'b', data: { couplings: linkCouplings(io('a'), io('b')) } }
+    expect(linkCouplings(io('a'), io('c'), [first])).toEqual([])
   })
 
   it('couples nothing with a module that has no ports', () => {
-    expect(linkCouplings(bare('a'), io('b'), 'across')).toEqual([])
-    expect(linkCouplings(io('a'), bare('b'), 'across')).toEqual([])
+    expect(linkCouplings(bare('a'), io('b'))).toEqual([])
+    expect(linkCouplings(io('a'), bare('b'))).toEqual([])
   })
 })
 
-describe('placementLink', () => {
+describe('a placement link, as connectNodes makes it', () => {
   // A CA membrane gives its potential through an exit port; a channel in it takes it, and gives its current back,
   // through general ports.
   const membrane = {
@@ -145,8 +158,15 @@ describe('placementLink', () => {
   }
   const variables = ({ couplings }) => couplings.map((c) => `${c.sourcePort.variables[0]}>${c.targetPort.variables[0]}`)
 
-  it('runs an exchange the other way round when that couples more: the membrane gives its potential to the channel', () => {
-    const made = placementLink(channel, membrane, 'exchange')
+  /** The edge dropping a channel on a membrane makes, coupled as every edge is. */
+  const dropped = (protein, onto) => {
+    const [link] = siteLinks(protein.id, 'membraneProtein', [{ id: onto.id, relation: 'membrane' }])
+    const byId = new Map([protein, onto].map((node) => [node.id, node]))
+    return placementLink(byId.get(link.from), byId.get(link.to), link.kind)
+  }
+
+  it('runs from the membrane to a channel dropped on it, which takes its potential, area and current', () => {
+    const made = dropped(channel, membrane)
     expect([made.from.id, made.to.id]).toEqual(['membrane', 'i_Na'])
     expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V', 'i_ion>i_Na'])
   })
@@ -165,20 +185,13 @@ describe('placementLink', () => {
       id: 'i_CaN',
       ports: [port('general_ports', 'membrane_voltage', ['V']), port('general_ports', 'membrane_area', ['A_mem'])],
     }
-    const made = placementLink(calcium, varicosity, 'exchange')
+    const made = dropped(calcium, varicosity)
     expect([made.from.id, made.to.id]).toEqual(['varicosity', 'i_CaN'])
     expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'V>V'])
   })
 
-  it('keeps an exchange the given way on a tie', () => {
-    const general = (id) => ({ id, ports: [port('general_ports', 'potential', ['V'])] })
-    const made = placementLink(general('a'), general('b'), 'exchange')
-    expect([made.from.id, made.to.id]).toEqual(['a', 'b'])
-  })
-
-  it('keeps a directed link its own way, though the other couples more', () => {
-    const made = placementLink(channel, membrane, 'across')
-    expect([made.from.id, made.to.id]).toEqual(['i_Na', 'membrane'])
+  it('couples no potential the other way: a channel’s general port never couples into an exit', () => {
+    const made = placementLink(channel, membrane, 'exchange')
     expect(variables(made).sort()).toEqual(['A_mem>A_mem', 'i_Na>i_ion'])
   })
 })
@@ -236,10 +249,12 @@ describe('drop coupling on a template’s pieces', () => {
       ['post-membrane', io('postMem')],
       ['post-membrane.psd', io('receptor')],
     ])
+    // Every edge couples by one rule, so the membrane's outlet takes the cell's one inlet, as any edge between the
+    // two would, and the receptor, placed after, finds it held.
     expect(summary(edges)).toEqual([
-      'postMem → post exchange: ',
-      'receptor → post across: v>v_in',
-      'receptor → postMem exchange: ',
+      'postMem → post exchange: v>v_in',
+      'receptor → post across: ',
+      'postMem → receptor exchange: ',
       'cleft → receptor across: v>v_in',
     ])
   })
@@ -386,7 +401,7 @@ describe('fillPlacementCouplings', () => {
 
   it('leaves an edge alone that couples already, was edited by hand, or does not touch the saved nodes', () => {
     const nodes = [node(io('a')), node(io('b')), node(io('c'))]
-    const coupled = linkCouplings(io('a'), io('b'), 'across')
+    const coupled = linkCouplings(io('a'), io('b'))
     const edges = [
       edge('a', 'b', { couplings: coupled, placement: 'across' }),
       edge('b', 'c', { couplings: [], placement: false }),
