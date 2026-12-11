@@ -39,10 +39,12 @@
         data-testid="bio-joint-chevron"
       />
     </template>
-    <!-- An exchange between a compartment and one inside it: an arrow the way it goes -->
+    <!-- An exchange between a compartment and one inside it: three arrows side by side, the way it goes -->
     <g v-else-if="drawn === 'arrow'" class="bio-joint-symbol__arrow" data-testid="bio-joint-arrow">
-      <line v-bind="arrow.shaft" class="bio-joint-symbol__flow" />
-      <path :d="arrow.head" class="bio-joint-symbol__head" />
+      <template v-for="(each, index) in arrows" :key="index">
+        <line v-bind="each.shaft" class="bio-joint-symbol__flow" />
+        <path :d="each.head" class="bio-joint-symbol__head" />
+      </template>
     </g>
     <line
       v-else-if="drawn !== 'junction'"
@@ -104,7 +106,13 @@ const BARREL = { width: 20, height: 60 }
 
 
 /** The drawing each built-in joint skin is: one of the kinds. */
-const DRAWN = Object.freeze({ narrowing: 'flow', 'connexon-pair': 'junction', 'open-way': 'bridge', 'dashed-way': 'diffusion' })
+const DRAWN = Object.freeze({
+  narrowing: 'flow',
+  'connexon-pair': 'junction',
+  'open-way': 'bridge',
+  'dashed-way': 'diffusion',
+  'exchange-arrows': 'arrow',
+})
 
 /** A symbol skin, drawn in place of a built-in joint. */
 const symbol = computed(() => {
@@ -149,21 +157,23 @@ const openWay = computed(() =>
     : { x1: 0, y1: props.height / 2, x2: props.width, y2: props.height / 2 },
 )
 
-/** How far an arrow stops short of its box's ends, and how long and wide its head is. */
-const ARROW = Object.freeze({ inset: 6, head: 12, half: 7 })
+/** How far an arrow stops short of its box's ends, how long and wide its head is, and how far apart the three are. */
+const ARROW = Object.freeze({ inset: 6, head: 10, half: 6, apart: 16 })
 
-/** An arrow along the middle, across or down, its head at the end it goes to. */
-const arrow = computed(() => {
+/** Three arrows side by side about the middle, across or down, each with its head at the end it goes to. */
+const arrows = computed(() => {
   const length = props.vertical ? props.height : props.width
   const [start, end] = props.reverse ? [length - ARROW.inset, ARROW.inset] : [ARROW.inset, length - ARROW.inset]
   const back = end + (props.reverse ? ARROW.head : -ARROW.head)
-  // Along the arrow, and across it from its middle.
-  const at = (along, across = 0) =>
-    props.vertical ? [props.width / 2 + across, along] : [along, props.height / 2 + across]
-  const [x1, y1] = at(start)
-  const [x2, y2] = at(back)
-  const head = [at(back, -ARROW.half), at(end), at(back, ARROW.half)]
-  return { shaft: { x1, y1, x2, y2 }, head: `M ${head.map((point) => point.join(' ')).join(' L ')} Z` }
+  return [-ARROW.apart, 0, ARROW.apart].map((offset) => {
+    // Along the arrow, and across it from the middle.
+    const at = (along, across = 0) =>
+      props.vertical ? [props.width / 2 + offset + across, along] : [along, props.height / 2 + offset + across]
+    const [x1, y1] = at(start)
+    const [x2, y2] = at(back)
+    const head = [at(back, -ARROW.half), at(end), at(back, ARROW.half)]
+    return { shaft: { x1, y1, x2, y2 }, head: `M ${head.map((point) => point.join(' ')).join(' L ')} Z` }
+  })
 })
 
 /** The two connexons, either side of the middle, where the cells' membranes are. */
