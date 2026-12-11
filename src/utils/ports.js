@@ -2,6 +2,13 @@ import { TARGET_COMPATIBLE } from './constants'
 import { annotatedCompatible, annotationsAgree, placesOf } from '../services/annotations/couple'
 import { isAnnotatedPort } from './portIdentity'
 
+/**
+ * Whether a port of one type may couple to a port of another, in the edge's direction.
+ *
+ * @param {string} srcType - The source port's portType.
+ * @param {string} tgtType - The target port's portType.
+ * @returns {boolean}
+ */
 export function isCompatible(srcType, tgtType) {
   return TARGET_COMPATIBLE[srcType]?.has(tgtType) ?? false
 }
@@ -19,8 +26,9 @@ export function isCompatible(srcType, tgtType) {
  * @returns {boolean}
  */
 export function canCouple(sourcePort, sourceNode, targetPort, targetNode, context) {
-  if (!sourcePort || !targetPort || !isCompatible(sourcePort.portType, targetPort.portType)) return false
+  if (!sourcePort || !targetPort) return false
   const annotated = [isAnnotatedPort(sourcePort), isAnnotatedPort(targetPort)]
+  if (!isCompatible(sourcePort.portType, targetPort.portType)) return false
   if (annotated[0] !== annotated[1]) return false
   if (annotated[0]) return !!context && annotatedCompatible(sourcePort, sourceNode, targetPort, targetNode, context)
   return !!sourcePort.label?.trim() && sourcePort.label === targetPort.label

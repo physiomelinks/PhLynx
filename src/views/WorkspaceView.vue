@@ -573,7 +573,7 @@
     :target-node="edgeDialogTargetNode"
     :active-edge="edgeDialogActiveEdge"
     :subgraph="edgeDialogSubgraph"
-    :ordinals="edgeDialogOrdinals"
+    :preceding-inputs="edgeDialogPrecedingInputs"
     @confirm="onEdgeConnectionConfirm"
   />
 </template>
@@ -717,7 +717,7 @@ import {
   FLOW_IDS,
   PANEL_RESIZE_HANDLE_WIDTH,
 } from '../utils/constants'
-import { edgeOrdinals } from '../utils/edges'
+import { precedingInputs } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
@@ -903,7 +903,7 @@ const edgeDialogSourceNode = ref({})
 const edgeDialogTargetNode = ref({})
 const edgeDialogActiveEdge = ref({})
 const edgeDialogSubgraph = ref(new Map())
-const edgeDialogOrdinals = ref({ sourceIndex: 0, targetIndex: 0 })
+const edgeDialogPrecedingInputs = ref([])
 
 const currentEditingNode = ref({
   name: '',
@@ -1241,7 +1241,9 @@ function onEdgeDoubleClick({ edge }) {
   if (!sourceNode || !targetNode) return
 
   edgeDialogSubgraph.value = buildEdgeSubgraph(edge)
-  edgeDialogOrdinals.value = edgeOrdinals(edge, edges.value)
+  edgeDialogPrecedingInputs.value = detachReactivity(
+    precedingInputs(edge.target, edges.value, (id) => findNode(id)?.data?.ports, edge.id)
+  )
   edgeDialogSourceNode.value = detachReactivity(sourceNode)
   edgeDialogTargetNode.value = detachReactivity(targetNode)
   edgeDialogActiveEdge.value = detachReactivity(edge)

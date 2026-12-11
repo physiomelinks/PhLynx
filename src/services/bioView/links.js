@@ -10,7 +10,7 @@
  * links.
  */
 
-import { heldPorts, resolvePortCouplings } from '../../utils/edges.js'
+import { edgeHeldPorts, precedingInputs, resolvePortCouplings } from '../../utils/edges.js'
 import { isAnnotatedPort } from '../../utils/portIdentity.js'
 
 /** The kinds of link. */
@@ -54,19 +54,15 @@ export function siteLinks(id, role, neighbours) {
  * @param {{id: string, ports?: Array<Object>}} from
  * @param {{id: string, ports?: Array<Object>}} to
  * @param {Array<Object>} [edges] - The workspace's edges, before this one.
+ * @param {(nodeId: string) => Array|undefined} [portsOf] - A node's ports, for the target's other inputs.
  * @returns {Array<{sourcePort: Object, targetPort: Object}>}
  */
-export function linkCouplings(from, to, edges = []) {
-  // The Nth edge out of the source and into the target, as in out_modules / inp_modules.
-  const sourceIndex = edges.filter((e) => e.source === from.id).length
-  const targetIndex = edges.filter((e) => e.target === to.id).length
-  // The edge this link makes is not among them yet, so every edge given is another's.
+export function linkCouplings(from, to, edges = [], portsOf = () => undefined) {
+  // The edge this link makes is not among them yet, so every edge given is another's, and comes before it.
   const self = `${from.id}--${to.id}`
-  const held = new Set([
-    ...heldPorts(from.id, from.ports ?? [], edges, self),
-    ...heldPorts(to.id, to.ports ?? [], edges, self),
-  ])
-  return resolvePortCouplings(from.ports ?? [], to.ports ?? [], sourceIndex, targetIndex, { held })
+  const held = edgeHeldPorts(from.id, from.ports ?? [], to.id, to.ports ?? [], edges, self)
+  const inputs = precedingInputs(to.id, edges, portsOf)
+  return resolvePortCouplings(from.ports ?? [], to.ports ?? [], { held, precedingInputs: inputs })
 }
 
 /**
@@ -99,7 +95,7 @@ export function fillPlacementCouplings({ nodes, edges, nodeIds, isAnnotated = ()
     const others = edges
       .filter((other) => other.id !== edge.id)
       .map((other) => (filled.has(other.id) ? { ...other, data: { ...other.data, couplings: filled.get(other.id) } } : other))
-    const found = linkCouplings(end(from), end(to), others)
+    const found = linkCouplings(end(from), end(to), others, (id) => byId.get(id)?.data?.ports)
     if (found.length) filled.set(edge.id, found)
   }
   return filled
