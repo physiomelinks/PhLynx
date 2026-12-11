@@ -108,7 +108,7 @@ function attempt(read, issues, fallback) {
 }
 
 /**
- * The math export builds for a node's Sum and Multiply variables, one entry per variable, as
+ * The math export builds for a node's Sum and Multiply variables, one entry per variable and type, as
  * generateFlattenedModel does. Types and factors come from each port as edited; its connections from
  * the port as saved, which the edges hold. Never throws: problems are listed in the entry's issues.
  *
@@ -190,7 +190,36 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
     }
   }
 
-  return entries
+  return mergeByVariable(entries)
+}
+
+/**
+ * One entry per variable and type, as export writes one equation per variable however many of the node's ports
+ * carry it: a hidden label port and the annotated port that took its place, or two Sum ports on one variable. Terms
+ * and issues are pooled; the entry is connected if any port is, pending only if every port is, and linked elsewhere
+ * only if none is connected and every port is.
+ */
+function mergeByVariable(entries) {
+  const merged = new Map()
+  for (const entry of entries) {
+    const key = `${entry.type}\0${entry.variable}`
+    const into = merged.get(key)
+    if (!into) {
+      merged.set(key, { ...entry, terms: [...entry.terms], issues: [...entry.issues] })
+      continue
+    }
+    if (entry.portLabel && !into.portLabel.split(', ').includes(entry.portLabel)) {
+      into.portLabel = into.portLabel ? `${into.portLabel}, ${entry.portLabel}` : entry.portLabel
+    }
+    into.terms.push(...entry.terms)
+    into.issues.push(...entry.issues.filter((message) => !into.issues.includes(message)))
+    into.factor ??= entry.factor
+    into.pending &&= entry.pending
+    into.connected ||= entry.connected
+    into.linkedElsewhere &&= entry.linkedElsewhere
+  }
+  for (const entry of merged.values()) entry.linkedElsewhere &&= !entry.connected
+  return [...merged.values()]
 }
 
 // ── Editing ─────────────────────────────────────────────────────────────────

@@ -140,7 +140,7 @@ export function useWorkspaceSaveLoad({
   /**
    * Makes connections between placed nodes with annotated ports couple through them (see driveEdgesByAnnotations).
    *
-   * @returns {Promise<string|null>} From drivenSummary; null when nothing switched or the side-cars can't be read.
+   * @returns {Promise<string|null>} From drivenSummary; null when no connection gained annotated couplings or the side-cars can't be read.
    */
   async function driveLoadedEdges() {
     if (!mayDrive(nodes.value, edges.value)) return null

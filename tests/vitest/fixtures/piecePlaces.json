@@ -1145,14 +1145,16 @@
         "key": "outer-segment",
         "kind": "region",
         "as": [
-          "GO:0001750"
+          "GO:0001750",
+          "end:upstream"
         ]
       },
       {
         "key": "inner-segment",
         "kind": "region",
         "as": [
-          "GO:0001917"
+          "GO:0001917",
+          "end:downstream"
         ]
       }
     ],

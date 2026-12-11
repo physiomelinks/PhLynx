@@ -19,9 +19,11 @@ import {
   curieAsName,
   hasPrefix,
   isFlowProperty,
+  isTubeEnd,
   ownPlaceLocation,
   ownPlaceTerm,
   splitSubject,
+  TUBE_END,
 } from './iris.js'
 import { splitMathRef, mathRefOf } from '../../utils/namespaces'
 
@@ -56,7 +58,21 @@ export const SIDECAR_BASE_IRI = 'https://phlynx.invalid/modules/'
  *   local:outside bqbiol:is go:0005576 .
  * Entities named after one variable, 'local:entity_<id>' with named participants, read the same, as do blank nodes.
  * A bare 'bqbiol:isPartOf go:0005576' reads the same.
+ * A tube's ends are two local places with no term, 'local:upstream' and 'local:downstream' say, told apart by the
+ * direction of a process between them: where it takes from is the upstream end, where it delivers the downstream
+ * (TUBE_END). Placement gives each the compartment at that end of the tube:
+ *   local:Na_up bqbiol:is chebi:29101 ; bqbiol:isPartOf local:upstream .
+ *   local:Na_down bqbiol:is chebi:29101 ; bqbiol:isPartOf local:downstream .
+ *   local:advection_Na semsim:hasSourceParticipant [ semsim:hasPhysicalEntityReference local:Na_up ] ;
+ *       semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:Na_down ] .
+ * Where no flow along the tube is annotated, the editor says which way it runs with a process of the places
+ * themselves, which bears no variable:
+ *   local:tube semsim:hasSourceParticipant [ semsim:hasPhysicalEntityReference local:upstream ] ;
+ *       semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:downstream ] .
  */
+
+// Each parsed graph's tube ends: the location each of its end places reads as (see tubeEndsOf).
+const tubeEnds = new WeakMap()
 
 /**
  * The namespace of the entities a sidecar defines, its own file's.
@@ -272,6 +288,8 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
   }
 
   const selfIri = findSelfIri(named, componentName)
+  const { ends, directions } = tubeEndsOf(graph, selfIri, warn)
+  tubeEnds.set(graph, ends)
   let component = null
   if (componentSubject) {
     const is = graph.objects(componentSubject, BQBIOL.is).map((term) => canonicalCurie(term.value))
@@ -322,7 +340,7 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
   const reached = reachableFrom(graph, [...handled])
   for (const term of named) {
     if (term.value === componentSubject?.value || term.value === selfIri) continue
-    if (handled.has(term.value) || reached.has(termKey(term))) continue
+    if (handled.has(term.value) || reached.has(termKey(term)) || directions.has(termKey(term))) continue
     warn(term.value, 'The subject is neither the component, a variable nor an entity.')
   }
 
@@ -510,6 +528,53 @@ function readProcess(graph, processTerm, selfIri, warn) {
 }
 
 /**
+ * A tube's end places: local places with no term and not the module, between which a process runs. Where a process
+ * takes from is the upstream end, where it delivers the downstream end. A place that is both is neither, with a
+ * warning. A participant may be in such a place, or be the place itself, as in the process the editor writes to say
+ * which way a tube runs.
+ *
+ * @param {Object} graph
+ * @param {string|null} selfIri - The module's own IRI.
+ * @param {(subject: string|null, message: string) => void} warn
+ * @returns {{ ends: Map<string, string>, directions: Set<string> }} ends: the TUBE_END location by the place's term
+ *   key; directions: the keys of processes of the places themselves, which bear no variable.
+ */
+function tubeEndsOf(graph, selfIri, warn) {
+  const isEndPlace = (term) =>
+    term.value !== selfIri &&
+    (term.termType === 'BlankNode' || (term.termType === 'NamedNode' && isLocalResource(term.value))) &&
+    graph.objects(term, BQBIOL.is).length === 0
+  const isBarePlace = (term) => isEndPlace(term) && graph.objects(term, BQBIOL.isPartOf).length === 0
+  const entitiesOf = (process, predicate) =>
+    graph.objects(process, predicate).flatMap((participant) => graph.objects(participant, SEMSIM.hasPhysicalEntityReference))
+  const placesOf = (entities) =>
+    entities.flatMap((entity) => (isBarePlace(entity) ? [entity] : graph.objects(entity, BQBIOL.isPartOf))).filter(isEndPlace)
+  const upstream = new Map()
+  const downstream = new Map()
+  const directions = new Set()
+  for (const process of graph.subjectsOf()) {
+    const sources = entitiesOf(process, SEMSIM.hasSourceParticipant)
+    const sinks = entitiesOf(process, SEMSIM.hasSinkParticipant)
+    const from = placesOf(sources)
+    const to = placesOf(sinks)
+    if (!from.length || !to.length) continue
+    if ([...sources, ...sinks].every(isBarePlace)) directions.add(termKey(process))
+    for (const term of from) upstream.set(termKey(term), term)
+    for (const term of to) downstream.set(termKey(term), term)
+  }
+  const ends = new Map()
+  for (const [key, term] of upstream) {
+    if (downstream.has(key)) {
+      warn(term.value ?? key, 'A process takes from this place and another delivers to it, so it is neither end of a tube.')
+      continue
+    }
+    ends.set(key, TUBE_END.upstream)
+  }
+  for (const key of downstream.keys()) if (!upstream.has(key)) ends.set(key, TUBE_END.downstream)
+  return { ends, directions }
+}
+
+/**
  * Reads the place an entity is part of: the module, 'self'; a GO cellular component; or a node the sidecar
  * defines that is one GO term: 'self+GO:…' when it is part of the module, such as 'local:place_<id>', else that
  * GO term, such as the side 'local:outside'.
@@ -520,6 +585,8 @@ function readPlace(graph, placeTerm, selfIri) {
   if (placeTerm.value === selfIri) return 'self'
   const isNode = placeTerm.termType === 'BlankNode' || isLocalResource(placeTerm.value)
   if (!isNode) return canonicalCurie(placeTerm.value)
+  const end = tubeEnds.get(graph)?.get(termKey(placeTerm))
+  if (end) return end
   const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
   if (ownTerm) return ownPlaceLocation(ownTerm)
   const go = graph.objects(placeTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
@@ -574,7 +641,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
   const isOwnPlace = ownPlaceTerm(isPartOf) !== null
-  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf)) {
+  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf) && !isTubeEnd(isPartOf)) {
     warn(`Unrecognised bqbiol:isPartOf ${isPartOf}.`)
   }
 
@@ -586,7 +653,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   } else if (isPartOf === 'self') {
     location = goTerms.length ? ownPlaceLocation(goTerms[0]) : 'self'
   } else {
-    location = goTerms[0] ?? (isGoPlace(isPartOf) ? isPartOf : null)
+    location = goTerms[0] ?? (isGoPlace(isPartOf) || isTubeEnd(isPartOf) ? isPartOf : null)
     if (goTerms.length && isGoPlace(isPartOf) && isPartOf !== goTerms[0]) {
       warn(`The GO term ${goTerms[0]} and bqbiol:isPartOf ${isPartOf} disagree.`)
     }

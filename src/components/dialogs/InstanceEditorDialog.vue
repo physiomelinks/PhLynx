@@ -313,6 +313,7 @@
                 :workspace-terms="workspaceSpecies"
                 :unit-definitions="store.unitDefinitions"
                 :port-status="annotationPortStatus"
+                :ambiguous="ambiguousAnnotations"
                 :is-placed="isNodePlaced"
                 :active="activeTab === 'annotations'"
                 :workspace-sidecars="workspaceSidecars"
@@ -453,7 +454,7 @@ import { useDiagramSave } from '../../composables/useDiagramSave'
 
 import { annotationKinds } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { sideNamesOf } from '../../services/annotations/couple'
+import { ambiguousVariables, sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
@@ -1424,6 +1425,10 @@ const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
 const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
 const sideNames = computed(() => sideNamesOf(instanceNode.value, couplingContext.value))
+// Annotated variables that could couple at more than one place, so couple at none.
+const ambiguousAnnotations = computed(() =>
+  couplingContext.value ? ambiguousVariables(nodes.value ?? [], instanceNode.value, couplingContext.value) : new Map()
+)
 
 /** An annotated port's quantity, for its chips' detail. */
 const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })

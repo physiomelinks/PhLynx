@@ -848,3 +848,40 @@ describe('listOtherTriples', () => {
     })
   })
 })
+
+describe('a tube’s ends', () => {
+  const DUCT = readToy('duct.cellml')
+  const NA = 'CHEBI:29101'
+  const at = (location, property = 'OPB:00340', from = null) => ({ property, species: [NA], location, from })
+  const read = async (text) => {
+    const sidecar = await parseSidecar(text, { mathRef: 'duct.cellml:duct', cellml: DUCT })
+    return { sidecar, located: Object.fromEntries(sidecar.variables.map((v) => [v.variable, [v.location, v.from ?? null]])) }
+  }
+
+  it('writes levels at each end so they read back there, with the way the tube runs', async () => {
+    const written = await editSidecar('', 'duct.cellml:duct', {
+      componentKind: 'transporter',
+      variables: { c_A_a: at('end:upstream'), c_A_b: at('end:downstream') },
+      cellml: DUCT,
+    })
+    const { sidecar, located } = await read(written)
+    expect(located).toEqual({ c_A_a: ['end:upstream', null], c_A_b: ['end:downstream', null] })
+    expect(sidecar.warnings.map(({ message }) => message).filter((m) => !/component|what the module is/.test(m))).toEqual([])
+    expect(written).toContain('local:tube')
+  })
+
+  it('writes a flow from one end into the other', async () => {
+    const written = await editSidecar('', 'duct.cellml:duct', {
+      variables: { v_A_b: at('end:downstream', 'OPB:00593', 'end:upstream') },
+      cellml: DUCT,
+    })
+    expect((await read(written)).located).toEqual({ v_A_b: ['end:downstream', 'end:upstream'] })
+  })
+
+  it('drops the way the tube runs once nothing is at either end', async () => {
+    const both = await editSidecar('', 'duct.cellml:duct', { variables: { c_A_a: at('end:upstream') }, cellml: DUCT })
+    const cleared = await editSidecar(both, 'duct.cellml:duct', { variables: { c_A_a: null }, cellml: DUCT })
+    expect(cleared).not.toContain('local:tube')
+    expect(cleared).not.toContain('upstream')
+  })
+})
