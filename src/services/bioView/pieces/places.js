@@ -395,8 +395,6 @@ export function placesOf(scene) {
     const necked = neck && rects.get(neck.membrane)
     // A gap junction needs its two membranes to meet: apart, it is drawn broken, its connexons with nothing to dock to.
     let broken = false
-    // A joint with one inside the other runs down across the inner one's top or bottom.
-    let down = false
     // A flow between compartments apart runs along a conduit: which way its way runs at its room.
     let conduit = null
     // A bridge between two cells apart is an open channel across the gap between their membranes.
@@ -443,15 +441,20 @@ export function placesOf(scene) {
       places.set(key, { ...base, rect, joint, tone: byId.get(tube.ends[0]).tone, zone, channel })
     } else if (touch) {
       zone = zoneAt(touch, touch.size)
-      joint = tube.flux
-      down = !!touch.vertical
+      // Between a compartment and one inside it, as a microdomain and its cell's inside, an exchange is an arrow the
+      // way it goes.
+      joint = touch.nested && tube.flux === 'diffusion' ? 'arrow' : tube.flux
+      // Drawn as its arrow, not as a diffusion's skin is by default; a skin the user chose still has its say.
+      if (joint === 'arrow' && !tube.skin) base.jointSkin = null
       places.set(key, {
         ...base,
         rect: zone,
         joint,
         tone: byId.get(tube.ends[0]).tone,
         zone,
-        ...(down && { vertical: true }),
+        // Out from an inner one's top or bottom, it runs down; its way may be up or left.
+        ...(touch.vertical && { vertical: true }),
+        ...(touch.reverse && { reverse: true }),
       })
     } else {
       const points = routeTube(a, b, tube.bends ?? [])
@@ -490,7 +493,6 @@ export function placesOf(scene) {
         ...(joint && { joint }),
         ...(broken && { joint: tube.flux, broken: true }),
         ...(conduit && { joint: 'conduit', conduit }),
-        ...(down && { vertical: true }),
         jointSkin: base.jointSkin,
         x: zone.x + (zone.width - CARD.width) / 2,
         y: zone.y + (zone.height - CARD.height) / 2,

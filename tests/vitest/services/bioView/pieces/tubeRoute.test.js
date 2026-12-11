@@ -73,25 +73,29 @@ describe('contact', () => {
   const cell = { x: 0, y: 0, width: 600, height: 400 }
   const size = { width: 80, height: 40 }
 
-  it('joins one inside another on its side facing the most of the outer one, running down across a top or bottom', () => {
-    // Along the cell's top: open below.
+  it('joins one inside another out from its side facing the most of the outer one, running down from a top or bottom', () => {
+    // Along the cell's top: out below it, the way from the cell into it up.
     expect(contact(cell, { x: 100, y: 0, width: 200, height: 60 }, { size })).toEqual({
       x: 200,
-      y: 60,
-      size: { width: 40, height: 80 },
+      y: 80,
+      size: { width: 80, height: 40 },
       vertical: true,
+      nested: true,
+      reverse: true,
     })
-    // Along its right side, either way round: open to its left.
+    // Along its right side: out to its left, the way out of it left, and into it right.
     const right = { x: 520, y: 100, width: 80, height: 200 }
-    expect(contact(right, cell, { size })).toEqual({ x: 520, y: 200, size })
-    expect(contact(cell, right, { size })).toEqual({ x: 520, y: 200, size })
+    expect(contact(right, cell, { size })).toEqual({ x: 480, y: 200, size, nested: true, reverse: true })
+    expect(contact(cell, right, { size })).toEqual({ x: 480, y: 200, size, nested: true })
   })
 
-  it('reaches no further into a thin inner one than across it', () => {
-    expect(contact(cell, { x: 0, y: 100, width: 10, height: 200 }, { size })).toEqual({
-      x: 10,
+  it('reaches no further out than the room there is', () => {
+    const outer = { x: 0, y: 90, width: 130, height: 220 }
+    expect(contact({ x: 0, y: 100, width: 100, height: 200 }, outer, { size })).toEqual({
+      x: 115,
       y: 200,
-      size: { width: 20, height: 40 },
+      size: { width: 30, height: 40 },
+      nested: true,
     })
   })
 })

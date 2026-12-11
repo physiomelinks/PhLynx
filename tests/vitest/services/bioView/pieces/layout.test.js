@@ -432,7 +432,7 @@ describe('a flow too short for its room', () => {
 })
 
 describe('a tube between a compartment and one inside it', () => {
-  it('is the joint on the inner one’s side', () => {
+  it('is an arrow out from the inner one’s side, the way the exchange goes', () => {
     const layout = laidOut([
       { id: 'outer', kind: 'compartment', label: 'Outer', frame: { x: 0, y: 0, width: 600, height: 400 } },
       {
@@ -445,8 +445,9 @@ describe('a tube between a compartment and one inside it', () => {
       { id: 't', kind: 'tube', label: 'T', ends: ['outer', 'inner'], flux: 'diffusion' },
     ])
     const tube = layout.places.get(pieceKey('t'))
-    expect(tube).toMatchObject({ joint: 'diffusion' })
-    expect(tube.zone.x + tube.zone.width / 2).toBe(300)
+    // Out from its right side, the side with the most room, and from the outer one into it: left.
+    expect(tube).toMatchObject({ joint: 'arrow', reverse: true })
+    expect(tube.zone.x).toBe(300)
     expect(tube.zone.y + tube.zone.height / 2).toBe(150)
   })
 })
