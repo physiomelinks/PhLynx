@@ -16,7 +16,7 @@ import {
 import { CELL_RADIUS } from '../metrics.js'
 import { bottomOf, boxOf, isAcross, middleOf, rightOf, sideLine } from '../rects.js'
 import { contextOfPiece } from '../skinContext.js'
-import { resolveSkin } from '../skinRegistry.js'
+import { EXCHANGE_SKIN, resolveSkin } from '../skinRegistry.js'
 import { isDefaultZoneLabel, isWithinPiece } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { PIECES_INSTANCE, gripKey, pieceKey, pieceSiteRef } from './keys.js'
@@ -441,8 +441,21 @@ export function placesOf(scene) {
       places.set(key, { ...base, rect, joint, tone: byId.get(tube.ends[0]).tone, zone, channel })
     } else if (touch) {
       zone = zoneAt(touch, touch.size)
-      joint = tube.flux
-      places.set(key, { ...base, rect: zone, joint, tone: byId.get(tube.ends[0]).tone, zone })
+      // Between a compartment and one inside it, as a microdomain and its cell's inside, an exchange is an arrow the
+      // way it goes.
+      joint = touch.nested && tube.flux === 'diffusion' ? 'arrow' : tube.flux
+      // Drawn as its arrows, not as a diffusion's skin is by default; a skin the user chose still has its say.
+      if (joint === 'arrow' && !tube.skin) base.jointSkin = EXCHANGE_SKIN
+      places.set(key, {
+        ...base,
+        rect: zone,
+        joint,
+        tone: byId.get(tube.ends[0]).tone,
+        zone,
+        // Out from an inner one's top or bottom, it runs down; its way may be up or left.
+        ...(touch.vertical && { vertical: true }),
+        ...(touch.reverse && { reverse: true }),
+      })
     } else {
       const points = routeTube(a, b, tube.bends ?? [])
       // Bent by the user, its room is at its bend; else midway along its way, clear of its ends.

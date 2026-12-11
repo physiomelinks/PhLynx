@@ -37,6 +37,7 @@
           :height="channel ? data.zone.height : data.height"
           :tone="data.tone"
           :vertical="!!(channel ? channel.vertical : data.vertical)"
+          :reverse="!!data.reverse"
         />
         <span class="bio-name-tag bio-link__joint-name">{{ data.name }}</span>
       </div>

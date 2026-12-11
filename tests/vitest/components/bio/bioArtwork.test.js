@@ -210,6 +210,13 @@ describe('a tube’s joint skin', () => {
     const joint = (props) => mount(BioJointSymbol, { props: { kind: 'bridge', width: 120, height: 40, ...props } })
     expect(joint({ skin: 'dashed-way' }).find('.bio-joint-symbol__open--diffusion').exists()).toBe(true)
     expect(joint({ skin: 'connexon-pair' }).findAll('.bio-joint-symbol__barrel')).toHaveLength(2)
+    // Exchange arrows: three side by side, their heads at the end they go to.
+    const tips = (props) =>
+      joint({ skin: 'exchange-arrows', ...props })
+        .findAll('.bio-joint-symbol__head')
+        .map((head) => head.attributes('d').split(' L ')[1])
+    expect(tips()).toEqual(['114 4', '114 20', '114 36'])
+    expect(tips({ reverse: true })).toEqual(['6 4', '6 20', '6 36'])
     const fitted = joint({ skin: 'pump' }).find('[data-testid=bio-joint-skin]')
     expect(fitted.attributes()).toMatchObject({ width: '120', height: '40', preserveAspectRatio: 'xMidYMid meet' })
     const down = joint({ skin: 'pump', width: 40, height: 120, vertical: true })
