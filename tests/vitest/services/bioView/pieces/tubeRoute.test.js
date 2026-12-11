@@ -73,28 +73,35 @@ describe('contact', () => {
   const cell = { x: 0, y: 0, width: 600, height: 400 }
   const size = { width: 80, height: 40 }
 
-  it('joins one inside another out from its side facing the most of the outer one, running down from a top or bottom', () => {
-    // Along the cell's top: out below it, the way from the cell into it up.
+  it('joins one inside another across its side facing the most of the outer one, down across a top or bottom', () => {
+    // Along the cell's top: across its bottom, the way from the cell into it up.
     expect(contact(cell, { x: 100, y: 0, width: 200, height: 60 }, { size })).toEqual({
       x: 200,
-      y: 80,
+      y: 60,
       size: { width: 80, height: 40 },
       vertical: true,
       nested: true,
       reverse: true,
     })
-    // Along its right side: out to its left, the way out of it left, and into it right.
+    // Along its right side: across its left, the way out of it left, and into it right.
     const right = { x: 520, y: 100, width: 80, height: 200 }
-    expect(contact(right, cell, { size })).toEqual({ x: 480, y: 200, size, nested: true, reverse: true })
-    expect(contact(cell, right, { size })).toEqual({ x: 480, y: 200, size, nested: true })
+    expect(contact(right, cell, { size })).toEqual({ x: 520, y: 200, size, nested: true, reverse: true })
+    expect(contact(cell, right, { size })).toEqual({ x: 520, y: 200, size, nested: true })
   })
 
-  it('reaches no further out than the room there is', () => {
+  it('reaches out no further than the room there is, and in no further than short of the inner one’s far side', () => {
     const outer = { x: 0, y: 90, width: 130, height: 220 }
     expect(contact({ x: 0, y: 100, width: 100, height: 200 }, outer, { size })).toEqual({
-      x: 115,
+      x: 95,
       y: 200,
-      size: { width: 30, height: 40 },
+      size: { width: 70, height: 40 },
+      nested: true,
+    })
+    // A thin one along the cell's left side: in only as far as 16 short of the membrane there.
+    expect(contact({ x: 0, y: 100, width: 30, height: 200 }, cell, { size })).toEqual({
+      x: 43,
+      y: 200,
+      size: { width: 54, height: 40 },
       nested: true,
     })
   })
