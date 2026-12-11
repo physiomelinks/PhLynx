@@ -68,7 +68,7 @@ export const PIECE_TILES = Object.freeze([
     icon: 'pi pi-arrow-down',
     hint: 'An invagination of a membrane, such as a T-tubule, in from the side it is dropped on',
   },
-  { kind: 'zone', label: 'Process zone', icon: 'pi pi-box', hint: 'An area in a compartment for process modules' },
+  { kind: 'zone', label: 'Flux zone', icon: 'pi pi-box', hint: 'An area in a compartment for process modules' },
   {
     kind: 'image',
     label: 'Image',
@@ -578,7 +578,7 @@ function resolveZone(scene, point) {
   if (full) return { key: `zone|full|${host.id}`, invalid: full }
   return {
     key: `zone|${host.id}`,
-    label: `A process zone in ${shown(scene, host)}`,
+    label: `A flux zone in ${shown(scene, host)}`,
     highlights: [{ type: 'rect', rect: scene.rects.get(host.id) }],
     apply: (pieces) => addZone(pieces, host.id),
   }
@@ -696,7 +696,7 @@ export function resolveExtraDock(scene, compartmentId, point) {
  * is no target.
  *
  * @param {Object} scene - From dropScene.
- * @param {string} id - A compartment, a cell's membrane or a process zone.
+ * @param {string} id - A compartment, a cell's membrane or a flux zone.
  * @param {{x: number, y: number}} point - In flow coordinates.
  * @param {{x: number, y: number}} shift - How far the pointer has gone since it took hold of the piece.
  * @returns {Object} As resolveDrop's, with `carried` (the tops lifted, each drawn where it would go by previewDrop)

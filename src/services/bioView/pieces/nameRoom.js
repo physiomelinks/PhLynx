@@ -1,5 +1,5 @@
 /**
- * Room for a compartment's name, and the margins the process zones in it keep, as the pieces' layout sizes it (see
+ * Room for a compartment's name, and the margins the flux zones in it keep, as the pieces' layout sizes it (see
  * layoutOnce in layout.js).
  */
 
@@ -13,16 +13,16 @@ import { OPPOSITE } from './layoutRects.js'
 import { dockShapeOf, spanPath } from './topology.js'
 
 /**
- * How far a process zone keeps from the edge of its compartment (past a membrane's band and the proteins on it) and
+ * How far a flux zone keeps from the edge of its compartment (past a membrane's band and the proteins on it) and
  * from anything else standing in it, the same on every side.
  */
 export const ZONE_MARGIN = 16
 
-/** How rounded a process zone's corners are drawn (see BioZone). */
+/** How rounded a flux zone's corners are drawn (see BioZone). */
 const ZONE_CORNER = 8
 
 /**
- * How far in from a membrane's middle a process zone keeps on a side with no proteins: its margin past the band, and
+ * How far in from a membrane's middle a flux zone keeps on a side with no proteins: its margin past the band, and
  * far enough that its rounded corner keeps its margin from the band round the cell's rounded corner too.
  */
 const MEMBRANE_ZONE_INSET = Math.ceil(
@@ -73,7 +73,7 @@ const gapMargins = ({ byId }, containerId) => {
 }
 
 /**
- * How far in from a compartment's edge a process zone keeps, on each side: ZONE_MARGIN past its border; in a
+ * How far in from a compartment's edge a flux zone keeps, on each side: ZONE_MARGIN past its border; in a
  * membrane, past its band and round its corners, or past the proteins on that side and their names.
  */
 export const zoneMargins = (ctx, containerId) => {

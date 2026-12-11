@@ -570,7 +570,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         open_toys_on_template(page, "Epithelial cell")
         place_toys(page)
         place_cell_pool(page)
-        # A porter dropped in the cell's process zone is a process, coupled to the cell's pool.
+        # A porter dropped in the cell's flux zone is a process, coupled to the cell's pool.
         before = set(page.locator(PLACED).evaluate_all("(els) => els.map((el) => el.dataset.id)"))
         zone = page.locator(f'{BIO_NODE}[data-id="pc:metabolism"]').bounding_box()
         # On its hint: an empty zone takes a drop anywhere in it.

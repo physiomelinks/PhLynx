@@ -1,7 +1,7 @@
 /**
  * Moving a piece of the physiological view by dragging it, or a grip on it: the pieces are laid out as the drag would
  * leave them (the store's draft), worked out once a frame, and letting go keeps that as one step. With Alt, a
- * compartment, cell or process zone is lifted out of where it is to stand or dock somewhere else, and a tube, or its
+ * compartment, cell or flux zone is lifted out of where it is to stand or dock somewhere else, and a tube, or its
  * module, has one of its ends taken to another compartment. See pieces/moves.js.
  */
 
@@ -82,7 +82,7 @@ export function usePieceMove({
     const place = layout.value.get(node.id)
     const at = pointerAt(event)
     if (!place?.piece || !at) return false
-    // A compartment, cell or process zone can be lifted out of where it is with Alt, even one with no way to move
+    // A compartment, cell or flux zone can be lifted out of where it is with Alt, even one with no way to move
     // otherwise, which is held still until then.
     const liftable = node.type !== 'bioGrip' && LIFTED_KINDS.includes(place.kind)
     const mode = node.type === 'bioGrip' ? `grip:${place.grip}` : (place.drag ?? (liftable ? 'held' : null))

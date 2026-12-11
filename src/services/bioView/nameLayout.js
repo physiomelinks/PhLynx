@@ -85,7 +85,7 @@ const NAME_DROP = 12
 
 /**
  * Where a cell's name is drawn: in its upper-left corner inside the membrane, moved in from it until clear of the
- * proteins (with their names), process zones and cards drawn there; failing that, likewise in its lower-left,
+ * proteins (with their names), flux zones and cards drawn there; failing that, likewise in its lower-left,
  * and failing both, right in the lower-left. (An empty cell's is centred by BioCell, with its hint.)
  *
  * @param {string} cellId
@@ -271,7 +271,7 @@ function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower 
 
 /**
  * Where a compartment standing freely draws its name (and, while empty, its hint), when compartments are nested in
- * it or process zones are within it: in a corner clear of them (see nameInCorners). Otherwise, and for a compartment
+ * it or flux zones are within it: in a corner clear of them (see nameInCorners). Otherwise, and for a compartment
  * along a cell, BioRegion puts it by its own rules.
  *
  * @param {string} regionId
@@ -282,7 +282,7 @@ function cornerSpot(rect, { width, height }, others, { inset, reachY }, { lower 
 export function regionNameAt(regionId, layout, labelOf = () => undefined) {
   const place = layout.get(regionId)
   if (place?.kind !== 'region' || place.form !== 'free' || place.edge) return null
-  // What is nested in it, and the process zones within it.
+  // What is nested in it, and the flux zones within it.
   const nested = [
     ...nestedIn(regionId, layout),
     ...[...layout.values()]

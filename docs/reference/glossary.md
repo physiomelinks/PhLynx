@@ -118,7 +118,7 @@ The workspace drawn as cells, membranes, proteins and compartments. Where an ins
 
 ### Piece {#piece}
 <!-- aliases: pieces, site, sites -->
-One of the five parts the physiology view is built from (compartment, membrane, tube, fold and process zone), each with sites to drop modules on. See [Building the View](../guides/physiology-view.md#building).
+One of the five parts the physiology view is built from (compartment, membrane, tube, fold and flux zone), each with sites to drop modules on. See [Building the View](../guides/physiology-view.md#building).
 
 ### Port {#port}
 <!-- aliases: ports, port-option, port-options -->

@@ -5,10 +5,10 @@ import BioZone from '../../../../src/components/bio/BioZone.vue'
 import { isDefaultZoneLabel } from '../../../../src/services/bioView/pieces/constants.js'
 
 const zone = (data, selected = false) =>
-  mount(BioZone, { props: { data: { name: 'Process zone', ...data }, selected } })
+  mount(BioZone, { props: { data: { name: 'Flux zone', ...data }, selected } })
 const isQuiet = (wrapper) => wrapper.find('[data-testid=bio-zone-label]').classes().includes('bio-zone__label--quiet')
 
-describe('a process zone', () => {
+describe('a flux zone', () => {
   it('asks for a module while empty, named in its corner', () => {
     const empty = zone({ empty: true, named: false })
     expect(empty.find('[data-testid=bio-empty-hint]').text()).toBe('Drop a module')
@@ -30,9 +30,9 @@ describe('a process zone', () => {
   })
 
   it('tells the names zones are added with from ones given them', () => {
-    expect(isDefaultZoneLabel('Process zone')).toBe(true)
-    expect(isDefaultZoneLabel('Process zone 3')).toBe(true)
-    expect(isDefaultZoneLabel('Process zone of the rod')).toBe(false)
+    expect(isDefaultZoneLabel('Flux zone')).toBe(true)
+    expect(isDefaultZoneLabel('Flux zone 3')).toBe(true)
+    expect(isDefaultZoneLabel('Flux zone of the rod')).toBe(false)
     expect(isDefaultZoneLabel('Mitochondria')).toBe(false)
   })
 })

@@ -79,7 +79,7 @@ describe('liftedWith', () => {
     expect(liftedWith(rod, 'outer-segment').error).toBe(
       'Outer segment is part of the inside of Plasma membrane, which has no other: it stays where it is.',
     )
-    expect(liftedWith(cardiomyocyte, 't-tubule').error).toMatch(/^Only a compartment, a cell or a process zone/)
+    expect(liftedWith(cardiomyocyte, 't-tubule').error).toMatch(/^Only a compartment, a cell or a flux zone/)
   })
 })
 
@@ -127,11 +127,11 @@ describe('standPiece', () => {
     expect(byId(moved, 'drain').bends).toBeUndefined()
   })
 
-  it('moves a process zone to another compartment, and nowhere else', () => {
+  it('moves a flux zone to another compartment, and nowhere else', () => {
     const rects = rectsOf(cardiomyocyte)
     const moved = valid(standPiece(cardiomyocyte, 'mitochondria', { parent: 'sr' }, rects).pieces)
     expect(byId(moved, 'mitochondria').compartment).toBe('sr')
-    expect(standPiece(cardiomyocyte, 'mitochondria', {}, rects).error).toBe('A process zone goes in a compartment.')
+    expect(standPiece(cardiomyocyte, 'mitochondria', {}, rects).error).toBe('A flux zone goes in a compartment.')
   })
 
   it('leaves a fold’s lumen in its fold when the fluid it stands in is lifted, standing where the cell does', () => {
@@ -298,7 +298,7 @@ describe('moveOut', () => {
     expect(rectsOf(moved).get('sr-membrane')).toMatchObject({ x: cell.x + cell.width + 40, y: cell.y })
   })
 
-  it('offers nothing for a piece on the view, or a process zone', () => {
+  it('offers nothing for a piece on the view, or a flux zone', () => {
     // Named as it is shown, given the names.
     expect(outOf(cardiomyocyte, 'sr', (id) => (id === 'myocyte' ? 'Myocyte_1' : undefined)).label).toBe('Myocyte_1')
     expect(outOf(cardiomyocyte, 'sarcolemma')).toBeNull()
@@ -394,18 +394,18 @@ describe('whyHoldsNothing', () => {
     expect(whyHoldsNothing(valid(epithelium), band.id)).toBeNull()
   })
 
-  it('lets a cleft between two membranes, and a fluid round a cell, hold process zones and nothing else', () => {
+  it('lets a cleft between two membranes, and a fluid round a cell, hold flux zones and nothing else', () => {
     expect(whyHoldsNothing(cardiomyocyte, 'cleft', undefined, 'zone')).toBeNull()
     expect(whyHoldsNothing(valid(rod), 'extracellular', undefined, 'zone')).toBeNull()
     expect(whyHoldsNothing(cardiomyocyte, 'cleft', undefined, 'compartment')).toBe(
-      'Dyadic cleft lies between what it is against, and can hold only process zones.',
+      'Dyadic cleft lies between what it is against, and can hold only flux zones.',
     )
     expect(whyHoldsNothing(cardiomyocyte, 'cleft', () => 'Cleft_1')).toMatch(/^Cleft_1 lies between/)
     expect(whyHoldsNothing(valid(rod), 'extracellular', undefined, 'cell')).toBe(
-      'Extracellular space runs round its cell, and can hold only process zones.',
+      'Extracellular space runs round its cell, and can hold only flux zones.',
     )
     const rects = rectsOf(cardiomyocyte)
-    expect(standPiece(cardiomyocyte, 'sr', { parent: 'cleft' }, rects).error).toMatch(/can hold only process zones/)
+    expect(standPiece(cardiomyocyte, 'sr', { parent: 'cleft' }, rects).error).toMatch(/can hold only flux zones/)
     const moved = valid(standPiece(cardiomyocyte, 'mitochondria', { parent: 'cleft' }, rects).pieces)
     expect(byId(moved, 'mitochondria').compartment).toBe('cleft')
   })

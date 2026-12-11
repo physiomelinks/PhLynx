@@ -1568,7 +1568,7 @@ async function deleteNodes(ids) {
 /**
  * The pieces a node of the view draws, with or without a module on it: a cell's inside (its compartment, or all its
  * membrane encloses where no one of them is its inside), a region's compartment, a membrane's band's membrane, a
- * process zone, a tube (by its room, or the module on it). None for a grip, or a module that is on a piece but does
+ * flux zone, a tube (by its room, or the module on it). None for a grip, or a module that is on a piece but does
  * not draw it: a protein, or a process in a zone.
  *
  * @param {string} nodeId
