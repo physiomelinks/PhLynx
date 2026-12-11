@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { buildWorkflowGraph, leftOutConnectionsNotice } from '../../../../src/services/import/buildWorkflow.js'
+import { buildWorkflowGraph, connectionProblemsNotice } from '../../../../src/services/import/buildWorkflow.js'
 
 const MATH_REF = 'compartment.cellml:compartment'
 const param = (value) => ({ value, units: 'mM', data_reference: '', extra: {} })
@@ -112,6 +112,72 @@ describe('buildWorkflowGraph couplings', () => {
     const rows = [row('B', 'vessel', '', 'H'), row('A', 'vessel', '', 'H'), row('H', 'heart', 'A B', '')]
     expect(coupled(rows, modules)).toEqual({ 'B>H': ['q>h1'], 'A>H': ['q>h0'] })
   })
+
+  /** The problems with the connections a load reports (its warnings). */
+  const problems = (rows, modules) => buildWorkflowGraph(rows, new Map(modules), () => null, []).warnings
+
+  it('names an undefined input or output in CA\'s words, and builds nothing for it (#699)', () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')])]
+    expect(problems([row('A', 'w', 'Z', 'Y')], modules)).toEqual([
+      'the input module of Z is not defined',
+      'the output module of Y is not defined',
+    ])
+  })
+
+  it('names connection lists that disagree either way, as CA does (#699)', () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')]), moduleWith('y', [port('entrance_ports', 'v', 'y')])]
+    const wrong = '"A" and "B" are incorrectly connected, check that they have eachother as output/input'
+    expect(problems([row('A', 'w', '', 'B'), row('B', 'y', '', '')], modules)).toEqual([wrong])
+    expect(problems([row('A', 'w', '', ''), row('B', 'y', 'A', '')], modules)).toEqual([wrong])
+    expect(coupled([row('A', 'w', '', 'B'), row('B', 'y', '', '')], modules)).toEqual({})
+  })
+
+  it("leaves out a terminal's output that doesn't list it, which CA allows, and says so", () => {
+    const modules = [moduleWith('w', [port('exit_ports', 'v', 'w')]), moduleWith('y', [port('entrance_ports', 'v', 'y')])]
+    modules.push(['arterial_terminal:w', { ...modules[0][1], moduleRef: 'arterial_terminal:w' }])
+    const rows = [{ ...row('T', 'w', '', 'B'), module_type: 'arterial_terminal' }, row('B', 'y', '', '')]
+    expect(problems(rows, modules)).toEqual([
+      '"B" doesn\'t list the terminal "T" as an input, so the connection is left out',
+    ])
+  })
+
+  it('names a pair with no matching port in CA\'s words only where CA stops (#699)', () => {
+    const modules = [
+      moduleWith('both', [port('exit_ports', 'v', 'w'), port('general_ports', 'c', 'g')]),
+      moduleWith('exit', [port('exit_ports', 'v', 'w')]),
+      moduleWith('y', [port('entrance_ports', 'p', 'y')]),
+    ]
+    expect(problems([row('A', 'both', '', 'B'), row('B', 'y', 'A', '')], modules)).toEqual([
+      'upstream module A and downstream module B do not have a matching port, check the module configuration file',
+    ])
+    expect(problems([row('A', 'exit', '', 'B'), row('B', 'y', 'A', '')], modules)).toEqual([
+      'no port of "A" couples to one of "B" (their labels, port kinds or variable counts differ), so the connection is left out',
+    ])
+  })
+
+  it('names a single port asked for a second connection, and keeps the edge\'s other couplings (#700)', () => {
+    const modules = [
+      moduleWith('hub', [port('exit_ports', 'v', 's0'), port('exit_ports', 'v', 's1'), port('exit_ports', 'ctrl', 'c')]),
+      moduleWith('leaf', [port('entrance_ports', 'v', 'q'), port('entrance_ports', 'ctrl', 'k')]),
+      moduleWith('vessel', [port('exit_ports', 'v', 'w')]),
+      moduleWith('sink', [port('entrance_ports', 'v', 'z')]),
+    ]
+    const rows = [
+      row('S', 'hub', '', 'A B'),
+      row('A', 'leaf', 'S', ''),
+      row('B', 'leaf', 'S', ''),
+      row('X', 'vessel', '', 'Z'),
+      row('Y', 'vessel', '', 'Z'),
+      row('Z', 'sink', 'X Y', ''),
+    ]
+    expect(problems(rows, modules)).toEqual([
+      "Cannot connect 'S' to 'B': all 'ctrl' ports on 'S' are already connected. " +
+        'If this port is meant to accept more than one connection, add "multi_port":"True" to it.',
+      'module Z has a single port v, connected to multiple ports. ' +
+        'Should it have a multiport:True entry in the module_config.json file?',
+    ])
+    expect(coupled(rows, modules)).toEqual({ 'S>A': ['s0>q', 'c>k'], 'S>B': ['s1>q'], 'X>Z': ['w>z'] })
+  })
 })
 
 describe('buildWorkflowGraph missing modules', () => {
@@ -154,17 +220,20 @@ describe('buildWorkflowGraph edges left out', () => {
     const { pendingEdges, warnings } = buildWorkflowGraph(rows, modules, () => null, [])
 
     expect(pendingEdges).toEqual([])
-    expect(warnings).toEqual(['a → b: no ports with matching labels.'])
+    expect(warnings).toEqual([
+      'no port of "a" couples to one of "b" (their labels, port kinds or variable counts differ), so the connection is left out',
+    ])
     expect(warn).toHaveBeenCalledWith(`[buildEdges] ${warnings[0]}`)
     warn.mockRestore()
   })
 })
 
-describe('leftOutConnectionsNotice', () => {
-  it('lists the connections left out, five at most, and says nothing when none were', () => {
-    expect(leftOutConnectionsNotice([])).toBeNull()
-    const notice = leftOutConnectionsNotice(Array.from({ length: 7 }, (_, i) => `c${i}`))
-    expect(notice.title).toBe('Connections Left Out')
-    expect(notice.message).toBe("7 connections in the file couldn't be made:\nc0\nc1\nc2\nc3\nc4\n…and 2 more")
+describe('connectionProblemsNotice', () => {
+  it('lists the problems, five at most, in plain text that stays until closed, and says nothing when there are none', () => {
+    expect(connectionProblemsNotice([])).toBeNull()
+    const notice = connectionProblemsNotice(Array.from({ length: 7 }, (_, i) => `c${i}`))
+    expect(notice.title).toBe('Connection Problems')
+    expect(notice.message).toBe("7 problems with the file's connections:\nc0\nc1\nc2\nc3\nc4\n…and 2 more")
+    expect(notice.duration).toBe(0)
   })
 })

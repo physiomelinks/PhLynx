@@ -734,6 +734,16 @@ describe('scoped models', () => {
     expect(report.canBuild).toBe(false)
   })
 
+  it('refuses a single port two edges couple, as CA does (#700)', () => {
+    const { nodes, edges } = buildNetwork()
+    const single = { ...nodes[0].data.ports[0], multiportType: 'None' }
+    const hub = { ...nodes[0], data: { ...nodes[0].data, ports: [single] } }
+    const reused = edges.map((edge) => ({ ...edge, data: { couplings: [{ ...edge.data.couplings[0], sourcePort: single }] } }))
+    expect(() => generateFlattenedModel([hub, ...nodes.slice(1)], reused, store)).toThrow(
+      'module hub has a single port vessel, connected to multiple ports (leaf_1, leaf_2).'
+    )
+  })
+
   it('flattens a single instance on its own', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { nodes, edges } = buildNetwork()

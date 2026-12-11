@@ -64,7 +64,7 @@ describe('useLoadFromInstanceArray', () => {
     expect(mocks.notify.warning).not.toHaveBeenCalled()
   })
 
-  it('tells the user which connections were left out, once the import is laid out', async () => {
+  it('tells the user the problems with the connections until closed, once the import is laid out', async () => {
     mocks.buildWorkflowGraph.mockReturnValue({
       pendingInstances: [{ id: 'n1', data: {} }],
       pendingEdges: [],
@@ -75,8 +75,9 @@ describe('useLoadFromInstanceArray', () => {
     await useLoadFromInstanceArray().loadFromInstanceArray({ instances: [{ name: 'a' }] })
 
     expect(mocks.notify.warning).toHaveBeenCalledWith({
-      title: 'Connections Left Out',
-      message: "1 connection in the file couldn't be made:\na → b: no ports with matching labels.",
+      title: 'Connection Problems',
+      message: "1 problem with the file's connections:\na → b: no ports with matching labels.",
+      duration: 0,
     })
   })
 

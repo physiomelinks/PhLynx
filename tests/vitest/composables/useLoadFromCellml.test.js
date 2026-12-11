@@ -53,7 +53,7 @@ describe('useLoadFromCellML', () => {
     mocks.order.length = 0
     mocks.clearWorkspace.mockResolvedValue(undefined)
     mocks.prepareLayout.mockResolvedValue(undefined)
-    mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [{ id: 'e1' }] })
+    mocks.buildWorkflowGraph.mockReturnValue({ pendingInstances: [{ id: 'n1' }], pendingEdges: [{ id: 'e1' }], problems: [] })
   })
 
   it('notifies and stops without clearing the workspace when there are no edges', async () => {

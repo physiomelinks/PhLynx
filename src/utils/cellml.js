@@ -4,6 +4,7 @@ import { isSetAsConstant as isConstantValue, resolveBoundaryValues, unsetMessage
 import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
+import { singleConnectionConflicts } from './edges.js'
 import { loggerMessages } from './libcellmlLogger.js'
 import { serializeXml, tryParseXml } from './xmlDom.js'
 import {
@@ -727,6 +728,10 @@ export function generateFlattenedModel(
     const instanceNames = new Set(nodes.map((node) => node.data?.name))
     globalParameterComponent = addGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.globalParameters, instanceNames)
     parameterComponent = addGeneratedComponent(model, PHLYNX_GENERATED_COMPONENTS.instanceParameters, instanceNames)
+
+    // As in CA, a single-connection port takes one connection in each role.
+    const reused = singleConnectionConflicts(nodes, edges)
+    if (reused.length) throw new Error(reused.join(' '))
 
     // A boundary condition's value is used only when nothing in its coupled group supplies one.
     const boundaryValues = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))

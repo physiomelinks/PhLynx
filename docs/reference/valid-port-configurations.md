@@ -25,6 +25,16 @@ An Input or General port marked **Only port** (Circulatory Autogen's `only_one_p
 
 A port's type only decides which ports may couple across an arrow, and whether Circulatory Autogen export lists it as an entrance or an exit. It doesn't decide which instance computes a variable: the math does.
 
+## Problems PhLynx reports {#problems}
+
+PhLynx names what Circulatory Autogen would stop on, in its words where it has them:
+
+- **Loading a module array or CellML connections:** an input or output that isn't defined; two instances whose `inp_instances` and `out_instances` disagree (a terminal may leave itself out of its output's `inp_instances`, but PhLynx then leaves that connection out); two instances with no matching port; a Basicport asked for a second connection. A connection with no couplings is left out, and a label with no free port is left out of its connection. The problems stay on screen until you close them.
+- **Drawing a connection** that couples no ports: the connection is kept and drawn as uncoupled, and PhLynx says so. Pair its ports in the [Connections dialog](#connections-dialog), or remove it.
+- **Exporting or simulating:** a Basicport coupled by two connections in the same role stops the export or simulation, naming the instances. Make it a Multiport, or move one coupling to another port. Circulatory Autogen export also refuses a connection that couples no ports.
+
+Circulatory Autogen export lists each instance's outputs, and its inputs, in the order of the ports they couple, so Circulatory Autogen gives each connection the ports PhLynx stored.
+
 ## How variables pair {#variable-pairing}
 
 A coupling joins its ports' variables **by position**: the first with the first, the second with the second. Names don't have to match, but the order does. Coupling soma_SN's `VI_port` (`V, I_out`) to axon_SN's `VI_port` (`V_in, I`) joins `V` to `V_in` and `I_out` to `I`.
@@ -68,4 +78,4 @@ A Basicport takes one coupling. If you couple one that is already coupled, here 
 A Multiport used by another connection can still be coupled here, with no prompt.
 
 > [!IMPORTANT]
-> A connection with no matching ports shows no warning. Check its couplings here before exporting.
+> A connection with no couplings is drawn as uncoupled, and Circulatory Autogen export refuses it: pair its ports here, or remove it.

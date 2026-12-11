@@ -1,13 +1,13 @@
 import { useVueFlow } from '@vue-flow/core'
 import { notify } from '../utils/notify'
-import { leftOutConnectionsNotice } from '../services/import/buildWorkflow'
+import { connectionProblemsNotice } from '../services/import/buildWorkflow'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { useWorkflowLayout } from './useWorkflowLayout'
 import { FLOW_IDS } from '../utils/constants'
 
 /**
  * Puts a graph built by `buildWorkflowGraph` on the canvas: adds its nodes, lays them out, connects its edges and
- * says which connections could not be made. The layout clears the undo history once the edges are in, so placing a
+ * names the problems with its connections. The layout clears the undo history once the edges are in, so placing a
  * graph leaves no step to undo.
  *
  * @param {object} [options]
@@ -38,8 +38,8 @@ export function usePlaceWorkflow({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN)
     addNodes(result.pendingInstances)
     await layoutPromise
 
-    const leftOut = leftOutConnectionsNotice(result.warnings)
-    if (leftOut) notify.warning(leftOut)
+    const problems = connectionProblemsNotice(result.warnings)
+    if (problems) notify.warning(problems)
   }
 
   return { placeWorkflow }

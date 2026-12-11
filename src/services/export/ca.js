@@ -14,6 +14,7 @@ import { modelParametersJson, parametersFileName, parametersJson } from '../../u
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
 import { connectionLabel, nodeNamesById } from '../../utils/nodes'
+import { singleConnectionConflicts, slotOrderedEdges } from '../../utils/edges'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -62,7 +63,8 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
 }
 
 /**
- * Names the instances an instance's edges come from and go to.
+ * Names the instances an instance's edges come from and go to, listed so CA gives each connection the slots its
+ * couplings use (see slotOrderedEdges).
  *
  * @param {Object} node
  * @param {Array} edges
@@ -70,21 +72,11 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  * @returns {{ inp_instances: string[], out_instances: string[] }}
  */
 function connectedInstances(node, edges, nodeNameMap) {
-  const inp_instances = []
-  const out_instances = []
-
-  // Identify incoming and outgoing connections
-  for (const edge of edges) {
-    if (edge.target === node.id) {
-      const sourceNodeName = nodeNameMap.get(edge.source)
-      if (sourceNodeName) inp_instances.push(sourceNodeName)
-    }
-    if (edge.source === node.id) {
-      const targetNodeName = nodeNameMap.get(edge.target)
-      if (targetNodeName) out_instances.push(targetNodeName)
-    }
-  }
-  return { inp_instances, out_instances }
+  const ends = (role, other) =>
+    slotOrderedEdges(edges.filter((edge) => edge[role] === node.id), node.data.ports ?? [], role)
+      .map((edge) => nodeNameMap.get(edge[other]))
+      .filter(Boolean)
+  return { inp_instances: ends('target', 'source'), out_instances: ends('source', 'target') }
 }
 
 /**
@@ -253,18 +245,27 @@ function nodeParameters(node, paramRef, getParameterSet) {
 }
 
 /**
+ * The edges that pass a test, as 'source → target' names.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {(edge: Object) => boolean} keep
+ * @returns {string[]}
+ */
+function namedEdges(nodes, edges, keep) {
+  const names = nodeNamesById(nodes)
+  return edges.filter(keep).map((edge) => connectionLabel(edge, names))
+}
+
+/**
  * The edges with a coupling made by annotations, as 'source → target' names.
  *
  * @param {Array} nodes
  * @param {Array} edges
  * @returns {string[]}
  */
-export function annotatedCouplingEdges(nodes, edges) {
-  const names = nodeNamesById(nodes)
-  return edges
-    .filter((edge) => (edge.data?.couplings ?? []).some(isAnnotatedCoupling))
-    .map((edge) => connectionLabel(edge, names))
-}
+export const annotatedCouplingEdges = (nodes, edges) =>
+  namedEdges(nodes, edges, (edge) => (edge.data?.couplings ?? []).some(isAnnotatedCoupling))
 
 /**
  * Finds what stops the workspace being exported to CA, so it can be checked before asking where to save.
@@ -291,6 +292,13 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
       `${listNamed(annotated)}. Export CellML instead.`
     )
   }
+  // CA pairs an uncoupled edge's ports itself, or stops when they share no label.
+  const uncoupled = namedEdges(nodes, edges, (edge) => !edge.data?.couplings?.length)
+  if (uncoupled.length) {
+    return `Connections that couple no ports: ${listNamed(uncoupled)}. Pair their ports in the connection dialog or remove them.`
+  }
+  const reused = singleConnectionConflicts(nodes, edges)
+  if (reused.length) return reused.join(' ')
   // CA leaves a configured variable nothing sets undefined, so the model wouldn't build.
   const { unset } = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
   if (unset.length) return unsetMessage(unset)
