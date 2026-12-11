@@ -70,6 +70,12 @@ export const PIECE_TILES = Object.freeze([
   },
   { kind: 'zone', label: 'Flux zone', icon: 'pi pi-box', hint: 'An area in a compartment for process modules' },
   {
+    kind: 'stateZone',
+    label: 'State zone',
+    icon: 'pi pi-database',
+    hint: 'An area in a compartment for state modules that connect to the membrane proteins around it',
+  },
+  {
     kind: 'image',
     label: 'Image',
     icon: 'pi pi-image',
@@ -571,16 +577,16 @@ function resolveFold(scene, point) {
   }
 }
 
-function resolveZone(scene, point) {
+function resolveZone(scene, point, holds = 'flux') {
   const host = compartmentAt(scene, point)
-  if (!host) return { key: 'zone|none', invalid: 'Drop it in a compartment.' }
+  if (!host) return { key: `zone|${holds}|none`, invalid: 'Drop it in a compartment.' }
   const full = whyHoldsNothing(scene.pieces, host.id, scene.names, 'zone')
-  if (full) return { key: `zone|full|${host.id}`, invalid: full }
+  if (full) return { key: `zone|${holds}|full|${host.id}`, invalid: full }
   return {
-    key: `zone|${host.id}`,
-    label: `A flux zone in ${shown(scene, host)}`,
+    key: `zone|${holds}|${host.id}`,
+    label: `A ${holds} zone in ${shown(scene, host)}`,
     highlights: [{ type: 'rect', rect: scene.rects.get(host.id) }],
-    apply: (pieces) => addZone(pieces, host.id),
+    apply: (pieces) => addZone(pieces, host.id, holds),
   }
 }
 
@@ -806,13 +812,14 @@ const RESOLVERS = {
   tube: resolveTube,
   fold: resolveFold,
   zone: resolveZone,
+  stateZone: (scene, point) => resolveZone(scene, point, 'state'),
   image: resolveImage,
 }
 
 /**
  * Works out what dropping a piece at a point would do.
  *
- * @param {'compartment'|'membrane'|'tube'|'fold'|'zone'|'image'} kind
+ * @param {'compartment'|'membrane'|'tube'|'fold'|'zone'|'stateZone'|'image'} kind - A tile of PIECE_TILES.
  * @param {{x: number, y: number}} point - In flow coordinates.
  * @param {Object} scene - From dropScene.
  * @param {Object} [options] - For an image, the picture chosen already (see resolveImage).

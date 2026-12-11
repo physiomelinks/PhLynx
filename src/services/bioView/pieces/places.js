@@ -17,7 +17,7 @@ import { CELL_RADIUS } from '../metrics.js'
 import { bottomOf, boxOf, isAcross, middleOf, rightOf, sideLine } from '../rects.js'
 import { contextOfPiece } from '../skinContext.js'
 import { EXCHANGE_SKIN, resolveSkin } from '../skinRegistry.js'
-import { isDefaultZoneLabel, isWithinPiece } from './constants.js'
+import { isDefaultZoneLabel, isWithinPiece, zoneHolds } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { PIECES_INSTANCE, gripKey, pieceKey, pieceSiteRef } from './keys.js'
 import { OPPOSITE } from './layoutRects.js'
@@ -328,6 +328,7 @@ export function placesOf(scene) {
       // Named by someone, so its name says what its processes share, not just what it is.
       named: !isDefaultZoneLabel(zone.label),
       label: zone.label,
+      holds: zoneHolds(zone),
     })
     // Its processes in a row along its top, each drawn as its symbol with its name under it, as a protein is.
     const row = zoneSlots(rect, members.map(widthOf))

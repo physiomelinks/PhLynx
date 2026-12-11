@@ -34,5 +34,18 @@ describe('a flux zone', () => {
     expect(isDefaultZoneLabel('Flux zone 3')).toBe(true)
     expect(isDefaultZoneLabel('Flux zone of the rod')).toBe(false)
     expect(isDefaultZoneLabel('Mitochondria')).toBe(false)
+    expect(isDefaultZoneLabel('State zone')).toBe(true)
+    expect(isDefaultZoneLabel('State zone 2')).toBe(true)
+  })
+})
+
+describe('a state zone', () => {
+  it('is told apart from a flux zone by its test id and its look', () => {
+    const state = zone({ name: 'State zone', holds: 'state', empty: true }).find('.bio-zone')
+    expect(state.attributes('data-testid')).toBe('bio-state-zone')
+    expect(state.classes()).toContain('bio-zone--state')
+    const flux = zone({ holds: 'flux', empty: true }).find('.bio-zone')
+    expect(flux.attributes('data-testid')).toBe('bio-flux-zone')
+    expect(flux.classes()).not.toContain('bio-zone--state')
   })
 })

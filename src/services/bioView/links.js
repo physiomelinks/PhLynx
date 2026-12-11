@@ -27,6 +27,8 @@ const DIRECTIONS = {
   cytosol: { protein: ['across', 'in'], embedded: ['exchange', 'out'] },
   region: { protein: ['across', 'out'] },
   membrane: { protein: ['exchange', 'out'] },
+  // A state zone is inside the proteins whose inner face its compartment is, and outside those it meets outside them.
+  cytosolic: { protein: ['across', 'in'], outerProtein: ['across', 'out'] },
 }
 /** Conduit relations, the same whatever the dropped site is. */
 const FLOWS = { upstream: ['flow', 'in'], downstream: ['flow', 'out'] }

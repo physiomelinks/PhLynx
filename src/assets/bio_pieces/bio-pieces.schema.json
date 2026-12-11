@@ -591,7 +591,7 @@
         },
         "kind": {
           "const": "zone",
-          "description": "A flux zone."
+          "description": "A zone: a flux zone or a state zone, as its holds says."
         },
         "label": {
           "$ref": "#/$defs/label",
@@ -600,6 +600,14 @@
         "compartment": {
           "$ref": "#/$defs/pieceId",
           "description": "The compartment it is within."
+        },
+        "holds": {
+          "enum": [
+            "flux",
+            "state"
+          ],
+          "default": "flux",
+          "description": "What it holds: flux modules, joined to its compartment's (a flux zone), or state modules, joined to its compartment's and to the membrane proteins its compartment meets (a state zone)."
         },
         "frame": {
           "description": "Where it is drawn, from its compartment's corner; without one, in a row along its compartment's top.",
