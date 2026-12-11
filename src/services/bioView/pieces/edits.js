@@ -166,10 +166,59 @@ export function mergeFreeSpans(pieces, occupied) {
         out[out.length - 1] = { ...keep, from: last.from, to: span.to }
         merged = true
       }
-      if (out.length !== spans.length) membrane.sides[side] = writtenSpans(out)
+      const rejoined = rejoinCuts(out, { free, edges, membrane, side, occupied })
+      if (rejoined.length !== spans.length) {
+        membrane.sides[side] = writtenSpans(rejoined)
+        merged = true
+      }
     }
   }
   return merged ? raw : null
+}
+
+/**
+ * Gives back the stretches cut for compartments no longer docked there: each free one (see mergeFreeSpans) named for
+ * a compartment, not its side, with no dock starting or ending at either end but the side's, goes to the span before it, else the
+ * one after it. Where it parted one span in two, as docking a microdomain does, the two join again, unless both have
+ * proteins on them; the one that has keeps its id. The cut's own say on proteins goes with it.
+ *
+ * @param {Array<Object>} spans - A side's, in order, with from and to.
+ * @param {{free: Function, edges: Set<number>, membrane: Object, side: string, occupied: Set<string>}} context
+ * @returns {Array<Object>} The side's spans; the same array where nothing was cut.
+ */
+function rejoinCuts(spans, { free, edges, membrane, side, occupied }) {
+  const sideNamed = (span) => span.label === `${membrane.label} (${side})` || span.label === `Membrane (${side})`
+  // A side's ends part nothing, though a dock along all of it starts and ends there.
+  const isEdge = (at) => at > 0 && at < 1 && edges.has(at)
+  const isCut = (span) => free(span) && !sideNamed(span) && !isEdge(span.from) && !isEdge(span.to)
+  if (spans.length < 2 || !spans.some(isCut)) return spans
+  const out = [...spans]
+  for (let index = 0; index < out.length && out.length > 1; ) {
+    const cut = out[index]
+    if (!isCut(cut)) {
+      index += 1
+      continue
+    }
+    const [before, after] = [out[index - 1], out[index + 1]]
+    const isOccupied = (span) => occupied.has(spanPath(membrane.id, span.id))
+    const isParted =
+      before &&
+      after &&
+      before.label === after.label &&
+      (before.site === false) === (after.site === false) &&
+      !(isOccupied(before) && isOccupied(after))
+    if (isParted) {
+      const keep = isOccupied(after) ? after : before
+      out.splice(index - 1, 3, { ...keep, from: before.from, to: after.to })
+      index -= 1
+    } else if (before) {
+      out.splice(index - 1, 2, { ...before, to: cut.to })
+      index -= 1
+    } else {
+      out.splice(index, 2, { ...after, from: cut.from })
+    }
+  }
+  return out
 }
 
 /**
