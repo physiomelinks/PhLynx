@@ -21,12 +21,21 @@
       :tails="false"
     />
   </svg>
+  <!-- Its cell's resize handle: over the cell's outline, the pointer is on this node, not the cell's; after the
+       band, so it lies over it -->
+  <BioPieceResize
+    v-if="data.cellResize"
+    class="bio-membrane__resize"
+    :node-id="data.cell"
+    :position="data.cellResize.position"
+  />
 </template>
 
 <script setup>
 import { MEMBRANE_BAND_HALF, leafletPath } from '../../services/bioView/geometry'
 import BioMembraneLine from './BioMembraneLine.vue'
 import BioHandles from './BioHandles.vue'
+import BioPieceResize from './BioPieceResize.vue'
 
 defineProps({
   data: { type: Object, required: true },
@@ -42,6 +51,10 @@ const BAND_WIDTH = 2 * MEMBRANE_BAND_HALF
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.bio-membrane__resize {
+  pointer-events: all;
 }
 
 .bio-membrane__band {

@@ -302,6 +302,39 @@ describe('mergeFreeSpans', () => {
     ])
     expect(mergeFreeSpans(docked, new Set())).toBeNull()
   })
+
+  describe('a microdomain removed', () => {
+    const docked = dockCompartment(cardiomyocyte, {
+      membrane: 'sarcolemma',
+      side: 'top',
+      face: 'inside',
+      from: 0.2,
+      to: 0.45,
+    })
+    const left = valid(removePieces(valid(docked.pieces), [docked.id]).pieces)
+    const top = (pieces) => byId(pieces, 'sarcolemma').sides.top.map(({ id, from, to }) => [id, from, to])
+
+    it('gives its stretch back, joining the template’s stretch it parted', () => {
+      expect(top(left)).toEqual([
+        ['surface', 0, 0.2],
+        ['microdomain', 0.2, 0.45],
+        ['surface-2', 0.45, 1],
+      ])
+      expect(top(valid(mergeFreeSpans(left, new Set())))).toEqual([['surface', 0, 1]])
+    })
+
+    it('keeps the id of the part with proteins on it, and keeps its stretch while proteins are on it', () => {
+      expect(top(valid(mergeFreeSpans(left, new Set(['sarcolemma.surface-2']))))).toEqual([['surface-2', 0, 1]])
+      expect(mergeFreeSpans(left, new Set(['sarcolemma.microdomain']))).toBeNull()
+    })
+
+    it('gives its stretch to its one neighbour at a side’s end, even one taking no proteins', () => {
+      const atEnd = dockCompartment(cardiomyocyte, { membrane: 'sarcolemma', side: 'top', face: 'inside', from: 0, to: 0.3 })
+      const off = setSpanSite(valid(atEnd.pieces), `sarcolemma.${atEnd.id}`, false, new Set()).pieces
+      const gone = valid(removePieces(valid(off), [atEnd.id]).pieces)
+      expect(top(valid(mergeFreeSpans(gone, new Set())))).toEqual([['surface', 0, 1]])
+    })
+  })
 })
 
 describe('stretches named for them, flagged as made', () => {

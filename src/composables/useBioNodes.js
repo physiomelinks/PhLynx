@@ -474,6 +474,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
               folds: [...(layout.get(place.cell).folds ?? []), ...(layout.get(place.cell).necks ?? [])],
             }),
             ...(layout.get(place.cell).membraneSkin && { membraneSkin: layout.get(place.cell).membraneSkin }),
+            // Its cell's resize handle, which the cell's own node, under it, can't show over the outline.
+            ...(layout.get(place.cell).resize && { cell: place.cell, cellResize: layout.get(place.cell).resize }),
           },
         })
         break
