@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { routeTube, runAt } from '../../../../../src/services/bioView/pieces/tubeRoute.js'
+import { contact, routeTube, runAt } from '../../../../../src/services/bioView/pieces/tubeRoute.js'
 
 describe('runAt', () => {
   const way = [
@@ -66,5 +66,32 @@ describe('routeTube', () => {
     for (let i = 1; i < points.length; i++) {
       expect(points[i].x === points[i - 1].x || points[i].y === points[i - 1].y).toBe(true)
     }
+  })
+})
+
+describe('contact', () => {
+  const cell = { x: 0, y: 0, width: 600, height: 400 }
+  const size = { width: 80, height: 40 }
+
+  it('joins one inside another on its side facing the most of the outer one, running down across a top or bottom', () => {
+    // Along the cell's top: open below.
+    expect(contact(cell, { x: 100, y: 0, width: 200, height: 60 }, { size })).toEqual({
+      x: 200,
+      y: 60,
+      size: { width: 40, height: 80 },
+      vertical: true,
+    })
+    // Along its right side, either way round: open to its left.
+    const right = { x: 520, y: 100, width: 80, height: 200 }
+    expect(contact(right, cell, { size })).toEqual({ x: 520, y: 200, size })
+    expect(contact(cell, right, { size })).toEqual({ x: 520, y: 200, size })
+  })
+
+  it('reaches no further into a thin inner one than across it', () => {
+    expect(contact(cell, { x: 0, y: 100, width: 10, height: 200 }, { size })).toEqual({
+      x: 10,
+      y: 200,
+      size: { width: 20, height: 40 },
+    })
   })
 })

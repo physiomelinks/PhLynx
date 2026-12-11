@@ -395,6 +395,8 @@ export function placesOf(scene) {
     const necked = neck && rects.get(neck.membrane)
     // A gap junction needs its two membranes to meet: apart, it is drawn broken, its connexons with nothing to dock to.
     let broken = false
+    // A joint with one inside the other runs down across the inner one's top or bottom.
+    let down = false
     // A flow between compartments apart runs along a conduit: which way its way runs at its room.
     let conduit = null
     // A bridge between two cells apart is an open channel across the gap between their membranes.
@@ -442,7 +444,15 @@ export function placesOf(scene) {
     } else if (touch) {
       zone = zoneAt(touch, touch.size)
       joint = tube.flux
-      places.set(key, { ...base, rect: zone, joint, tone: byId.get(tube.ends[0]).tone, zone })
+      down = !!touch.vertical
+      places.set(key, {
+        ...base,
+        rect: zone,
+        joint,
+        tone: byId.get(tube.ends[0]).tone,
+        zone,
+        ...(down && { vertical: true }),
+      })
     } else {
       const points = routeTube(a, b, tube.bends ?? [])
       // Bent by the user, its room is at its bend; else midway along its way, clear of its ends.
@@ -480,6 +490,7 @@ export function placesOf(scene) {
         ...(joint && { joint }),
         ...(broken && { joint: tube.flux, broken: true }),
         ...(conduit && { joint: 'conduit', conduit }),
+        ...(down && { vertical: true }),
         jointSkin: base.jointSkin,
         x: zone.x + (zone.width - CARD.width) / 2,
         y: zone.y + (zone.height - CARD.height) / 2,

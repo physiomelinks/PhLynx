@@ -196,14 +196,15 @@ export function channelBox({ from, to, half, vertical }) {
  * Where two rects touch, if they do, and how big a joint there is drawn: on the stretch of edge they share where both
  * run straight, past their rounded corners, as long along it as that stretch allows (no shorter than `least`, nor
  * longer than `size`), as near the middle of what they share as it may; or, with one inside the other, at the middle
- * of the inner one's right side, as big as `size`.
+ * of the inner one's side facing the most of the outer's inside, as big as `size` (see facingInside).
  *
  * @param {Object} a
  * @param {Object} b
  * @param {{radii?: [number, number], size?: {width: number, height: number}, least?: number}} [options] - How rounded
  *   each one's corners are; the joint's size, its height along a side they share side by side, its width along one
  *   they share one above the other; and the least it is drawn along it.
- * @returns {{x: number, y: number, size: {width: number, height: number}}|null} Its middle, and size.
+ * @returns {{x: number, y: number, size: {width: number, height: number}, vertical?: true}|null} Its middle, size,
+ *   and whether it runs down.
  */
 export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, least = 0 } = {}) {
   const near = (p, q) => Math.abs(p - q) <= TOUCHING
@@ -216,11 +217,12 @@ export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, 
     if (to - from < long) return { at: to > from ? (from + to) / 2 : middle, long }
     return { at: Math.min(to - long / 2, Math.max(from + long / 2, middle)), long }
   }
-  // One inside the other: where the inner one's right side meets the outer's inside.
+  // One inside the other: at the middle of the inner one's side facing the most of the outer's inside, as a
+  // microdomain's open side faces its cell's away from the membrane it lies against.
   const holds = (outer, inner) =>
     inner.x >= outer.x && inner.y >= outer.y && rightOf(inner) <= rightOf(outer) && bottomOf(inner) <= bottomOf(outer)
-  const inner = holds(a, b) ? b : holds(b, a) ? a : null
-  if (inner) return { x: rightOf(inner), y: inner.y + inner.height / 2, size }
+  const [outer, inner] = holds(a, b) ? [a, b] : holds(b, a) ? [b, a] : []
+  if (inner) return facingInside(outer, inner, size)
   const overlapX = a.x < rightOf(b) && b.x < rightOf(a)
   const overlapY = a.y < bottomOf(b) && b.y < bottomOf(a)
   const sideBySide = (x) => {
@@ -236,6 +238,33 @@ export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, 
   if (overlapX && near(bottomOf(a), b.y)) return oneAbove((bottomOf(a) + b.y) / 2)
   if (overlapX && near(bottomOf(b), a.y)) return oneAbove((bottomOf(b) + a.y) / 2)
   return null
+}
+
+/**
+ * Where a joint between a rect and one inside it goes: at the middle of the inner one's side with the most room
+ * between it and the outer one's, running across that side; down, on its top or bottom. It reaches no further into
+ * the inner one than across it, so a thin one's joint stays clear of what is beyond it.
+ *
+ * @param {Object} outer
+ * @param {Object} inner
+ * @param {{width: number, height: number}} size - The joint's size running across.
+ * @returns {{x: number, y: number, size: {width: number, height: number}, vertical?: true}}
+ */
+function facingInside(outer, inner, size) {
+  const room = {
+    right: rightOf(outer) - rightOf(inner),
+    left: inner.x - outer.x,
+    bottom: bottomOf(outer) - bottomOf(inner),
+    top: inner.y - outer.y,
+  }
+  const side = Object.keys(room).reduce((best, each) => (room[each] > room[best] ? each : best))
+  const middle = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 }
+  if (side === 'right' || side === 'left') {
+    const across = { width: Math.min(size.width, 2 * inner.width), height: size.height }
+    return { x: side === 'right' ? rightOf(inner) : inner.x, y: middle.y, size: across }
+  }
+  const down = { width: size.height, height: Math.min(size.width, 2 * inner.height) }
+  return { x: middle.x, y: side === 'bottom' ? bottomOf(inner) : inner.y, size: down, vertical: true }
 }
 
 /**

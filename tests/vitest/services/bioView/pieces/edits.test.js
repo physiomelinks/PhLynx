@@ -5,6 +5,7 @@ import {
   addDock,
   addFold,
   dockCompartment,
+  fluxBetween,
   dockInLumen,
   encloseCompartment,
   freeStretch,
@@ -142,6 +143,21 @@ describe('dockCompartment', () => {
       to: 1,
     })
     expect(byId(valid(outside.pieces), outside.id).parent).toBe(byId(cardiomyocyte, 'sr-membrane').parent)
+  })
+})
+
+describe('fluxBetween', () => {
+  it('makes a tube between a microdomain and the inside it is open to an exchange by diffusion', () => {
+    const { pieces, id } = dockCompartment(cardiomyocyte, {
+      membrane: 'sarcolemma',
+      side: 'top',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const host = topologyOf(cardiomyocyte).bulkOf('sarcolemma')
+    expect(fluxBetween(valid(pieces), [host, id])).toBe('diffusion')
+    expect(fluxBetween(valid(pieces), [id, host])).toBe('diffusion')
   })
 })
 
