@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
+import { addZone } from '../../../../src/services/bioView/pieces/edits.js'
+import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../src/services/bioView/pieces/topology.js'
 import {
   dropLabel,
@@ -114,6 +116,29 @@ describe('siteLinks', () => {
       { from: 'up', to: 'c', kind: 'flow' },
       { from: 'c', to: 'down', kind: 'flow' },
     ])
+  })
+})
+
+describe('siteLinks of a state zone', () => {
+  const pieces = addZone(validatePieces(getBuiltInPieceTemplate('cardiomyocyte').pieces).pieces, 'myocyte', 'state')
+  const t = topologyOf(validatePieces(pieces.pieces).pieces)
+  const roleOf = (path) => t.sites.find((site) => site.path === path).role
+  /** The link made when the module on `last` is dropped after the one on `first`. */
+  const dropped = (last, first) => {
+    const { relation } = t.neighbours(last).find((n) => n.path === first)
+    return siteLinks(last, roleOf(last), [{ id: first, relation }])
+  }
+  const outer = t.sites
+    .map((site) => site.path)
+    .find((path) => roleOf(path) === 'membraneProtein' && t.outsideOf(path).includes('myocyte'))
+
+  it.each([
+    ['a protein whose inner face its compartment is runs into the zone', 'sarcolemma.surface', 'sarcolemma.surface'],
+    ['the zone runs into a protein its compartment lies outside', outer, pieces.id],
+  ])('%s, whichever is dropped last', (_, protein, from) => {
+    const link = { from, to: from === protein ? pieces.id : protein, kind: 'across' }
+    expect(dropped(protein, pieces.id)).toEqual([link])
+    expect(dropped(pieces.id, protein)).toEqual([link])
   })
 })
 

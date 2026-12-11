@@ -15,7 +15,9 @@
  *   proteins; a side it doesn't list is one span named for the side.
  * - tube: joins two compartments (`ends`, upstream first) and carries one flux module; `bends` are its corners.
  * - fold: an invagination of a membrane, dipping in from one side `at` a point along it (0 to 1).
- * - zone: a process zone within a compartment, for process modules.
+ * - zone: an area within a compartment for process modules. What it `holds`: 'flux' (a flux zone, the default), its
+ *   modules joined to its compartment's; or 'state' (a state zone), joined to the membrane proteins its compartment
+ *   meets as well.
  * - image: a picture on the canvas, never in a compartment, drawn by its `frame` and nothing more: no site, no part
  *   of the model. It shows a picture of the user's or a `skin` made for images, never both. `image` names its picture, if it has one yet (without, it is drawn as a placeholder to choose one) in the pieces' image store (see bioPiecesStore), so a template, which has no store,
  *   holds none.
@@ -36,6 +38,7 @@ import {
   IMAGE_REF,
   LIMITS,
   MODULE_KINDS,
+  OLD_ZONE_LABEL,
   PIECES_SCHEMA_VERSION,
   PIECE_ID,
   PIECE_KEYS,
@@ -43,6 +46,8 @@ import {
   SIDES,
   TEMPLATE_ID,
   TONES,
+  ZONE_HOLDS,
+  ZONE_LABELS,
 } from './constants.js'
 import { topologyOf } from './topology.js'
 import { bareTemplateId } from '../localIds.js'
@@ -337,6 +342,15 @@ function readFold(raw, piece, where, errors) {
 function readZone(raw, piece, where, errors, warnings) {
   piece.compartment = readRef(raw, 'compartment', where, errors)
   if (!piece.compartment) errors.push(`${where}: "compartment" must name the compartment it is within.`)
+  // A name no one chose, from when zones were called process zones, reads as a flux zone's.
+  if (typeof piece.label === 'string')
+    piece.label = piece.label.replace(OLD_ZONE_LABEL, (_, number) => ZONE_LABELS.flux + (number ?? ''))
+  // A flux zone, the default, is kept without its `holds`, so it reads and writes as one saved before zones held
+  // anything else.
+  if (raw.holds !== undefined && raw.holds !== 'flux') {
+    if (ZONE_HOLDS.includes(raw.holds)) piece.holds = raw.holds
+    else errors.push(`${where}: "holds" must be one of ${ZONE_HOLDS.join(', ')}.`)
+  }
   const frame = readFrame(raw, where, errors, warnings)
   if (frame) piece.frame = frame
 }

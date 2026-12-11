@@ -223,7 +223,7 @@ describe('layoutPieces', () => {
     expect(places.get('pm')).toMatchObject({ kind: 'membrane', cell: 'cell' })
   })
 
-  it('grows a membrane for its process zones, which go in rows inside it', () => {
+  it('grows a membrane for its flux zones, which go in rows inside it', () => {
     const layout = laidOut(getBuiltInPieceTemplate('cardiomyocyte').pieces)
     const cell = rectOf(layout, 'sarcolemma')
     const [first, second] = ['myofilaments', 'mitochondria'].map((id) => rectOf(layout, id))
@@ -453,7 +453,7 @@ describe('a tube between a compartment and one inside it', () => {
   })
 })
 
-describe('a process zone spanning its cell', () => {
+describe('a flux zone spanning its cell', () => {
   it('stays within the cell, which grows only for the zone’s cards', () => {
     const layout = laidOut([
       { id: 'cell', kind: 'compartment', label: 'Cell' },
@@ -467,7 +467,7 @@ describe('a process zone spanning its cell', () => {
   })
 })
 
-describe('process zones with frames', () => {
+describe('flux zones with frames', () => {
   const cell = [
     { id: 'cell', kind: 'compartment', label: 'Cell' },
     { id: 'pm', kind: 'membrane', label: 'PM', encloses: ['cell'] },
@@ -558,7 +558,7 @@ describe('what stands in a cell with a fold', () => {
   const cards = (id, count) =>
     Array.from({ length: count }, (_, n) => ({ id: `${id}-${n}`, data: { bioView: { site: `pieces/${id}` } } }))
 
-  it('runs a process zone along the wider side of a fold it would cross, in the row it is in', () => {
+  it('runs a flux zone along the wider side of a fold it would cross, in the row it is in', () => {
     const plain = laidOut(folded('bottom', 0.75, zone('z')))
     const layout = laidOut(folded('top', 0.75, zone('z')))
     const cell = rectOf(layout, 'pm')
@@ -687,7 +687,7 @@ describe('making room for what grows', () => {
   })
 })
 
-describe('process zone margins', () => {
+describe('flux zone margins', () => {
   const compartment = { id: 'c', kind: 'compartment', label: 'C' }
   const membrane = { id: 'm', kind: 'membrane', label: 'M', encloses: ['c'] }
   const zone = (id, frame) => ({ id, kind: 'zone', label: id, compartment: 'c', ...(frame && { frame }) })
@@ -1312,7 +1312,7 @@ describe('a docked compartment with something standing in it', () => {
     expect(layout.rects.get('plasma-membrane').height).toBeGreaterThan(before.get('plasma-membrane').height)
   })
 
-  it('grows a cleft beside a fold for the process zones in it, the fold dipping deeper and the organelle longer', () => {
+  it('grows a cleft beside a fold for the flux zones in it, the fold dipping deeper and the organelle longer', () => {
     const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces
     const before = laidOut(cardiomyocyte).rects
     const zones = [
@@ -1427,7 +1427,7 @@ describe('a docked compartment with something standing in it', () => {
     })
   })
 
-  it('moves a fold on for the process zones in a cleft too narrow for them, its wall clear of them', () => {
+  it('moves a fold on for the flux zones in a cleft too narrow for them, its wall clear of them', () => {
     const cardiomyocyte = getBuiltInPieceTemplate('cardiomyocyte').pieces.map((piece) =>
       piece.id === 'sr-membrane' ? { ...piece, frame: { ...piece.frame, width: 330 } } : piece,
     )
@@ -1444,7 +1444,7 @@ describe('a docked compartment with something standing in it', () => {
     expect(zone.x).toBeGreaterThan(right(layout.rects.get('sr-membrane')))
   })
 
-  it('pushes two cells apart for the process zones in the cleft between them', () => {
+  it('pushes two cells apart for the flux zones in the cleft between them', () => {
     const synapse = getBuiltInPieceTemplate('chemical-synapse').pieces
     const before = laidOut(synapse).rects
     const layout = laidOut([...synapse, { id: 'zone', kind: 'zone', label: 'Zone', compartment: 'cleft' }])
@@ -1490,7 +1490,7 @@ describe('a docked compartment with something standing in it', () => {
     expect(contains(layout.rects.get('pm'), layout.rects.get('om'))).toBe(true)
   })
 
-  it('has a ring round a cell reach further for the process zones in it, which stay above the cell', () => {
+  it('has a ring round a cell reach further for the flux zones in it, which stay above the cell', () => {
     const rod = getBuiltInPieceTemplate('rod-photoreceptor').pieces
     const before = laidOut(rod).rects
     const zones = [

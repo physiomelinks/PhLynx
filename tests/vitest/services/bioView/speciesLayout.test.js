@@ -653,7 +653,7 @@ describe('species in a cell with pieces inside it', () => {
   it.each([
     ['a region', 'outside', { kind: 'region', rect: { x: 0, y: 0, width: 600, height: 400 } }],
     ['a cell', 'cell', { kind: 'cell', rect: { x: 0, y: 0, width: 600, height: 400 } }],
-  ])('keeps %s’s tokens clear of its process zones and the processes in them', async (_, id, place) => {
+  ])('keeps %s’s tokens clear of its flux zones and the processes in them', async (_, id, place) => {
     const { obstaclesOf } = await import('../../../../src/services/bioView/speciesLayout.js')
     const zone = { x: 40, y: 40, width: 200, height: 120 }
     const zoned = new Map([

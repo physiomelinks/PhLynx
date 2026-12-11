@@ -11,7 +11,7 @@ import { boxOf, rightOf } from './rects.js'
 /** Size of a card for an instance with no physiological shape. */
 export const CARD = { width: 180, height: 72 }
 
-/** Size of a process drawn as its symbol, named under it, as one in a process zone of the pieces is. */
+/** Size of a process drawn as its symbol, named under it, as one in a flux zone of the pieces is. */
 const PROCESS_SYMBOL = Object.freeze({ width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT })
 
 /** How big a process's place is drawn: as its symbol where it says so (`symbol`), otherwise as a card. */

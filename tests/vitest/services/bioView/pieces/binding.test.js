@@ -194,7 +194,7 @@ describe('layoutPhysiology beside the pieces', () => {
   })
 })
 
-describe('a drop on a process zone', () => {
+describe('a drop on a flux zone', () => {
   const epithelial = template('epithelial-cell')
   const middleOf = (places) => {
     const { rect } = places.get(pieceKey('metabolism'))

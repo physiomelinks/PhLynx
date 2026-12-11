@@ -7,7 +7,7 @@ import { isAcross } from '../rects.js'
 import { topologyOf } from './topology.js'
 
 /**
- * How a piece can be dragged: by its frame (a membrane, a compartment standing freely, a process zone, an image), along its
+ * How a piece can be dragged: by its frame (a membrane, a compartment standing freely, a flux zone, an image), along its
  * side (a compartment docked along one stretch of a membrane's side), or not at all.
  *
  * @param {ReadonlyArray<Object>} pieces

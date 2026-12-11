@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { usePlacementLinks } from '../../../src/composables/usePlacementLinks.js'
-import { relabelPiece, removePieces } from '../../../src/services/bioView/pieces/edits.js'
+import { addZone, relabelPiece, removePieces } from '../../../src/services/bioView/pieces/edits.js'
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore.js'
 import { template, valid } from '../helpers/pieces.js'
 
@@ -71,5 +71,48 @@ describe('placement links, worked out from the pieces and nodes alone', () => {
   it('tells which modules lie next to one without the view’s layout', () => {
     expect(links.neighboursOf(['ryr']).get('ryr').sort()).toEqual(['cleft', 'lumen'])
     expect(links.neighboursOf(['nowhere']).get('nowhere')).toEqual([])
+  })
+})
+
+describe('placement links of a state zone', () => {
+  let pieces, links, connect, disconnect, zone
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    pieces = useBioPiecesStore()
+    const added = addZone(valid(template('cardiomyocyte')), 'myocyte', 'state')
+    zone = added.id
+    pieces.setPieces(valid(added.pieces))
+    // A state module in the cytosol's state zone, joined by placement to a protein on the surface sarcolemma; and a
+    // protein on the junctional SR, which faces the cleft, not the cytosol.
+    nodes.value = [
+      node('cytosol', 'pieces/myocyte'),
+      node('lumen', 'pieces/sr'),
+      node('store', `pieces/${zone}`),
+      node('ncx', 'pieces/sarcolemma.surface'),
+      node('ryr', 'pieces/sr-membrane.junctional'),
+    ]
+    edges.value = [{ id: 'e1', source: 'ncx', target: 'store', data: { placement: 'across' } }]
+    connect = vi.fn(async () => 1)
+    disconnect = vi.fn(async () => {})
+    links = usePlacementLinks({
+      createInstance: () => null,
+      connectInstances: () => connect,
+      disconnectInstances: () => disconnect,
+    })
+  })
+
+  it('lies next to the proteins its compartment meets', () => {
+    expect(links.neighboursOf(['store']).get('store').sort()).toEqual(['cytosol', 'ncx'])
+  })
+
+  it('moved to another compartment, drops the proteins it left and joins those it meets there', async () => {
+    const moved = pieces.pieces.map((piece) => (piece.id === zone ? { ...piece, compartment: 'sr' } : piece))
+    expect(await links.editPieces(valid(moved), 'bio-pieces-move')).toBe(true)
+    expect(disconnect).toHaveBeenCalledWith(['e1'])
+    const made = connect.mock.calls.flatMap(([each]) => each)
+    // The junctional SR's inner face is the SR lumen, so the protein runs into the zone.
+    expect(made).toContainEqual({ from: 'ryr', to: 'store', kind: 'across' })
+    expect(made.some(({ from, to }) => [from, to].includes('ncx'))).toBe(false)
   })
 })

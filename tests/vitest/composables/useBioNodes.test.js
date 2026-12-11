@@ -212,10 +212,10 @@ describe('physiological view nodes', () => {
     expect(byId.cilium).toMatchObject({ type: 'bioJoint', data: { joint: 'bridge', vertical: false } })
   })
 
-  it('draws a process zone’s modules as cartoons, and the zone as empty only until one is in it', () => {
+  it('draws a flux zone’s modules as cartoons, and the zone as empty only until one is in it', () => {
     const { pieces, errors } = validatePieces([
       { id: 'cell', kind: 'compartment', label: 'Cell' },
-      { id: 'z', kind: 'zone', label: 'Process zone', compartment: 'cell' },
+      { id: 'z', kind: 'zone', label: 'Flux zone', compartment: 'cell' },
     ])
     expect(errors).toEqual([])
     const zoneOf = (bio) => bio.find((n) => n.id === pieceKey('z'))
