@@ -22,8 +22,9 @@ export const isAnnotatedPort = (port) => typeof port?.annotation?.subject === 's
 export const isAnnotatedCoupling = ({ sourcePort, targetPort }) => isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort)
 
 /**
- * The ports a node shows and connects through: its annotated ports when it has any, which take over, else all of
- * them. Its manual ports stay in its data, hidden.
+ * The ports a node shows and couples by label: its annotated ports when it has any, which choose the couplings that
+ * apply, else all of them. Its manual ports stay in its data, hidden on the canvas: they couple only where an edge's
+ * couplings name them, chosen in the edge dialog or read from a module array.
  *
  * @param {Array<Object>} ports - A node's ports.
  * @returns {Array<Object>}
@@ -42,6 +43,25 @@ export function activePorts(ports) {
  * @returns {boolean}
  */
 export const isHiddenPort = (port, ports) => !isAnnotatedPort(port) && (ports ?? []).some(isAnnotatedPort)
+
+/**
+ * An edge's couplings with annotations preferred: a label coupling (chosen by hand or read from a module array) is
+ * left out where an annotated coupling joins the same variables, so the coupling is exported once, through the
+ * annotated ports.
+ *
+ * @param {Array<Object>} couplings
+ * @returns {Array<Object>}
+ */
+export function preferAnnotated(couplings) {
+  const annotated = couplings.filter(isAnnotatedCoupling)
+  return couplings.filter(
+    (coupling) =>
+      isAnnotatedCoupling(coupling) ||
+      !annotated.some(
+        (other) => sameVariables(coupling.sourcePort, other.sourcePort) && sameVariables(coupling.targetPort, other.targetPort)
+      )
+  )
+}
 
 /**
  * Whether an annotated port carries a copy mirrored from a partner, whose variable the user picks, rather than a

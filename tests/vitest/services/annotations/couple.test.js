@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   annotatedCompatible,
+  ambiguousVariables,
   annotatedCouplingsBetween,
   annotationsAgree,
   buildCouplingContext,
@@ -395,5 +396,75 @@ describe('annotated couplings across a drawn edge', () => {
     const [cell, porterIn] = [toy.node('cell'), toy.node('porter_in')]
     const context = toy.context([cell, porterIn])
     expect(edgeContext(cell, porterIn, context)).toBe(context)
+  })
+})
+
+describe('a tube whose two ends answer to the same place', () => {
+  // As the portal vein between two capillaries: both ends are outside every membrane, so both are extracellular, and
+  // a tube quantity annotated there could be at either end.
+  const pieces = [
+    { id: 'upstream', kind: 'compartment', label: 'Upstream' },
+    { id: 'downstream', kind: 'compartment', label: 'Downstream' },
+    { id: 'pipe', kind: 'tube', label: 'Pipe', ends: ['upstream', 'downstream'] },
+  ]
+  let sidecarFor
+  const placed = (id, mathRef, site) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { name: id, mathRef, ports: [], bioView: { site: `pieces/${site}` } },
+  })
+
+  beforeAll(async () => {
+    const extracellular = readToy('duct.ttl').replace(/GO_0001750|GO_0001917/g, 'GO_0005576')
+    const duct = await parseSidecar(extracellular, { mathRef: 'duct.cellml:duct', cellml: readToy('duct.cellml') })
+    sidecarFor = (mathRef) => (mathRef === duct.mathRef ? duct : toy.sidecarFor(mathRef))
+  })
+
+  const setUp = () => {
+    const nodes = [
+      placed('up', 'pool.cellml:pool', 'upstream'),
+      placed('down', 'pool.cellml:pool', 'downstream'),
+      placed('pipe', 'duct.cellml:duct', 'pipe'),
+    ]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    return { nodes, context }
+  }
+
+  it('couples neither end, rather than each tube quantity to both', () => {
+    const { nodes, context } = setUp()
+    const [up, down, pipe] = nodes
+    expect(annotatedCouplingsBetween(pipe, up, nodes, context).couplings).toEqual([])
+    expect(annotatedCouplingsBetween(pipe, down, nodes, context).couplings).toEqual([])
+  })
+
+  it('names the places each such quantity could couple to', () => {
+    const { nodes, context } = setUp()
+    const ambiguous = ambiguousVariables(nodes, nodes[2], context)
+    expect(Object.fromEntries(ambiguous)).toEqual({
+      c_A_a: ['up', 'down'],
+      c_A_b: ['up', 'down'],
+      v_A_a: ['up', 'down'],
+      v_A_b: ['up', 'down'],
+    })
+    // A compartment owning its own quantity rightly couples to many, so isn't ambiguous.
+    expect(ambiguousVariables(nodes, nodes[0], context).size).toBe(0)
+  })
+
+  it('couples each end’s quantities to the compartment at that end, when they are annotated by end', async () => {
+    const pipe = await parseSidecar(readToy('pipe.ttl'), { mathRef: 'pipe.cellml:duct', cellml: readToy('duct.cellml') })
+    const byEnd = (mathRef) => (mathRef === pipe.mathRef ? pipe : sidecarFor(mathRef))
+    const nodes = [
+      placed('up', 'pool.cellml:pool', 'upstream'),
+      placed('down', 'pool.cellml:pool', 'downstream'),
+      placed('pipe', 'pipe.cellml:duct', 'pipe'),
+    ]
+    const context = buildCouplingContext({ sidecarFor: byEnd, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    const pairs = (other) =>
+      annotatedCouplingsBetween(nodes[2], other, nodes, context).couplings.map(
+        ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+      )
+    expect(pairs(nodes[0])).toEqual(['c_A_a -> c_A', 'v_A_a -> v_A'])
+    expect(pairs(nodes[1])).toEqual(['c_A_b -> c_A', 'v_A_b -> v_A'])
+    expect(ambiguousVariables(nodes, nodes[2], context).size).toBe(0)
   })
 })

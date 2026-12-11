@@ -21,6 +21,7 @@ import '@opencor/plot/style.css'
 
 import './assets/style.css'
 import './assets/main.css'
+import './assets/changelog-contributors.css'
 import './assets/sanitisewarning.css'
 
 import router from './router'

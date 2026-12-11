@@ -18,7 +18,7 @@
     }
   ],
   "private": true,
-  "version": "0.7.1",
+  "version": "0.7.2",
   "type": "module",
   "main": "src/electron/main.js",
   "scripts": {
@@ -91,7 +91,7 @@
     "vue3-math-editor": "^0.3.5"
   },
   "devDependencies": {
-    "@hsorby/changelog": "patch:@hsorby/changelog@npm%3A3.0.3#~/.yarn/patches/@hsorby-changelog-npm-3.0.3-fa30fc0b80.patch",
+    "@hsorby/changelog": "^4.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vitest/coverage-v8": "^5.1.0",
@@ -114,12 +114,14 @@
   },
   "packageManager": "yarn@4.18.1",
   "changelog": {
-    "labels": {
+    "issueTypes": {
       "uncategorized": "Not Specified",
       "breaking": "Breaking Changes",
       "feature": "New Features",
       "bug": "Fixed Bugs",
       "documentation": "Documentation Updates",
+      "adjustment": "Feature Adjustments",
+      "improvement": "Feature Improvements",
       "maintenance": "Maintenance Work"
     },
     "cacheDir": ".changelog"

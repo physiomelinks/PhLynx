@@ -160,7 +160,7 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect(state.localCouplings.value).toEqual([])
   })
 
-  it('connects annotated ports only at one place, and blocks a mismatch', () => {
+  it('connects annotated ports where they meet, and by hand, marked unpaired, where their annotations pair them at no place', () => {
     const unplaced = openToy({
       sourcePorts: [toy.port('porter_in', 'c_A_i')],
       targetPorts: [toy.port('cell', 'c_A')],
@@ -174,8 +174,16 @@ describe('useEdgeCouplings with annotated ports', () => {
       targetPorts: [placed(toy.port('cell', 'c_A'))],
     })
     const owner = uidOf(state.localTgtPorts, 'c_A')
-    expect(state.connectPorts(uidOf(state.localSrcPorts, 'c_A_o'), owner, [])).toEqual([])
     expect(state.connectPorts(uidOf(state.localSrcPorts, 'c_A_i'), owner, [])).toHaveLength(1)
+    // The lumen's c_A_o doesn't meet the cell's c_A; joined by hand, the coupling is kept.
+    const tried = { srcUid: uidOf(state.localSrcPorts, 'c_A_o'), tgtUid: owner }
+    state.localCouplings.value = state.connectPorts(tried.srcUid, tried.tgtUid, [])
+    expect(state.localCouplings.value).toEqual([tried])
+    state.deriveCouplings()
+    expect(state.localCouplings.value).toContainEqual(tried)
+    // Marked as one the annotations don't pair; the matched pair isn't.
+    expect(state.isUnpaired(tried.srcUid, tried.tgtUid)).toBe(true)
+    expect(state.isUnpaired(uidOf(state.localSrcPorts, 'c_A_i'), owner)).toBe(false)
   })
 
   it('makes a ghost port that mirrors a placed annotated partner, and couples it', () => {
@@ -211,18 +219,20 @@ describe('useEdgeCouplings with annotated ports', () => {
     expect([...state.takenElsewhereUids.value]).toEqual([uidOf(state.localSrcPorts, 'c_A_i')])
   })
 
-  describe('beside manual ports, which annotated ports hide', () => {
-    it('lists only the annotated ports, and connects no manual port, keeping both in the node data', () => {
+  describe('beside manual ports, which annotated ports hide on the canvas', () => {
+    it('lists the manual ports too, couples them only when chosen, and keeps the choice', () => {
       const state = openToy({
         sourcePorts: [port('flow', ['q']), toy.port('porter_in', 'c_A_i')],
         targetPorts: [port('flow', ['q_in']), toy.port('cell', 'c_A')],
       })
-      expect(state.localCouplings.value).toEqual([])
-      expect(state.visibleSrcPorts.value.map((p) => p.variables[0])).toEqual(['c_A_i'])
-      expect(state.visibleTgtPorts.value.map((p) => p.variables[0])).toEqual(['c_A'])
-      expect(state.localSrcPorts.value).toHaveLength(2)
+      expect(coupled(state)).toEqual([])
+      expect(state.visibleSrcPorts.value.map((p) => p.variables[0])).toEqual(['q', 'c_A_i'])
+      expect(state.visibleTgtPorts.value.map((p) => p.variables[0])).toEqual(['q_in', 'c_A'])
+
       const [flowSrc, flowTgt] = [uidOf(state.localSrcPorts, 'q'), uidOf(state.localTgtPorts, 'q_in')]
-      expect(state.connectPorts(flowSrc, flowTgt, [])).toEqual([])
+      state.localCouplings.value = state.connectPorts(flowSrc, flowTgt, [])
+      state.deriveCouplings()
+      expect(coupled(state)).toEqual([['q', 'q_in']])
     })
 
     it('keeps and lists a stored coupling through a hidden manual port', () => {
@@ -238,10 +248,10 @@ describe('useEdgeCouplings with annotated ports', () => {
       expect(state.isHidden(shown)).toBe(true)
     })
 
-    it('adds no manual port to a node whose annotated ports take over', () => {
+    it('adds a manual port to a node with annotated ports', () => {
       const state = openToy({ sourcePorts: [port('flow', ['q'])], targetPorts: [toy.port('cell', 'c_A')] })
-      expect(state.activateGhost('target', state.localSrcPorts.value[0])).toBeNull()
-      expect(state.localTgtPorts.value).toHaveLength(1)
+      expect(state.activateGhost('target', state.localSrcPorts.value[0])).not.toBeNull()
+      expect(state.localTgtPorts.value).toHaveLength(2)
     })
   })
 
