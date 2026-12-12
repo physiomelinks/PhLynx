@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { addZone } from '../../../../src/services/bioView/pieces/edits.js'
 import { topologyOf } from '../../../../src/services/bioView/pieces/topology.js'
 import { locatePlace, preparePlacement } from '../../../../src/services/bioView/placement.js'
 import { GO } from '../../../../src/services/annotations/iris.js'
@@ -71,6 +72,28 @@ describe('a microdomain', () => {
     expect(locatePlace(boundTo('pieces/cleft'), prepared).map(({ key, kind, as }) => [key, kind, as])).toEqual([
       ['site:pieces/cleft', 'region', ['self']],
       ['site:pieces/myocyte', 'cytosol', [GO.cytoplasm]],
+    ])
+  })
+})
+
+describe('a zone', () => {
+  const placesIn = (holds) => {
+    const { pieces, id } = addZone(valid(CARDIOMYOCYTE), 'myocyte', holds)
+    const prepared = preparePlacement({ pieces: valid(pieces) })
+    return locatePlace(boundTo(`pieces/${id}`), prepared).map(({ key, kind, as }) => [key, kind, as])
+  }
+
+  it('puts a flux zone’s module in its compartment’s cytoplasm, with no state of its own there', () => {
+    expect(placesIn('flux')).toEqual([
+      ['site:pieces/zone', 'cytosolic', []],
+      ['site:pieces/myocyte', 'cytosol', [GO.cytoplasm]],
+    ])
+  })
+
+  it('gives a state zone’s module its compartment’s state as its own', () => {
+    expect(placesIn('state')).toEqual([
+      ['site:pieces/zone', 'cytosolic', []],
+      ['site:pieces/myocyte', 'cytosol', ['self', GO.cytoplasm]],
     ])
   })
 })
