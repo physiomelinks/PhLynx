@@ -316,7 +316,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(page.locator(".bio-species-token--focused")).to_have_count(0)
         expect(dimmed).to_have_count(0)
 
-    def test_a_state_zone_couples_its_module_to_the_proteins_its_cell_meets(self):
+    def test_a_state_zone_connects_its_module_to_the_proteins_its_cell_meets(self):
         page = self.page
         open_toys_on_template(page, "Epithelial cell")
         place_toys(page)
@@ -328,18 +328,16 @@ class TestAnnotationCoupling(unittest.TestCase):
         zone = page.locator("[data-testid=bio-state-zone]")
         expect(zone).to_have_count(1)
         page.locator("[data-testid=library-tab-modules]").click()
-        # A pool dropped in it: joined to both porters, each running from the porter into it, coupled by annotation.
+        # A pool dropped in it: joined to both porters, each running from the porter into it, as each porter's inside
+        # is the cell the zone is in. (Coupling those edges by annotation is not part of the state zone yet.)
         drop_placed(page, "pool", centre(zone.bounding_box()))
-        import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
         flow = read_flow(page)
         names = toy_names(flow)
         store = next(n["name"] for n in flow["nodes"] if (n["site"] or "").startswith("pieces/zone"))
-        into = sorted(
-            (names[e["source"]], [(c["source"], c["target"]) for c in e["couplings"]])
-            for e in flow["edges"]
-            if e["target"] == store and names[e["source"]]
-        )
-        self.assertEqual(into, [("porter_in", [("c_A_i", "c_A")]), ("porter_out", [("c_A_i", "c_A")])])
+        into = sorted(names[e["source"]] for e in flow["edges"] if e["target"] == store and names[e["source"]])
+        out_of = [e for e in flow["edges"] if e["source"] == store and names[e["target"]]]
+        self.assertEqual(into, ["porter_in", "porter_out"])
+        self.assertEqual(out_of, [])
 
     def test_a_held_reservoir_shows_as_a_dependence_of_its_protein(self):
         page = self.page

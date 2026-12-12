@@ -577,7 +577,7 @@ function resolveFold(scene, point) {
   }
 }
 
-function resolveZone(scene, point, holds = 'flux') {
+function resolveZone(scene, point, holds) {
   const host = compartmentAt(scene, point)
   if (!host) return { key: `zone|${holds}|none`, invalid: 'Drop it in a compartment.' }
   const full = whyHoldsNothing(scene.pieces, host.id, scene.names, 'zone')
@@ -811,7 +811,7 @@ const RESOLVERS = {
   membrane: resolveMembrane,
   tube: resolveTube,
   fold: resolveFold,
-  zone: resolveZone,
+  zone: (scene, point) => resolveZone(scene, point, 'flux'),
   stateZone: (scene, point) => resolveZone(scene, point, 'state'),
   image: resolveImage,
 }

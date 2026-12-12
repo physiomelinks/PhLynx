@@ -641,6 +641,10 @@ describe('dropping a tube, fold or zone', () => {
     })
     const second = dropped(first.pieces, 'stateZone', point)
     expect(second.pieces.find((piece) => piece.id === second.id).label).toBe('State zone 2')
+    // As the view drops it, with the options every drop is given.
+    const viewDrop = resolveDrop('zone', point, dropScene(cell()), { picture: undefined })
+    expect(viewDrop.label).toBe('A flux zone in Cell')
+    expect(previewDrop(dropScene(cell()), viewDrop).errors).toEqual([])
     const flux = dropped(first.pieces, 'zone', point)
     expect(flux.pieces.find((piece) => piece.id === flux.id)).not.toHaveProperty('holds')
     expect(flux.pieces.find((piece) => piece.id === flux.id).label).toBe('Flux zone')
