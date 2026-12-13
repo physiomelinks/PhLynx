@@ -1904,26 +1904,28 @@ defineExpose({ importFile })
   box-shadow: none;
 }
 
+/* Wide enough for most names and units, such as c_Glc__down and fmol_per_um2_s; the selects show a long choice whole in
+   their tooltip */
 .annotation-table__variable {
-  width: 5.5rem;
+  width: 7.5rem;
 }
 
 .annotation-table__units {
-  width: 4rem;
+  width: 5.75rem;
 }
 
 .annotation-table__what {
-  width: 9.5rem;
+  width: 9rem;
 }
 
 /* Of what takes the width the others leave */
 
 .annotation-table__whose {
-  width: 9.5rem;
+  width: 8.5rem;
 }
 
 .annotation-table__from {
-  width: 7.5rem;
+  width: 6.75rem;
 }
 
 .annotation-table__check {
@@ -1940,7 +1942,7 @@ defineExpose({ importFile })
  * Narrower than the one-line row needs (the editor's default split on a laptop), each row takes two lines: the
  * variable, its units and port, then its What, Of what, Whose and From under the column labels.
  */
-@container annotation-rows (max-width: 46rem) {
+@container annotation-rows (max-width: 48rem) {
   .annotation-table,
   .annotation-table thead,
   .annotation-table tbody {
