@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy, withLibraryUnits } from '../../../../src/services/math/checkMath.js'
+import { checkMath, imbalanceTerms, summariseImbalance, summariseInvalid, unitsNeededBy, withLibraryUnits } from '../../../../src/services/math/checkMath.js'
 import { locateImbalances } from '../../../../src/services/math/checkModel.js'
 import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
@@ -21,6 +21,13 @@ describe('unitsNeededBy', () => {
   it("leaves out units the math defines itself", () => {
     const xml = '<model><units name="per_second"><unit units="second" exponent="-1"/></units><variable units="per_second"/></model>'
     expect(unitsNeededBy(xml, DEFINITIONS).size).toBe(0)
+  })
+})
+
+describe('imbalanceTerms', () => {
+  it('takes the terms whose units differ, not their units', () => {
+    expect(imbalanceTerms("dx/dt = k*x: 'dx/dt' is in 'metre x second^-1' while 'k*x' is in 'metre x second'.")).toEqual(['dx/dt', 'k*x'])
+    expect(imbalanceTerms("dx/dt = k*exp(x): 'x' in 'exp(x)' is not dimensionless; 'x' is in 'metre'.")).toEqual(['x', 'exp(x)', 'x'])
   })
 })
 
@@ -101,6 +108,17 @@ describe('locateImbalances', () => {
       [0, ["dx/dt = k*x: 'dx/dt' is in 'metre x second^-1' while 'k*x' is in 'metre x second'."]],
     ])
     expect(locate(twoEquations('per_second')).map(({ equation }) => equation)).toEqual([1])
+  })
+
+  it("leaves out an equation that crashes libCellML's Analyser, and still places the others", () => {
+    // y = -(k*(x/x)^n), with k in units and n a variable, crashes libCellML 0.7.2.
+    const crashing =
+      '<apply><eq/><ci>y</ci><apply><minus/><apply><times/><ci>k</ci>' +
+      '<apply><power/><apply><divide/><ci>x</ci><ci>x</ci></apply><ci>n</ci></apply></apply></apply></apply>'
+    const xml = twoEquations('second')
+      .replace('<variable name="k"', '<variable name="n" units="dimensionless" interface="public_and_private"/>\n    <variable name="k"')
+      .replace('</math>', `${crashing}\n    </math>`)
+    expect(locate(xml).map(({ equation }) => equation)).toEqual([0])
   })
 
   it('finds nothing in invalid math', () => {

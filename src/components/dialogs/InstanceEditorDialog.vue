@@ -127,6 +127,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
             @save="handleSave"
@@ -562,8 +563,8 @@ function suggestUnitsFor(typed) {
 }
 
 /**
- * Checks the units of the text editor's math with the library's units, for the editor to mark the equations that
- * don't balance (see CellMLTextEditor's checkUnits). A new function when the library's units change, so the editor
+ * Checks the units of a math editor's math with the library's units, for the editor to mark the equations that
+ * don't balance (see the editors' checkUnits). A new function when the library's units change, so the editor
  * checks again.
  */
 const checkEquationUnits = computed(() => {

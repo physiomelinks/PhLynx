@@ -1,5 +1,5 @@
 import { loggerMessages } from '../../utils/libcellmlLogger'
-import { childElements, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
+import { childElements, parseXml, serializeXml } from '../../utils/xmlDom'
 
 /** Each message once: libCellML reports a misspelt name at each place the math uses it. */
 const unique = (messages) => [...new Set(messages)]
@@ -30,7 +30,6 @@ export function checkModel(libcellml, xml) {
 
   const parser = new libcellml.Parser(false)
   const validator = new libcellml.Validator()
-  const analyser = new libcellml.Analyser()
   let model = null
   try {
     model = parser.parseModel(xml)
@@ -39,6 +38,25 @@ export function checkModel(libcellml, xml) {
     validator.validateModel(model)
     if (validator.errorCount()) return { invalid: unique(loggerMessages(validator)), imbalances: [] }
 
+    const imbalances = findImbalances(libcellml, model)
+    return imbalances.length ? { invalid: [], imbalances: unique(imbalances) } : NO_FINDINGS
+  } finally {
+    model?.delete()
+    validator.delete()
+    parser.delete()
+  }
+}
+
+/**
+ * The Analyser's units imbalances in a parsed model (see checkModel for which it counts).
+ *
+ * @param {Object} libcellml
+ * @param {Object} model - A valid libCellML Model.
+ * @returns {string[]} libCellML's descriptions, each once.
+ */
+function findImbalances(libcellml, model) {
+  const analyser = new libcellml.Analyser()
+  try {
     analyser.analyseModel(model)
     const unitsRule = libcellml.Issue.ReferenceRule.ANALYSER_UNITS.value
     const warning = libcellml.Issue.Level.WARNING.value
@@ -56,47 +74,76 @@ export function checkModel(libcellml, xml) {
       }
       issue.delete()
     }
-    return imbalances.length ? { invalid: [], imbalances: unique(imbalances) } : NO_FINDINGS
+    return unique(imbalances)
   } finally {
-    model?.delete()
     analyser.delete()
-    validator.delete()
-    parser.delete()
   }
 }
 
-/** A math's equations: each top-level element of its components' math, in document order. */
-const equationsOf = (doc) =>
-  Array.from(doc.getElementsByTagName('*'))
-    .filter((element) => element.localName === 'math')
-    .flatMap((math) => childElements(math))
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML'
+const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
 
 /**
- * Finds which equations' units don't balance, by checking each equation on its own: the Analyser reports an
- * imbalance against the component, not the equation. An equation is counted in document order, as the CellML Text
- * editor numbers its statements. An imbalance no single equation shows has `equation` null.
+ * Finds which equations' units don't balance: the Analyser reports an imbalance against the component, not the
+ * equation. The model is parsed once, then its math is swapped for halves of its equations, searching only those with
+ * an imbalance, so a few imbalances in many equations take a few checks. An equation is counted in document order, as
+ * the editors number them.
+ *
+ * libCellML 0.7.2's Analyser crashes on some equations, such as `y = -(k*(a/b)^h)` with k in units and h a variable;
+ * a set of equations that crashes it is searched in halves too, and an equation that crashes it on its own is left out.
  *
  * @param {Object} libcellml - The libCellML instance.
- * @param {string} xml - A math as withLibraryUnits gives it.
- * @returns {Array<{ equation: number|null, imbalances: string[] }>} Only equations with imbalances; none for
+ * @param {string} xml - A math as withLibraryUnits gives it, with one component that has math.
+ * @returns {Array<{ equation: number, imbalances: string[] }>} Only equations with imbalances, in order; none for
  *   invalid math.
  */
 export function locateImbalances(libcellml, xml) {
-  const { imbalances } = checkModel(libcellml, xml)
-  if (!imbalances.length) return []
-  const doc = parseXml(xml)
-  const count = doc ? equationsOf(doc).length : 0
+  if (typeof xml !== 'string' || !xml.trim()) return []
+  const math = Array.from(parseXml(xml)?.getElementsByTagName('*') ?? []).find((element) => element.localName === 'math')
+  if (!math) return []
+  const componentName = math.parentNode?.getAttribute('name')
+  const equations = childElements(math).map(serializeXml)
 
-  const located = []
-  const unplaced = new Set(imbalances)
-  for (let index = 0; index < count; index++) {
-    const single = parseXml(xml)
-    equationsOf(single).forEach((equation, other) => other !== index && removeNode(equation))
-    const found = checkModel(libcellml, serializeXml(single)).imbalances
-    if (!found.length) continue
-    located.push({ equation: index, imbalances: found })
-    found.forEach((description) => unplaced.delete(description))
+  const parser = new libcellml.Parser(false)
+  const validator = new libcellml.Validator()
+  let model = null
+  let component = null
+  try {
+    model = parser.parseModel(xml)
+    if (!model || parser.errorCount()) return []
+    validator.validateModel(model)
+    if (validator.errorCount()) return []
+    component = model.componentByName(componentName, true)
+    if (!component) return []
+
+    /** The imbalances in some of the equations, or null when they crash the Analyser. */
+    const imbalancesIn = (indices) => {
+      component.setMath(`<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">${indices.map((index) => equations[index]).join('')}</math>`)
+      try {
+        return findImbalances(libcellml, model)
+      } catch {
+        return null
+      }
+    }
+
+    const located = []
+    const search = (indices) => {
+      const found = imbalancesIn(indices)
+      if (found?.length === 0 || (!found && indices.length === 1)) return
+      if (indices.length === 1) {
+        located.push({ equation: indices[0], imbalances: found })
+        return
+      }
+      const half = Math.ceil(indices.length / 2)
+      search(indices.slice(0, half))
+      search(indices.slice(half))
+    }
+    search(equations.map((_, index) => index))
+    return located
+  } finally {
+    component?.delete()
+    model?.delete()
+    validator.delete()
+    parser.delete()
   }
-  if (unplaced.size) located.push({ equation: null, imbalances: [...unplaced] })
-  return located
 }
