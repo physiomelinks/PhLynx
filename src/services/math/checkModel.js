@@ -89,47 +89,56 @@ const CELLML_NS = 'http://www.cellml.org/cellml/2.0#'
  * an imbalance, so a few imbalances in many equations take a few checks. An equation is counted in document order, as
  * the editors number them.
  *
- * libCellML 0.7.2's Analyser crashes on some equations, such as `y = -(k*(a/b)^h)` with k in units and h a variable;
- * a set of equations that crashes it is searched in halves too, and an equation that crashes it on its own is left out.
+ * libCellML 0.7.2's Analyser crashes on some equations, such as `y = -(k*(a/b)^h)` with k in units and h a variable.
+ * A crash can leave libCellML's memory corrupt, so this stops there and throws an error with `trapped` set and
+ * `crashed` naming the equations it was checking; the caller gets a new libCellML instance and tries again without
+ * the equation that crashes it (see locateImbalancesInBackground).
  *
  * @param {Object} libcellml - The libCellML instance.
  * @param {string} xml - A math as withLibraryUnits gives it, with one component that has math.
+ * @param {Object} [options]
+ * @param {number[]} [options.exclude] - Equations to leave out.
+ * @param {number[]|null} [options.within] - Only these equations; all of them when null.
  * @returns {Array<{ equation: number, imbalances: string[] }>} Only equations with imbalances, in order; none for
  *   invalid math.
+ * @throws {Error} With `trapped` and `crashed`, when the Analyser crashes.
  */
-export function locateImbalances(libcellml, xml) {
+export function locateImbalances(libcellml, xml, { exclude = [], within = null } = {}) {
   if (typeof xml !== 'string' || !xml.trim()) return []
   const math = Array.from(parseXml(xml)?.getElementsByTagName('*') ?? []).find((element) => element.localName === 'math')
   if (!math) return []
   const componentName = math.parentNode?.getAttribute('name')
   const equations = childElements(math).map(serializeXml)
+  const excluded = new Set(exclude)
+  const searched = (within ?? equations.map((_, index) => index)).filter((index) => !excluded.has(index))
 
   const parser = new libcellml.Parser(false)
   const validator = new libcellml.Validator()
   let model = null
   let component = null
+  let trapped = false
   try {
     model = parser.parseModel(xml)
     if (!model || parser.errorCount()) return []
     validator.validateModel(model)
     if (validator.errorCount()) return []
     component = model.componentByName(componentName, true)
-    if (!component) return []
+    if (!component || !searched.length) return []
 
-    /** The imbalances in some of the equations, or null when they crash the Analyser. */
     const imbalancesIn = (indices) => {
       component.setMath(`<math xmlns="${MATHML_NS}" xmlns:cellml="${CELLML_NS}">${indices.map((index) => equations[index]).join('')}</math>`)
       try {
         return findImbalances(libcellml, model)
-      } catch {
-        return null
+      } catch (error) {
+        trapped = true
+        throw Object.assign(new Error(`libCellML's Analyser crashed: ${error?.message ?? error}`), { trapped: true, crashed: indices })
       }
     }
 
     const located = []
     const search = (indices) => {
       const found = imbalancesIn(indices)
-      if (found?.length === 0 || (!found && indices.length === 1)) return
+      if (!found.length) return
       if (indices.length === 1) {
         located.push({ equation: indices[0], imbalances: found })
         return
@@ -138,12 +147,16 @@ export function locateImbalances(libcellml, xml) {
       search(indices.slice(0, half))
       search(indices.slice(half))
     }
-    search(equations.map((_, index) => index))
+    search(searched)
     return located
   } finally {
-    component?.delete()
-    model?.delete()
-    validator.delete()
-    parser.delete()
+    // After a crash, freeing may abort too; that instance is dropped anyway, so only the crash is reported.
+    for (const object of [component, model, validator, parser]) {
+      try {
+        object?.delete()
+      } catch (error) {
+        if (!trapped) throw error
+      }
+    }
   }
 }

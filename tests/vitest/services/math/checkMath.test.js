@@ -84,6 +84,11 @@ describe('checkMath', () => {
   })
 })
 
+/** y = -(k*(x/x)^n), with k in units and n a variable, which crashes libCellML 0.7.2's Analyser. */
+const CRASHING =
+  '<apply><eq/><ci>y</ci><apply><minus/><apply><times/><ci>k</ci>' +
+  '<apply><power/><apply><divide/><ci>x</ci><ci>x</ci></apply><ci>n</ci></apply></apply></apply></apply>'
+
 describe('locateImbalances', () => {
   let libcellml
 
@@ -110,15 +115,21 @@ describe('locateImbalances', () => {
     expect(locate(twoEquations('per_second')).map(({ equation }) => equation)).toEqual([1])
   })
 
-  it("leaves out an equation that crashes libCellML's Analyser, and still places the others", () => {
-    // y = -(k*(x/x)^n), with k in units and n a variable, crashes libCellML 0.7.2.
-    const crashing =
-      '<apply><eq/><ci>y</ci><apply><minus/><apply><times/><ci>k</ci>' +
-      '<apply><power/><apply><divide/><ci>x</ci><ci>x</ci></apply><ci>n</ci></apply></apply></apply></apply>'
+  it("stops when libCellML's Analyser crashes, naming the equations it was checking, and can leave them out", () => {
     const xml = twoEquations('second')
       .replace('<variable name="k"', '<variable name="n" units="dimensionless" interface="public_and_private"/>\n    <variable name="k"')
-      .replace('</math>', `${crashing}\n    </math>`)
-    expect(locate(xml).map(({ equation }) => equation)).toEqual([0])
+      .replace('</math>', `${CRASHING}\n    </math>`)
+    let thrown
+    try {
+      locate(xml)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({ trapped: true, crashed: [0, 1, 2] })
+
+    const wrapped = withLibraryUnits(xml, DEFINITIONS)
+    expect(locateImbalances(libcellml, wrapped, { exclude: [2] }).map(({ equation }) => equation)).toEqual([0])
+    expect(locateImbalances(libcellml, wrapped, { within: [1] })).toEqual([])
   })
 
   it('finds nothing in invalid math', () => {

@@ -5,13 +5,14 @@
  */
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom'
 import { handleRequest, serialiseError } from '../services/libcellml/protocol'
-import { loadLibCellML } from '../utils/cellml/libcellml'
+import { discardLibCellML, loadLibCellML } from '../utils/cellml/libcellml'
 
 globalThis.DOMParser = DOMParser
 globalThis.XMLSerializer = XMLSerializer
 
 self.onmessage = async ({ data }) => {
-  const reply = await handleRequest(data, loadLibCellML)
+  // A crash may corrupt libCellML's memory: the next request loads a new instance.
+  const reply = await handleRequest(data, loadLibCellML, discardLibCellML)
   try {
     self.postMessage(reply)
   } catch (error) {
