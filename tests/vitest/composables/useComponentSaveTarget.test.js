@@ -167,6 +167,7 @@ describe('useComponentSaveTarget', () => {
       const asked = await answerSaveAs(target, 'mine')
       expect(asked).toMatchObject({ file: 'User_Modules.cellml' })
       expect(asked.message).toMatch(/is the template new instances start from/)
+      expect(asked.message).toMatch(/Saving adds a new module to the library\. If this is meant to be another instance/)
       expect((await answer).mathRef).toBe('User_Modules.cellml:mine')
     })
 
