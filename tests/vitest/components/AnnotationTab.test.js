@@ -188,7 +188,7 @@ describe('AnnotationTab', () => {
 
     it('names a placed module’s sides after the spaces there', async () => {
       await mountTab({ sideNames: { 'GO:0005737': 'Enterocyte cytosol' } }, TRANSPORTER)
-      expect(cell('x', 'whose').props('options').map(({ label }) => label)).toContain('Cytoplasm · Enterocyte cytosol')
+      expect(cell('x', 'whose').props('options').map(({ label }) => label)).toContain('Inside · Enterocyte cytosol')
     })
   })
 
@@ -569,8 +569,8 @@ describe('AnnotationTab', () => {
       await kind.vm.$emit('update:modelValue', 'membrane')
       expect(places('J')).toEqual([
         ['self', 'This membrane'],
-        ['GO:0005737', 'Cytoplasm'],
-        ['GO:0005576', 'Extracellular'],
+        ['GO:0005737', 'Inside'],
+        ['GO:0005576', 'Outside'],
       ])
       await kind.vm.$emit('update:modelValue', 'transporter')
       expect(places('J').map(([value]) => value)).toEqual(['GO:0005737', 'GO:0005576', 'GO:0005886'])
@@ -639,11 +639,11 @@ describe('AnnotationTab', () => {
       await mountTab({}, TRANSPORTER)
       const process = () => rowOf('x').find('[data-test="process"]').attributes('aria-label')
       expect(cell('x', 'from').props('modelValue')).toBe('GO:0005576')
-      expect(process()).toBe('Process: Na⁺ extracellular → cytoplasm, via decay')
+      expect(process()).toBe('Process: Na⁺ outside → inside, via decay')
 
       rememberTerms([{ curie: 'uniprot:P13866', label: 'SGLT1' }])
       await flushPromises()
-      expect(process()).toBe('Process: Na⁺ extracellular → cytoplasm, via SGLT1')
+      expect(process()).toBe('Process: Na⁺ outside → inside, via SGLT1')
     })
   })
 

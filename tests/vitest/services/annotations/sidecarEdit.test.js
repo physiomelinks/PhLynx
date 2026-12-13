@@ -159,7 +159,7 @@ describe('editSidecar', () => {
       cellml: readToy('wall.cellml'),
     })
     expect(written).toContain(
-      'local:plasma_membrane bqbiol:is go:0005886 ;\n    dcterms:description "note" .'
+      'local:membrane bqbiol:is sbo:0000290 ;\n    dcterms:description "note" .'
     )
     expect(written).not.toMatch(/\[ bqbiol:/)
     const { byVariable, warnings } = await readToySidecar(written, 'wall')
@@ -638,14 +638,33 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
       expect(warnings).toEqual([])
     })
 
-    it('goes when nothing is there any more, and keeps the plasma membrane its GO term', async () => {
+    it('goes when nothing is there any more, and writes the membrane the transporter is in as relative', async () => {
       const written = await edit(readToy('porter.ttl'), {
         v_A_i: null,
         j_A: { property: 'OPB:00318', species: [], location: 'GO:0005886' },
       })
       expect(written).not.toMatch(/local:(outside|inside)/)
-      expect(written).toContain('local:plasma_membrane bqbiol:is go:0005886 .')
-      expect((await readToySidecar(written, 'porter')).warnings).toEqual([])
+      expect(written).not.toContain('go:0005886 .\nm:')
+      expect(written).toContain('local:membrane bqbiol:is sbo:0000290 .')
+      const { byVariable, warnings } = await readToySidecar(written, 'porter')
+      expect(byVariable.j_A).toMatchObject({ location: 'GO:0005886' })
+      expect(warnings).toEqual([])
+    })
+
+    it('writes a transporter’s inside and outside as relative places, edited or not, reading as before', async () => {
+      const before = await readToySidecar(readToy('porter.ttl'), 'porter')
+      const written = await edit(readToy('porter.ttl'), {
+        j_A: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'GO:0005737', from: 'GO:0005576' },
+      })
+      expect(written).toContain('local:inside bqbiol:is sbo:0000290 .')
+      expect(written).toContain('local:outside bqbiol:is sbo:0000290 .')
+      expect(written).not.toMatch(/local:(inside|outside) bqbiol:is go:/)
+      const after = await readToySidecar(written, 'porter')
+      for (const [name, entry] of Object.entries(before.byVariable)) {
+        if (name !== 'j_A') expect(after.byVariable[name]).toMatchObject({ location: entry.location })
+      }
+      expect(after.byVariable.j_A).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
+      expect(after.warnings).toEqual([])
     })
   })
 

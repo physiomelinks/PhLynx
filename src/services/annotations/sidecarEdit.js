@@ -89,14 +89,17 @@ function sideTest(localNamespace) {
 }
 
 /**
- * Whether a triple is a side node's GO term, which the editor keeps for the sides in use.
+ * Whether a triple is a side node's GO term, or a relative side's physical compartment, which the editor keeps for
+ * the sides in use.
  *
  * @param {Object} sideTriple
  * @param {(term: Object) => boolean} isSide
  * @returns {boolean}
  */
 function isSideTermTriple({ subject, predicate, object }, isSide) {
-  return isSide(subject) && predicate.value === BQBIOL.is && isGoPlace(canonicalCurie(object.value))
+  if (!isSide(subject) || predicate.value !== BQBIOL.is) return false
+  const curie = canonicalCurie(object.value)
+  return isGoPlace(curie) || curie === SBO.physicalCompartment
 }
 
 /**
@@ -358,6 +361,8 @@ const OWN_PLACE_NAMES = {
   [GO.extracellularRegion]: 'extracellular',
 }
 const PLASMA_MEMBRANE_NAME = 'plasma_membrane'
+// The membrane a transporter is in, as a relative place (see readSidecar).
+const RELATIVE_MEMBRANE_NAME = 'membrane'
 // A species' side, in the name of the entity there: 'local:Na_out', 'local:Na_in'.
 const SIDE_TOKENS = { outside: 'out', inside: 'in' }
 
@@ -369,15 +374,17 @@ const SIDE_TOKENS = { outside: 'out', inside: 'in' }
  * - a place of the module's own, 'self+GO:…', is '<place> bqbiol:is <GO> ; bqbiol:isPartOf local:entity_self', e.g.
  *   'local:membrane', and a species there 'local:Na_membrane', part of that place, so no node is both;
  * - the plasma membrane the module sits in is no side: 'local:plasma_membrane bqbiol:is <GO>', or
- *   'local:Na_plasma_membrane', a species part of its GO term.
+ *   'local:Na_plasma_membrane', a species part of its GO term; a transporter's or a membrane's is relative,
+ *   'local:membrane bqbiol:is sbo:0000290', and a species there 'local:Na_membrane', part of it.
  *
  * @param {string[]} species
  * @param {string|null} location - 'self', 'self+GO:…' or a GO cellular component.
- * @param {{ self: Object, local: (name: string) => Object, sideOf: (curie: string) => Object }} module - self is
- *   'local:entity_self'; local builds a 'local:' node; sideOf builds a space's side node.
+ * @param {{ self: Object, local: (name: string) => Object, sideOf: (curie: string) => Object, relative: boolean }}
+ *   module - self is 'local:entity_self'; local builds a 'local:' node; sideOf builds a space's side node; relative
+ *   says the module is a transporter or a membrane, whose sides are relative.
  * @returns {{ node: Object, place: Object|null, triples: Array }|null} Null when it would say nothing.
  */
-function buildLocatedEntity(species, location, { self, local, sideOf }) {
+function buildLocatedEntity(species, location, { self, local, sideOf, relative }) {
   if (!species.length && location === 'self') return { node: self, place: null, triples: [] }
   const tokens = species.map(speciesToken).join('_')
   const at = (placeName) => local(placeName ? `${tokens}_${placeName}` : tokens)
@@ -412,6 +419,13 @@ function buildLocatedEntity(species, location, { self, local, sideOf }) {
     return { ...located, place, triples: [...located.triples, ...placeTriples] }
   }
   const go = canonicalCurie(location)
+  if (go === GO.plasmaMembrane && relative) {
+    const place = local(RELATIVE_MEMBRANE_NAME)
+    const placeTriples = [triple(place, BQBIOL.is, buildTermNode(SBO.physicalCompartment))]
+    if (!species.length) return { node: place, place: null, triples: placeTriples }
+    const located = partOf({ name: RELATIVE_MEMBRANE_NAME, node: place })
+    return { ...located, triples: [...located.triples, ...placeTriples] }
+  }
   if (go === GO.plasmaMembrane) {
     if (species.length) return partOf({ name: PLASMA_MEMBRANE_NAME, node: buildTermNode(go) })
     const node = local(PLASMA_MEMBRANE_NAME)
@@ -537,7 +551,8 @@ export async function editSidecar(
   editSelfPlaces(change, { self, kind, componentKind, spaceKind })
   const ends = new Set([...Object.values(END_NAMES), CONTAINER_NAME].map((name) => local(name).value))
   const isEnd = (term) => term.termType === 'NamedNode' && ends.has(term.value)
-  const module = { self, local, isSide, isEnd, sideOf, selfIris }
+  const relative = kind === 'transporter' || kind === 'membrane'
+  const module = { self, local, isSide, isEnd, sideOf, selfIris, relative }
   editVariables(change, { edits, sidecar, cellml, subjectFile, module, onWarning })
 
   const isGone = (term) =>
@@ -548,7 +563,7 @@ export async function editSidecar(
     const [{ subject }] = dropped
     if (kept.length && subject.termType === 'NamedNode') onWarning?.(describeUnused(subject, kept))
   })
-  const result = settleTubeDirection(settleSides(merged, isSide, sideOf, added), local)
+  const result = settleTubeDirection(settleSides(merged, { isSide, sideOf, added, relative }), local)
   const written = orderModuleFirst(result, component, self, isSide)
   return writeSidecar(written, subjectFile, sidecarName, readLeadingComments(source))
 }
@@ -832,23 +847,30 @@ function describeUnused(node, kept) {
 
 /**
  * Gives each side in use its GO term and drops those of sides no longer used. A side the edit links to says the
- * space it is named after; one it doesn't link to keeps what it says.
+ * space it is named after; one it doesn't link to keeps what it says. A transporter's or a membrane's inside and
+ * outside, linked or not, are relative: physical compartments, which placement says what they are.
  *
  * @param {Array} triples
- * @param {(term: Object) => boolean} isSide
- * @param {(curie: string) => Object} sideOf
- * @param {Array} added - The triples the edit adds, whose sides it names.
+ * @param {Object} options
+ * @param {(term: Object) => boolean} options.isSide
+ * @param {(curie: string) => Object} options.sideOf
+ * @param {Array} options.added - The triples the edit adds, whose sides it names.
+ * @param {boolean} options.relative - Whether the module is a transporter or a membrane.
  * @returns {Array}
  */
-function settleSides(triples, isSide, sideOf, added) {
+function settleSides(triples, { isSide, sideOf, added, relative }) {
   const used = new Set(triples.filter((t) => isSide(t.object)).map((t) => t.object.value))
   const linked = new Set(added.filter((t) => isSide(t.object)).map((t) => t.object.value))
   const kept = triples.filter((t) => !isSideTermTriple(t, isSide) || used.has(t.subject.value))
   const settled = []
+  const relativeSides = new Set([GO.cytoplasm, GO.extracellularRegion].map((go) => sideOf(go).value))
   for (const value of used) {
-    if (!linked.has(value)) continue
+    const isRelative = relative && relativeSides.has(value)
+    if (!linked.has(value) && !isRelative) continue
     // The side's own name says which space it is: one of the two every module has a name for, or any other.
-    const curie = [...GO_LOCATIONS].find((go) => sideOf(go).value === value) ?? sideCurie(decodeURIComponent(value.split('#').pop()))
+    const nameCurie =
+      [...GO_LOCATIONS].find((go) => sideOf(go).value === value) ?? sideCurie(decodeURIComponent(value.split('#').pop()))
+    const curie = isRelative ? SBO.physicalCompartment : nameCurie
     const terms = kept.filter((t) => isSideTermTriple(t, isSide) && t.subject.value === value)
     if (!curie || (terms.length === 1 && canonicalCurie(terms[0].object.value) === curie)) continue
     for (const t of terms) kept.splice(kept.indexOf(t), 1)

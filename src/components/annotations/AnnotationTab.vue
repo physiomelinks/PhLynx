@@ -679,15 +679,16 @@ const LOCATION_OPTIONS = {
     { value: PLACE.self, label: 'This compartment' },
     { value: PLACE.ownMembrane, label: 'Its membrane' },
   ],
+  // A membrane's and a transporter's sides are relative: where it is placed, or an ApiCoord, says what they are.
   membrane: [
     { value: PLACE.self, label: 'This membrane' },
-    { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-    { value: PLACE.extracellular, label: 'Extracellular' },
+    { value: PLACE.cytoplasm, label: 'Inside' },
+    { value: PLACE.extracellular, label: 'Outside' },
   ],
   transporter: [
-    { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-    { value: PLACE.extracellular, label: 'Extracellular' },
-    { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
+    { value: PLACE.cytoplasm, label: 'Inside' },
+    { value: PLACE.extracellular, label: 'Outside' },
+    { value: PLACE.plasmaMembrane, label: 'Its membrane' },
   ],
   none: [
     { value: PLACE.self, label: 'This compartment' },
@@ -719,10 +720,14 @@ const SELF_NAMES = {
 const OTHER_PLACE = '__other-place__'
 const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
 
-// The sides a flow may come from; the place it flows into is left out.
+// The sides a flow may come from; the place it flows into is left out. A membrane's or a transporter's are relative.
 const FROM_OPTIONS = [
   { value: GO.cytoplasm, label: 'Cytoplasm' },
   { value: GO.extracellularRegion, label: 'Extracellular' },
+]
+const RELATIVE_FROM_OPTIONS = [
+  { value: GO.cytoplasm, label: 'Inside' },
+  { value: GO.extracellularRegion, label: 'Outside' },
 ]
 
 const LOOKUP_TEXT = { searching: 'Searching online…', unavailable: 'Online lookup unavailable' }
@@ -1389,7 +1394,8 @@ const unusualLocationOf = (row, value) =>
 function fromOptionsOf(entry) {
   const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
-  const usual = withSideNames([...FROM_OPTIONS, ...endOptions.value].filter(({ value }) => value !== location))
+  const sides = kindValue.value === 'transporter' || kindValue.value === 'membrane' ? RELATIVE_FROM_OPTIONS : FROM_OPTIONS
+  const usual = withSideNames([...sides, ...endOptions.value].filter(({ value }) => value !== location))
   // The place it has, if it is one that was searched for.
   const own = from && !usual.some(({ value }) => value === from) ? [{ value: from, label: capitalise(placeName(from)) }] : []
   return [...usual, ...own, OTHER_PLACE_OPTION]

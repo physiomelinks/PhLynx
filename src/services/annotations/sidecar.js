@@ -58,6 +58,11 @@ export const SIDECAR_BASE_IRI = 'https://phlynx.invalid/modules/'
  * which is its GO term; a quantity of the space itself is borne by the side:
  *   local:Na_out bqbiol:is chebi:29101 ; bqbiol:isPartOf local:outside .
  *   local:outside bqbiol:is go:0005576 .
+ * A transporter's or a membrane's sides are relative: 'local:inside', 'local:outside' and 'local:membrane' (the
+ * membrane it is in) are physical compartments and nothing else, which placement, or an ApiCoord, says what they
+ * are. They read as the plasma-membrane GO terms, cytoplasm, extracellular region and plasma membrane, which
+ * placement already reads relatively:
+ *   local:outside bqbiol:is sbo:0000290 .
  * Entities named after one variable, 'local:entity_<id>' with named participants, read the same, as do blank nodes.
  * A bare 'bqbiol:isPartOf go:0005576' reads the same.
  * A tube's ends are two local places with no term, 'local:upstream' and 'local:downstream' say, told apart by the
@@ -583,6 +588,29 @@ function tubeEndsOf(graph, selfIri, warn) {
   return { ends, directions }
 }
 
+// A transporter's or a membrane's relative sides, by name, as the GO terms placement reads relatively.
+const RELATIVE_SIDES = {
+  inside: GO.cytoplasm,
+  outside: GO.extracellularRegion,
+  membrane: GO.plasmaMembrane,
+}
+
+/**
+ * The GO term a relative side stands for: a node of the side-car's own named 'inside', 'outside' or 'membrane' that
+ * is a physical compartment and nothing else, and part of nothing.
+ *
+ * @param {Object} graph
+ * @param {Object} term
+ * @returns {string|null}
+ */
+function relativeSideOf(graph, term) {
+  if (term.termType !== 'NamedNode' || !isLocalResource(term.value)) return null
+  const go = RELATIVE_SIDES[decodeURIComponent(splitSubject(term.value)?.fragment ?? '')]
+  if (!go || graph.objects(term, BQBIOL.isPartOf).length) return null
+  const is = graph.objects(term, BQBIOL.is).map((object) => canonicalCurie(object.value))
+  return is.length === 1 && is[0] === SBO.physicalCompartment ? go : null
+}
+
 /**
  * Whether a place an entity is part of is the compartment a process module is in (CONTAINER): a node the side-car
  * defines that is a physical compartment and nothing else.
@@ -609,6 +637,8 @@ function readPlace(graph, placeTerm, selfIri) {
   if (!isNode) return canonicalCurie(placeTerm.value)
   const end = tubeEnds.get(graph)?.get(termKey(placeTerm))
   if (end) return end
+  const side = relativeSideOf(graph, placeTerm)
+  if (side) return side
   if (isContainerPlace(graph, placeTerm)) return CONTAINER
   const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
   if (ownTerm) return ownPlaceLocation(ownTerm)
@@ -651,7 +681,10 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   }
   // A relative place itself, as its volume is a property of: a tube's end, or the compartment a process is in.
   if (entityTerm.termType === 'BlankNode' || isLocalResource(entityTerm.value)) {
-    const relative = tubeEnds.get(graph)?.get(termKey(entityTerm)) ?? (isContainerPlace(graph, entityTerm) ? CONTAINER : null)
+    const relative =
+      tubeEnds.get(graph)?.get(termKey(entityTerm)) ??
+      relativeSideOf(graph, entityTerm) ??
+      (isContainerPlace(graph, entityTerm) ? CONTAINER : null)
     if (relative) return { entity: { self: false, is: [], isPartOf: null }, species: [], location: relative }
   }
 
