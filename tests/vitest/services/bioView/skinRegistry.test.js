@@ -39,7 +39,7 @@ describe('the skins a thing is offered', () => {
 
   it('come built in before loaded, and say how they are drawn', () => {
     setLoadedSkins([area('local:mine', ['subcompartment'])])
-    expect(skinsFor(segment()).map((skin) => skin.id)).toEqual(['rod-inner-segment', 'rod-outer-segment', 'local:mine'])
+    expect(skinsFor(segment()).map((skin) => skin.id)).toEqual(['body-tissues', 'rod-inner-segment', 'rod-outer-segment', 'local:mine'])
     expect(getSkin('local:mine')).toMatchObject({ renderer: 'area', isBuiltIn: false })
     expect(getSkin('generic')).toMatchObject({ renderer: 'symbol', isBuiltIn: true })
     expect(getSkin('bilayer')).toMatchObject({ renderer: 'line' })
