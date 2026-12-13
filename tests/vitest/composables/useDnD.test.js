@@ -167,7 +167,7 @@ describe('useLibraryDrag and useInstanceDrop', () => {
         expect(module.variables.every((row) => row.value === null)).toBe(true)
 
         dnd.createInstanceNode(module, { x: 0, y: 0 })
-        expect(created().data.parameterisation).toBe('held')
+        expect(created().data.parameterisation).toBe('membrane_held')
         expect(values()).toEqual(['1', '1', '9', null])
       })
 

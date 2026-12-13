@@ -298,19 +298,21 @@ describe('values configs hold', () => {
   it('move to a set named after the config, which it then points to, as it is added', () => {
     library.addModule(config('compartment:lumen', [row('area', '1e-3'), row('pH', '')]))
 
-    expect(valuesOf(store.getSet(COMPARTMENT, 'lumen'))).toEqual({ area: '1e-3' })
-    expect(moduleOf('compartment:lumen').defaultParameterisation).toBe('lumen')
+    expect(valuesOf(store.getSet(COMPARTMENT, 'compartment_lumen'))).toEqual({ area: '1e-3' })
+    expect(moduleOf('compartment:lumen').defaultParameterisation).toBe('compartment_lumen')
     expect(moduleOf('compartment:lumen').variables.map((each) => each.value)).toEqual([null, null])
   })
 
-  it('reuse a set of that name holding just those values, else take the next free name', () => {
+  it('reuse a set holding just those values, else take a name unique across configs: type, and subtype unless default', () => {
     store.addInstanceSet(COMPARTMENT, 'n1', 'lumen', [row('area', '1e-3')])
     library.addModule(config('compartment:lumen', [row('area', '1e-3')]))
     expect(moduleOf('compartment:lumen').defaultParameterisation).toBe('lumen')
 
     library.addModule(config('compartment:lumen:ns', [row('area', '2')]))
-    expect(moduleOf('compartment:lumen:ns').defaultParameterisation).toBe('lumen_2')
-    expect(store.setsFor(COMPARTMENT).map((set) => set.ref)).toEqual(['lumen', 'lumen_2'])
+    expect(moduleOf('compartment:lumen:ns').defaultParameterisation).toBe('compartment_lumen')
+    library.addModule(config('compartment:default', [row('area', '3')]))
+    expect(moduleOf('compartment:default').defaultParameterisation).toBe('compartment')
+    expect(store.setsFor(COMPARTMENT).map((set) => set.ref)).toEqual(['lumen', 'compartment_lumen', 'compartment'])
   })
 
   it("fill only the blanks of a config's default set", () => {

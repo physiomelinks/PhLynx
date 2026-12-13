@@ -461,7 +461,7 @@ describe('applyWorkspaceState', () => {
     expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message }))
   })
 
-  it('moves values into parameter sets: each valued instance its own, each config its subtype', async () => {
+  it('moves values into parameter sets: each valued instance its own, each config its type and subtype', async () => {
     const MATH = 'parts.cellml:compartment'
     const row = (name, value) => ({ name, value, units: 'mM', access: 'access', type: 'constant', data_reference: null })
     const variables = [row('area', '1e-3'), row('pH', '7')]
@@ -477,9 +477,9 @@ describe('applyWorkspaceState', () => {
     expect(parameters.getSet(MATH, 'lumen')).toMatchObject({ source: { kind: 'instance', nodeId: 'n1' } })
     // The config's values differ from the instance's, so they keep a set of their own.
     const loaded = useLibraryStore().availableModules.get('compartment:lumen')
-    expect(loaded.defaultParameterisation).toBe('lumen_2')
+    expect(loaded.defaultParameterisation).toBe('compartment_lumen')
     expect(loaded.variables.map((each) => each.value)).toEqual([null, null])
-    expect(parameters.getSet(MATH, 'lumen_2').values.get('pH').value).toBe('7.4')
+    expect(parameters.getSet(MATH, 'compartment_lumen').values.get('pH').value).toBe('7.4')
   })
 
   it('migrates an older workspace before it applies it', async () => {

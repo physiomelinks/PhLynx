@@ -317,8 +317,8 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
   /**
    * Stores the values a config held as a set's entries, and gives the ref of the set the config then points to. A
    * config naming a loaded default set fills its blanks with them; one naming a set not loaded makes that set only when
-   * asked, else leaves them to the set once it comes. A config with no default takes a set named after its subtype:
-   * one of that name, or numbered, holding just those values, else a new one.
+   * asked, else leaves them to the set once it comes. A config with no default takes a set named after its type, and
+   * its subtype unless that is 'default', or one that already holds just those values, else a new one.
    *
    * @param {Object} module - The library module.
    * @param {{globals: Map<string, Param>, values: Map<string, Param>}} entries
@@ -336,10 +336,15 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
       else if (!set && makeMissingDefault) bucketFor(mathRef, true).set(ref, newSet(ref))
       return module.defaultParameterisation
     }
-    const base = cleanRef(module.moduleRef.split(':')[1]) || 'default'
+    // Named after the config's type and subtype, unique across configs, as a parameterisation's name is across a
+    // config file's modules: 'compartment' for compartment:default, 'arterial_pv' for arterial:pv.
+    const [type, subtype] = module.moduleRef.split(':')
+    const base = cleanRef(subtype && subtype !== 'default' ? `${type}_${subtype}` : type) || 'default'
     const bucket = bucketFor(mathRef) ?? new Map()
+    // A set already holding just those values, such as the one its instance made, serves; one named after it first.
     const isNamedAfter = (ref) => ref === base || ref.startsWith(`${base}_`)
-    const same = [...bucket.values()].find((set) => isNamedAfter(set.ref) && holdsSameValues(set, entries))
+    const matching = [...bucket.values()].filter((set) => holdsSameValues(set, entries))
+    const same = matching.find((set) => isNamedAfter(set.ref)) ?? matching[0]
     if (same) return same.ref
     const ref = freeRef(bucket, base)
     bucketFor(mathRef, true).set(ref, newSet(ref))
