@@ -122,6 +122,45 @@ describe('SimulationFloatingViewer play', () => {
   })
 })
 
+describe('SimulationFloatingViewer selection plot', () => {
+  const { state } = useFloatingViewer()
+  const { setNodes } = useVueFlow(FLOW_IDS.MAIN)
+  const plotNames = (wrapper) => wrapper.vm.$.setupState.pickerOptions.map((option) => option.name)
+  const emptyText = () => document.querySelector('.viewer-empty p')?.textContent
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    state.visible = true
+    useViewModeStore().mode = 'bio'
+    setNodes([{ id: 'a', position: { x: 0, y: 0 }, selected: true, data: { name: 'Pump' } }])
+  })
+  afterEach(() => {
+    state.visible = false
+    setNodes([])
+    document.body.innerHTML = ''
+  })
+
+  it('follows the physiological view’s selection, as the sidebar does, while auto-update is on', async () => {
+    const wrapper = mountViewer(true)
+    const setup = wrapper.vm.$.setupState
+    setup.isAutoUpdating = false
+    await flushPromises()
+    expect(plotNames(wrapper)).not.toContain('Selection')
+
+    setup.isAutoUpdating = true
+    await flushPromises()
+    expect(plotNames(wrapper)[0]).toBe('Selection')
+    expect(setup.plotId).toBe('__selection__')
+    expect(setup.isEditablePlot).toBe(false)
+    expect(emptyText()).toContain('Pump has no annotated flows')
+
+    setup.isAutoUpdating = false
+    await flushPromises()
+    expect(plotNames(wrapper)).not.toContain('Selection')
+    wrapper.unmount()
+  })
+})
+
 describe('SimulationFloatingViewer header overflow menu', () => {
   const { state } = useFloatingViewer()
   // How the header fits is useOverflowMenu's; this is which controls go, and in what order. Each is 30px wide.

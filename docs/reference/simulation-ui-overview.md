@@ -66,6 +66,7 @@ Views: **Plots**, **Sliders**, **Sweep**, **Runs**. Search matches every typed w
 One plot at a time (picker, or **New plot**), with **Edit this plot's variables**, scope, Play/Stop, **Auto-update**, **Sliders**, **Track this run** and **Back to the Simulation tab**.
 
 - **Auto-update** (sync icon): off by default, and remembered. When it's on, results rerun after you change the model or the simulation settings, once you stop editing for a moment, so you don't need to press Play. A sweep of a model with ODEs still waits for Play, because it runs a time course for every point.
+  In the physiological view, with **Auto-plot selection** on in Settings, the viewer also follows the selection as the sidebar does: clicking a protein, compartment, membrane or species token shows a **Selection** plot of its flows, concentrations, amounts or potential.
 
 ## Simulation Settings {#simulation-settings}
 
