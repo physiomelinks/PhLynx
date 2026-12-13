@@ -10,7 +10,7 @@
  * open circle.
  */
 
-import { facePoint } from './faces.js'
+import { facePoint, tubeEndPoint } from './faces.js'
 import { HEAD_OFFSET, foldPoint } from './geometry.js'
 import { SYMBOL_HEIGHT, SYMBOL_WIDTH, CELL_RADIUS } from './metrics.js'
 import { DEFAULT_ARROW_ROOM } from './skinLibrary.js'
@@ -463,14 +463,16 @@ const cardPlaceIn = (layout) => (id) => {
 }
 
 /**
- * The way of the tube a module is drawn on, as the card on a conduit's way is: its points, from its upstream end.
+ * The way of the tube a module is drawn on, as the card on a conduit's way is, or through the joint it is drawn as:
+ * its points, from its upstream end.
  *
  * @param {Map<string, Object>} layout
  * @returns {(id: string) => Array<{x: number, y: number}>|null} Null for a module on no tube with a way.
  */
 const tubeWayIn = (layout) => (id) => {
   const card = layout.get(id)
-  const points = card?.kind === 'card' && card.link ? layout.get(card.link)?.points : null
+  const link = card?.kind === 'card' && card.link ? layout.get(card.link) : null
+  const points = link?.points ?? link?.way
   return points?.length >= 2 ? points : null
 }
 
@@ -523,6 +525,43 @@ function wayLeg(from, to, points) {
 
 /** How far apart the legs meeting one side of a process card are kept. */
 const CARD_LEG_GAP = 20
+
+/** How far apart the legs meeting one end of a tube are kept. */
+const TUBE_LEG_GAP = 12
+
+/**
+ * Where the legs between a tube's module and tokens meet it: at the end of its tube on the side of each token's
+ * compartment (see tubeEndPoint), those sharing an end spread across it in the order of their tokens, so they don't
+ * cross.
+ *
+ * @param {Array<{id: string, process?: string, protein?: string, compartment: string, token: Object}>} legs - Each
+ *   leg's own key, its module, its compartment and its token.
+ * @param {Map<string, Object>} layout
+ * @returns {Map<string, {point: {x: number, y: number}, direction: {x: number, y: number}}>} Leg id -> its face;
+ *   none for a leg whose module is on no tube, or whose compartment is at neither of its ends.
+ */
+function tubeFaces(legs, layout) {
+  const groups = new Map()
+  for (const entry of legs) {
+    const module = entry.process ?? entry.protein
+    const at = tubeEndPoint(layout, module, entry.compartment)
+    if (!at) continue
+    const key = `${module}::${at.end}`
+    groups.set(key, [...(groups.get(key) ?? []), { ...entry, at }])
+  }
+  const faces = new Map()
+  for (const group of groups.values()) {
+    const { point, direction } = group[0].at
+    const across = { x: -direction.y, y: direction.x }
+    const along = (entry) => entry.token.x * across.x + entry.token.y * across.y
+    group.sort((a, b) => along(a) - along(b) || byLabel(a, b))
+    for (const [index, entry] of group.entries()) {
+      const offset = (index - (group.length - 1) / 2) * TUBE_LEG_GAP
+      faces.set(entry.id, { point: { x: point.x + across.x * offset, y: point.y + across.y * offset }, direction })
+    }
+  }
+  return faces
+}
 
 /**
  * Where the legs between process cards and tokens meet the cards: each on the side of its card that faces its
@@ -765,7 +804,12 @@ export function routeSpecies(
       token: tokenAt.get(tokenKey(dependence.compartment, dependence.species)),
     }))
     .filter((dependence) => dependence.place && dependence.token)
-  const cardFace = cardFaces([...exchanges, ...read])
+  // A tube's module meets each token at its tube's end on the token's side; any other card, on the side facing it.
+  const tubeFace = tubeFaces([...exchanges, ...read], layout)
+  const cardFace = new Map([
+    ...cardFaces([...exchanges, ...read].filter((entry) => !tubeFace.has(entry.id))),
+    ...tubeFace,
+  ])
   // Asked of the network's own exchange, as a path's flow is of its own path: a caller may know them by identity.
   const exchangeFlows = exchanges.map((exchange) => flowOf(exchange.source))
   const largest =

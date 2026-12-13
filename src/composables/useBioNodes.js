@@ -5,7 +5,7 @@ import { useLibraryStore } from '../stores/libraryStore'
 import { useSimulationResultsStore } from '../stores/simulationResultsStore'
 import { readNodeSeries } from '../services/simulation/variableMapping'
 import { flowDirection, transportedSpecies } from '../services/bioView/transport'
-import { facePoint, handleFace } from '../services/bioView/faces'
+import { facePoint, handleFace, tubeEndPoint } from '../services/bioView/faces'
 import { middleOf } from '../services/bioView/rects'
 import { getSkin } from '../services/bioView/skinRegistry'
 import { crossingFlow, ownSpecies, speciesNetwork } from '../services/bioView/species'
@@ -538,10 +538,10 @@ function couplingNames(edge, byId) {
 
 /**
  * The couplings of the selected nodes, drawn over the physiological view as short straight lines: from
- * the face of a protein the coupled quantities are on, a little way into the cell or region it couples
- * to, or face to face between proteins. Couplings with a membrane aren't drawn, as the protein sits in
- * it. Each line gets its own handle at each end, placed in the node, so a diagram handle shared by
- * couplings on both sides of the membrane is drawn from both faces.
+ * the face of a protein the coupled quantities are on, or the end of the tube a module is on, a little
+ * way into the cell or region it couples to, or face to face between proteins. Couplings with a membrane
+ * aren't drawn, as the protein sits in it. Each line gets its own handle at each end, placed in the node,
+ * so a diagram handle shared by couplings on both sides of the membrane is drawn from both faces.
  *
  * @param {Array<Object>} nodes - The diagram's nodes.
  * @param {Array<Object>} edges - The diagram's edges.
@@ -590,7 +590,10 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
         if (face) Object.assign(end, facePoint(end.place, face, size, facesOf(end.nodeId)))
         else end.point = { x: end.place.x, y: end.place.y }
       } else if (!['cell', 'region', 'membrane'].includes(end.place.kind)) {
-        end.point = middleOf(boxOf(end.place))
+        // A module on a tube meets a compartment it joins at the tube's end there, out along its way.
+        const atEnd = tubeEndPoint(layout, end.nodeId, ends.find((other) => other !== end).nodeId)
+        if (atEnd) Object.assign(end, { point: atEnd.point, direction: atEnd.direction })
+        else end.point = middleOf(boxOf(end.place))
       }
     }
     for (const [end, other] of [ends, [...ends].reverse()]) {
