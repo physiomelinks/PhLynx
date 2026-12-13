@@ -256,8 +256,7 @@ function readVariableIds(cellml, componentName) {
  * @param {object} graph - From createGraph.
  * @param {{ mathRef?: string, cellml?: string }} [options]
  * @returns {{ mathRef: string|null, file: string|null, componentName: string|null,
- *   component: { subject: string, kind: string|null, is: string[], isVersionOf: string[],
- *   spaceKind: string|null }|null,
+ *   component: { subject: string, kind: string|null, is: string[], isVersionOf: string[] }|null,
  *   variables: Array<{ variable: string, id: string, subject: string, property: string|null, entity: object,
  *   species: string[], location: string|null, process: object|null, from: string|null }>,
  *   unresolved: Array<{ subject: string, id: string }>, warnings: Array<{ subject?: string, message: string }> }}
@@ -305,7 +304,6 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
       kind: componentKind(is),
       is,
       isVersionOf: graph.objects(componentSubject, BQBIOL.isVersionOf).map((term) => canonicalCurie(term.value)),
-      spaceKind: selfIri ? readSpaceKind(graph, selfIri) : null,
     }
     if (!component.kind) warn(component.subject, `The component has no ${KIND_TERMS_TEXT} term.`)
     else checkSelfEntity(graph, selfIri, is, warn)
@@ -372,19 +370,6 @@ function checkSelfEntity(graph, selfIri, componentIs, warn) {
   if (kindTerms(selfIs) !== kindTerms(componentIs)) {
     warn(selfIri, 'local:entity_self and the component disagree on what the module is.')
   }
-}
-
-/**
- * Reads the kind of space a module is, the GO cellular component 'local:entity_self' is a version of, if any. It
- * is the user's choice, never a role.
- *
- * @param {object} graph
- * @param {string} selfIri
- * @returns {string|null}
- */
-function readSpaceKind(graph, selfIri) {
-  const terms = graph.objects(selfIri, BQBIOL.isVersionOf).map((term) => canonicalCurie(term.value))
-  return terms.find((curie) => GO_LOCATIONS.has(curie)) ?? null
 }
 
 /**

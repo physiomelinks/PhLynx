@@ -564,32 +564,14 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     expect(back).toContain('local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isPartOf go:0005576 .')
   })
 
-  describe('a compartment’s space kind', () => {
-    const edit = (text, options) => editSidecar(text, 'pool.cellml:pool', { cellml: POOL, ...options })
-
-    it('writes the kind chosen on local:entity_self, reads it back and removes it with null', async () => {
-      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
-      expect(cytoplasm).toContain('local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .')
-      const sidecar = await readToySidecar(cytoplasm, 'pool')
-      expect(sidecar.warnings).toEqual([])
-      expect(sidecar.component.spaceKind).toBe('GO:0005737')
-      expect(sidecar.byVariable.c_A).toMatchObject({ location: 'self' })
-      expect(await edit(cytoplasm, {})).toBe(cytoplasm)
-      expect(await edit(cytoplasm, { spaceKind: 'GO:0005737' })).toBe(cytoplasm)
-      expect(await listOtherTriples(cytoplasm, 'pool.cellml:pool', { cellml: POOL })).toEqual([])
-      const extracellular = await edit(cytoplasm, { spaceKind: 'GO:0005576' })
-      expect((await readToySidecar(extracellular, 'pool')).component.spaceKind).toBe('GO:0005576')
-      expect(extracellular).not.toContain('go:0005737')
-      expect(await edit(cytoplasm, { spaceKind: null })).toBe(await edit(readToy('pool.ttl'), {}))
-      expect((await readToySidecar(readToy('pool.ttl'), 'pool')).component.spaceKind).toBeNull()
-    })
-
-    it('is never written for another kind, and goes when the module stops being a compartment', async () => {
-      const wall = await editSidecar(readToy('wall.ttl'), 'wall.cellml:wall', { spaceKind: 'GO:0005737' })
-      expect(wall).not.toContain('isVersionOf go:0005737')
-      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
-      expect(await edit(cytoplasm, { componentKind: 'membrane' })).not.toContain('go:0005737')
-    })
+  it('drops a compartment’s kind of space on any edit, as only placement says it', async () => {
+    const spaced = readToy('pool.ttl').replace(
+      'local:entity_self bqbiol:is sbo:0000290 .',
+      'local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .'
+    )
+    const written = await editSidecar(spaced, 'pool.cellml:pool', { cellml: POOL })
+    expect(written).not.toContain('go:0005737')
+    expect(written).toBe(await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { cellml: POOL }))
   })
 
   describe('a space next to the module', () => {

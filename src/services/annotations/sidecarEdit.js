@@ -501,9 +501,6 @@ function buildAnnotation(subject, entry, id, module) {
  * @param {string} [edit.transporter] - The term a transporter is named by: its protein's UniProt CURIE, or its
  *   transport process (see isTransporterTerm); without it a transporter keeps its terms of those sorts and drops the
  *   other kind terms.
- * @param {string|null} [edit.spaceKind] - A compartment's kind of space, the GO cellular component
- *   'local:entity_self' is a version of; null removes it. Left as is when undefined, unless the kind changes from
- *   a compartment.
  * @param {Map<string, Object|null>|Object<string, Object|null>} [edit.variables] - Variable name -> { property,
  *   species, location, from }, or null to clear its annotation. Unlisted variables are left as is. from is a flow's
  *   source location, or null or undefined for none.
@@ -519,7 +516,7 @@ function buildAnnotation(subject, entry, id, module) {
 export async function editSidecar(
   text,
   mathRef,
-  { componentKind, transporter, spaceKind, variables = new Map(), cellml, onWarning } = {}
+  { componentKind, transporter, variables = new Map(), cellml, onWarning } = {}
 ) {
   const { file, component: componentName } = mathRefParts(mathRef)
   const source = text ?? ''
@@ -548,7 +545,7 @@ export async function editSidecar(
   const change = { graph, triples, removed, added }
 
   const kind = editKindTerms(change, { component, self, componentKind, transporter, sidecar })
-  editSelfPlaces(change, { self, kind, componentKind, spaceKind })
+  editSelfPlaces(change, { self, kind, componentKind })
   const ends = new Set([...Object.values(END_NAMES), CONTAINER_NAME].map((name) => local(name).value))
   const isEnd = (term) => term.termType === 'NamedNode' && ends.has(term.value)
   const relative = kind === 'transporter' || kind === 'membrane'
@@ -640,15 +637,15 @@ function editProcessVersion(change, component, goProcess) {
 }
 
 /**
- * Edits 'local:entity_self''s place and space kind to suit the component's kind.
+ * Edits 'local:entity_self''s place to suit the component's kind, and drops a compartment's kind of space.
  *
  * @param {SidecarChange} change
  * @param {Object} edit
  */
-function editSelfPlaces(change, { self, kind, componentKind, spaceKind }) {
+function editSelfPlaces(change, { self, kind, componentKind }) {
   const { triples, removed, added } = change
-  // 'local:entity_self''s place and space kind: a transporter is in the plasma membrane; a compartment's space kind
-  // is the user's.
+  // 'local:entity_self''s place: a transporter is in the plasma membrane. A compartment's kind of space, which only
+  // where an instance is placed says, goes.
   const setSelfPlaces = (predicate, curies) => {
     const current = triples.filter((t) => isSelfPlaceTriple(t, self.value, predicate))
     if (sameKind(current.map((t) => t.object.value), curies)) return
@@ -657,10 +654,7 @@ function editSelfPlaces(change, { self, kind, componentKind, spaceKind }) {
   }
   if (kind === 'transporter') setSelfPlaces(BQBIOL.isPartOf, [GO.plasmaMembrane])
   else if (componentKind !== undefined) setSelfPlaces(BQBIOL.isPartOf, [])
-  const leavesCompartment = componentKind !== undefined && componentKind !== 'compartment'
-  if (spaceKind !== undefined || leavesCompartment) {
-    setSelfPlaces(BQBIOL.isVersionOf, spaceKind && kind === 'compartment' ? [spaceKind] : [])
-  }
+  setSelfPlaces(BQBIOL.isVersionOf, [])
 }
 
 /**
