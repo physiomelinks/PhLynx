@@ -19,8 +19,8 @@ import {
   spreadAlong,
   tokenWidth,
 } from '../../../../src/services/bioView/speciesLayout.js'
-import { CELL_INSET } from '../../../../src/services/bioView/nameLayout.js'
-import { epithelialCell, hits, labelOf, layout } from './speciesFixtures.js'
+import { CELL_INSET, proteinBoxes } from '../../../../src/services/bioView/nameLayout.js'
+import { epithelialCell, hits, labelOf, layout, protein } from './speciesFixtures.js'
 
 /** Places the network's tokens, then routes its paths and dependences between them, as useBioNodes does. */
 function layoutSpecies(network, layout, { facesOf, arrowsOf, flowOf, labelOf, orderOf } = {}) {
@@ -732,5 +732,74 @@ describe('species in a cell with pieces inside it', () => {
     expect(path.legs.outside).toMatch(/ L700,300 L[\d.]+,[\d.]+$/)
     expect(path.legs.outside).toContain('700,0')
     expect(path.legs.inside).not.toContain(' L')
+  })
+})
+
+describe('keeping a crowded compartment’s tokens clear', () => {
+  const grown = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by })
+
+  it('slides the row along when nowhere across its line is clear', () => {
+    const item = { index: 0, label: 'Na⁺', size: 40, cross: TOKEN.height, want: 100, crossAt: null }
+    const inner = { x: 0, y: 0, width: 400, height: 100 }
+    const wall = { x: 0, y: 0, width: 200, height: 100 }
+    const [at] = placeTokens([item], { inner, across: true, line: 50, obstacles: [wall] })
+    expect(hits(boxOf({ ...at, width: 40, height: TOKEN.height }), grown(wall, 5))).toBe(false)
+    // As little as clears it.
+    expect(at.x).toBeLessThanOrEqual(200 + 6 + 20 + 8)
+  })
+
+  it('wraps onto shorter rows, closer together, to fit beside what fills the rest', () => {
+    const items = ['ADP', 'ATP', 'H⁺', 'Pi', 'K⁺', 'Na⁺', 'D-glucose'].map((label, index) => ({
+      index,
+      label,
+      size: tokenWidth(label),
+      cross: TOKEN.height,
+      want: null,
+      crossAt: null,
+    }))
+    // Room for two rows only on the right, and then only with the spaces between them closed up.
+    const inner = { x: 0, y: 0, width: 400, height: 60 }
+    const wall = { x: 0, y: 0, width: 400 - 226 - 6, height: 60 }
+    const centres = placeTokens(items, { inner, across: true, line: 30, obstacles: [wall] })
+    const boxes = centres.map((at, i) => boxOf({ ...at, width: items[i].size, height: TOKEN.height }))
+    expect(new Set(centres.map((at) => at.y)).size).toBe(2)
+    for (const b of boxes) expect(hits(b, wall)).toBe(false)
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(hits(a, b)).toBe(false)))
+  })
+
+  // A microdomain against the bottom of its cell, an exchange's arrows coming into it, and two proteins in the stretch
+  // of membrane under it, their names in it.
+  const microdomain = new Map([
+    ['cell', { kind: 'cell', rect: { x: 0, y: 0, width: 800, height: 300 } }],
+    ['micro', { kind: 'region', parent: 'cell', rect: { x: 480, y: 160, width: 300, height: 140 } }],
+    ['nka', protein(560, 300, Position.Bottom)],
+    ['katp', protein(690, 300, Position.Bottom)],
+    ['piece:arrow', { kind: 'link', joint: 'arrow', zone: { x: 380, y: 176, width: 190, height: 88 } }],
+  ])
+  const crowdedLabel = (id) => ({ name: { micro: 'Microdomain', cell: 'cell' }[id] ?? id.toUpperCase(), detail: '' })
+
+  it('keeps a microdomain’s tokens off its proteins’ names and the joints in it', () => {
+    const obstacles = obstaclesOf('micro', microdomain, crowdedLabel)
+    const [, nkaName] = proteinBoxes(microdomain.get('nka'), crowdedLabel('nka'))
+    expect(obstacles).toContainEqual(nkaName)
+    expect(obstacles).toContainEqual(microdomain.get('piece:arrow').zone)
+  })
+
+  it('places a crowded microdomain’s tokens clear of everything in it and of each other', () => {
+    const labels = ['ADP', 'ATP', 'H⁺', 'Pi', 'K⁺', 'Na⁺', 'D-glucose']
+    const net = {
+      compartments: new Map([['micro', labels.map((label) => token(label, label))]]),
+      links: [],
+      paths: [],
+    }
+    const tokens = placeSpeciesTokens(net, microdomain, { labelOf: crowdedLabel })
+    const boxes = tokens.map(boxOf)
+    const { rect } = microdomain.get('micro')
+    for (const b of boxes) {
+      expect(b.x).toBeGreaterThanOrEqual(rect.x)
+      expect(b.x + b.width).toBeLessThanOrEqual(rect.x + rect.width)
+      for (const o of obstaclesOf('micro', microdomain, crowdedLabel)) expect(hits(b, o)).toBe(false)
+    }
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(hits(a, b)).toBe(false)))
   })
 })

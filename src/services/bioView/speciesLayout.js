@@ -4,10 +4,10 @@
  * tokens go towards its edge away from the cells, a cell's in a row across its middle; each sits under or over the
  * proteins its paths run to (midway between them), nudged along so none overlap, and the rest are split between
  * the two ends of the row so it sits evenly in the compartment. Tokens keep inside the membrane and clear of
- * names, symbols and process zones, wrapping onto more rows where one is too long. A compartment whose tokens the
- * user put in order keeps those places, filled in that order. Paths run from a token to the
- * protein's face on that side and stop there, as the symbol shows what crosses; so does a dependence, ending in an
- * open circle.
+ * names, symbols, joints and process zones, wrapping onto more rows where one is too long. Where nothing across the
+ * row's line is clear, the block slides along it, then tries shorter rows, then closer ones. A compartment whose
+ * tokens the user put in order keeps those places, filled in that order. Paths run from a token to the protein's face
+ * on that side and stop there, as the symbol shows what crosses; so does a dependence, ending in an open circle.
  */
 
 import { facePoint } from './faces.js'
@@ -28,8 +28,8 @@ import {
 } from './nameLayout.js'
 import { OUTWARD, between, box, grownBy, inwardFrom, isAcross, middleOf, overlapArea } from './rects.js'
 
-/** A token's height, and the space between two in a row. */
-export const TOKEN = { height: 22, gap: 8 }
+/** A token's height, the space between two in a row, and the least space where a compartment is crowded. */
+export const TOKEN = { height: 22, gap: 8, tight: 4 }
 /** How far from a region's far edge its tokens' centres sit, as a share of its depth. */
 const REGION_DEPTH = 0.42
 /** How far a path leaves a face or token before it bends. */
@@ -182,6 +182,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
       if (other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
       if (other.kind === 'zone' && other.rect) boxes.push(other.rect)
     }
+    boxes.push(...jointsIn(place.rect, layout))
     return boxes
   }
   if (name) boxes.push(regionNameBox(place, name, regionNameAt(nodeId, layout, labelOf)))
@@ -196,9 +197,25 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
     for (const facet of other.kind === 'cell' ? facetLabelBoxes(id, layout, labelOf) : []) {
       boxes.push(box(other.rect.x + facet.x, other.rect.y + facet.y, facet.width, facet.height))
     }
-    if (other.kind === 'protein') boxes.push(proteinBoxes(other, labelOf(id))[0])
+    // A protein's symbol, and its name, which is in the region where the region is within the cell (a microdomain).
+    if (other.kind === 'protein') boxes.push(...proteinBoxes(other, labelOf(id)))
   }
+  boxes.push(...jointsIn(place.rect, layout))
   return boxes
+}
+
+/**
+ * The rooms of the joints that reach into a compartment (an exchange's arrows into a microdomain, a diffusion's
+ * channel), where their symbols and names are drawn.
+ *
+ * @param {Object} rect - The compartment's.
+ * @param {Map<string, Object>} layout
+ * @returns {Array<Object>} Boxes.
+ */
+function jointsIn(rect, layout) {
+  return [...layout.values()]
+    .filter((other) => other.kind === 'link' && other.joint && other.zone && overlapArea(other.zone, rect) > 0)
+    .map((other) => other.zone)
 }
 
 const rowLength = (row, gap) => sum(row.map((item) => item.size)) + gap * Math.max(0, row.length - 1)
@@ -313,7 +330,8 @@ export function arrangeRow(items, [low, high], gap) {
 
 /**
  * Places a compartment's tokens: in rows along it (or columns down it) within its inner bounds, the block of
- * them as near the line given as it can be without touching anything else drawn there.
+ * them as near the line given as it can be without touching anything else drawn there. Where that is nowhere, the
+ * block slides along too, and failing that is tried as shorter rows, then with less space between its tokens.
  *
  * @param {Array<{size: number, cross: number, want: number|null, crossAt: number|null, label: string,
  *   index: number}>} items - size along the rows and cross across them; crossAt: where its proteins are, across.
@@ -328,64 +346,159 @@ export function arrangeRow(items, [low, high], gap) {
  */
 export function placeTokens(items, { inner, across, line, obstacles = [], ordered = false }) {
   const [low, high] = across ? [inner.x, inner.x + inner.width] : [inner.y, inner.y + inner.height]
+  const options = { inner, across, line, obstacles, ordered }
+  let best = placeBlock(items, options, high - low)
+  // Nowhere clear: shorter rows, more of them, may fit beside what is in the way; failing that, closer together.
+  const longest = Math.max(0, ...items.map((item) => item.size))
+  // Each way of splitting them into rows is tried once.
+  const tried = new Set()
+  for (const gap of [TOKEN.gap, TOKEN.tight]) {
+    for (let length = high - low; best.cost > 0 && length >= longest; length *= NARROWING) {
+      const found = placeBlock(items, { ...options, tried }, length, gap)
+      if (found && found.cost < best.cost) best = found
+    }
+  }
+  return best.centres
+}
+
+/** Each narrower try at a crowded compartment's rows is this share of the last. */
+const NARROWING = 0.85
+
+/**
+ * Places a compartment's tokens in rows of at most a length, as placeTokens does.
+ *
+ * @param {Array<Object>} items
+ * @param {Object} options - As placeTokens takes.
+ * @param {number} length - The longest a row may be.
+ * @param {number} [gap=TOKEN.gap] - Between two tokens, along a row and across.
+ * @returns {{centres: Array<{x: number, y: number}>, cost: number}|null} With how much of them is still covered;
+ *   null where the rows don't fit across.
+ */
+function placeBlock(items, { inner, across, line, obstacles, ordered, tried = new Set() }, length, gap = TOKEN.gap) {
+  const [low, high] = across ? [inner.x, inner.x + inner.width] : [inner.y, inner.y + inner.height]
   const [crossLow, crossHigh] = across ? [inner.y, inner.y + inner.height] : [inner.x, inner.x + inner.width]
   const sided = items.map((item) => ({
     ...item,
     side:
       item.crossAt === null ? null : Math.min(1, Math.max(0, (item.crossAt - crossLow) / (crossHigh - crossLow || 1))),
   }))
-  const rows = wrapRows(sided, high - low, TOKEN.gap)
-  const alongs = rows.map((row) => arrangeRow(row, [low, high], TOKEN.gap))
-  if (ordered) {
-    // Each row takes as many items as before, in rank order, at about the places worked out for it.
-    const sequence = [...sided].sort((a, b) => a.rank - b.rank || byLabel(a, b))
-    let next = 0
-    rows.forEach((row, r) => {
+  const wrapped = wrapRows(sided, length, gap)
+  const split = `${gap}:${wrapped.map((row) => row.map((item) => item.index).join()).join('|')}`
+  if (tried.has(split)) return null
+  tried.add(split)
+  // In the user's order, each row takes as many items as it was given, in rank order.
+  const sequence = [...sided].sort((a, b) => a.rank - b.rank || byLabel(a, b))
+  const counts = wrapped.map((row) => row.length)
+  const rows = ordered
+    ? counts.map((count, r) => sequence.slice(sum(counts.slice(0, r)), sum(counts.slice(0, r)) + count))
+    : wrapped
+  // Each row's centres along it, laid within bounds; in the user's order, at about the places worked out for it.
+  const alongsIn = (bounds) => {
+    const alongs = wrapped.map((row) => arrangeRow(row, bounds, gap))
+    if (!ordered) return alongs
+    return rows.map((row, r) => {
       const slots = [...alongs[r]].sort((a, b) => a - b)
-      rows[r] = sequence.slice(next, next + row.length)
-      next += row.length
-      const wanted = rows[r].map((item, i) => ({ ...item, want: slots[i] + i * 1e-6 }))
-      alongs[r] = squeeze(wanted, TOKEN.gap, [low, high])
+      const wanted = row.map((item, i) => ({ ...item, want: slots[i] + i * 1e-6 }))
+      return squeeze(wanted, gap, bounds)
     })
   }
   const thickness = rows.map((row) => Math.max(...row.map((item) => item.cross)))
-  const block = sum(thickness) + TOKEN.gap * (rows.length - 1)
+  const block = sum(thickness) + gap * (rows.length - 1)
   const offsets = []
   let at = -block / 2
   for (const thick of thickness) {
     offsets.push(at + thick / 2)
-    at += thick + TOKEN.gap
+    at += thick + gap
   }
-  const centresAt = (middle) =>
-    rows.flatMap((row, r) => row.map((item, i) => [item, alongs[r][i], middle + offsets[r]]))
-  const boxesAt = (middle) =>
-    centresAt(middle).map(([item, along, cross]) =>
-      across
-        ? box(along - item.size / 2, cross - item.cross / 2, item.size, item.cross)
-        : box(cross - item.cross / 2, along - item.size / 2, item.cross, item.size),
-    )
-  const hits = obstacles.map((obstacle) => grownBy(obstacle, CLEARANCE))
-  const cost = (middle) => sum(boxesAt(middle).flatMap((token) => hits.map((hit) => overlapArea(token, hit))))
   const [min, max] = [crossLow + block / 2, crossHigh - block / 2]
-  let middle = (crossLow + crossHigh) / 2
-  if (min <= max) {
-    const start = Math.min(max, Math.max(min, line))
-    let best = { middle: start, cost: cost(start) }
-    for (let step = STEP; best.cost > 0 && (start - step >= min || start + step <= max); step += STEP) {
-      for (const candidate of [start - step, start + step]) {
-        if (candidate < min || candidate > max) continue
-        const found = cost(candidate)
-        if (found < best.cost) best = { middle: candidate, cost: found }
-        if (!found) break
+  if (min > max && length < high - low) return null
+  // Only what is in the compartment can be in the way.
+  const hits = obstacles.map((obstacle) => grownBy(obstacle, CLEARANCE)).filter((hit) => overlapArea(hit, inner) > 0)
+  /** The block with its rows' centres along, nearest its line where clear; slid along too, if `slide`. */
+  const settle = (alongs, slide) => {
+    const centresAt = (middle, shift = 0) =>
+      rows.flatMap((row, r) => row.map((item, i) => [item, alongs[r][i] + shift, middle + offsets[r]]))
+    const boxesAt = (middle, shift = 0) =>
+      centresAt(middle, shift).map(([item, along, cross]) =>
+        across
+          ? box(along - item.size / 2, cross - item.cross / 2, item.size, item.cross)
+          : box(cross - item.cross / 2, along - item.size / 2, item.cross, item.size),
+      )
+    // How much of the block is covered, counted no further than `enough`.
+    const cost = (middle, shift = 0, enough = Infinity) => {
+      let total = 0
+      for (const token of boxesAt(middle, shift)) {
+        for (const hit of hits) total += overlapArea(token, hit)
+        if (total >= enough) break
+      }
+      return total
+    }
+    let best = { middle: (crossLow + crossHigh) / 2, shift: 0, cost: 0 }
+    if (min <= max) {
+      const start = Math.min(max, Math.max(min, line))
+      // The nearest clear place across the row's own line, as near as STEP finds it.
+      best = { middle: start, shift: 0, cost: cost(start) }
+      for (let offset = STEP; best.cost > 0 && (start - offset >= min || start + offset <= max); offset += STEP) {
+        for (const candidate of [start - offset, start + offset]) {
+          if (candidate < min || candidate > max) continue
+          const found = cost(candidate)
+          if (found < best.cost) best = { middle: candidate, shift: 0, cost: found }
+          if (!found) break
+        }
+      }
+      // Nowhere clear across: the block slides along too, each of its rows tried against each edge of what is in the
+      // way, nearest first.
+      if (best.cost > 0) {
+        const spans = rows.map((row, r) => {
+          const ends = row.map((item, i) => [alongs[r][i] - item.size / 2, alongs[r][i] + item.size / 2])
+          return [Math.min(...ends.map(([a]) => a)), Math.max(...ends.map(([, b]) => b)), offsets[r], thickness[r]]
+        })
+        const first = Math.min(...spans.map(([a]) => a))
+        const last = Math.max(...spans.map(([, b]) => b))
+        const [back, ahead] = slide ? [Math.min(0, low - first), Math.max(0, high - last)] : [0, 0]
+        const [hitLow, hitHigh, hitCrossLow, hitCrossHigh] = across
+          ? ['x', 'width', 'y', 'height'].map((key) => (hit) => hit[key])
+          : ['y', 'height', 'x', 'width'].map((key) => (hit) => hit[key])
+        const shifts = [0, back, ahead]
+        const middles = [start, min, max]
+        for (const hit of hits) {
+          const [a, b] = [hitLow(hit), hitLow(hit) + hitHigh(hit)]
+          const [c, d] = [hitCrossLow(hit), hitCrossLow(hit) + hitCrossHigh(hit)]
+          for (const [from, to, offset, thick] of spans) {
+            shifts.push(b - from, a - to)
+            middles.push(d - offset + thick / 2, c - offset - thick / 2)
+          }
+        }
+        const near = (values, from, [least, most]) =>
+          [...new Set(values.filter((value) => value >= least && value <= most))].sort(
+            (x, y) => Math.abs(x - from) - Math.abs(y - from),
+          )
+        const tries = near(shifts, 0, [back, ahead]).flatMap((shift) =>
+          near(middles, start, [min, max]).map((middle) => ({ shift, middle })),
+        )
+        const distance = ({ shift, middle }) => Math.abs(shift) + Math.abs(middle - start)
+        tries.sort((x, y) => distance(x) - distance(y))
+        for (const { shift, middle } of tries) {
+          const found = cost(middle, shift, best.cost)
+          if (found < best.cost) best = { middle, shift, cost: found }
+          if (!best.cost) break
+        }
       }
     }
-    middle = best.middle
+    const placed = new Map(
+      centresAt(best.middle, best.shift).map(([item, along, cross]) => [item.index, { along, cross }]),
+    )
+    const centres = items.map((item) => {
+      const { along, cross } = placed.get(item.index)
+      return across ? { x: along, y: cross } : { x: cross, y: along }
+    })
+    return { centres, cost: best.cost }
   }
-  const placed = new Map(centresAt(middle).map(([item, along, cross]) => [item.index, { along, cross }]))
-  return items.map((item) => {
-    const { along, cross } = placed.get(item.index)
-    return across ? { x: along, y: cross } : { x: cross, y: along }
-  })
+  if (length >= high - low) return settle(alongsIn([low, high]), true)
+  // Shorter rows are laid as a column no longer than they are, about their proteins (else midway), slid from there.
+  const centre = mean(items.filter((item) => item.want !== null).map((item) => item.want)) ?? (low + high) / 2
+  const from = Math.min(high - length, Math.max(low, centre - length / 2))
+  return settle(alongsIn([from, from + length]), true)
 }
 
 /**
