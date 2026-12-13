@@ -17,6 +17,7 @@ import { PLACEMENT_SOURCE } from '../../../../src/services/annotations/locationS
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { matchCouplings } from '../../../../src/services/annotations/match.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
+import { editSidecar } from '../../../../src/services/annotations/sidecarEdit.js'
 import { portIdentity } from '../../../../src/utils/portIdentity.js'
 import { readToy } from '../../helpers/toy/toyModel.js'
 import { TOY_TEMPLATES, loadToyNodes } from '../../helpers/toy/toyNodes.js'
@@ -466,5 +467,47 @@ describe('a tube whose two ends answer to the same place', () => {
     expect(pairs(nodes[0])).toEqual(['c_A_a -> c_A', 'v_A_a -> v_A'])
     expect(pairs(nodes[1])).toEqual(['c_A_b -> c_A', 'v_A_b -> v_A'])
     expect(ambiguousVariables(nodes, nodes[2], context).size).toBe(0)
+  })
+})
+
+describe('a process in a zone of a compartment', () => {
+  const NA = 'CHEBI:29101'
+  const inIt = {
+    c_A: { property: 'OPB:00340', species: [NA], location: 'container' },
+    v_A: { property: 'OPB:00592', species: [NA], location: 'container' },
+  }
+  let sidecarFor
+  const placed = (id, mathRef, site) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { name: id, mathRef, ports: [], bioView: { site: `pieces/${site}` } },
+  })
+  const pairs = (process, other, nodes, context) =>
+    annotatedCouplingsBetween(process, other, nodes, context).couplings.map(
+      ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+    )
+
+  beforeAll(async () => {
+    const text = await editSidecar('', 'process.cellml:pool', { componentKind: 'process', variables: inIt, cellml: readToy('pool.cellml') })
+    const process = await parseSidecar(text, { mathRef: 'process.cellml:pool', cellml: readToy('pool.cellml') })
+    sidecarFor = (mathRef) => (mathRef === process.mathRef ? process : toy.sidecarFor(mathRef))
+  })
+
+  it('couples to the region its zone is in, outside every membrane', () => {
+    const pieces = [
+      { id: 'body', kind: 'compartment', label: 'Body' },
+      { id: 'zone', kind: 'zone', label: 'Process zone', compartment: 'body' },
+    ]
+    const nodes = [placed('body', 'pool.cellml:pool', 'body'), placed('sink', 'process.cellml:pool', 'zone')]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    expect(pairs(nodes[1], nodes[0], nodes, context).sort()).toEqual(['c_A -> c_A', 'v_A -> v_A'])
+  })
+
+  it('couples to the cell its zone is in', () => {
+    const cell = toy.node('cell')
+    const process = { ...toy.node('cell'), id: 'node_metabolism', data: { name: 'metabolism', mathRef: 'process.cellml:pool', ports: [], bioView: { site: 'pieces/metabolism' } } }
+    const nodes = [cell, process]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: TOY_TEMPLATES })
+    expect(pairs(process, cell, nodes, context).sort()).toEqual(['c_A -> c_A', 'v_A -> v_A'])
   })
 })

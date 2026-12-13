@@ -19,7 +19,9 @@ import {
   curieAsName,
   hasPrefix,
   isFlowProperty,
+  isProcessKindTerm,
   isTubeEnd,
+  CONTAINER,
   ownPlaceLocation,
   ownPlaceTerm,
   splitSubject,
@@ -387,7 +389,13 @@ function readSpaceKind(graph, selfIri) {
  * @returns {boolean}
  */
 export function isKindCurie(curie) {
-  return curie === SBO.physicalCompartment || curie === GO.plasmaMembrane || hasPrefix(curie, 'uniprot') || isProcessTerm(curie)
+  return (
+    curie === SBO.physicalCompartment ||
+    curie === GO.plasmaMembrane ||
+    hasPrefix(curie, 'uniprot') ||
+    isProcessTerm(curie) ||
+    isProcessKindTerm(curie)
+  )
 }
 
 /**
@@ -437,6 +445,7 @@ export function componentKind(is) {
   if (is.some((curie) => hasPrefix(curie, 'uniprot'))) return 'transporter'
   if (is.includes(GO.plasmaMembrane)) return 'membrane'
   if (is.includes(SBO.physicalCompartment)) return 'compartment'
+  if (is.some(isProcessKindTerm)) return 'process'
   if (is.some(isProcessTerm)) return 'transporter'
   return null
 }
@@ -575,6 +584,19 @@ function tubeEndsOf(graph, selfIri, warn) {
 }
 
 /**
+ * Whether a place an entity is part of is the compartment a process module is in (CONTAINER): a node the side-car
+ * defines that is a physical compartment and nothing else.
+ *
+ * @param {Object} graph
+ * @param {Object} term
+ * @returns {boolean}
+ */
+function isContainerPlace(graph, term) {
+  const is = graph.objects(term, BQBIOL.is).map((object) => canonicalCurie(object.value))
+  return is.length === 1 && is[0] === SBO.physicalCompartment
+}
+
+/**
  * Reads the place an entity is part of: the module, 'self'; a GO cellular component; or a node the sidecar
  * defines that is one GO term: 'self+GO:…' when it is part of the module, such as 'local:place_<id>', else that
  * GO term, such as the side 'local:outside'.
@@ -587,6 +609,7 @@ function readPlace(graph, placeTerm, selfIri) {
   if (!isNode) return canonicalCurie(placeTerm.value)
   const end = tubeEnds.get(graph)?.get(termKey(placeTerm))
   if (end) return end
+  if (isContainerPlace(graph, placeTerm)) return CONTAINER
   const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
   if (ownTerm) return ownPlaceLocation(ownTerm)
   const go = graph.objects(placeTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
@@ -641,7 +664,8 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
   const isOwnPlace = ownPlaceTerm(isPartOf) !== null
-  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf) && !isTubeEnd(isPartOf)) {
+  const isRelativePlace = isTubeEnd(isPartOf) || isPartOf === CONTAINER
+  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf) && !isRelativePlace) {
     warn(`Unrecognised bqbiol:isPartOf ${isPartOf}.`)
   }
 
@@ -653,7 +677,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   } else if (isPartOf === 'self') {
     location = goTerms.length ? ownPlaceLocation(goTerms[0]) : 'self'
   } else {
-    location = goTerms[0] ?? (isGoPlace(isPartOf) || isTubeEnd(isPartOf) ? isPartOf : null)
+    location = goTerms[0] ?? (isGoPlace(isPartOf) || isRelativePlace ? isPartOf : null)
     if (goTerms.length && isGoPlace(isPartOf) && isPartOf !== goTerms[0]) {
       warn(`The GO term ${goTerms[0]} and bqbiol:isPartOf ${isPartOf} disagree.`)
     }

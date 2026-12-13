@@ -885,3 +885,26 @@ describe('a tube’s ends', () => {
     expect(cleared).not.toContain('upstream')
   })
 })
+
+describe('a process in a compartment', () => {
+  const POOL_REF = 'pool.cellml:pool'
+  const NA = 'CHEBI:29101'
+  const inIt = { c_A: { property: 'OPB:00340', species: [NA], location: 'container' }, v_A: { property: 'OPB:00592', species: [NA], location: 'container' } }
+  const read = (text) => parseSidecar(text, { mathRef: POOL_REF, cellml: POOL })
+
+  it('is an SBO process in no membrane, its quantities in the compartment it lies in', async () => {
+    const written = await editSidecar('', POOL_REF, { componentKind: 'process', variables: inIt, cellml: POOL })
+    const sidecar = await read(written)
+    expect(sidecar.component).toMatchObject({ kind: 'process', is: ['SBO:0000375'] })
+    expect(Object.fromEntries(sidecar.variables.map((v) => [v.variable, v.location]))).toEqual({ c_A: 'container', v_A: 'container' })
+    expect(sidecar.warnings).toEqual([])
+    expect(written).not.toContain('go:0005886')
+  })
+
+  it('is named by a kind of process, or by a GO biological process as a version of one', async () => {
+    const binding = await editSidecar('', POOL_REF, { componentKind: 'process', transporter: 'SBO:0000177', cellml: POOL })
+    expect((await read(binding)).component).toMatchObject({ kind: 'process', is: ['SBO:0000177'] })
+    const glycogen = await editSidecar(binding, POOL_REF, { componentKind: 'process', transporter: 'GO:0005978', cellml: POOL })
+    expect((await read(glycogen)).component).toMatchObject({ kind: 'process', is: ['SBO:0000375'], isVersionOf: ['GO:0005978'] })
+  })
+})

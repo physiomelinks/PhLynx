@@ -118,7 +118,8 @@
         "key": "myocyte",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -132,7 +133,8 @@
         "key": "myocyte",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -389,7 +391,8 @@
         "key": "pre",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -475,7 +478,8 @@
         "key": "post",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
