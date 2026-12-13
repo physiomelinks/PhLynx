@@ -2,6 +2,7 @@ import { useGA4 } from './useGA4'
 import { useClearWorkspace } from './useClearWorkspace'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useWorkspaceStores } from './useWorkspaceStores'
+import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
 import {
@@ -52,6 +53,7 @@ export function useWorkspaceSaveLoad({
 }) {
   const sessionMetadataStore = useSessionMetadataStore()
   const stores = useWorkspaceStores()
+  const parameters = useDefaultParametersStore()
   const { trackEvent } = useGA4()
   const historyStore = useFlowHistoryStore()
   const { ensureContext } = useCouplingContext()
@@ -174,6 +176,15 @@ export function useWorkspaceSaveLoad({
   }
 
   /**
+   * Keeps a loaded workspace's values in parameter sets: each instance holding values with no set gets one of its own,
+   * then each config's values move to the set it points to (see defaultParametersStore). Instances' values are kept.
+   */
+  function moveValuesIntoSets() {
+    parameters.giveInstancesSets(nodes.value)
+    parameters.takeConfigValues({ makeMissingDefaults: true })
+  }
+
+  /**
    * Restores the application state from a loaded workspace. Errors are rethrown for the caller to report.
    */
   async function applyWorkspaceState(loadedState, { source = 'json' } = {}) {
@@ -199,6 +210,7 @@ export function useWorkspaceSaveLoad({
 
       // Restore Pinia store state.
       const { piecesDropped } = stores.load(migratedState)
+      moveValuesIntoSets()
       // After the templates, which place the nodes.
       const driven = await driveLoadedEdges()
       await fillOwedModules?.()

@@ -1009,7 +1009,7 @@ describe('useInstanceSave', () => {
       ports: [{ label: 'p', portType: 'general_ports', variables: ['x', 'k'] }],
       variables: [
         { name: 'x', value: null, units: 'metre', access: 'access', type: 'variable', data_reference: null },
-        { name: 'k', value: '0.5', units: 'per_second', access: 'access', type: 'constant', data_reference: null },
+        { name: 'k', value: null, units: 'per_second', access: 'access', type: 'constant', data_reference: null },
       ],
     })
     const ports = [{ label: 'q', portType: 'general_ports', variables: ['x'] }]
@@ -1018,7 +1018,8 @@ describe('useInstanceSave', () => {
     const module = (ref = BASE_REF) => detachReactivity(library.availableModules.get(ref) ?? null)
 
     beforeEach(() => {
-      library.addModule(baseModule())
+      // Without its math's values, which would give it a default set.
+      library.addModule(baseModule(), { takeMathValues: false })
       nodes.value.forEach((node) => (node.data.moduleRef = BASE_REF))
       findNode('b').data.variables[1].value = '7'
     })
@@ -1030,7 +1031,7 @@ describe('useInstanceSave', () => {
       const after = snapshot()
       const moduleAfter = module()
       expect(moduleAfter.ports).toEqual(ports)
-      expect(moduleAfter.variables.find((row) => row.name === 'k')).toMatchObject({ units: 'per_minute', value: '0.5' })
+      expect(moduleAfter.variables.find((row) => row.name === 'k')).toMatchObject({ units: 'per_minute', value: null })
       expect(findNode('b').data.ports).toEqual(ports)
       expect(findNode('b').data.variables.find((row) => row.name === 'k')).toMatchObject({ units: 'per_minute', value: '7' })
 
@@ -1050,6 +1051,8 @@ describe('useInstanceSave', () => {
       await saveInstanceEdit(buildSave({ ports, variables: variables(), config }))
       expect(findNode('a').data.moduleRef).toBe('decay:a_only')
       expect(module('decay:a_only')).toMatchObject({ mathRef: DECAY_REF, ports, source: { kind: 'instance', nodeId: 'a' } })
+      // Its values are the instance's set's, not the config's.
+      expect(module('decay:a_only').variables.every((row) => row.value === null)).toBe(true)
       expect([...library.availableCollections.get(DECAY_REF)]).toContain('decay:a_only')
       expect(findNode('b').data).toMatchObject({ moduleRef: BASE_REF, ports: before.nodes[1].data.ports })
       expect(module()).toEqual(baseModule())

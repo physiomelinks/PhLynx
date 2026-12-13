@@ -461,6 +461,27 @@ describe('applyWorkspaceState', () => {
     expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message }))
   })
 
+  it('moves values into parameter sets: each valued instance its own, each config its type and subtype', async () => {
+    const MATH = 'parts.cellml:compartment'
+    const row = (name, value) => ({ name, value, units: 'mM', access: 'access', type: 'constant', data_reference: null })
+    const variables = [row('area', '1e-3'), row('pH', '7')]
+    flow.fromObject.mockImplementation(() => {
+      nodes.value = [{ id: 'n1', type: 'instanceNode', data: { name: 'lumen', mathRef: MATH, moduleRef: 'compartment:lumen', variables } }]
+    })
+    const module = { moduleRef: 'compartment:lumen', mathRef: MATH, ports: [], variables: [row('area', '1e-3'), row('pH', '7.4')] }
+    const store = { availableModules: [['compartment:lumen', module]] }
+    await view.applyWorkspaceState({ id: PHLYNX_PROJECT_IDENTIFIER, version: PHLYNX_PROJECT_VERSION, flow: FLOW, store })
+
+    const parameters = useDefaultParametersStore()
+    expect(nodes.value[0].data).toMatchObject({ parameterisation: 'lumen', variables })
+    expect(parameters.getSet(MATH, 'lumen')).toMatchObject({ source: { kind: 'instance', nodeId: 'n1' } })
+    // The config's values differ from the instance's, so they keep a set of their own.
+    const loaded = useLibraryStore().availableModules.get('compartment:lumen')
+    expect(loaded.defaultParameterisation).toBe('compartment_lumen')
+    expect(loaded.variables.map((each) => each.value)).toEqual([null, null])
+    expect(parameters.getSet(MATH, 'compartment_lumen').values.get('pH').value).toBe('7.4')
+  })
+
   it('migrates an older workspace before it applies it', async () => {
     await view.applyWorkspaceState({
       id: PHLYNX_PROJECT_IDENTIFIER,
