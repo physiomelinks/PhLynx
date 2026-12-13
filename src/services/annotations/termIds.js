@@ -3,7 +3,7 @@
  * knows its ChEBI and GO terms. Only a check: nothing is changed.
  */
 
-import { GO_LOCATIONS, ownPlaceTerm, splitCurie } from './iris.js'
+import { GO_LOCATIONS, isTubeEnd, ownPlaceTerm, splitCurie } from './iris.js'
 import { displayLabel } from './labels.js'
 import { GO_CELLULAR_COMPONENT, OLS_ONTOLOGIES } from '../ontology/ols.js'
 
@@ -44,7 +44,9 @@ export function termIdProblem(curie) {
  * @param {string|null} location - 'self', 'self+GO:…' or a CURIE.
  * @returns {string|null}
  */
-const placeTerm = (location) => (!location || location === 'self' ? null : ownPlaceTerm(location) ?? location)
+// A tube's end names no term: placement says which place it is.
+const placeTerm = (location) =>
+  !location || location === 'self' || isTubeEnd(location) ? null : ownPlaceTerm(location) ?? location
 
 /**
  * The terms a table entry cites: its property, species and places.

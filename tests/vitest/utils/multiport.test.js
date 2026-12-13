@@ -406,16 +406,27 @@ describe('multiportSummary', () => {
     ])
   })
 
-  it('accepts a variable summed through two connected ports, one entry per port', () => {
+  it('gives a variable summed through two connected ports one entry, as export writes one equation', () => {
     const first = own(['v_sum'], 'Sum', undefined, 'in')
     const second = own(['v_sum'], 'Sum', undefined, 'out')
     const entries = summarise(
       [first, second],
       [edge('e1', 'hub', 'a', first, other(['v'], 'None')), edge('e2', 'hub', 'b', second, other(['w'], 'None'))]
     )
-    expect(entries.map((entry) => entry.issues)).toEqual([[], []])
-    expect(brief(entries[0])).toEqual([{ nodeId: 'a', variable: 'v', factor: 1, role: 'term' }])
-    expect(brief(entries[1])).toEqual([{ nodeId: 'b', variable: 'w', factor: 1, role: 'term' }])
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ variable: 'v_sum', portLabel: 'in, out', issues: [], connected: true })
+    expect(brief(entries[0])).toEqual([
+      { nodeId: 'a', variable: 'v', factor: 1, role: 'term' },
+      { nodeId: 'b', variable: 'w', factor: 1, role: 'term' },
+    ])
+  })
+
+  it('keeps a Sum and a Multiply entry on one variable apart', () => {
+    const entries = summarise([own(['x'], 'Sum', undefined, 's'), own(['x'], 'Multiply', 2, 'm')], [])
+    expect(entries.map(({ variable, type }) => [variable, type])).toEqual([
+      ['x', 'Sum'],
+      ['x', 'Multiply'],
+    ])
   })
 
   it('does not change its inputs', () => {
@@ -507,6 +518,32 @@ describe('annotated ports', () => {
       ['v_Na', 'v_Na', ['v_Na_i']],
       ['v_K', 'v_K', ['v_K_i']],
     ])
+  })
+
+  it('give one entry beside the label port they hide on the same variable', () => {
+    // The enterocyte: v_Na summed through its module-config port and through the annotated port its side-car adds.
+    const label = { portType: 'general_ports', label: 'v_Na_int', variables: ['v_Na'], multiportType: 'Sum' }
+    const sum = annotated('m#c.v_Na', ['v_Na'], 'Sum')
+    const reader = { portType: 'general_ports', label: 'v_Na_int', variables: ['v_Na_i'], multiportType: 'None' }
+    const edges = [{ id: 'e1', source: 's', target: 'c', data: { couplings: [{ sourcePort: reader, targetPort: label }] } }]
+    const ports = [label, sum].map((port) => ({ original: port, current: port }))
+
+    const entries = multiportSummary('c', edges, { ownPorts: ports })
+
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ variable: 'v_Na', type: 'Sum', connected: true, linkedElsewhere: false })
+    expect(entries[0].terms.map((t) => t.variable)).toEqual(['v_Na_i'])
+  })
+
+  it('give one empty entry when neither port on the variable is connected', () => {
+    const label = { portType: 'general_ports', label: 'v_K_int', variables: ['v_K'], multiportType: 'Sum' }
+    const sum = annotated('m#c.v_K', ['v_K'], 'Sum')
+    const ports = [label, sum].map((port) => ({ original: port, current: port }))
+
+    const entries = multiportSummary('c', [], { ownPorts: ports })
+
+    expect(entries).toHaveLength(1)
+    expect(entries[0]).toMatchObject({ variable: 'v_K', terms: [], connected: false, linkedElsewhere: false })
   })
 })
 

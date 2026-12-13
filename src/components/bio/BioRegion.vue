@@ -141,17 +141,18 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
 
 <style scoped>
 .bio-region {
+  --bio-fill: color-mix(in srgb, var(--bio-tone) 40%, transparent);
   position: relative;
   width: 100%;
   height: 100%;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--bio-tone) 40%, transparent);
+  background: var(--bio-fill);
   border: 2px solid transparent;
 }
 
 /* Teal is mixed a little stronger, to hold its own beside the others. */
 .bio-region--tone-teal {
-  background: color-mix(in srgb, var(--bio-tone) 45%, transparent);
+  --bio-fill: color-mix(in srgb, var(--bio-tone) 45%, transparent);
 }
 
 .bio-region--selected {
@@ -182,14 +183,12 @@ const tone = computed(() => props.data.tone || DEFAULT_TONE)
   white-space: nowrap;
 }
 
-/* A microdomain lies over its cell: on the view's own background, so its colour is its own and not the cell's too */
-.bio-region--inner::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: var(--p-content-background);
+/*
+ * A microdomain lies over its cell: on the view's own background, so its colour is its own and not the cell's too. The
+ * two are layers of its one background, as its clip makes it a stacking context that a backing behind it would cover.
+ */
+.bio-region--inner {
+  background: linear-gradient(var(--bio-fill), var(--bio-fill)), var(--p-content-background);
 }
 
 /*

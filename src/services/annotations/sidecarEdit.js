@@ -17,8 +17,10 @@ import {
   expandCurie,
   hasPrefix,
   isFlowProperty,
+  isTubeEnd,
   ownPlaceTerm,
   splitCurie,
+  TUBE_END,
 } from './iris.js'
 import { parseRdf } from './rdf.js'
 import {
@@ -40,6 +42,9 @@ import { variableIdsOf } from '../math/variableIds.js'
 import { splitMathRef } from '../../utils/namespaces'
 
 const KIND_TERMS = { compartment: SBO.physicalCompartment, membrane: GO.plasmaMembrane }
+// A tube's end places, by their locations, and the process that says which way the tube runs (see readSidecar).
+const END_NAMES = { [TUBE_END.upstream]: 'upstream', [TUBE_END.downstream]: 'downstream' }
+const TUBE_PROCESS_NAME = 'tube'
 // The predicates that link a variable to its entity or process, a process to its participants, a participant to its
 // entity and an entity to its place.
 const LINK_PREDICATES = new Set([
@@ -234,14 +239,15 @@ function isKindTerm(value) {
  *
  * @param {Object} graph
  * @param {Object} entityTriple
- * @param {{ selfIris: Set<string>, isSide: (term: Object) => boolean }} module - selfIris are
- *   'local:entity_self' and the component, which a location may be part of, as may a side.
+ * @param {{ selfIris: Set<string>, isSide: (term: Object) => boolean, isEnd?: (term: Object) => boolean }} module -
+ *   selfIris are 'local:entity_self' and the component, which a location may be part of, as may a side or a tube's
+ *   end.
  * @returns {boolean}
  */
-function isManagedEntityTriple(graph, { predicate, object }, { selfIris, isSide }) {
+function isManagedEntityTriple(graph, { predicate, object }, { selfIris, isSide, isEnd = () => false }) {
   if (predicate.value === BQBIOL.isPartOf) {
     const curie = canonicalCurie(object.value)
-    const isPlace = selfIris.has(object.value) || isSide(object) || isGoPlace(curie)
+    const isPlace = selfIris.has(object.value) || isSide(object) || isEnd(object) || isGoPlace(curie)
     return isPlace || isOwnPlace(graph, object, selfIris)
   }
   if (predicate.value !== BQBIOL.is) return false
@@ -379,6 +385,11 @@ function buildLocatedEntity(species, location, { self, local, sideOf }) {
   if (location === 'self') return partOf({ name: 'self', node: self })
   if (!location) return species.length ? { node: at(null), place: null, triples: speciesOf(at(null)) } : null
 
+  if (isTubeEnd(location)) {
+    const name = END_NAMES[location]
+    if (!species.length) return { node: local(name), place: null, triples: [] }
+    return partOf({ name, node: local(name) })
+  }
   const ownTerm = ownPlaceTerm(location)
   if (ownTerm !== null) {
     const go = canonicalCurie(ownTerm)
@@ -513,7 +524,9 @@ export async function editSidecar(
 
   const kind = editKindTerms(change, { component, self, componentKind, transporter, sidecar })
   editSelfPlaces(change, { self, kind, componentKind, spaceKind })
-  const module = { self, local, isSide, sideOf, selfIris }
+  const ends = new Set(Object.values(END_NAMES).map((name) => local(name).value))
+  const isEnd = (term) => term.termType === 'NamedNode' && ends.has(term.value)
+  const module = { self, local, isSide, isEnd, sideOf, selfIris }
   editVariables(change, { edits, sidecar, cellml, subjectFile, module, onWarning })
 
   const isGone = (term) =>
@@ -524,7 +537,7 @@ export async function editSidecar(
     const [{ subject }] = dropped
     if (kept.length && subject.termType === 'NamedNode') onWarning?.(describeUnused(subject, kept))
   })
-  const result = settleSides(merged, isSide, sideOf, added)
+  const result = settleTubeDirection(settleSides(merged, isSide, sideOf, added), local)
   const written = orderModuleFirst(result, component, self, isSide)
   return writeSidecar(written, subjectFile, sidecarName, readLeadingComments(source))
 }
@@ -806,6 +819,40 @@ function settleSides(triples, isSide, sideOf, added) {
     settled.push(triple(named(value), BQBIOL.is, buildTermNode(curie)))
   }
   return [...kept, ...settled]
+}
+
+/**
+ * Says which way a tube runs while a variable is at one of its ends: 'local:tube', a process from 'local:upstream'
+ * to 'local:downstream', which bears no variable. Without it a side-car whose ends hold only levels couldn't tell
+ * them apart (see readSidecar). It goes when no variable is at either end.
+ *
+ * @param {Array} triples
+ * @param {(name: string) => Object} local
+ * @returns {Array}
+ */
+function settleTubeDirection(triples, local) {
+  const tube = local(TUBE_PROCESS_NAME)
+  const [upstream, downstream] = [local(END_NAMES[TUBE_END.upstream]), local(END_NAMES[TUBE_END.downstream])]
+  const participants = new Set(
+    triples.filter((t) => t.subject.termType === 'NamedNode' && t.subject.value === tube.value).map((t) => termKey(t.object))
+  )
+  const isTube = (t) => (t.subject.termType === 'NamedNode' && t.subject.value === tube.value) || participants.has(termKey(t.subject))
+  const kept = triples.filter((t) => !isTube(t))
+  const isEnd = (term) => term.termType === 'NamedNode' && (term.value === upstream.value || term.value === downstream.value)
+  if (!kept.some((t) => isEnd(t.object))) return kept
+  const participant = (role, place) => {
+    const node = { termType: 'BlankNode', value: `phlynx-${TUBE_PROCESS_NAME}-${role}` }
+    return [triple(node, SEMSIM.hasPhysicalEntityReference, place), node]
+  }
+  const [fromPlace, from] = participant('source', upstream)
+  const [toPlace, to] = participant('sink', downstream)
+  return [
+    ...kept,
+    triple(tube, SEMSIM.hasSourceParticipant, from),
+    triple(tube, SEMSIM.hasSinkParticipant, to),
+    fromPlace,
+    toPlace,
+  ]
 }
 
 /**

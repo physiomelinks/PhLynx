@@ -8,6 +8,7 @@ const DEFINITIONS = new Map([
   ['mM', [part('mole', -3), part('litre', 0, -1)]],
   ['fmol', [part('mole', -15)]],
   ['fmol_per_s', [part('mole', -15), part('second', 0, -1)]],
+  ['mM_per_s', [part('mole', -3), part('litre', 0, -1), part('second', 0, -1)]],
   ['fmol_per_um2_s', [part('mole', -15), part('metre', -6, -2), part('second', 0, -1)]],
   ['pA', [part('ampere', -12)]],
   ['uA_per_cm2', [part('ampere', -6), part('metre', -2, -2)]],
@@ -49,10 +50,11 @@ describe('propertyUnitsProblem', () => {
     expect(check('OPB:00340', 'widgets')).toBe('widgets isn’t a concentration')
   })
 
-  it('takes a flow per area or not under the one flow property, and under the older density flow rate', () => {
-    expect(check('OPB:00593', 'fmol_per_s')).toBeNull()
-    expect(check('OPB:00593', 'fmol_per_um2_s')).toBeNull()
-    expect(check('OPB:00593', 'mM')).toBe('mM isn’t a molar flow rate')
+  it('takes a concentration per time, not an amount per time, as a concentration flow rate', () => {
+    expect(check('OPB:00593', 'mM_per_s')).toBeNull()
+    expect(check('OPB:00592', 'mM_per_s')).toBe('mM_per_s isn’t a molar flow rate')
+    expect(check('OPB:00593', 'fmol_per_s')).toBe('fmol_per_s isn’t a concentration flow rate')
+    expect(check('OPB:00593', 'mM')).toBe('mM isn’t a concentration flow rate')
   })
 
   it('says nothing about an unknown property, missing units or units it cannot resolve', () => {

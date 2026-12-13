@@ -149,8 +149,8 @@ const pointText = (point) => `${tenth(point.x)},${tenth(point.y)}`
 
 /**
  * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, process zones and cards,
- * and its proteins with their names; a region's name, the cells over it with their facets' names, and the symbols
- * that stick into it.
+ * and its proteins with their names; a region's name, its process zones and cards, the cells over it with their
+ * facets' names, and the symbols that stick into it.
  *
  * @param {string} nodeId - The compartment's.
  * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
@@ -180,6 +180,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
       if (other.cell !== nodeId) continue
       if (other.kind === 'protein') boxes.push(...proteinBoxes(other, labelOf(id)))
       if (other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
+      if (other.kind === 'zone' && other.rect) boxes.push(other.rect)
     }
     return boxes
   }
@@ -187,6 +188,9 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
   // What is nested in it.
   boxes.push(...nestedIn(nodeId, layout))
   for (const [id, other] of layout) {
+    // Its process zones, and the processes drawn in them.
+    if (other.cell === nodeId && other.kind === 'zone' && other.rect) boxes.push(other.rect)
+    if (other.cell === nodeId && other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
     // A microdomain lies within its cell, which is no obstacle to it; the cell's organelles are.
     if (other.kind === 'cell' && id !== place.parent) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
     for (const facet of other.kind === 'cell' ? facetLabelBoxes(id, layout, labelOf) : []) {

@@ -12,7 +12,7 @@ export const BUILT_IN_LABELS = new Map([
   [OPB.concentration, 'concentration'],
   [OPB.amount, 'amount'],
   [OPB.molarFlowRate, 'molar flow rate'],
-  [OPB.amountDensityFlowRate, 'chemical amount density flow rate'],
+  [OPB.amountDensityFlowRate, 'concentration flow rate'],
   [OPB.fluidVolume, 'fluid volume'],
   [OPB.spatialArea, 'spatial area'],
   [OPB.chemicalPotential, 'chemical potential'],

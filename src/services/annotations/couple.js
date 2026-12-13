@@ -7,7 +7,7 @@
  */
 
 import { rankPlace } from '../bioView/placement.js'
-import { GO, ownPlaceLocation } from './iris.js'
+import { GO, TUBE_END, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
 import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
 import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
@@ -134,12 +134,12 @@ const locateAt = (node, location, context) =>
  *
  * @param {Object} node
  * @param {Object} context - From buildCouplingContext.
- * @returns {Object<string, string>} The places' labels by GO term, for the cytoplasm and extracellular sides that
- *   resolve; empty for a node not placed.
+ * @returns {Object<string, string>} The places' labels by location, for the cytoplasm and extracellular sides, and a
+ *   tube's ends, that resolve; empty for a node not placed.
  */
 export function sideNamesOf(node, context) {
   const names = {}
-  for (const side of [GO.cytoplasm, GO.extracellularRegion]) {
+  for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream]) {
     const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
     if (labels.length) names[side] = labels.join(' / ')
   }
@@ -405,7 +405,9 @@ export function annotatedMatches(nodes, context) {
 
 /**
  * The couplings a match between two nodes gives an edge in its direction, with the ports they use (see
- * portsForCouplings).
+ * portsForCouplings). An ambiguous coupling, a reader or contributor that pairs with more than one counterpart (such
+ * as a tube's end quantity, both of whose ends answer to its place), is left out: the user sets its place or joins it
+ * by hand (see ambiguousVariables).
  *
  * @param {Array<Object>} matches - From annotatedMatches.
  * @param {Object} sourceNode - The edge's source.
@@ -421,8 +423,43 @@ export function couplingsFromMatches(matches, sourceNode, targetNode) {
   if (!match) return { couplings: [], addedPorts: new Map() }
 
   const reversed = match.sourceName !== sourceNode.id
-  const couplings = match.couplings.map((coupling) =>
-    reversed ? { source: coupling.target, target: coupling.source } : coupling
-  )
+  const couplings = match.couplings
+    .filter((coupling) => !coupling.ambiguous)
+    .map((coupling) => (reversed ? { source: coupling.target, target: coupling.source } : coupling))
   return portsForCouplings(sourceNode, targetNode, couplings)
+}
+
+const INNER_ROLES = new Set(['reader', 'contributor'])
+
+/**
+ * A node's annotated variables that pair with more than one counterpart, so couple to none (see
+ * couplingsFromMatches), each with the names of the nodes it could couple to.
+ *
+ * @param {Array<Object>} nodes - Every workspace node.
+ * @param {Object} node - The node whose variables are asked about.
+ * @param {Object} context - From buildCouplingContext.
+ * @returns {Map<string, Array<string>>} Candidate node names by variable; empty when the node isn't located.
+ */
+export function ambiguousVariables(nodes, node, context) {
+  const ambiguous = new Map()
+  if (!node || !isLocatedNode(node, context)) return ambiguous
+  const nameOf = new Map(nodes.map((other) => [other.id, other.data?.name ?? other.id]))
+  for (const match of annotatedMatches(nodes, context)) {
+    for (const coupling of match.couplings) {
+      if (!coupling.ambiguous) continue
+      const [own, other] =
+        coupling.source.instance === node.id ? [coupling.source, coupling.target] : [coupling.target, coupling.source]
+      if (own.instance !== node.id || !INNER_ROLES.has(own.role)) continue
+      if (!ambiguous.has(own.variable)) ambiguous.set(own.variable, new Set())
+      ambiguous.get(own.variable).add(other.instance)
+    }
+  }
+  // Named in the workspace's node order.
+  const order = nodes.map((other) => other.id)
+  return new Map(
+    [...ambiguous].map(([variable, ids]) => [
+      variable,
+      [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((id) => nameOf.get(id) ?? id),
+    ])
+  )
 }

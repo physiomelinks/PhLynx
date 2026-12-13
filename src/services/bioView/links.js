@@ -2,10 +2,12 @@
  * The links a module dropped on a site of the pieces makes with the modules on the sites next to it, and the port
  * couplings each link gives its edge. A link is typed:
  * - 'across': through a membrane, outside → protein → inside;
- * - 'flow': along a conduit, upstream → downstream (no built-in template lays one out yet);
- * - 'exchange': between neighbours with no direction, such as a protein and its membrane.
- * Directed links couple the first module's exit or general ports to the second's entrance or general ports;
- * exchange links couple general ports only. A single-connection port never joins two links.
+ * - 'flow': along a conduit, upstream → downstream;
+ * - 'exchange': between neighbours that share something, such as a membrane and a protein in it, which runs from
+ *   what gives it (the membrane, its potential) to what takes it.
+ * Every link couples as any edge does (see resolvePortCouplings): its first module's exit or general ports to its
+ * second's entrance or general ports, as physiome_schemas defines them. A single-connection port never joins two
+ * links.
  */
 
 import { heldPorts, resolvePortCouplings } from '../../utils/edges.js'
@@ -14,23 +16,17 @@ import { isAnnotatedPort } from '../../utils/portIdentity.js'
 /** The kinds of link. */
 const LINK_KINDS = Object.freeze(['flow', 'across', 'exchange'])
 
-/** The port types each end of a link may couple through. */
-const DIRECTED = { from: new Set(['exit_ports', 'general_ports']), to: new Set(['entrance_ports', 'general_ports']) }
-const ENDS = {
-  flow: DIRECTED,
-  across: DIRECTED,
-  exchange: { from: new Set(['general_ports']), to: new Set(['general_ports']) },
-}
-
 /**
  * Which way a neighbour's link runs, by the dropped site's role and how the neighbour lies to it (see
- * topologyOf().neighbours): 'in' when it runs neighbour → dropped, 'out' when dropped → neighbour.
+ * topologyOf().neighbours): 'in' when it runs neighbour → dropped, 'out' when dropped → neighbour. A membrane, and
+ * the bulk of a cell whose membrane a protein is in, give the protein their area and potential.
  */
 const DIRECTIONS = {
-  membraneProtein: { outside: ['across', 'in'], inside: ['across', 'out'] },
+  membraneProtein: { outside: ['across', 'in'], inside: ['across', 'out'], membrane: ['exchange', 'in'] },
   // The cell is inside each protein of its membrane, a compartment outside those against it.
-  cytosol: { protein: ['across', 'in'] },
+  cytosol: { protein: ['across', 'in'], embedded: ['exchange', 'out'] },
   region: { protein: ['across', 'out'] },
+  membrane: { protein: ['exchange', 'out'] },
 }
 /** Conduit relations, the same whatever the dropped site is. */
 const FLOWS = { upstream: ['flow', 'in'], downstream: ['flow', 'out'] }
@@ -52,18 +48,15 @@ export function siteLinks(id, role, neighbours) {
 }
 
 /**
- * The port couplings a link gives an edge from its `from` node to its `to` node: label matches (see
- * resolvePortCouplings) between the ends the kind allows, past any single-connection port another edge already
- * couples.
+ * The port couplings an edge from `from` to `to` gets: label matches (see resolvePortCouplings), past any
+ * single-connection port another edge already couples. The same for every edge, however it is made.
  *
  * @param {{id: string, ports?: Array<Object>}} from
  * @param {{id: string, ports?: Array<Object>}} to
- * @param {'flow'|'across'|'exchange'} kind
  * @param {Array<Object>} [edges] - The workspace's edges, before this one.
  * @returns {Array<{sourcePort: Object, targetPort: Object}>}
  */
-export function linkCouplings(from, to, kind, edges = []) {
-  const ends = ENDS[kind] ?? ENDS.exchange
+export function linkCouplings(from, to, edges = []) {
   // The Nth edge out of the source and into the target, as in out_modules / inp_modules.
   const sourceIndex = edges.filter((e) => e.source === from.id).length
   const targetIndex = edges.filter((e) => e.target === to.id).length
@@ -73,9 +66,7 @@ export function linkCouplings(from, to, kind, edges = []) {
     ...heldPorts(from.id, from.ports ?? [], edges, self),
     ...heldPorts(to.id, to.ports ?? [], edges, self),
   ])
-  return resolvePortCouplings(from.ports ?? [], to.ports ?? [], sourceIndex, targetIndex, { held }).filter(
-    (coupling) => ends.from.has(coupling.sourcePort.portType) && ends.to.has(coupling.targetPort.portType)
-  )
+  return resolvePortCouplings(from.ports ?? [], to.ports ?? [], sourceIndex, targetIndex, { held })
 }
 
 /**
@@ -108,7 +99,7 @@ export function fillPlacementCouplings({ nodes, edges, nodeIds, isAnnotated = ()
     const others = edges
       .filter((other) => other.id !== edge.id)
       .map((other) => (filled.has(other.id) ? { ...other, data: { ...other.data, couplings: filled.get(other.id) } } : other))
-    const found = linkCouplings(end(from), end(to), placement, others)
+    const found = linkCouplings(end(from), end(to), others)
     if (found.length) filled.set(edge.id, found)
   }
   return filled

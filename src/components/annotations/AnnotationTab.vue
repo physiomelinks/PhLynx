@@ -505,7 +505,9 @@ import {
   hasPrefix,
   isFlowProperty,
   isProcessTerm,
+  isTubeEnd,
   takesSpecies,
+  TUBE_END,
 } from '../../services/annotations/iris'
 import { displayLabel } from '../../services/annotations/labels'
 import { aggregatorVariables } from '../../services/annotations/heldConstant'
@@ -538,7 +540,7 @@ import {
 import { notify } from '../../utils/notify'
 import { legacyDownload } from '../../utils/save'
 import { extractUnitDefinitions } from '../../utils/units'
-import { plural } from '../../utils/text'
+import { joinWithAnd, plural } from '../../utils/text'
 
 const props = defineProps({
   // Parameter rows, from useMathSession.
@@ -558,6 +560,9 @@ const props = defineProps({
   sharedCount: { type: Number, default: 1 },
   // Each annotated variable's port: 'connected' or 'exists'; a variable without one gets it on save.
   portStatus: { type: Map, default: () => new Map() },
+  // Annotated variables that could couple at more than one place, so couple at none, each with the instances it
+  // could couple to (see ambiguousVariables).
+  ambiguous: { type: Map, default: () => new Map() },
   // ChEBI CURIEs other sidecars in the workspace use.
   workspaceTerms: { type: Array, default: () => [] },
   // Finds species for typed text, as { curie, label }; may return a promise. Defaults to the local table.
@@ -616,16 +621,23 @@ const FILTER_OPTIONS = [
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
+// The two species flows told apart by their units: an amount per time, and a concentration per time.
+const UNITS_HINTS = {
+  [OPB.molarFlowRate]: ' (e.g. fmol/s)',
+  [OPB.amountDensityFlowRate]: ' (e.g. mM/s)',
+}
+
 const BULK_PROPERTY_OPTIONS = [
   OPB.concentration,
   OPB.amount,
   OPB.molarFlowRate,
+  OPB.amountDensityFlowRate,
   OPB.fluidVolume,
   OPB.spatialArea,
   OPB.chemicalPotential,
   OPB.electricalPotential,
   OPB.chargeFlowRate,
-].map((curie) => ({ value: curie, label: capitalise(displayLabel(curie)) }))
+].map((curie) => ({ value: curie, label: capitalise(displayLabel(curie)) + (UNITS_HINTS[curie] ?? '') }))
 
 // 'None' clears the row's annotation.
 const NONE = 'none'
@@ -649,7 +661,15 @@ const PLACE = {
   cytoplasm: GO.cytoplasm,
   extracellular: GO.extracellularRegion,
   plasmaMembrane: GO.plasmaMembrane,
+  upstream: TUBE_END.upstream,
+  downstream: TUBE_END.downstream,
 }
+
+// A tube's ends: the place at each end of it, whatever that is (see TUBE_END).
+const END_OPTIONS = [
+  { value: PLACE.upstream, label: 'Upstream end' },
+  { value: PLACE.downstream, label: 'Downstream end' },
+]
 
 // The places each module kind offers; without a kind, all of them.
 const LOCATION_OPTIONS = {
@@ -673,6 +693,7 @@ const LOCATION_OPTIONS = {
     { value: PLACE.cytoplasm, label: 'Cytoplasm' },
     { value: PLACE.extracellular, label: 'Extracellular' },
     { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
+    ...END_OPTIONS,
   ],
 }
 
@@ -879,7 +900,15 @@ const withSideNames = (options) =>
   options.map((option) =>
     props.sideNames[option.value] ? { ...option, label: `${option.label} · ${props.sideNames[option.value]}` } : option
   )
-const kindLocations = computed(() => withSideNames(LOCATION_OPTIONS[kindValue.value]))
+// A module placed on a tube is offered its ends whatever its kind; one of no kind always is.
+const isOnTube = computed(() => Object.values(TUBE_END).some((end) => props.sideNames[end]))
+const endOptions = computed(() => (isOnTube.value || kindValue.value === 'none' ? END_OPTIONS : []))
+const kindLocations = computed(() =>
+  withSideNames([
+    ...LOCATION_OPTIONS[kindValue.value],
+    ...endOptions.value.filter((end) => !LOCATION_OPTIONS[kindValue.value].includes(end)),
+  ])
+)
 const isSelfLocation = (location) => !!location && (location === 'self' || location.startsWith('self+'))
 
 /** A place as the table reads it, e.g. 'cytoplasm' or 'this compartment'. */
@@ -919,6 +948,14 @@ function portOf(name, entry) {
   if (!entry) return { kind: 'none', mark: '–', text: 'Not annotated, so no port' }
   if (!isCompleteAnnotation(entry)) {
     return { kind: 'incomplete', mark: '⚠', text: `No port until it has ${missingOf(entry)}` }
+  }
+  const candidates = props.ambiguous.get(name)
+  if (candidates?.length) {
+    return {
+      kind: 'ambiguous',
+      mark: '⚠',
+      text: `Could couple to ${joinWithAnd(candidates)}, so isn’t coupled. Give it a place only one of them is, or connect it by hand.`,
+    }
   }
   return PORT_STATUS[props.portStatus.get(name)] ?? { kind: 'new', mark: '○', text: 'Port will be created on save' }
 }
@@ -1311,7 +1348,7 @@ function locationOptionsOf(entry) {
   const location = entry?.location
   if (!location || kindLocations.value.some(({ value }) => value === location)) return [...kindLocations.value, OTHER_PLACE_OPTION]
   // One of the usual places that this kind of module doesn't usually have is flagged; a place searched for is not.
-  const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location)
+  const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location) || isTubeEnd(location)
   const note = kindValue.value === 'none' || !isUsualElsewhere ? '' : ` (not usual for a ${kindValue.value})`
   const name = capitalise(placeName(location))
   return [...kindLocations.value, { value: location, label: `${name}${note}`, name, isUnusual: Boolean(note) }, OTHER_PLACE_OPTION]
@@ -1336,7 +1373,7 @@ const unusualLocationOf = (row, value) =>
 function fromOptionsOf(entry) {
   const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
-  const usual = withSideNames(FROM_OPTIONS.filter(({ value }) => value !== location))
+  const usual = withSideNames([...FROM_OPTIONS, ...endOptions.value].filter(({ value }) => value !== location))
   // The place it has, if it is one that was searched for.
   const own = from && !usual.some(({ value }) => value === from) ? [{ value: from, label: capitalise(placeName(from)) }] : []
   return [...usual, ...own, OTHER_PLACE_OPTION]
@@ -2127,7 +2164,8 @@ defineExpose({ importFile })
   color: var(--p-text-muted-color);
 }
 
-.annotation-port--incomplete {
+.annotation-port--incomplete,
+.annotation-port--ambiguous {
   color: var(--p-orange-500);
 }
 

@@ -122,7 +122,7 @@ describe('a tube’s joint', () => {
     ])
     expect(resolveSkin(tube('bridge'), { ref: 'dashed-way' }).id).toBe('dashed-way')
     expect(resolveSkin(tube('gapJunction'), { ref: 'dashed-way' }).id).toBe('connexon-pair')
-    expect(skinsFor(tube('diffusion')).map((skin) => skin.id)).toEqual(['open-way', 'dashed-way'])
+    expect(skinsFor(tube('diffusion')).map((skin) => skin.id)).toEqual(['open-way', 'dashed-way', 'exchange-arrows'])
   })
 
   it('can be a loaded symbol for it', () => {

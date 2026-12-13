@@ -565,9 +565,14 @@ export function joinsTwoCells(pieces, ends) {
   return !!a && !!b && a !== b && topology.depthOf(ends[0]) === topology.depthOf(ends[1])
 }
 
-/** What a tube carries, by what it joins: two spaces of one cell, an open channel; two cells, a gap junction. */
+/**
+ * What a tube carries, by what it joins: a microdomain and the inside it is open to, an exchange by diffusion; two
+ * spaces of one cell, an open channel; two cells, a gap junction.
+ */
 export function fluxBetween(pieces, ends) {
   const topology = topologyOf(pieces)
+  const [first, second] = ends
+  if (topology.microdomainHostOf(first) === second || topology.microdomainHostOf(second) === first) return 'diffusion'
   const [a, b] = ends.map((end) => topology.enclosureOf(end))
   if (a && a === b) return 'bridge'
   return joinsTwoCells(pieces, ends) ? 'junction' : 'flow'

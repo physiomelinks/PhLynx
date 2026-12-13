@@ -429,6 +429,14 @@ describe('AnnotationTab', () => {
       expect(port('x').attributes('aria-label')).toBe('Port exists')
     })
 
+    it('warns of a port that could couple at more than one place, naming them', async () => {
+      await mountTab({ portStatus: new Map([['x', 'exists']]), ambiguous: new Map([['x', ['capillary_gut', 'capillary_liver']]]) })
+      expect(port('x').text()).toBe('⚠')
+      expect(port('x').attributes('aria-label')).toBe(
+        'Could couple to capillary_gut and capillary_liver, so isn’t coupled. Give it a place only one of them is, or connect it by hand.'
+      )
+    })
+
     it('says no port for a row with a place but no property', async () => {
       await mountTab()
       await edit('J', 'whose', 'self')
@@ -436,12 +444,13 @@ describe('AnnotationTab', () => {
       expect(port('J').attributes('aria-label')).toBe('No port until it has what')
     })
 
-    it('offers the eight properties in words, Amount among them, and None to clear', async () => {
+    it('offers the nine properties in words, Amount among them, and None to clear', async () => {
       await mountTab()
       expect(cell('x', 'what').props('options').map(({ label }) => label)).toEqual([
         'Concentration',
         'Amount',
-        'Molar flow rate',
+        'Molar flow rate (e.g. fmol/s)',
+        'Concentration flow rate (e.g. mM/s)',
         'Fluid volume',
         'Spatial area',
         'Chemical potential',
@@ -454,12 +463,11 @@ describe('AnnotationTab', () => {
       expect(port('x').text()).toBe('–')
     })
 
-    it('keeps showing an older side-car’s density flow rate, without offering it elsewhere', async () => {
+    it('shows a side-car’s concentration flow rate as the one it offers', async () => {
       await mountTab({}, SIDECAR.replace('opb:00340', 'opb:00593'))
       const labels = (name) => cell(name, 'what').props('options').map(({ label }) => label)
       expect(cell('x', 'what').props('modelValue')).toBe('OPB:00593')
-      expect(labels('x')[0]).toBe('Chemical amount density flow rate')
-      expect(labels('J')).not.toContain('Chemical amount density flow rate')
+      expect(labels('x').filter((label) => label.startsWith('Concentration flow rate'))).toHaveLength(1)
     })
 
     it('lets a current name the ion that carries it, keeping it when the current becomes a molar flow', async () => {
@@ -567,7 +575,20 @@ describe('AnnotationTab', () => {
       await kind.vm.$emit('update:modelValue', 'transporter')
       expect(places('J').map(([value]) => value)).toEqual(['GO:0005737', 'GO:0005576', 'GO:0005886'])
       await kind.vm.$emit('update:modelValue', 'none')
-      expect(places('J')).toHaveLength(5)
+      expect(places('J')).toHaveLength(7)
+      expect(places('J').slice(-2)).toEqual([
+        ['end:upstream', 'Upstream end'],
+        ['end:downstream', 'Downstream end'],
+      ])
+    })
+
+    it('offers a module placed on a tube the tube’s ends, named by what is at each', async () => {
+      await mountTab({ sideNames: { 'end:upstream': 'capillary_gut', 'end:downstream': 'capillary_liver' } })
+      const kind = wrapper.findComponent('[data-test="module-kind"]')
+      await kind.vm.$emit('update:modelValue', 'transporter')
+      const labels = cell('J', 'whose').props('options').map(({ label }) => label)
+      expect(labels).toContain('Upstream end · capillary_gut')
+      expect(labels).toContain('Downstream end · capillary_liver')
     })
 
     it('leaves Whose empty on an unannotated row', async () => {

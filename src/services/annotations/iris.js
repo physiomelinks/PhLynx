@@ -155,7 +155,8 @@ export const OPB = {
   concentration: 'OPB:00340',
   amount: 'OPB:00425',
   molarFlowRate: 'OPB:00592',
-  // OPB's "chemical amount density flow rate": still read as a flow from older side-cars, never offered.
+  // OPB's "chemical amount density flow rate": a concentration's rate of change, such as mM/s, offered as a
+  // concentration flow rate.
   amountDensityFlowRate: 'OPB:00593',
   fluidVolume: 'OPB:00154',
   spatialArea: 'OPB:00295',
@@ -164,7 +165,7 @@ export const OPB = {
   chargeFlowRate: 'OPB:00318',
 }
 
-// Flows of a species: a molar flow rate, or the density flow rate older side-cars use.
+// Flows of a species: a molar flow rate (an amount per time, or per area and time), or a concentration flow rate.
 export const MOLAR_FLOW_PROPERTIES = new Set([OPB.molarFlowRate, OPB.amountDensityFlowRate])
 
 /**
@@ -256,6 +257,21 @@ export const ownPlaceLocation = (term) => `${OWN_PLACE_PREFIX}${term}`
  * @returns {boolean}
  */
 export const isSelfLocation = (location) => location === 'self' || ownPlaceTerm(location) !== null
+
+/**
+ * A tube's two ends as locations: the place its own process takes from, and the place it delivers to. A side-car
+ * names neither by a term: they are its untyped local places, told apart by the direction of a process between them
+ * (see readSidecar). Placement gives the tube's first end 'upstream' and its second 'downstream'.
+ */
+export const TUBE_END = Object.freeze({ upstream: 'end:upstream', downstream: 'end:downstream' })
+
+/**
+ * Whether a location is one of a tube's ends.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {boolean}
+ */
+export const isTubeEnd = (location) => location === TUBE_END.upstream || location === TUBE_END.downstream
 
 /**
  * A CURIE as the name of a local node, its letters and digits kept and the rest made '_', e.g. 'CHEBI_29101'.

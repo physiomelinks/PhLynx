@@ -273,6 +273,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
                   tone: place.tone,
                   // Along a neck's channel, it runs down where the cell's bodies are one above the other.
                   ...(place.vertical && { vertical: true }),
+                  // An arrow's way, up or left.
+                  ...(place.reverse && { reverse: true }),
                   ...(place.channel && {
                     channel: { ...place.channel, from: shift(place.channel.from), to: shift(place.channel.to) },
                   }),
@@ -421,6 +423,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
               jointSkin: place.jointSkin,
               tone: layout.get(place.link).tone,
               vertical: !!(layout.get(place.link).channel?.vertical ?? layout.get(place.link).vertical),
+              reverse: !!layout.get(place.link).reverse,
               // A conduit's vessel runs along its tube's whole way, drawn from the joint's own corner.
               ...(place.conduit &&
                 points && {

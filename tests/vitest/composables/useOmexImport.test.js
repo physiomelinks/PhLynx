@@ -68,7 +68,7 @@ function setUp() {
     recomputeMissingCouplings: vi.fn(),
     snapshotFlowState: vi.fn(() => '{}'),
   }
-  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'switched' }]) }
+  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'added' }]) }
   const { processImportedOmexArchive } = useOmexImport({
     libraryReady: Promise.resolve(),
     stores: { libraryStore, simulationSettingsStore, omexStore },
@@ -155,7 +155,7 @@ describe('useOmexImport', () => {
       manifestXml: '<omexManifest/>',
       extras: [expect.objectContaining({ location: 'notes.txt', format: 'text/plain' })],
     })
-    expect(driven).toBe('1 connection now uses annotation ports.')
+    expect(driven).toBe('1 connection also couples through annotation ports.')
   })
 
   it('builds the workspace from its CellML alone without a flow snapshot, restoring its ports', async () => {
@@ -173,6 +173,24 @@ describe('useOmexImport', () => {
     })
     expect(loaders.loadFlowSnapshot).not.toHaveBeenCalled()
     expect(diagram.updateNodeData).toHaveBeenCalledWith('n1', { ports: [{ label: 'p' }] })
+  })
+
+  it("builds a CUFLynx study without a workflow from its CellML, as CUFLynx sends a model's study", async () => {
+    const { processImportedOmexArchive, loaders } = setUp()
+    mocks.prepareCellmlImport.mockResolvedValue('<prepared/>')
+    mocks.parseCellMLConnections.mockReturnValue({ payload: true })
+    const study = { schema: 1, study_name: 'flat', model: 'flat.cellml', params_for_id: 'flat_params_for_id.json' }
+    const archive = await archiveOf({ 'flat.cellml': '<model/>', 'flat_cuflynx_study.json': JSON.stringify(study) })
+    await processImportedOmexArchive(
+      archive,
+      { files: { cellml: 'flat.cellml', study: 'flat_cuflynx_study.json', moduleConfigs: ['module_config.json'] } },
+      'url_imported.omex',
+    )
+
+    expect(loaders.loadFromCellML).toHaveBeenCalledWith({ payload: true }, 'flat.cellml', {
+      parameters: { heart: [] },
+      globalParameters: [],
+    })
   })
 
   it('fails when the CellML has no modules to place', async () => {

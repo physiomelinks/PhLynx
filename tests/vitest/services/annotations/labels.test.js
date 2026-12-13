@@ -11,7 +11,7 @@ describe('labels', () => {
     expect(labelFor('CHEBI:17634')).toBe('D-glucose')
     expect(labelFor('http://purl.obolibrary.org/obo/GO_0005737')).toBe('cytoplasm')
     expect(labelFor('http://identifiers.org/opb/OPB_00318')).toBe('charge flow rate')
-    expect(labelFor('https://identifiers.org/opb/OPB_00593')).toBe('chemical amount density flow rate')
+    expect(labelFor('https://identifiers.org/opb/OPB_00593')).toBe('concentration flow rate')
     expect(labelFor('OPB:00425')).toBe('amount')
     expect(labelFor('SBO:0000290')).toBe('physical compartment')
   })

@@ -7,7 +7,7 @@ const labelled = (label, variables = ['x'], portType = 'general_ports') => ({ po
 describe('isCompatible', () => {
   const TYPES = ['entrance_ports', 'exit_ports', 'general_ports']
 
-  it('takes an entrance port only as a target, and an exit port as a target only of a general port', () => {
+  it('couples a source’s exit or general port to a target’s entrance or general port, as physiome_schemas defines them', () => {
     const allowed = TYPES.flatMap((source) =>
       TYPES.filter((target) => isCompatible(source, target)).map((target) => [source, target])
     )
@@ -15,7 +15,6 @@ describe('isCompatible', () => {
       ['exit_ports', 'entrance_ports'],
       ['exit_ports', 'general_ports'],
       ['general_ports', 'entrance_ports'],
-      ['general_ports', 'exit_ports'],
       ['general_ports', 'general_ports'],
     ])
   })
