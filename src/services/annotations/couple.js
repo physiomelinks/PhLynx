@@ -7,7 +7,7 @@
  */
 
 import { rankPlace } from '../bioView/placement.js'
-import { GO, TUBE_END, ownPlaceLocation } from './iris.js'
+import { CONTAINER, GO, TUBE_END, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
 import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
 import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
@@ -18,6 +18,7 @@ const COMPLEMENTARY_ROLES = { owner: 'reader', reader: 'owner', aggregator: 'con
 const RELATIVE_LOCATIONS = [
   'self',
   ownPlaceLocation(GO.plasmaMembrane),
+  CONTAINER,
   GO.cytoplasm,
   GO.plasmaMembrane,
   GO.extracellularRegion,
@@ -66,8 +67,9 @@ const spaceKindOf = (node, context) => {
 }
 
 // A node's own places across a drawn edge, as its side-car alone says: a compartment owns 'self' (a cell's inside, or
-// one of unknown kind, also its membrane), a membrane 'self', a membrane protein nothing. `seen` gives the GO terms its
-// partner reaches each by: a compartment of unknown kind by both sides of a membrane.
+// one of unknown kind, also its membrane), a membrane 'self', a membrane protein or a process nothing. `seen` gives the
+// locations its partner reaches each by: a compartment of unknown kind by both sides of a membrane, and, being what a
+// process lies in, as its compartment (CONTAINER).
 function edgeOwnPlaces(node, context) {
   const component = context?.sidecarFor?.(node?.data?.mathRef)?.component
   const key = `node:${node.id}`
@@ -77,14 +79,18 @@ function edgeOwnPlaces(node, context) {
   switch (component?.kind) {
     case 'compartment': {
       const space = spaceKindOf(node, context)
-      if (space === null) return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion]), membrane()]
-      if (space === GO.cytoplasm) return [place('', 'cytosol', ['self'], [GO.cytoplasm]), membrane()]
-      return [place('', 'region', ['self'], [space])]
+      if (space === null) {
+        return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion, CONTAINER]), membrane()]
+      }
+      if (space === GO.cytoplasm) return [place('', 'cytosol', ['self'], [GO.cytoplasm, CONTAINER]), membrane()]
+      return [place('', 'region', ['self'], [space, CONTAINER])]
     }
     case 'membrane':
       return [place('', 'membrane', ['self'], [GO.plasmaMembrane])]
     case 'transporter':
       return [place('', 'membraneProtein', [], [])]
+    case 'process':
+      return [place('', 'cytosolic', [], [])]
     default:
       return []
   }
@@ -95,9 +101,11 @@ function edgePlaces(node, partner, context) {
   const own = edgeOwnPlaces(node, context)
   if (!own.length) return []
   const strip = ({ seen, ...place }) => place
+  // Only a process lies in a compartment, so only one reaches it as its compartment.
+  const isProcess = context?.sidecarFor?.(node?.data?.mathRef)?.component?.kind === 'process'
   const reached = edgeOwnPlaces(partner, context)
-    .filter((place) => place.seen.length)
-    .map((place) => ({ ...strip(place), as: place.seen }))
+    .map((place) => ({ ...strip(place), as: place.seen.filter((location) => isProcess || location !== CONTAINER) }))
+    .filter((place) => place.as.length)
   return [...own.map(strip), ...reached]
 }
 
@@ -139,7 +147,7 @@ const locateAt = (node, location, context) =>
  */
 export function sideNamesOf(node, context) {
   const names = {}
-  for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream]) {
+  for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream, CONTAINER]) {
     const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
     if (labels.length) names[side] = labels.join(' / ')
   }

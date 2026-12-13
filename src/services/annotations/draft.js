@@ -4,7 +4,7 @@
  * from. A draft never changes; each edit returns a new one, without edits that match the sidecar.
  */
 
-import { canonicalCurie, hasPrefix, isFlowProperty } from './iris.js'
+import { canonicalCurie, hasPrefix, isFlowProperty, isProcessKindTerm } from './iris.js'
 import { isTransporterTerm } from './sidecar.js'
 import { buildVariableSubject } from './sidecarEdit.js'
 
@@ -136,8 +136,9 @@ export function setDraftEntry(draft, sidecar, variable, entry) {
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
- * @returns {{ componentKind: string|null, transporter: string|null }} transporter: a transporter's uniprot CURIE or
- *   process term (see isTransporterTerm), else null.
+ * @returns {{ componentKind: string|null, transporter: string|null }} transporter: the term the module is named by: a
+ *   transporter's uniprot CURIE or process term (see isTransporterTerm), a process's GO biological process, else its
+ *   SBO process term (see isProcessKindTerm); null for any other kind.
  */
 export function getDraftKind(draft, sidecar) {
   if (draft.componentKind !== undefined) {
@@ -146,6 +147,10 @@ export function getDraftKind(draft, sidecar) {
   const componentKind = sidecar?.component?.kind ?? null
   // Its protein before a process term, as componentKind reads them.
   const is = sidecar?.component?.is ?? []
+  if (componentKind === 'process') {
+    const goProcess = (sidecar.component.isVersionOf ?? []).find((curie) => hasPrefix(curie, 'GO'))
+    return { componentKind, transporter: goProcess ?? is.find(isProcessKindTerm) ?? null }
+  }
   const transporter = is.find((curie) => hasPrefix(curie, 'uniprot')) ?? is.find(isTransporterTerm) ?? null
   return { componentKind, transporter: componentKind === 'transporter' ? transporter : null }
 }
@@ -168,7 +173,7 @@ export function draftEditOptions(draft, variables = draft.variables) {
 }
 
 /**
- * Sets the module's kind and, for a transporter, the term it is named by.
+ * Sets the module's kind and, for a transporter or a process, the term it is named by.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
@@ -180,9 +185,9 @@ export function draftEditOptions(draft, variables = draft.variables) {
  */
 export function setDraftKind(draft, sidecar, componentKind, transporter) {
   const saved = getDraftKind(createAnnotationDraft(), sidecar)
-  const isTransporter = componentKind === 'transporter'
+  const isNamed = componentKind === 'transporter' || componentKind === 'process'
   // Null only clears a term the sidecar has.
-  const term = isTransporter && (transporter || saved.transporter) ? transporter : undefined
+  const term = isNamed && (transporter || saved.transporter) ? transporter : undefined
   if (saved.componentKind === componentKind && (term === undefined || term === saved.transporter)) {
     return { ...draft, componentKind: undefined, transporter: undefined }
   }
