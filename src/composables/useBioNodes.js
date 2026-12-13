@@ -539,8 +539,8 @@ function couplingNames(edge, byId) {
 /**
  * The couplings of the selected nodes, drawn over the physiological view as short straight lines: from
  * the face of a protein the coupled quantities are on, a little way into the cell or region it couples
- * to, or face to face between proteins. Couplings with a membrane aren't drawn, as the protein sits in
- * it. Each line gets its own handle at each end, placed in the node, so a diagram handle shared by
+ * to, or face to face between proteins. A protein's couplings with its membrane run along the bilayer
+ * from its side, as it sits in it, to the membrane's outline beside it. Each line gets its own handle at each end, placed in the node, so a diagram handle shared by
  * couplings on both sides of the membrane is drawn from both faces.
  *
  * @param {Array<Object>} nodes - The diagram's nodes.
@@ -580,11 +580,14 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
     if (ends.some((end) => !end.place || !boxOf(end.place)) || edge.source === edge.target) continue
 
     // Proteins and cards first: where their end is fixes where a cell's or region's goes.
-    for (const end of ends) {
+    for (const [end, other] of [ends, [...ends].reverse()]) {
       if (end.place.kind === 'protein') {
         const node = byId.get(end.nodeId)
         const handle = node?.data?.handles?.find((h) => getHandleId(h) === end.handleId)
-        const face = handle ? handleFace(end.nodeId, handle, [edge], sidecarOf(node)) : null
+        // A protein sits in its membrane, so a coupling with that runs along the bilayer whatever its ports say.
+        const face =
+          (handle ? handleFace(end.nodeId, handle, [edge], sidecarOf(node)) : null) ??
+          (other.place.kind === 'membrane' && other.place.cell === end.place.cell ? 'membrane' : null)
         const size = { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }
         // No face to leave from (nothing couples it, or the faces tie): from its centre
         if (face) Object.assign(end, facePoint(end.place, face, size, facesOf(end.nodeId)))
