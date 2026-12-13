@@ -649,6 +649,11 @@ function readEntity(graph, entityTerm, selfIri, warn) {
     warn('The entity is a literal.')
     return { entity: null, species: [], location: null }
   }
+  // A relative place itself, as its volume is a property of: a tube's end, or the compartment a process is in.
+  if (entityTerm.termType === 'BlankNode' || isLocalResource(entityTerm.value)) {
+    const relative = tubeEnds.get(graph)?.get(termKey(entityTerm)) ?? (isContainerPlace(graph, entityTerm) ? CONTAINER : null)
+    if (relative) return { entity: { self: false, is: [], isPartOf: null }, species: [], location: relative }
+  }
 
   const is = graph.objects(entityTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
   const partOf = graph.objects(entityTerm, BQBIOL.isPartOf).map((object) => readPlace(graph, object, selfIri))
