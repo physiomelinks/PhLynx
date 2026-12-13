@@ -424,6 +424,8 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
               tone: layout.get(place.link).tone,
               vertical: !!(layout.get(place.link).channel?.vertical ?? layout.get(place.link).vertical),
               reverse: !!layout.get(place.link).reverse,
+              // Named above it where it runs up out of a microdomain below.
+              nameAbove: !!layout.get(place.link).nameAbove,
               // A conduit's vessel runs along its tube's whole way, drawn from the joint's own corner.
               ...(place.conduit &&
                 points && {

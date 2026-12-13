@@ -105,4 +105,33 @@ describe('contact', () => {
       nested: true,
     })
   })
+
+  // Along the cell's bottom, near its right: more room to its left than above it.
+  const bottomRight = { x: 400, y: 320, width: 160, height: 80 }
+
+  it('joins one inside another across its open side, where it has room there, before its roomiest', () => {
+    // With no open side given, across its left, the roomiest.
+    expect(contact(cell, bottomRight, { size })).toEqual({ x: 400, y: 360, size, nested: true })
+    // Down across its top from the cell above it, so the joint is named above.
+    expect(contact(cell, bottomRight, { size, open: 'top' })).toEqual({
+      x: 480,
+      y: 320,
+      size,
+      vertical: true,
+      nameAbove: true,
+      nested: true,
+    })
+  })
+
+  it('stops short of what the inner one keeps clear, as its name, where that lies across its way', () => {
+    const name = { x: 400, y: 342, width: 120, height: 36 }
+    // In 22 to the name, less 6 clear of it: 16 in, 20 out.
+    expect(contact(cell, bottomRight, { size, open: 'top', keepOut: [name] })).toMatchObject({
+      y: 320 - (20 - 16) / 2,
+      size: { width: 80, height: 36 },
+    })
+    // A name off to one side doesn't shorten it.
+    const aside = { ...name, x: 400, width: 30 }
+    expect(contact(cell, bottomRight, { size, open: 'top', keepOut: [aside] }).size).toEqual(size)
+  })
 })
