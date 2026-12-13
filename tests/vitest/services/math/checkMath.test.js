@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy } from '../../../../src/services/math/checkMath.js'
+import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy, withLibraryUnits } from '../../../../src/services/math/checkMath.js'
+import { locateImbalances } from '../../../../src/services/math/checkModel.js'
 import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
 import { UNITS, decay } from '../../fixtures/mathCheck.js'
@@ -73,5 +74,36 @@ describe('checkMath', () => {
     expect(checkMath(libcellml, xml, DEFINITIONS).invalid.map(summariseInvalid)).toEqual([
       "MathML ci element has the child text 'k_typo' which does not correspond with any variable names.",
     ])
+  })
+})
+
+describe('locateImbalances', () => {
+  let libcellml
+
+  beforeAll(async () => {
+    await ensureLibCellmlReady()
+    libcellml = getLibCellML()
+  }, 120000)
+
+  /** decay, with y = k after it, y in seconds: k in seconds balances only y = k, k per second only decay. */
+  const twoEquations = (kUnits) =>
+    decay(kUnits)
+      .replace('<variable name="k"', '<variable name="y" units="second" interface="public_and_private"/>\n    <variable name="k"')
+      .replace('</math>', '<apply><eq/><ci>y</ci><ci>k</ci></apply>\n    </math>')
+  const locate = (xml) => locateImbalances(libcellml, withLibraryUnits(xml, DEFINITIONS))
+
+  it('finds nothing in math whose units balance', () => {
+    expect(locate(decay('per_second'))).toEqual([])
+  })
+
+  it('names the equation each imbalance is in, counting from 0', () => {
+    expect(locate(twoEquations('second')).map(({ equation, imbalances }) => [equation, imbalances.map(summariseImbalance)])).toEqual([
+      [0, ["dx/dt = k*x: 'dx/dt' is in 'metre x second^-1' while 'k*x' is in 'metre x second'."]],
+    ])
+    expect(locate(twoEquations('per_second')).map(({ equation }) => equation)).toEqual([1])
+  })
+
+  it('finds nothing in invalid math', () => {
+    expect(locate(decay('per_fortnight'))).toEqual([])
   })
 })

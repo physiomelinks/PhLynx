@@ -15,3 +15,14 @@ import { runLibCellML } from '../libcellml/libcellmlClient'
 export function checkMathInBackground(mathXml, unitDefinitions) {
   return runLibCellML('checkModel', withLibraryUnits(mathXml, unitDefinitions))
 }
+
+/**
+ * Finds which of a math's equations have units that don't balance, off the main thread (see locateImbalances).
+ *
+ * @param {string} mathXml - A math as libraryStore keeps it.
+ * @param {Map<string, Array<Object>>} unitDefinitions - The library's, as libraryStore.unitDefinitions.
+ * @returns {Promise<Array<{ equation: number|null, imbalances: string[] }>>}
+ */
+export function locateImbalancesInBackground(mathXml, unitDefinitions) {
+  return runLibCellML('locateImbalances', withLibraryUnits(mathXml, unitDefinitions))
+}

@@ -1,4 +1,5 @@
 import { loggerMessages } from '../../utils/libcellmlLogger'
+import { childElements, parseXml, removeNode, serializeXml } from '../../utils/xmlDom'
 
 /** Each message once: libCellML reports a misspelt name at each place the math uses it. */
 const unique = (messages) => [...new Set(messages)]
@@ -62,4 +63,40 @@ export function checkModel(libcellml, xml) {
     validator.delete()
     parser.delete()
   }
+}
+
+/** A math's equations: each top-level element of its components' math, in document order. */
+const equationsOf = (doc) =>
+  Array.from(doc.getElementsByTagName('*'))
+    .filter((element) => element.localName === 'math')
+    .flatMap((math) => childElements(math))
+
+/**
+ * Finds which equations' units don't balance, by checking each equation on its own: the Analyser reports an
+ * imbalance against the component, not the equation. An equation is counted in document order, as the CellML Text
+ * editor numbers its statements. An imbalance no single equation shows has `equation` null.
+ *
+ * @param {Object} libcellml - The libCellML instance.
+ * @param {string} xml - A math as withLibraryUnits gives it.
+ * @returns {Array<{ equation: number|null, imbalances: string[] }>} Only equations with imbalances; none for
+ *   invalid math.
+ */
+export function locateImbalances(libcellml, xml) {
+  const { imbalances } = checkModel(libcellml, xml)
+  if (!imbalances.length) return []
+  const doc = parseXml(xml)
+  const count = doc ? equationsOf(doc).length : 0
+
+  const located = []
+  const unplaced = new Set(imbalances)
+  for (let index = 0; index < count; index++) {
+    const single = parseXml(xml)
+    equationsOf(single).forEach((equation, other) => other !== index && removeNode(equation))
+    const found = checkModel(libcellml, serializeXml(single)).imbalances
+    if (!found.length) continue
+    located.push({ equation: index, imbalances: found })
+    found.forEach((description) => unplaced.delete(description))
+  }
+  if (unplaced.size) located.push({ equation: null, imbalances: [...unplaced] })
+  return located
 }
