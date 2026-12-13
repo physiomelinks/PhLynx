@@ -413,7 +413,7 @@
                 <template #empty>{{ placeNotice }}</template>
               </AutoComplete>
               <Select
-                v-else-if="row.isFlow"
+                v-else-if="row.isFlow && !isProcess"
                 :model-value="row.entry.from ?? null"
                 :options="row.fromOptions"
                 :title="optionLabel(row.fromOptions, row.entry.from)"
@@ -793,7 +793,13 @@ function setKind(value) {
   if ((value === 'process') !== isProcess.value) accessionText.value = ''
   const componentKind = value === 'none' ? null : value
   suggestedKind.value = null
-  const draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
+  let draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
+  // A process makes and uses things in its own compartment, so its flows come from nowhere else.
+  if (value === 'process') {
+    for (const { name, entry } of annotationRows.value) {
+      if (entry?.from) draft = setDraftEntry(draft, base.value, name, { ...entry, from: null })
+    }
+  }
   // The places suggested for the old kind follow the new one.
   emit('update:draft', suggested.value.size ? fillSuggestions(draft, { replace: true }) : draft)
 }
@@ -1053,7 +1059,7 @@ const annotationRows = computed(() =>
         termProblems: termProblemsOf(terms),
         // Each cell reads these several times per render.
         locationOptions: locationOptionsOf(entry),
-        fromOptions: isFlow ? fromOptionsOf(entry) : [],
+        fromOptions: isFlow && !isProcess.value ? fromOptionsOf(entry) : [],
       }
     })
     .filter((row) => row.role !== 'voi')
@@ -1107,7 +1113,7 @@ const shownRows = computed(() =>
 // ── Cell edits ──────────────────────────────────────────────────────────────
 /**
  * A row's entry with a change, keeping it consistent: species only for a property that may name one, and a source only
- * for a flow into a side other than the source. Null once it says nothing.
+ * for a transporter's or other non-process module's flow into a side other than the source. Null once it says nothing.
  *
  * @param {Object|null} entry
  * @param {Object} change - Fields to set.
@@ -1116,7 +1122,8 @@ const shownRows = computed(() =>
 function changedEntry(entry, change) {
   const next = { property: null, species: [], location: null, from: null, ...entry, ...change }
   if (!allowsSpecies(next.property)) next.species = []
-  const keepsFrom = isFlowProperty(next.property) && next.location && !isSelfLocation(next.location)
+  const keepsFrom =
+    !isProcess.value && isFlowProperty(next.property) && next.location && !isSelfLocation(next.location)
   if (!keepsFrom || next.from === next.location) next.from = null
   return isAnnotatedEntry(next) ? next : null
 }

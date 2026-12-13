@@ -633,6 +633,20 @@ describe('AnnotationTab', () => {
       await edit('J', 'what', 'OPB:00592')
       await edit('J', 'whose', 'container')
       expect(entryOf('J')).toMatchObject({ location: 'container', from: null })
+      expect(rowOf('J').find('[data-test="from"]').exists()).toBe(false)
+    })
+
+    it('drops the From a flow has when its module becomes a process', async () => {
+      await mountTab()
+      const kind = wrapper.findComponent('[data-test="module-kind"]')
+      await kind.vm.$emit('update:modelValue', 'transporter')
+      await edit('J', 'what', 'OPB:00592')
+      await edit('J', 'whose', 'GO:0005737')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
+
+      await kind.vm.$emit('update:modelValue', 'process')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: null })
+      expect(rowOf('J').find('[data-test="from"]').exists()).toBe(false)
     })
 
     it('shows the process on hover, naming the mediator by its protein once known', async () => {
