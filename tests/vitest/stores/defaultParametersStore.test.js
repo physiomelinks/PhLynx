@@ -280,3 +280,74 @@ describe('instance sets', () => {
     expect(store.updateSetEntries(COMPARTMENT, 'missing', { globals: new Map(), values: new Map() })).toBeNull()
   })
 })
+
+describe('values configs hold', () => {
+  let store
+  let library
+  const row = (name, value, type = 'constant') => ({ name, value, units: 'mM', access: 'access', type, data_reference: null })
+  const config = (moduleRef, variables, extra = {}) => ({ moduleRef, mathRef: COMPARTMENT, ports: [], variables, ...extra })
+  const valuesOf = (set) => Object.fromEntries([...set.values].map(([name, param]) => [name, param.value]))
+  const moduleOf = (ref) => library.availableModules.get(ref)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useDefaultParametersStore()
+    library = useLibraryStore()
+  })
+
+  it('move to a set named after the config, which it then points to, as it is added', () => {
+    library.addModule(config('compartment:lumen', [row('area', '1e-3'), row('pH', '')]))
+
+    expect(valuesOf(store.getSet(COMPARTMENT, 'lumen'))).toEqual({ area: '1e-3' })
+    expect(moduleOf('compartment:lumen').defaultParameterisation).toBe('lumen')
+    expect(moduleOf('compartment:lumen').variables.map((each) => each.value)).toEqual([null, null])
+  })
+
+  it('reuse a set of that name holding just those values, else take the next free name', () => {
+    store.addInstanceSet(COMPARTMENT, 'n1', 'lumen', [row('area', '1e-3')])
+    library.addModule(config('compartment:lumen', [row('area', '1e-3')]))
+    expect(moduleOf('compartment:lumen').defaultParameterisation).toBe('lumen')
+
+    library.addModule(config('compartment:lumen:ns', [row('area', '2')]))
+    expect(moduleOf('compartment:lumen:ns').defaultParameterisation).toBe('lumen_2')
+    expect(store.setsFor(COMPARTMENT).map((set) => set.ref)).toEqual(['lumen', 'lumen_2'])
+  })
+
+  it("fill only the blanks of a config's default set", () => {
+    const set = { ref: 'base', source: { file: 'base.json', importedAt: '' }, globals: new Map(), values: new Map([['area', param('5')], ['pH', param(null)]]) }
+    store.addSet(set, { mathRef: COMPARTMENT })
+    library.addModule(config('compartment:default', [row('area', '1'), row('pH', '7'), row('K', '3')], { defaultParameterisation: 'base' }))
+
+    expect(valuesOf(store.getSet(COMPARTMENT, 'base'))).toEqual({ area: '5', pH: '7', K: '3' })
+    expect(moduleOf('compartment:default').defaultParameterisation).toBe('base')
+  })
+
+  it('make a default set the config names only when asked, as a workspace load does, and twice change nothing', () => {
+    library.availableModules.set('compartment:other', config('compartment:other', [row('area', '2')], { defaultParameterisation: 'later' }))
+    store.takeConfigValues()
+    expect(store.getSet(COMPARTMENT, 'later')).toBeNull()
+    expect(moduleOf('compartment:other').variables[0].value).toBeNull()
+
+    library.availableModules.set('compartment:default', config('compartment:default', [row('area', '1')], { defaultParameterisation: 'gone' }))
+    expect(store.takeConfigValues({ makeMissingDefaults: true })).toEqual([{ moduleRef: 'compartment:default', ref: 'gone' }])
+    expect(valuesOf(store.getSet(COMPARTMENT, 'gone'))).toEqual({ area: '1' })
+    const state = store.getState()
+    expect(store.takeConfigValues({ makeMissingDefaults: true })).toEqual([])
+    expect(store.getState()).toEqual(state)
+  })
+
+  it('give each main instance holding values but no set one of its own, leaving its values as they are', () => {
+    const variables = [row('area', '1'), row('pH', '')]
+    const nodes = [
+      { id: 'a', type: 'instanceNode', data: { name: 'lumen', mathRef: COMPARTMENT, variables } },
+      { id: 'b', type: 'instanceNode', data: { name: 'tagged', mathRef: COMPARTMENT, variables, parameterisation: 'x' } },
+      { id: 'c', type: 'instanceNode', data: { name: 'blank', mathRef: COMPARTMENT, variables: [row('area', '')] } },
+      { id: 'g', type: 'ghostNode', data: { name: 'ghost', mathRef: COMPARTMENT, variables } },
+    ]
+    expect(store.giveInstancesSets(nodes)).toEqual(['a'])
+    expect(nodes[0].data).toMatchObject({ parameterisation: 'lumen', variables })
+    expect(store.getSet(COMPARTMENT, 'lumen')).toMatchObject({ source: { kind: 'instance', nodeId: 'a' } })
+    expect(valuesOf(store.getSet(COMPARTMENT, 'lumen'))).toEqual({ area: '1', pH: null })
+    expect(store.giveInstancesSets(nodes)).toEqual([])
+  })
+})

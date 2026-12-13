@@ -188,7 +188,8 @@ function addedModuleUndo(context, moduleRefOf, isStored) {
       isAt: (side) => !moduleRefOf() || (side === 'after' ? isStored() : !isStored() || isUsed()),
       restore: (side) => {
         if (!moduleRefOf()) return
-        if (side === 'after') libraryStore.addModule(detachReactivity(module))
+        // As captured: the math's values it lacks are its instance's set's, not its own.
+        if (side === 'after') libraryStore.addModule(detachReactivity(module), { takeMathValues: false })
         else if (!isUsed()) libraryStore.removeModule(moduleRefOf())
       },
     },

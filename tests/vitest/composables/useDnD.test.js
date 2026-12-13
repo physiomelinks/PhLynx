@@ -160,6 +160,17 @@ describe('useLibraryDrag and useInstanceDrop', () => {
         expect(useLibraryStore().getGlobalConstant('F').value).toBe('1')
       })
 
+      it('seeds the values a library config was added with, from the set they moved to', () => {
+        const library = useLibraryStore()
+        library.addModule(moduleData({ moduleRef: 'membrane:held', variables: rows() }))
+        const module = library.availableModules.get('membrane:held')
+        expect(module.variables.every((row) => row.value === null)).toBe(true)
+
+        dnd.createInstanceNode(module, { x: 0, y: 0 })
+        expect(created().data.parameterisation).toBe('held')
+        expect(values()).toEqual(['1', '1', '9', null])
+      })
+
       it('keeps the math values when the set is not loaded or none is named', () => {
         dnd.createInstanceNode(moduleData({ variables: rows(), defaultParameterisation: 'gone' }), { x: 0, y: 0 })
         expect(created().data).not.toHaveProperty('parameterisation')

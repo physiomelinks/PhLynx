@@ -7,7 +7,10 @@ import { ref } from 'vue'
 
 import { useLibraryStore } from './libraryStore'
 import { reconcileWithConfig } from '../utils/parameters/parse'
-import { INSTANCE_SET_KIND, isOwnInstanceSet, setEntriesFromVariables } from '../utils/parameters/instanceSet'
+import { INSTANCE_SET_KIND, hasSetEntries, isOwnInstanceSet, setEntriesFromVariables } from '../utils/parameters/instanceSet'
+import { fillSetGaps, holdsSameValues, holdsValues, valuedSetEntries, withoutValues } from '../utils/parameters/configValues'
+import { MAIN_NODE_TYPE } from '../utils/constants'
+import { detachReactivity } from '../utils/reactivity'
 import { namespaceOfModuleRef } from '../utils/namespaces'
 import { uniqueName } from '../utils/identifiers'
 
@@ -112,14 +115,16 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
 
   const libraryStore = useLibraryStore()
 
-  // A set imported first links once a config naming it arrives.
+  // A set imported first links once a config naming it arrives, and a config added with values hands them to a set.
   libraryStore.$onAction(({ name, after }) => {
     if (name === 'addConfigFile' || name === 'addModule') {
       after(() => {
         const linked = linkUnlinked()
         if (linked.length) recentLinks.value.push(...linked)
+        takeConfigValues()
       })
     }
+    if (name === 'replaceModule' || name === 'addMathFile' || name === 'createModuleForMath') after(() => takeConfigValues())
   })
 
   /**
@@ -310,6 +315,80 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
   }
 
   /**
+   * Stores the values a config held as a set's entries, and gives the ref of the set the config then points to. A
+   * config naming a loaded default set fills its blanks with them; one naming a set not loaded makes that set only when
+   * asked, else leaves them to the set once it comes. A config with no default takes a set named after its subtype:
+   * one of that name, or numbered, holding just those values, else a new one.
+   *
+   * @param {Object} module - The library module.
+   * @param {{globals: Map<string, Param>, values: Map<string, Param>}} entries
+   * @param {boolean} makeMissingDefault
+   * @returns {string}
+   */
+  function storeConfigValues(module, entries, makeMissingDefault) {
+    const { mathRef } = module
+    const newSet = (ref) => ({ ref, source: { file: '', importedAt: new Date().toISOString() }, ...entries })
+    if (module.defaultParameterisation) {
+      const ref = cleanRef(module.defaultParameterisation)
+      const set = getSet(mathRef, ref)
+      const filled = set && fillSetGaps(set, entries)
+      if (filled) bucketFor(mathRef).set(ref, { ...set, ...filled })
+      else if (!set && makeMissingDefault) bucketFor(mathRef, true).set(ref, newSet(ref))
+      return module.defaultParameterisation
+    }
+    const base = cleanRef(module.moduleRef.split(':')[1]) || 'default'
+    const bucket = bucketFor(mathRef) ?? new Map()
+    const isNamedAfter = (ref) => ref === base || ref.startsWith(`${base}_`)
+    const same = [...bucket.values()].find((set) => isNamedAfter(set.ref) && holdsSameValues(set, entries))
+    if (same) return same.ref
+    const ref = freeRef(bucket, base)
+    bucketFor(mathRef, true).set(ref, newSet(ref))
+    return ref
+  }
+
+  /**
+   * Moves the values library configs hold into parameter sets (see storeConfigValues), so each config keeps only its
+   * rows' names and kinds and points to the set that seeds new instances with those values.
+   *
+   * @param {{makeMissingDefaults?: boolean}} [options] - makeMissingDefaults makes a default set a config names but
+   *   that isn't loaded from the config's values, as a loaded workspace holds every set it has.
+   * @returns {Array<{moduleRef: string, ref: string|null}>} The configs whose values moved, and each one's set.
+   */
+  function takeConfigValues({ makeMissingDefaults = false } = {}) {
+    const moved = []
+    for (const module of [...libraryStore.availableModules.values()]) {
+      if (!holdsValues(module.variables)) continue
+      const entries = valuedSetEntries(module.variables)
+      const ref = hasSetEntries(entries) ? storeConfigValues(module, entries, makeMissingDefaults) : null
+      const stripped = detachReactivity(module)
+      stripped.variables = withoutValues(stripped.variables)
+      if (ref) stripped.defaultParameterisation = ref
+      libraryStore.availableModules.set(module.moduleRef, stripped)
+      moved.push({ moduleRef: module.moduleRef, ref })
+    }
+    return moved
+  }
+
+  /**
+   * Gives each instance that holds values but names no set a set of its own, made of its values (see addInstanceSet),
+   * and tags it with it. Ghosts are left out.
+   *
+   * @param {Array} nodes - The main diagram's nodes; those given a set are changed.
+   * @returns {string[]} The ids of the nodes given a set.
+   */
+  function giveInstancesSets(nodes) {
+    const given = []
+    for (const node of nodes ?? []) {
+      const data = node.data
+      if (node.type !== MAIN_NODE_TYPE || !data?.mathRef || data.parameterisation) continue
+      if (!hasSetEntries(valuedSetEntries(data.variables))) continue
+      data.parameterisation = addInstanceSet(data.mathRef, node.id, data.name, data.variables).ref
+      given.push(node.id)
+    }
+    return given
+  }
+
+  /**
    * Writes a node's values to the instance set it made. An imported set, or another node's, is never changed.
    *
    * @param {string} mathRef
@@ -428,6 +507,8 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
     setsFor,
     instanceSetRef,
     addInstanceSet,
+    takeConfigValues,
+    giveInstancesSets,
     updateInstanceSet,
     updateSetEntries,
     restoreSet,
