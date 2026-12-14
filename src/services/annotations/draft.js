@@ -11,7 +11,7 @@ import { buildVariableSubject } from './sidecarEdit.js'
 /**
  * Creates an empty draft.
  *
- * @returns {{ imported: undefined, componentKind: undefined, transporter: undefined, spaceKind: undefined,
+ * @returns {{ imported: undefined, componentKind: undefined, transporter: undefined,
  *   variables: Map<string, Object|null> }}
  */
 export function createAnnotationDraft() {
@@ -19,7 +19,6 @@ export function createAnnotationDraft() {
     imported: undefined,
     componentKind: undefined,
     transporter: undefined,
-    spaceKind: undefined,
     variables: new Map(),
   }
 }
@@ -53,8 +52,8 @@ export function draftBaseSidecar(draft, sidecar) {
  * @returns {boolean}
  */
 export function hasDraftEdits(draft) {
-  const { imported, componentKind, spaceKind, variables } = draft
-  return imported !== undefined || componentKind !== undefined || spaceKind !== undefined || variables.size > 0
+  const { imported, componentKind, variables } = draft
+  return imported !== undefined || componentKind !== undefined || variables.size > 0
 }
 
 /**
@@ -167,7 +166,6 @@ export function draftEditOptions(draft, variables = draft.variables) {
   const { componentKind, transporter } = getDraftKind(draft, null)
   return {
     ...(draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: draft.spaceKind,
     variables,
   }
 }
@@ -204,30 +202,6 @@ export function setDraftKind(draft, sidecar, componentKind, transporter) {
 export const isTransporterCleared = (draft) => draft.componentKind === 'transporter' && draft.transporter === null
 
 /**
- * Gets a compartment's space kind as the draft leaves it: the GO cellular component the user chose, or null.
- *
- * @param {Object} draft
- * @param {Object|null|undefined} sidecar
- * @returns {string|null}
- */
-export function getDraftSpaceKind(draft, sidecar) {
-  return draft.spaceKind !== undefined ? draft.spaceKind : (sidecar?.component?.spaceKind ?? null)
-}
-
-/**
- * Sets a compartment's space kind, or clears it with null.
- *
- * @param {Object} draft
- * @param {Object|null|undefined} sidecar
- * @param {string|null} spaceKind - A GO cellular component.
- * @returns {Object} The new draft.
- */
-export function setDraftSpaceKind(draft, sidecar, spaceKind) {
-  const saved = sidecar?.component?.spaceKind ?? null
-  return { ...draft, spaceKind: spaceKind === saved ? undefined : spaceKind }
-}
-
-/**
  * Applies a draft to a parsed sidecar, so its ports and chips show the edits before they are saved. A newly
  * annotated variable's subject names its id, or until save gives it one, a provisional '#new:<variable>'.
  *
@@ -255,11 +229,10 @@ export function applyAnnotationDraft(sidecar, draft, mathRef, { ids = new Map() 
     const subject = buildVariableSubject(mathRef, id ?? `new:${variable}`, base.file ?? undefined)
     variables.push({ variable, id, subject, entity: null, ...withFrom(edit) })
   }
-  const spaceKind = componentKind === 'compartment' ? getDraftSpaceKind(draft, base) : null
   const component = base.component
-    ? { ...base.component, kind: componentKind, spaceKind }
+    ? { ...base.component, kind: componentKind }
     : componentKind
-      ? { kind: componentKind, is: [], spaceKind }
+      ? { kind: componentKind, is: [] }
       : null
   return { ...base, component, variables }
 }
@@ -290,8 +263,8 @@ export function renameDraftVariables(draft, renames, names) {
  * @returns {Object}
  */
 export function signDraft(draft) {
-  const { imported, componentKind, transporter, spaceKind } = draft
-  return { imported: imported?.text, componentKind, transporter, spaceKind, variables: [...draft.variables] }
+  const { imported, componentKind, transporter } = draft
+  return { imported: imported?.text, componentKind, transporter, variables: [...draft.variables] }
 }
 
 /**

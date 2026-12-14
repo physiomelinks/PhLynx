@@ -91,7 +91,7 @@ export function sidecarTerms(sidecar) {
   const component = sidecar?.component
   if (component) {
     const where = sidecar.componentName ?? 'module'
-    const curies = new Set([...component.is, ...component.isVersionOf, component.spaceKind].filter(Boolean))
+    const curies = new Set([...component.is, ...component.isVersionOf].filter(Boolean))
     curies.forEach((curie) => terms.push({ where, curie }))
   }
   for (const variable of sidecar?.variables ?? []) {

@@ -358,24 +358,10 @@ describe('annotated couplings across a drawn edge', () => {
       ({ sourcePort, targetPort }) => `${sourcePort.annotation.variable} -> ${targetPort.annotation.variable}`
     )
 
-  it('couples a space outside cells with a porter’s outside, and a cell’s inside with its inside', () => {
+  it('ignores a space kind a side-car saved, as only placement says what space a compartment is', () => {
     const porter = node('porter', 'porter.cellml:porter')
-    expect(coupled(node('lumen', '0005576.cellml:pool'), porter).sort()).toEqual(['c_A -> c_A_o', 'v_A -> v_A_o'])
-    expect(coupled(node('cytosol', '0005737.cellml:pool'), porter).sort()).toEqual([
-      'area -> area',
-      'c_A -> c_A_i',
-      'v_A -> v_A_i',
-    ])
-  })
-
-  it('matches only the two nodes, so two spaces outside cells are not confused', () => {
-    const [lumen, blood, porter] = [
-      node('lumen', '0005576.cellml:pool'),
-      node('blood', '0005576.cellml:pool'),
-      node('porter', 'porter.cellml:porter'),
-    ]
-    expect(coupled(lumen, porter, [lumen, blood, porter])).toHaveLength(2)
-    expect(coupled(blood, porter, [lumen, blood, porter])).toHaveLength(2)
+    expect(coupled(node('lumen', '0005576.cellml:pool'), porter)).toEqual([])
+    expect(coupled(node('cytosol', '0005737.cellml:pool'), porter)).toEqual([])
   })
 
   it('couples nothing next to a compartment of unknown kind where a quantity could be either side', () => {
@@ -385,10 +371,12 @@ describe('annotated couplings across a drawn edge', () => {
   it('places the two nodes only for each other', () => {
     const [lumen, porter, other] = [node('lumen', '0005576.cellml:pool'), node('porter', 'porter.cellml:porter'), node('x', 'porter.cellml:porter')]
     const context = edgeContext(lumen, porter, contextFor([lumen, porter, other]))
-    expect(placesOf(lumen, context).map((place) => place.key)).toEqual(['node:lumen'])
+    expect(placesOf(lumen, context).map((place) => place.key)).toEqual(['node:lumen', 'node:lumen#membrane'])
+    // A compartment, whatever its side-car once said, could be either side of the porter's membrane.
     expect(placesOf(porter, context)).toMatchObject([
       { key: 'node:porter', kind: 'membraneProtein', as: [] },
-      { key: 'node:lumen', as: ['GO:0005576'] },
+      { key: 'node:lumen', as: ['GO:0005737', 'GO:0005576'] },
+      { key: 'node:lumen#membrane', as: ['GO:0005886'] },
     ])
     expect(placesOf(other, context)).toEqual([])
   })
