@@ -3,7 +3,6 @@ import JSZip from 'jszip'
 import { notify } from '../../utils/notify'
 import { parseModuleRef } from '../../utils/config'
 import { ZIP_SMALLEST } from '../../utils/constants'
-import { isAnnotatedCoupling } from '../../utils/portIdentity'
 import { isEmpty } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
 import { configSignature, librarySignatures, moduleConfigEntry } from '../moduleConfig'
@@ -13,7 +12,7 @@ import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
-import { connectionLabel, nodeNamesById } from '../../utils/nodes'
+import { deriveCaPorts } from './caPorts'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -46,7 +45,8 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   const blocker = findCaExportBlocker(nodes, edges, libraryStore)
   if (blocker) throw new Error(blocker)
 
-  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet)
+  const { ports } = deriveCaPorts(nodes, edges)
+  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports)
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
   warnConfigTypeClashes(nodes, libraryStore)
@@ -95,10 +95,12 @@ function connectedInstances(node, edges, nodeNameMap) {
  * @param {Array} edges
  * @param {Object} libraryStore
  * @param {Function} [getParameterSet]
+ * @param {Map<string, Array>} [derivedPorts] - The ports of instances coupled by annotations, by node id (see
+ *   deriveCaPorts); any other instance's config has its own.
  * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
  *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
  */
-function collectInstances(nodes, edges, libraryStore, getParameterSet) {
+function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map()) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -124,7 +126,8 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet) {
     }
 
     // An instance's own edits (ports, math, variable units or types) give it a config of its own.
-    const entry = moduleConfigEntry(node.data, libraryStore)
+    const ports = derivedPorts.get(node.id)
+    const entry = moduleConfigEntry(ports ? { ...node.data, ports } : node.data, libraryStore)
     const signature = configSignature(entry)
     if (!configsByRef.has(node.data.moduleRef)) configsByRef.set(node.data.moduleRef, new Map())
     const configs = configsByRef.get(node.data.moduleRef)
@@ -253,20 +256,6 @@ function nodeParameters(node, paramRef, getParameterSet) {
 }
 
 /**
- * The edges with a coupling made by annotations, as 'source → target' names.
- *
- * @param {Array} nodes
- * @param {Array} edges
- * @returns {string[]}
- */
-export function annotatedCouplingEdges(nodes, edges) {
-  const names = nodeNamesById(nodes)
-  return edges
-    .filter((edge) => (edge.data?.couplings ?? []).some(isAnnotatedCoupling))
-    .map((edge) => connectionLabel(edge, names))
-}
-
-/**
  * Finds what stops the workspace being exported to CA, so it can be checked before asking where to save.
  *
  * @param {Array} nodes - The array of nodes from Vue Flow.
@@ -283,13 +272,10 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
       `Rename ${refused.length === 1 ? 'it' : 'them'} and export again.`
     )
   }
-  // CA pairs ports by their port_type label, which annotated ports leave empty.
-  const annotated = annotatedCouplingEdges(nodes, edges)
-  if (annotated.length) {
-    return (
-      `CA export can't carry couplings made by annotations, which have no port labels for CA to pair: ` +
-      `${listNamed(annotated)}. Export CellML instead.`
-    )
+  // Couplings made by annotations are written as named ports, where CA's pairing by port_type can carry them.
+  const { problems } = deriveCaPorts(nodes, edges)
+  if (problems.length) {
+    return `CA pairs ports by port_type, so the export can't write these couplings as PhLynx makes them: ${problems.join('; ')}. Export CellML instead.`
   }
   // CA leaves a configured variable nothing sets undefined, so the model wouldn't build.
   const { unset } = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
