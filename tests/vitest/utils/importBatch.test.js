@@ -162,6 +162,15 @@ describe('parseForRole', () => {
     expect(result).toMatchObject({ key: IMPORT_KEYS.CELLML_FILE, data: '<model/>', components: [{ name: 'child' }] })
   })
 
+  it('returns the units a CellML file defines, for the dialog to register', async () => {
+    const cellmlField = { key: IMPORT_KEYS.CELLML_FILE, accept: '.cellml', parser: async () => '<model/>', processUpload: 'cellml' }
+    const units = { count: 1, model: '<model><units name="u"/></model>' }
+    processCellMLData.mockReturnValue({ type: 'success', components: [{ name: 'm' }], units })
+    const result = await parseForRole(entry('m.cellml').file, [cellmlField])
+
+    expect(result.units).toEqual(units)
+  })
+
   it('drops imported units it cannot find in the batch and reports them', async () => {
     const withImport =
       '<model xmlns="http://www.cellml.org/cellml/2.0#" xmlns:xlink="http://www.w3.org/1999/xlink" name="NCX">' +
