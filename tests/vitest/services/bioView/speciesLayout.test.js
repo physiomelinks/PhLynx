@@ -734,3 +734,21 @@ describe('species in a cell with pieces inside it', () => {
     expect(path.legs.inside).not.toContain(' L')
   })
 })
+
+describe('a protein’s flow on one side only', () => {
+  it('draws a protein’s one-sided flow as one leg between the token and its face on that side', () => {
+    const network = {
+      paths: [],
+      dependences: [],
+      exchanges: [{ process: 'porter', compartment: 'cell', species: 'ATP', label: 'ATP', variable: 'v', produces: 1, side: 'inside' }],
+    }
+    const tokens = [{ key: 'cell::ATP', x: 300, y: 330, width: 40, height: 22 }]
+    // ATP used up: from the token into the protein.
+    const [path] = routeSpecies(network, layout, tokens, { flowOf: () => ({ direction: 'in', size: 1 }) }).paths
+    expect(path).toMatchObject({ key: 'porter::ATP::cell', protein: 'porter', species: 'ATP', direction: 'in' })
+    expect(path.ends.process).toMatchObject({ token: 'cell::ATP', toToken: false })
+    // The inside face of a protein facing up is below it, towards the token.
+    expect(path.ends.process.face.point.y).toBeGreaterThan(200)
+    expect(path.head).toBeGreaterThan(0)
+  })
+})
