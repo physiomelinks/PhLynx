@@ -322,7 +322,7 @@ export function placeDocked(ctx, compartment) {
 }
 
 /**
- * Notes what a cleft drawn too small for the process zones in it needs: across it, the two it lies between to be
+ * Notes what a cleft drawn too small for the flux zones in it needs: across it, the two it lies between to be
  * further apart; along it, each membrane whose side it lies along to be long enough, or the fold whose wall it lies
  * along to dip in deeper, where it is the fold's end that it stops at.
  *
@@ -377,7 +377,7 @@ export function deepenFold(ctx, compartment, rect, short) {
 }
 
 /**
- * Notes how much further a ring round a cell must reach from it for the process zones in it: those above the cell,
+ * Notes how much further a ring round a cell must reach from it for the flux zones in it: those above the cell,
  * or to its left, to end clear of its membrane, and the rest to end inside the ring.
  *
  * @param {Object} compartment

@@ -1362,7 +1362,7 @@ function onArmedMove(event) {
 /**
  * Adds one of the five pieces where it is dropped, as one step, saying why where it can't go there.
  *
- * @param {'compartment'|'membrane'|'tube'|'fold'|'zone'|'image'} kind
+ * @param {'compartment'|'membrane'|'tube'|'fold'|'zone'|'stateZone'|'image'} kind - A tile of PIECE_TILES.
  * @param {{x: number, y: number}} point - In flow coordinates.
  * @param {{picture?: Object}} [options] - For an image, its picture, where it has one already (a file dropped from
  *   the desktop); else it is placed empty, to choose one.
@@ -1568,7 +1568,7 @@ async function deleteNodes(ids) {
 /**
  * The pieces a node of the view draws, with or without a module on it: a cell's inside (its compartment, or all its
  * membrane encloses where no one of them is its inside), a region's compartment, a membrane's band's membrane, a
- * process zone, a tube (by its room, or the module on it). None for a grip, or a module that is on a piece but does
+ * flux zone, a tube (by its room, or the module on it). None for a grip, or a module that is on a piece but does
  * not draw it: a protein, or a process in a zone.
  *
  * @param {string} nodeId
