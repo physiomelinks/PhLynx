@@ -236,11 +236,11 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         })
       }
       return { ok: added > 0, count: added }
-    } catch {
+    } catch (err) {
       if (shouldNotify) {
         notify.error({
           title: 'Loading Configuration Error',
-          message: `Failed to load configurations from ${filename}.`,
+          message: `Failed to load configurations from ${filename}: ${err.message}`,
         })
       }
       return { ok: false, count: 0 }
