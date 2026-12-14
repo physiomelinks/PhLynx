@@ -28,6 +28,10 @@ export const BUILT_IN_LABELS = new Map([
   [GO.inwardRectifierPotassiumChannel, 'inward rectifier potassium channel activity'],
   [GO.glycolysis, 'glycolytic process'],
   // SBO
+  [SBO.process, 'process'],
+  [SBO.biochemicalReaction, 'biochemical reaction'],
+  [SBO.nonCovalentBinding, 'non-covalent binding'],
+  [SBO.degradation, 'degradation'],
   [SBO.physicalCompartment, 'physical compartment'],
 ])
 

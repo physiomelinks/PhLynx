@@ -11,6 +11,7 @@ import {
   arrowOffset,
   chipOrder,
   driftSpecies,
+  offsetWay,
   obstaclesOf,
   placeSpeciesTokens,
   placeTokens,
@@ -303,6 +304,53 @@ describe('where species mode draws its network', () => {
     expect(start(moved.paths[1].legs.process)[0]).toBe(start(given)[0] + 10)
     // Without a run it is drawn still.
     expect(layoutSpecies(exchanging, inCell).paths.map((path) => path.direction)).toEqual([null, null])
+  })
+
+  it('runs a tube’s flows at its two ends as one leg along its way, each species in a lane of its own', () => {
+    // Two regions joined by a tube whose way leaves the left one, runs down, and across into the right one.
+    const way = [
+      { x: 200, y: 100 },
+      { x: 250, y: 100 },
+      { x: 250, y: 300 },
+      { x: 400, y: 300 },
+    ]
+    const piped = new Map([
+      ['gut', { kind: 'region', rect: { x: 0, y: 0, width: 200, height: 200 } }],
+      ['liver', { kind: 'region', rect: { x: 400, y: 200, width: 200, height: 200 } }],
+      ['vein', { kind: 'card', x: 230, y: 180, link: 'piece:tube' }],
+      ['piece:tube', { kind: 'link', points: way, rect: { x: 200, y: 100, width: 200, height: 200 } }],
+    ])
+    const exchange = (compartment, species, end) => ({ process: 'vein', compartment, species, variable: `f_${species}_${end}`, produces: 1, end })
+    const flowing = {
+      compartments: new Map([
+        ['gut', [token('Na', 'Na⁺'), token('K', 'K⁺')]],
+        ['liver', [token('Na', 'Na⁺'), token('K', 'K⁺')]],
+      ]),
+      links: [],
+      paths: [],
+      exchanges: [
+        exchange('gut', 'Na', 'upstream'),
+        exchange('liver', 'Na', 'downstream'),
+        exchange('gut', 'K', 'upstream'),
+        exchange('liver', 'K', 'downstream'),
+      ],
+    }
+    // Na goes down the tube, into its downstream end; K back up it, into its upstream end.
+    const flowOf = (e) => ({ direction: (e.species === 'Na') === (e.end === 'downstream') ? 'out' : 'in', size: 1 })
+    const { paths, tokens } = layoutSpecies(flowing, piped, { flowOf })
+    expect(paths.map((path) => [path.species, path.upstream, path.downstream, path.direction])).toEqual([
+      ['Na', 'gut', 'liver', 'downstream'],
+      ['K', 'gut', 'liver', 'upstream'],
+    ])
+    const at = (nodeId, species) => tokens.find((t) => t.nodeId === nodeId && t.species === species)
+    const [na, k] = paths.map((path) => path.legs.way)
+    // Each starts at the token it leaves, and passes along the way, its corners included, beside it.
+    expect(na).toMatch(new RegExp(`^M${at('gut', 'Na').x + at('gut', 'Na').width / 2},`))
+    expect(k).toMatch(new RegExp(`^M${at('liver', 'K').x - at('liver', 'K').width / 2},`))
+    expect(na).toContain('L253,97 L253,297 L400,297')
+    expect(k).toContain('L247,303 L247,103 L200,103')
+    // Without a run, both are drawn still, down the tube.
+    expect(layoutSpecies(flowing, piped).paths.map((path) => path.direction)).toEqual([null, null])
   })
 
   it('draws a dependence to a process card that only reads a species', () => {

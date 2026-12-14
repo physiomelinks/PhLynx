@@ -30,17 +30,17 @@
             @update:model-value="setSpaceKind"
           />
         </span>
-        <span v-if="isTransporter" class="annotation-tab__group">
+        <span v-if="isTransporter || isProcess" class="annotation-tab__group">
           <span class="annotation-tab__label">{{ isProcess ? 'Process' : 'Protein' }}</span>
           <AutoComplete
             :model-value="accessionText"
             :suggestions="proteinSuggestions"
             option-label="accession"
-            :invalid="!accession && (!!accessionText.trim() || !kind.transporter)"
+            :invalid="!accession && (!!accessionText.trim() || (isTransporter && !kind.transporter))"
             :delay="120"
-            :complete-on-focus="isProcess"
-            :placeholder="isProcess ? 'GO, e.g. GO:0022840' : 'UniProt, e.g. P11168'"
-            :aria-label="isProcess ? 'Transport process' : 'UniProt accession'"
+            :complete-on-focus="true"
+            :placeholder="isProcess ? 'SBO or GO, e.g. GO:0005978' : 'UniProt, e.g. P11168, or a process'"
+            :aria-label="isProcess ? 'Process' : 'UniProt accession or transport process'"
             size="small"
             class="annotation-tab__accession"
             data-test="uniprot-accession"
@@ -58,7 +58,7 @@
                 <span class="term-option__curie">{{ option.accession }}</span>
               </span>
             </template>
-            <template #empty>No reviewed UniProt entry matches.</template>
+            <template #empty>{{ isProcess ? 'Type an SBO or GO term.' : 'No reviewed UniProt entry matches.' }}</template>
             <template #footer>
               <div v-if="proteinLookup !== 'idle'" class="term-lookup" data-test="protein-lookup">
                 {{ LOOKUP_TEXT[proteinLookup] }}
@@ -504,7 +504,9 @@ import {
   canonicalCurie,
   hasPrefix,
   isFlowProperty,
+  isProcessKindTerm,
   isProcessTerm,
+  CONTAINER,
   isTubeEnd,
   takesSpecies,
   TUBE_END,
@@ -697,8 +699,12 @@ const LOCATION_OPTIONS = {
   ],
 }
 
-// A process is a transporter named by its transport process, as a leak current is.
-LOCATION_OPTIONS.process = LOCATION_OPTIONS.transporter
+// A process's quantities are in the compartment it lies in, whatever that is, or, if it says so, a named one.
+LOCATION_OPTIONS.process = [
+  { value: CONTAINER, label: 'Its compartment' },
+  { value: PLACE.cytoplasm, label: 'Cytoplasm' },
+  { value: PLACE.extracellular, label: 'Extracellular' },
+]
 
 // What the module's own place is called, by its kind.
 const SELF_NAMES = {
@@ -739,56 +745,53 @@ const baseText = computed(() => (props.draft.imported ? props.draft.imported.tex
 // ── Module kind ─────────────────────────────────────────────────────────────
 const kind = computed(() => getDraftKind(props.draft, base.value))
 const accessionText = ref('')
-// Whether the transporter is named by its transport process rather than a protein: what its term is, else what was
-// last chosen. Both are transporters in the sidecar; 'Process' only says which term names it.
-const namedByProcess = ref(false)
 
 watch(
   () => kind.value.transporter,
   (transporter) => {
     if (!transporter) return
-    namedByProcess.value = isProcessTerm(transporter)
     accessionText.value = hasPrefix(transporter, 'uniprot') ? transporter.slice('uniprot:'.length) : transporter
   },
   { immediate: true }
 )
 
-const kindValue = computed(() => {
-  const componentKind = kind.value.componentKind ?? 'none'
-  return componentKind === 'transporter' && namedByProcess.value ? 'process' : componentKind
-})
+const kindValue = computed(() => kind.value.componentKind ?? 'none')
+// A process lies in a compartment and adds to its flows, such as a reaction, a binding or a degradation.
 const isProcess = computed(() => kindValue.value === 'process')
-const isTransporter = computed(() => kindValue.value === 'transporter' || isProcess.value)
+// A transporter carries its flows across a membrane, through its protein or, as a leak, a transport process.
+const isTransporter = computed(() => kindValue.value === 'transporter')
 
 /**
- * Reads typed text as what names a transporter: a UniProt accession or, for a process, its transport process (see
- * isProcessTerm).
+ * Reads typed text as what names the module: for a transporter, a UniProt accession or its transport process (see
+ * isProcessTerm); for a process, an SBO process (see isProcessKindTerm) or a GO biological process.
  *
  * @param {string} text - A bare accession, CURIE or IRI.
- * @returns {string|null} The uniprot CURIE or process term, or null when it is not the kind's.
+ * @returns {string|null} The term, or null when it is not the kind's.
  */
 function parseAccession(text) {
   const trimmed = String(text ?? '').trim()
   if (!trimmed) return null
   const curie = canonicalCurie(trimmed)
-  if (isProcess.value) return isProcessTerm(curie) ? curie : null
+  if (isProcess.value) return isProcessKindTerm(curie) || isGoProcess(curie) ? curie : null
+  if (isProcessTerm(curie)) return curie
   const id = hasPrefix(curie, 'uniprot') ? curie.slice('uniprot:'.length) : trimmed.toUpperCase()
   return ACCESSION_PATTERN.test(id) ? `uniprot:${id}` : null
 }
 
+/** Whether a CURIE could be a GO biological process: a GO term other than the places every cell has. */
+const isGoProcess = (curie) => /^GO:\d{7}$/.test(curie) && !GO_LOCATIONS.has(curie)
+
 const accession = computed(() => parseAccession(accessionText.value))
 
 /**
- * Sets the module's kind; a process is a transporter named by its transport process.
+ * Sets the module's kind.
  *
  * @param {'compartment'|'membrane'|'transporter'|'process'|'none'} value
  */
 function setKind(value) {
-  const wasProcess = isProcess.value
-  namedByProcess.value = value === 'process'
-  // Switching between a protein and a process starts the field afresh.
-  if (wasProcess !== namedByProcess.value) accessionText.value = ''
-  const componentKind = value === 'none' ? null : value === 'process' ? 'transporter' : value
+  // Switching between a transporter and a process starts the field afresh, as their terms differ.
+  if ((value === 'process') !== isProcess.value) accessionText.value = ''
+  const componentKind = value === 'none' ? null : value
   suggestedKind.value = null
   const draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
   // The places suggested for the old kind follow the new one.
@@ -828,25 +831,37 @@ function setAccessionText(value) {
   commitAccession()
 }
 
-/** Sets the transporter's protein or process once it is a valid one, or drops it when the box is emptied. */
+/** Sets the module's protein or process once it is a valid one, or drops it when the box is emptied. */
 function commitAccession() {
   if (accessionText.value.trim() && !accession.value) return
-  emit('update:draft', setDraftKind(props.draft, base.value, 'transporter', accession.value))
+  emit('update:draft', setDraftKind(props.draft, base.value, kindValue.value, accession.value))
 }
 
-// Offered first for a process: a transporter that is no one protein, such as a leak current or a lumped pump.
+// Offered for a transporter that is no one protein, such as a leak current or a lumped pump.
 const TRANSPORT_REACTION = { accession: SBO.transportReaction, label: 'Transport reaction', gene: 'no single protein' }
 
+// The kinds of process offered by name; any other SBO process or GO biological process can be typed. A process with
+// none is SBO's process, which covers them all.
+const PROCESS_KINDS = [
+  { accession: SBO.process, label: 'Process', gene: 'any' },
+  { accession: SBO.biochemicalReaction, label: 'Biochemical reaction' },
+  { accession: SBO.nonCovalentBinding, label: 'Non-covalent binding', gene: 'e.g. Ca²⁺ to troponin' },
+  { accession: SBO.degradation, label: 'Degradation' },
+]
+
 /**
- * The options a process offers: a typed process term, and SBO's transport reaction.
+ * The options the field offers without a search: for a transporter, a typed transport process and SBO's transport
+ * reaction; for a process, a typed SBO or GO process and the kinds of process offered by name.
  *
  * @param {string} text
  * @returns {Array<{ accession: string, label: string, gene?: string }>}
  */
 function processOptions(text) {
   const curie = canonicalCurie(text)
-  const typed = isProcessTerm(curie) && curie !== SBO.transportReaction ? [{ accession: curie, label: displayLabel(curie) }] : []
-  return [...typed, TRANSPORT_REACTION]
+  const listed = isProcess.value ? PROCESS_KINDS : [TRANSPORT_REACTION]
+  const isTyped = isProcess.value ? isProcessKindTerm(curie) || isGoProcess(curie) : isProcessTerm(curie)
+  const typed = isTyped && !listed.some((option) => option.accession === curie) ? [{ accession: curie, label: displayLabel(curie) }] : []
+  return [...typed, ...listed]
 }
 
 const proteinSuggestions = ref([])
@@ -861,9 +876,10 @@ const remoteProteinSearch = createDebouncedSearch((query, options) => props.sear
  */
 async function findProteins(query) {
   const text = String(query ?? '').trim()
-  if (isProcess.value || text.length < MIN_REMOTE_QUERY_LENGTH) {
+  // A process, a transporter's typed process term, or too little to search: the listed options.
+  if (isProcess.value || isProcessTerm(canonicalCurie(text)) || text.length < MIN_REMOTE_QUERY_LENGTH) {
     remoteProteinSearch.cancel()
-    proteinSuggestions.value = isProcess.value ? processOptions(text) : []
+    proteinSuggestions.value = processOptions(text)
     proteinLookup.value = 'idle'
     return
   }
@@ -1888,26 +1904,28 @@ defineExpose({ importFile })
   box-shadow: none;
 }
 
+/* Wide enough for most names and units, such as c_Glc__down and fmol_per_um2_s; the selects show a long choice whole in
+   their tooltip */
 .annotation-table__variable {
-  width: 5.5rem;
+  width: 7.5rem;
 }
 
 .annotation-table__units {
-  width: 4rem;
+  width: 5.75rem;
 }
 
 .annotation-table__what {
-  width: 9.5rem;
+  width: 9rem;
 }
 
 /* Of what takes the width the others leave */
 
 .annotation-table__whose {
-  width: 9.5rem;
+  width: 8.5rem;
 }
 
 .annotation-table__from {
-  width: 7.5rem;
+  width: 6.75rem;
 }
 
 .annotation-table__check {
@@ -1924,7 +1942,7 @@ defineExpose({ importFile })
  * Narrower than the one-line row needs (the editor's default split on a laptop), each row takes two lines: the
  * variable, its units and port, then its What, Of what, Whose and From under the column labels.
  */
-@container annotation-rows (max-width: 46rem) {
+@container annotation-rows (max-width: 48rem) {
   .annotation-table,
   .annotation-table thead,
   .annotation-table tbody {

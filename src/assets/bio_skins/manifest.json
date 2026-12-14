@@ -9,6 +9,10 @@
     "appliesTo": ["cytosol", "subcompartment"],
     "terms": ["GO:0001917"]
   },
+  "body-tissues": {
+    "name": "Body tissues",
+    "appliesTo": ["extracellular", "subcompartment"]
+  },
   "heart": {
     "name": "Heart",
     "appliesTo": ["image"]

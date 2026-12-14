@@ -17,7 +17,9 @@ import {
   expandCurie,
   hasPrefix,
   isFlowProperty,
+  isProcessKindTerm,
   isTubeEnd,
+  CONTAINER,
   ownPlaceTerm,
   splitCurie,
   TUBE_END,
@@ -45,6 +47,8 @@ const KIND_TERMS = { compartment: SBO.physicalCompartment, membrane: GO.plasmaMe
 // A tube's end places, by their locations, and the process that says which way the tube runs (see readSidecar).
 const END_NAMES = { [TUBE_END.upstream]: 'upstream', [TUBE_END.downstream]: 'downstream' }
 const TUBE_PROCESS_NAME = 'tube'
+// The compartment a process module is in (CONTAINER), a physical compartment that is not the module.
+const CONTAINER_NAME = 'compartment'
 // The predicates that link a variable to its entity or process, a process to its participants, a participant to its
 // entity and an entity to its place.
 const LINK_PREDICATES = new Set([
@@ -385,6 +389,13 @@ function buildLocatedEntity(species, location, { self, local, sideOf }) {
   if (location === 'self') return partOf({ name: 'self', node: self })
   if (!location) return species.length ? { node: at(null), place: null, triples: speciesOf(at(null)) } : null
 
+  if (location === CONTAINER) {
+    const place = local(CONTAINER_NAME)
+    const placeTriples = [triple(place, BQBIOL.is, buildTermNode(SBO.physicalCompartment))]
+    if (!species.length) return { node: place, place: null, triples: placeTriples }
+    const located = partOf({ name: CONTAINER_NAME, node: place })
+    return { ...located, triples: [...located.triples, ...placeTriples] }
+  }
   if (isTubeEnd(location)) {
     const name = END_NAMES[location]
     if (!species.length) return { node: local(name), place: null, triples: [] }
@@ -524,7 +535,7 @@ export async function editSidecar(
 
   const kind = editKindTerms(change, { component, self, componentKind, transporter, sidecar })
   editSelfPlaces(change, { self, kind, componentKind, spaceKind })
-  const ends = new Set(Object.values(END_NAMES).map((name) => local(name).value))
+  const ends = new Set([...Object.values(END_NAMES), CONTAINER_NAME].map((name) => local(name).value))
   const isEnd = (term) => term.termType === 'NamedNode' && ends.has(term.value)
   const module = { self, local, isSide, isEnd, sideOf, selfIris }
   editVariables(change, { edits, sidecar, cellml, subjectFile, module, onWarning })
@@ -571,14 +582,20 @@ function editKindTerms(change, { component, self, componentKind, transporter, si
     )
   let kindTerms = kindTriples(component).map((t) => t.object.value)
   if (componentKind !== undefined) {
-    // A transporter's own term: given, else the one it has.
+    // A transporter's or process's own term: given, else the one it has. A process named by a GO biological process
+    // is an SBO process that is a version of it.
     const isTransporter = componentKind === 'transporter'
-    const isKept = (t) => isTransporter && !transporter && isTransporterTerm(canonicalCurie(t.object.value))
+    const isProcess = componentKind === 'process'
+    const ownTerm = isTransporter ? isTransporterTerm : isProcess ? isProcessKindTerm : () => false
+    const isKept = (t) => !transporter && ownTerm(canonicalCurie(t.object.value))
     const kept = kindTriples(component).filter(isKept)
-    const kindTerm = isTransporter ? transporter : KIND_TERMS[componentKind]
+    const goProcess = isProcess && transporter && !isProcessKindTerm(transporter) ? transporter : null
+    const processTerm = goProcess || (isProcess && !transporter && !kept.length) ? SBO.process : transporter
+    const kindTerm = isTransporter ? transporter : isProcess ? processTerm : KIND_TERMS[componentKind]
     for (const t of kindTriples(component)) if (!kept.includes(t)) removed.add(t)
     if (kindTerm) added.push(triple(component, BQBIOL.is, buildTermNode(kindTerm)))
     kindTerms = [...(kindTerm ? [buildTermNode(kindTerm).value] : []), ...kept.map((t) => t.object.value)]
+    if (isProcess) editProcessVersion(change, component, goProcess ?? (transporter ? null : undefined))
   }
   const selfKind = kindTriples(self)
   if (!sameKind(selfKind.map((t) => t.object.value), kindTerms)) {
@@ -586,6 +603,25 @@ function editKindTerms(change, { component, self, componentKind, transporter, si
     for (const value of kindTerms) added.push(triple(self, BQBIOL.is, buildTermNode(value)))
   }
   return componentKind === undefined ? (sidecar.component?.kind ?? null) : componentKind
+}
+
+/**
+ * Sets the GO biological process a process module is a version of (bqbiol:isVersionOf on the component), or removes
+ * the one it has (null); undefined leaves it.
+ *
+ * @param {SidecarChange} change
+ * @param {Object} component
+ * @param {string|null|undefined} goProcess
+ */
+function editProcessVersion(change, component, goProcess) {
+  if (goProcess === undefined) return
+  const { triples, removed, added } = change
+  const isGoVersion = (t) =>
+    t.subject.value === component.value &&
+    t.predicate.value === BQBIOL.isVersionOf &&
+    hasPrefix(canonicalCurie(t.object.value), 'GO')
+  for (const t of triples.filter(isGoVersion)) removed.add(t)
+  if (goProcess) added.push(triple(component, BQBIOL.isVersionOf, buildTermNode(goProcess)))
 }
 
 /**
