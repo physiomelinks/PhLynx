@@ -337,10 +337,21 @@ function findAnnotationNodes(graph, triples, subject, module, shared = new Set()
     else visit(bearer, index ? 'entity_other' : 'entity')
   })
 
-  const inside = new Set([termKey(subject), ...nodes.keys()])
+  // A node is own when only the variable, its own nodes and the shared link to it; what a node others use links to
+  // is theirs too.
+  const owned = new Set(nodes.keys())
+  const isInside = ({ subject: from }) =>
+    termKey(from) === termKey(subject) || owned.has(termKey(from)) || shared.has(termKey(from))
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const key of owned) {
+      if (triples.every((t) => termKey(t.object) !== key || isInside(t))) continue
+      owned.delete(key)
+      changed = true
+    }
+  }
   for (const [key, node] of nodes) {
-    const isInside = (t) => inside.has(termKey(t.subject)) || shared.has(termKey(t.subject))
-    const own = triples.every((t) => termKey(t.object) !== key || isInside(t))
+    const own = owned.has(key)
     const isManaged = LOCATED_ROLES.has(node.role)
       ? (t) => isManagedEntityTriple(graph, t, module)
       : isManagedProcessTriple
@@ -496,8 +507,8 @@ function buildAnnotation(subject, entry, id, module) {
  * @param {string} [edit.cellml] - The math, whose variable ids name the subjects ('<file>#<id>'); needed to edit
  *   variables. Each variable annotated anew needs an id in it (see ensureVariableIds).
  * @param {(message: string) => void} [edit.onWarning] - Told of what else a node held when the edit drops the node
- *   and nothing takes its place, such as a process's GO term when its flow becomes a level. A node something else
- *   references is never dropped.
+ *   and nothing takes its place, such as a process's GO term when its flow becomes a level or is cleared. A node
+ *   something else references is never dropped.
  * @returns {Promise<string>} The new sidecar Turtle.
  * @throws {Error} When the text is not valid Turtle, the mathRef is malformed, a term is not a known CURIE, variables
  *   are edited without the math or a newly annotated variable has no id.
@@ -670,11 +681,8 @@ function editVariables(change, { edits, sidecar, cellml, subjectFile, module, on
     const nodes = findAnnotationNodes(graph, triples, subject, module)
     for (const node of nodes.values()) for (const t of node.managed) removed.add(t)
 
-    if (!entry) {
-      keepLinksToKept(graph, triples, subject, nodes, removed)
-      continue
-    }
-    const built = buildAnnotation(subject, entry, ids.get(variable), module)
+    if (!entry) keepLinksToKept(graph, triples, subject, nodes, removed)
+    const built = entry ? buildAnnotation(subject, entry, ids.get(variable), module) : { triples: [], nodes: new Map() }
     added.push(...built.triples)
     // A shared entity another variable still uses is written afresh, so it says the same in CURIEs.
     for (const [role, node] of built.nodes) {
@@ -683,9 +691,10 @@ function editVariables(change, { edits, sidecar, cellml, subjectFile, module, on
         if (termKey(t.subject) === node.value && isManagedEntityTriple(graph, t, module)) removed.add(t)
       }
     }
-    // What else a replaced node held moves to the node with its role, or goes with it.
+    // What else a replaced node held moves to the node with its role, or goes with it; a cleared annotation's
+    // entities and places keep theirs (see keepLinksToKept).
     for (const node of nodes.values()) {
-      if (!node.kept.length) continue
+      if (!node.kept.length || (!entry && LOCATED_ROLES.has(node.role))) continue
       const successor = built.nodes.get(node.role)
       if (successor && successor.value === node.term.value && node.term.termType === 'NamedNode') continue
       for (const t of node.kept) removed.add(t)
@@ -725,8 +734,9 @@ function statementsText(kept) {
 }
 
 /**
- * Keeps, when a variable's annotation is cleared, the links to its nodes that hold other triples, so they stay
- * reachable.
+ * Keeps, when a variable's annotation is cleared, the links to its entities and places that hold other triples, so
+ * they stay reachable. A process and its participants are the flow's own, so they go with it, and with them the
+ * links through them.
  *
  * @param {Object} graph
  * @param {Array} triples
@@ -737,7 +747,7 @@ function statementsText(kept) {
 function keepLinksToKept(graph, triples, subject, nodes, removed) {
   const holds = (key, seen = new Set()) => {
     const node = nodes.get(key)
-    if (!node?.own || seen.has(key)) return false
+    if (!node?.own || !LOCATED_ROLES.has(node.role) || seen.has(key)) return false
     seen.add(key)
     const isLinkOut = (t) => termKey(t.subject) === key && LINK_PREDICATES.has(t.predicate.value)
     return node.kept.length > 0 || triples.some((t) => isLinkOut(t) && holds(termKey(t.object), seen))

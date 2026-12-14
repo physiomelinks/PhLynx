@@ -496,6 +496,46 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     })
   })
 
+  describe('when a flow is cleared', () => {
+    const WITH_GO = readToy('porter.ttl').replace(PROCESS_END, `${PROCESS_END.slice(0, -2)} ;\n    ${PROCESS_GO} .`)
+    const clear = (text, onWarning) =>
+      editSidecar(text, 'porter.cellml:porter', {
+        variables: { v_A_i: null },
+        cellml: readToy('porter.cellml'),
+        onWarning,
+      })
+
+    it('drops its process whole, with its GO term, participants and their blank nodes', async () => {
+      const warnings = []
+      const written = await clear(WITH_GO, (message) => warnings.push(message))
+      expect(written).not.toContain('flux_in')
+      expect(written.match(/GO:0005412/g)).toHaveLength(1)
+      expect(written).not.toMatch(/Na_(in|out)/)
+      expect(warnings).toEqual(["'v_A_i' no longer has its process, so its bqbiol:isVersionOf GO:0005412 was dropped."])
+      const { byVariable, warnings: parsed } = await readToySidecar(written, 'porter')
+      expect(parsed).toEqual([])
+      expect(byVariable.v_A_i).toBeUndefined()
+    })
+
+    it('keeps a process another variable’s annotation still uses, whole', async () => {
+      const shared = WITH_GO.replace(
+        'bqbiol:isPropertyOf local:process_vp3vtnv5k .\n' +
+          'local:process_vp3vtnv5k semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:plasma_membrane ] .\n',
+        'bqbiol:isPropertyOf local:process_flux_in .\n'
+      )
+      const warnings = []
+      const written = await clear(shared, (message) => warnings.push(message))
+      expect(warnings).toEqual([])
+      expect(written).not.toContain('m:flux_in')
+      expect(written).toContain('OPB_00318> ;\n    bqbiol:isPropertyOf local:process_flux_in .')
+      const { byVariable } = await readToySidecar(written, 'porter')
+      expect(byVariable.v_A_i).toBeUndefined()
+      const before = (await readToySidecar(shared, 'porter')).byVariable.j_A
+      expect(withoutBlankLabels(byVariable.j_A)).toEqual(withoutBlankLabels(before))
+      expect(byVariable.j_A.process.isVersionOf).toEqual(['GO:0005412'])
+    })
+  })
+
   it('keeps an entity with unknown triples when its variable is cleared', async () => {
     const text = readToy('wall.ttl').replace(
       'm:vxscicnbc bqbiol:isVersionOf opb:00506 ;\n    bqbiol:isPropertyOf local:entity_self .',
