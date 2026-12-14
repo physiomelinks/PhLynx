@@ -62,7 +62,7 @@ export function parseMultiport(value) {
  * @returns {'None'|'True'|'Sum'|'Multiply'|string[]}
  * @throws {Error} for a value CA refuses.
  */
-export function parseConfigMultiport(port, description) {
+export function parseMultiportStrict(port, description) {
   const value = port.multi_port
   const variables = Array.isArray(port.variables) ? port.variables : []
   const where = `${description}: port "${port.port_type}"`
