@@ -1,7 +1,7 @@
 import { PORT_TYPE_OPTIONS } from './constants'
 import { toRaw } from 'vue'
 import { extractVariablesFromMath } from './cellml/components'
-import { multiplyFactor, parseConfigMultiport, parseMultiport, unparseMultiport, variableTypes } from './multiport'
+import { multiplyFactor, parseMultiportStrict, parseMultiport, unparseMultiport, variableTypes } from './multiport'
 import { moduleRefOf, namespaceOfModuleRef, splitMathRef } from './namespaces'
 
 /**
@@ -90,7 +90,7 @@ export function buildModule(moduleRef, mathRef, math, defaults) {
  *
  * @param {Object} config - A CA module config entry.
  * @param {Object} [options]
- * @param {boolean} [options.strict] - Refuse a multi_port CA refuses, with CA's message (see parseConfigMultiport);
+ * @param {boolean} [options.strict] - Refuse a multi_port CA refuses, with CA's message (see parseMultiportStrict);
  *   otherwise read it leniently, as old workspaces need.
  * @throws {Error} when strict, for a multi_port CA refuses.
  */
@@ -105,7 +105,7 @@ export function normalisePorts(config, { strict = false } = {}) {
         portType: portType.value,
         label: p.port_type, 
         variables: p.variables || [],
-        multiportType: strict ? parseConfigMultiport(p, description) : parseMultiport(p.multi_port),
+        multiportType: strict ? parseMultiportStrict(p, description) : parseMultiport(p.multi_port),
         ...(p.multiply_factor != null && { multiplyFactor: p.multiply_factor }),
         ...(isTrue(p.only_one_port) && { onlyOnePort: true }),
       })
