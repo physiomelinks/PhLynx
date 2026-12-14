@@ -8,6 +8,7 @@ import {
   arrowHead,
   ARROW_SPACING,
   legArrows,
+  legStart,
   arrowOffset,
   chipOrder,
   driftSpecies,
@@ -99,9 +100,13 @@ describe('where species mode draws its network', () => {
     expect(Math.abs(na.x - k.x)).toBeGreaterThanOrEqual((na.width + k.width) / 2)
   })
 
-  it('centres a cell’s row vertically in it while nothing is in the way', () => {
+  it('moves a cell’s row towards where its links end, clear of the protein there', () => {
     const { tokens } = layoutSpecies(network, layout)
-    for (const t of tokens.filter((t) => t.nodeId === 'cell')) expect(t.y).toBe(400)
+    const inCell = tokens.filter((t) => t.nodeId === 'cell')
+    expect(new Set(inCell.map((t) => t.y)).size).toBe(1)
+    // Nearer the porter in its top membrane than the middle of the cell (400), and below its inner face (224).
+    expect(inCell[0].y).toBeLessThan(300)
+    expect(inCell[0].y - TOKEN.height / 2).toBeGreaterThan(224)
   })
 
   it('runs a path from the outside token to the protein’s outer face, and from its inner face to the inside token', () => {
@@ -801,5 +806,66 @@ describe('keeping a crowded compartment’s tokens clear', () => {
       for (const o of obstaclesOf('micro', microdomain, crowdedLabel)) expect(hits(b, o)).toBe(false)
     }
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(hits(a, b)).toBe(false)))
+  })
+})
+
+describe('laying tokens out so their links read cleanly', () => {
+  // A cell over a capillary, three pumps in its bottom membrane, each reading one species in the cell.
+  const pumps = new Map([
+    ['cell', { kind: 'cell', rect: { x: 0, y: 0, width: 600, height: 300 } }],
+    ['blood', { kind: 'region', rect: { x: 0, y: 300, width: 600, height: 150 } }],
+    ['p1', protein(150, 300, Position.Bottom)],
+    ['p2', protein(300, 300, Position.Bottom)],
+    ['p3', protein(450, 300, Position.Bottom)],
+  ])
+  const reading = {
+    compartments: new Map([['cell', [token('A', 'A'), token('M', 'M'), token('Z', 'Z')]]]),
+    links: [],
+    paths: [],
+    dependences: [
+      { protein: 'p1', compartment: 'cell', species: 'Z' },
+      { protein: 'p2', compartment: 'cell', species: 'M' },
+      { protein: 'p3', compartment: 'cell', species: 'A' },
+    ],
+  }
+
+  it('orders a row’s tokens by where their links end, not by label', () => {
+    const { tokens } = layoutSpecies(reading, pumps)
+    expect([...tokens].sort((a, b) => a.x - b.x).map((t) => t.species)).toEqual(['Z', 'M', 'A'])
+  })
+
+  it('sits the block on the side its links go, and its links don’t cross', () => {
+    const { tokens, dependences } = layoutSpecies(reading, pumps)
+    for (const t of tokens) expect(t.y).toBeGreaterThan(150)
+    // Each leg runs from its token down to its pump, so taken in order along the row their ends are in order too.
+    const ends = dependences.map((d) => ({ species: d.species, x: d.end.x }))
+    const byToken = [...tokens].sort((a, b) => a.x - b.x).map((t) => ends.find((e) => e.species === t.species).x)
+    expect(byToken).toEqual([...byToken].sort((a, b) => a - b))
+  })
+
+  it('leaves a token from the side its face looks back at, where there is room to turn', () => {
+    const token = { x: 0, y: 0, width: 40, height: 22 }
+    // Well off to the side and below, a face looking up is met from the token's bottom, not along its row.
+    const below = legStart(token, { x: 150, y: 40 }, { x: 0, y: -1 })
+    expect(below.toward).toEqual({ x: 0, y: 1 })
+    expect(below.reach).toBeLessThanOrEqual((40 - 11) / 2)
+    // Too close to turn, it goes out of the side as before.
+    expect(legStart(token, { x: 150, y: 15 }, { x: 0, y: -1 }).toward).toEqual({ x: 1, y: 0 })
+  })
+
+  it('links a microdomain to the inside face of a protein in its cell', () => {
+    const inside = new Map([
+      ['cell', { kind: 'cell', rect: { x: 0, y: 0, width: 600, height: 300 } }],
+      ['micro', { kind: 'region', parent: 'cell', rect: { x: 300, y: 150, width: 280, height: 150 } }],
+      ['nka', protein(400, 300, Position.Bottom)],
+    ])
+    const net = {
+      compartments: new Map([['micro', [token('ATP', 'ATP')]]]),
+      links: [],
+      paths: [],
+      dependences: [{ protein: 'nka', compartment: 'micro', species: 'ATP' }],
+    }
+    const { dependences } = layoutSpecies(net, inside)
+    expect(dependences[0].end.y).toBeLessThan(300)
   })
 })

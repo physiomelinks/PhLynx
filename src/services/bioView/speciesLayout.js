@@ -361,6 +361,48 @@ export function placeTokens(items, { inner, across, line, obstacles = [], ordere
   return best.centres
 }
 
+/** How many clear places a block with links tries, for the one whose links cross least. */
+const CLEAR_TRIES = 400
+
+/**
+ * How many times a block's links cross, each drawn roughly as `leg` draws it: out of its token as legStart has it,
+ * across to just off its face, and in. Two links crossing count, as does one running over another token.
+ *
+ * @param {Array<[Object, number, number]>} centres - Each item, with its centre along and across.
+ * @returns {number}
+ */
+function crossingsAt(centres) {
+  const links = centres.flatMap(([item, along, cross]) =>
+    (item.ends ?? []).map((end) => {
+      const token = { x: along, y: cross, width: item.size, height: item.cross }
+      const { toward, edge, reach } = legStart(token, end, end.direction)
+      const bend = { x: edge.x + toward.x * reach, y: edge.y + toward.y * reach }
+      const turn = end.direction ? { x: end.x + end.direction.x * reach, y: end.y + end.direction.y * reach } : end
+      return { item, segments: [[edge, bend], [bend, turn], [turn, end]] }
+    }),
+  )
+  const side = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x))
+  const meet = (a, b, c, d) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+  const meets = (one, [c, d]) => one.segments.some(([a, b]) => meet(a, b, c, d))
+  let count = 0
+  links.forEach((one, i) => {
+    for (const other of links.slice(i + 1)) {
+      if (other.item !== one.item && other.segments.some((segment) => meets(one, segment))) count++
+    }
+    // Over another token: across either of its diagonals.
+    for (const [item, along, cross] of centres) {
+      if (item === one.item) continue
+      const [w, h] = [item.size / 2, item.cross / 2]
+      const diagonals = [-1, 1].map((sign) => [
+        { x: along - w, y: cross - sign * h },
+        { x: along + w, y: cross + sign * h },
+      ])
+      if (diagonals.some((diagonal) => meets(one, diagonal))) count++
+    }
+  })
+  return count
+}
+
 /** Each narrower try at a crowded compartment's rows is this share of the last. */
 const NARROWING = 0.85
 
@@ -392,15 +434,17 @@ function placeBlock(items, { inner, across, line, obstacles, ordered, tried = ne
   const rows = ordered
     ? counts.map((count, r) => sequence.slice(sum(counts.slice(0, r)), sum(counts.slice(0, r)) + count))
     : wrapped
-  // Each row's centres along it, laid within bounds; in the user's order, at about the places worked out for it.
+  // Each row's centres along it, laid within bounds; in the user's order, at about the places worked out for it. With
+  // the order worked out (`auto`), which is where the block goes: a drag of one of its tokens doesn't move it.
   const alongsIn = (bounds) => {
-    const alongs = wrapped.map((row) => arrangeRow(row, bounds, gap))
-    if (!ordered) return alongs
-    return rows.map((row, r) => {
-      const slots = [...alongs[r]].sort((a, b) => a - b)
+    const auto = wrapped.map((row) => arrangeRow(row, bounds, gap))
+    if (!ordered) return { alongs: auto, auto }
+    const alongs = rows.map((row, r) => {
+      const slots = [...auto[r]].sort((a, b) => a - b)
       const wanted = row.map((item, i) => ({ ...item, want: slots[i] + i * 1e-6 }))
       return squeeze(wanted, gap, bounds)
     })
+    return { alongs, auto }
   }
   const thickness = rows.map((row) => Math.max(...row.map((item) => item.cross)))
   const block = sum(thickness) + gap * (rows.length - 1)
@@ -415,9 +459,11 @@ function placeBlock(items, { inner, across, line, obstacles, ordered, tried = ne
   // Only what is in the compartment can be in the way.
   const hits = obstacles.map((obstacle) => grownBy(obstacle, CLEARANCE)).filter((hit) => overlapArea(hit, inner) > 0)
   /** The block with its rows' centres along, nearest its line where clear; slid along too, if `slide`. */
-  const settle = (alongs, slide) => {
+  const settle = ({ alongs, auto }, slide) => {
     const centresAt = (middle, shift = 0) =>
       rows.flatMap((row, r) => row.map((item, i) => [item, alongs[r][i] + shift, middle + offsets[r]]))
+    const autoCentresAt = (middle, shift = 0) =>
+      wrapped.flatMap((row, r) => row.map((item, i) => [item, auto[r][i] + shift, middle + offsets[r]]))
     const boxesAt = (middle, shift = 0) =>
       centresAt(middle, shift).map(([item, along, cross]) =>
         across
@@ -434,21 +480,27 @@ function placeBlock(items, { inner, across, line, obstacles, ordered, tried = ne
       return total
     }
     let best = { middle: (crossLow + crossHigh) / 2, shift: 0, cost: 0 }
+    const isLinked = items.some((item) => item.ends?.length)
     if (min <= max) {
       const start = Math.min(max, Math.max(min, line))
-      // The nearest clear place across the row's own line, as near as STEP finds it.
+      const distance = ({ shift, middle }) => Math.abs(shift) + Math.abs(middle - start)
+      // Clear places found, for the one whose links cross least.
+      const clear = []
+      // The nearest clear place across the row's own line, as near as STEP finds it; every one, where links count.
       best = { middle: start, shift: 0, cost: cost(start) }
-      for (let offset = STEP; best.cost > 0 && (start - offset >= min || start + offset <= max); offset += STEP) {
+      if (!best.cost) clear.push(best)
+      for (let offset = STEP; start - offset >= min || start + offset <= max; offset += STEP) {
+        if (!best.cost && !isLinked) break
         for (const candidate of [start - offset, start + offset]) {
           if (candidate < min || candidate > max) continue
-          const found = cost(candidate)
+          const found = cost(candidate, 0, best.cost || Infinity)
+          if (!found) clear.push({ middle: candidate, shift: 0, cost: 0 })
           if (found < best.cost) best = { middle: candidate, shift: 0, cost: found }
-          if (!found) break
         }
       }
-      // Nowhere clear across: the block slides along too, each of its rows tried against each edge of what is in the
-      // way, nearest first.
-      if (best.cost > 0) {
+      // The block slides along too, each of its rows tried against each edge of what is in the way, nearest first:
+      // where nothing across is clear, or where somewhere else may cross fewer links.
+      if (best.cost > 0 || isLinked) {
         const spans = rows.map((row, r) => {
           const ends = row.map((item, i) => [alongs[r][i] - item.size / 2, alongs[r][i] + item.size / 2])
           return [Math.min(...ends.map(([a]) => a)), Math.max(...ends.map(([, b]) => b)), offsets[r], thickness[r]]
@@ -476,13 +528,19 @@ function placeBlock(items, { inner, across, line, obstacles, ordered, tried = ne
         const tries = near(shifts, 0, [back, ahead]).flatMap((shift) =>
           near(middles, start, [min, max]).map((middle) => ({ shift, middle })),
         )
-        const distance = ({ shift, middle }) => Math.abs(shift) + Math.abs(middle - start)
         tries.sort((x, y) => distance(x) - distance(y))
         for (const { shift, middle } of tries) {
-          const found = cost(middle, shift, best.cost)
+          if (clear.length >= CLEAR_TRIES || (!best.cost && !isLinked)) break
+          const found = cost(middle, shift, best.cost || Infinity)
+          if (!found) clear.push({ middle, shift, cost: 0 })
           if (found < best.cost) best = { middle, shift, cost: found }
-          if (!best.cost) break
         }
+      }
+      if (isLinked && clear.length) {
+        const crossingsOf = (place) => crossingsAt(autoCentresAt(place.middle, place.shift))
+        const scored = clear.map((place) => ({ ...place, crossings: crossingsOf(place) }))
+        scored.sort((x, y) => x.crossings - y.crossings || distance(x) - distance(y))
+        best = scored[0]
       }
     }
     const placed = new Map(
@@ -696,13 +754,49 @@ function cardFaces(legs) {
  * @param {(id: string) => string[]|undefined} [options.orderOf] - A compartment's own order of its tokens' species,
  *   as the user dragged them (bioView.speciesOrder). Species it leaves out follow those it names, by label.
  * @param {string} [options.only] - The one compartment whose tokens are placed, as when previewing a new order.
+ * @param {(id: string) => Object|undefined} [options.facesOf] - A protein's symbol's face anchors, as routeSpecies
+ *   takes them.
+ * @param {(id: string) => Object|undefined} [options.arrowsOf] - What a protein's symbol's arrows carry, as
+ *   routeSpecies takes them.
  * @returns {Array<Object>} Tokens with their centre, size and label, and the `row` they can be dragged along: its
  *   axis ('x' or 'y') and the bounds their centres' row keeps within.
  */
-export function placeSpeciesTokens(
+export function placeSpeciesTokens(network, layout, options = {}) {
+  // Placed once under the proteins their paths run to, then again by where all their links end up, so tokens go in
+  // the order their links do and their block sits where most of its links go, and links cross as little as they can.
+  const first = placeEachCompartment(network, layout, { ...options, only: null })
+  const { paths, dependences } = routeSpecies(network, layout, first, options)
+  const ends = new Map()
+  for (const { ends: legs } of [...paths, ...dependences]) {
+    for (const end of legs?.token ? [legs] : Object.values(legs ?? {})) {
+      const { point, direction } = end.face.through?.mouth ?? end.face
+      ends.set(end.token, [...(ends.get(end.token) ?? []), { ...point, direction }])
+    }
+  }
+  return placeEachCompartment(network, layout, { ...options, ends })
+}
+
+/** A point, and the way it looks, with x and y swapped: as a column's tokens see it, along it and across. */
+const turned = ({ x, y, direction }) => ({
+  x: y,
+  y: x,
+  ...(direction && { direction: { x: direction.y, y: direction.x } }),
+})
+
+/**
+ * Places each compartment's tokens, as placeSpeciesTokens does.
+ *
+ * @param {Object} network
+ * @param {Map<string, Object>} layout
+ * @param {Object} options - As placeSpeciesTokens takes, and:
+ * @param {Map<string, Array<{x: number, y: number}>>} [options.ends] - Token key -> where its links end. Without,
+ *   a token lines up with the proteins its paths run to.
+ * @returns {Array<Object>}
+ */
+function placeEachCompartment(
   network,
   layout,
-  { labelOf = () => undefined, orderOf = () => undefined, only = null } = {},
+  { labelOf = () => undefined, orderOf = () => undefined, only = null, ends = null } = {},
 ) {
   const proteinPlace = proteinPlaceIn(layout)
   const cells = [...layout.values()].filter((place) => place.kind === 'cell').map((place) => place.rect)
@@ -735,7 +829,8 @@ export function placeSpeciesTokens(
     const ordered = Array.isArray(order) && order.length > 0
     const items = entries.map((entry, index) => {
       const width = tokenWidth(entry.label)
-      const proteins = coupledTo(entry.species)
+      // Where its links end, once they are drawn; else (or with none drawn) the proteins its paths run to.
+      const proteins = ends?.get(tokenKey(nodeId, entry.species)) ?? coupledTo(entry.species)
       const rank = ordered ? order.indexOf(entry.species) : -1
       return {
         index,
@@ -745,12 +840,17 @@ export function placeSpeciesTokens(
         cross: across ? TOKEN.height : width,
         want: mean(proteins.map((protein) => (across ? protein.x : protein.y))),
         crossAt: mean(proteins.map((protein) => (across ? protein.y : protein.x))),
+        ends: ends ? proteins.map((end) => (across ? end : turned(end))) : [],
       }
     })
     const inset = place.kind === 'cell' ? CELL_INSET : REGION_INSET
     const inner = grownBy(rect, -Math.min(inset, rect.width / 2, rect.height / 2))
-    // A cell's row goes across the middle of its inside; a region's towards its far edge.
+    // A cell's row goes across the middle of its inside, a region's towards its far edge; within a cell (a
+    // microdomain) or once its links are known, a cell's goes across where they end, on average.
+    const linked = items.map((item) => item.crossAt).filter((at) => at !== null)
+    const isInside = place.kind === 'cell' || !!place.parent
     const line =
+      (ends && isInside && linked.length ? mean(linked) : null) ??
       {
         top: rect.y + rect.height * REGION_DEPTH,
         bottom: rect.y + rect.height * (1 - REGION_DEPTH),
@@ -969,7 +1069,10 @@ export function routeSpecies(
     const place = proteinPlace(dependence.protein)
     const token = tokenAt.get(tokenKey(dependence.compartment, dependence.species))
     if (!place || !token) continue
-    const face = dependence.side ?? (layout.get(dependence.compartment)?.kind === 'cell' ? 'inside' : 'outside')
+    // A cell's inside, or a microdomain within the protein's cell, meets its inside face; anything else its outside.
+    const compartment = layout.get(dependence.compartment)
+    const isInside = compartment?.kind === 'cell' || (!!compartment?.parent && compartment.parent === place.cell)
+    const face = dependence.side ?? (isInside ? 'inside' : 'outside')
     placedDependences.push({ ...dependence, place, token, face })
   }
   const dependences = read.map(({ id, protein, compartment, species, token }) => {
@@ -1088,6 +1191,32 @@ function dependenceOf({ protein, compartment, species, token }, at) {
 }
 
 /**
+ * Where a leg leaves its token: from the side facing the face it runs to, that face's own way round where the face
+ * looks back at the token with room between them for the curve to turn (so a leg to a face below leaves from the
+ * token's bottom, not along its row past the tokens beside it), else whichever side the face is most towards. And
+ * how far it runs straight on before it bends, no further than halfway to the face.
+ *
+ * @param {{x: number, y: number, width: number, height: number}} token - Its centre and size.
+ * @param {{x: number, y: number}} point - The face's.
+ * @param {{x: number, y: number}} [direction] - Which way the face looks.
+ * @returns {{toward: {x: number, y: number}, edge: {x: number, y: number}, reach: number}}
+ */
+export function legStart(token, point, direction) {
+  const dx = point.x - token.x
+  const dy = point.y - token.y
+  const facesAcross = !!direction && Math.abs(direction.y) > Math.abs(direction.x)
+  const isFacing = !!direction && (facesAcross ? direction.y * dy < 0 : direction.x * dx < 0)
+  const hasRoom = facesAcross ? Math.abs(dy) >= token.height : Math.abs(dx) >= token.width
+  const isHeadOn = isFacing && hasRoom
+  const isVertical = isHeadOn ? facesAcross : Math.abs(dy) * token.width >= Math.abs(dx) * token.height
+  const toward = isVertical ? { x: 0, y: Math.sign(dy) || 1 } : { x: Math.sign(dx) || 1, y: 0 }
+  const edge = { x: token.x + (toward.x * token.width) / 2, y: token.y + (toward.y * token.height) / 2 }
+  const gap = isVertical ? Math.abs(point.y - edge.y) : Math.abs(point.x - edge.x)
+  const reach = Math.min(BEND, Math.hypot(point.x - edge.x, point.y - edge.y) / 2, isHeadOn ? gap / 2 : Infinity)
+  return { toward, edge, reach }
+}
+
+/**
  * Draws a path's leg between a token's edge and a protein's face, as a curve leaving each square on.
  *
  * @param {Object} token - Its centre and size.
@@ -1105,15 +1234,7 @@ function leg(token, face, toToken, head = 0) {
       ? `M${pointText(face.point)} L${pointText(lumen)} L${pointText(mouth.point)} ${curve.slice(curve.indexOf('C'))}`
       : `${curve} L${pointText(lumen)} L${pointText(face.point)}`
   }
-  const dx = face.point.x - token.x
-  const dy = face.point.y - token.y
-  const isVertical = Math.abs(dy) * token.width >= Math.abs(dx) * token.height
-  const toward = isVertical ? { x: 0, y: Math.sign(dy) || 1 } : { x: Math.sign(dx) || 1, y: 0 }
-  const edge = {
-    x: token.x + (toward.x * token.width) / 2,
-    y: token.y + (toward.y * token.height) / 2,
-  }
-  const reach = Math.min(BEND, Math.hypot(face.point.x - edge.x, face.point.y - edge.y) / 2)
+  const { toward, edge, reach } = legStart(token, face.point, face.direction)
   const nearEdge = { x: edge.x + toward.x * reach, y: edge.y + toward.y * reach }
   const nearFace = { x: face.point.x + face.direction.x * reach, y: face.point.y + face.direction.y * reach }
   const [start, c1, bend, tip] = toToken
