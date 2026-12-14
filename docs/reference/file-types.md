@@ -61,7 +61,7 @@ A module sidecar is a Turtle (`.ttl`) file saying what each variable of one modu
 
 ### Template files {#template-files}
 
-A JSON file (format version 4) listing the pieces a part of the physiology view is built from: compartments, membranes, tubes, folds and flux zones, each with sites modules are dropped on. Load one with **Load file…** in the Build tab or **Add Template ▸ Load Template File…** in the [physiology view](../guides/physiology-view.md#my-templates), and save the view's pieces with **Save Pieces As Template File…**. The format is described by `src/assets/bio_pieces/bio-pieces.schema.json` in the PhLynx repository. Files written for the earlier template format (`.template.json`) no longer load. Files over 1 MB are refused.
+A JSON file (format version 4) listing the pieces a part of the physiology view is built from: compartments, membranes, tubes, folds and zones (flux or state), each with sites modules are dropped on. Load one with **Load file…** in the Build tab or **Add Template ▸ Load Template File…** in the [physiology view](../guides/physiology-view.md#my-templates), and save the view's pieces with **Save Pieces As Template File…**. The format is described by `src/assets/bio_pieces/bio-pieces.schema.json` in the PhLynx repository. Files written for the earlier template format (`.template.json`) no longer load. Files over 1 MB are refused.
 
 ### Skin library files {#skin-files}
 

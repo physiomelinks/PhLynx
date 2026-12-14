@@ -34,13 +34,23 @@ export const FACES = Object.freeze(['inside', 'outside'])
  */
 export const FLUXES = Object.freeze(['flow', 'junction', 'bridge', 'diffusion'])
 
-/** What a new flux zone is called, numbered past the first (see addZone). */
-export const ZONE_LABEL = 'Flux zone'
+/**
+ * What a zone holds: flux modules, joined to its compartment (a flux zone, as a zone with no `holds` is), or state
+ * modules, joined to its compartment and to the membrane proteins its compartment meets (a state zone).
+ */
+export const ZONE_HOLDS = Object.freeze(['flux', 'state'])
 
-/** Whether a flux zone still has the name it was given when added, as no one has named it. */
-export const isDefaultZoneLabel = (label) => new RegExp(`^${ZONE_LABEL}( \\d+)?$`).test(String(label ?? ''))
+/** What a zone holds, as its `holds` says: 'flux' where it says nothing. */
+export const zoneHolds = (zone) => zone.holds ?? 'flux'
 
-/** The name a zone was given when added while zones were called process zones; read as ZONE_LABEL (see readZone). */
+/** What a new zone is called, by what it holds, numbered past the first (see addZone). */
+export const ZONE_LABELS = Object.freeze({ flux: 'Flux zone', state: 'State zone' })
+
+/** Whether a zone still has the name it was given when added, as no one has named it. */
+export const isDefaultZoneLabel = (label) =>
+  new RegExp(`^(${Object.values(ZONE_LABELS).join('|')})( \\d+)?$`).test(String(label ?? ''))
+
+/** The name a zone was given when added while zones were called process zones; read as a flux zone's (see readZone). */
 export const OLD_ZONE_LABEL = /^Process zone( \d+)?$/
 
 /** What a new image is called where its file gives it no name. */
@@ -124,7 +134,7 @@ export const PIECE_KEYS = Object.freeze({
   membrane: ['id', 'kind', 'label', 'parent', 'encloses', 'sides', 'frame', 'skin', 'site'],
   tube: ['id', 'kind', 'label', 'ends', 'flux', 'bends', 'skin', 'site'],
   fold: ['id', 'kind', 'label', 'membrane', 'side', 'at', 'depth', 'site'],
-  zone: ['id', 'kind', 'label', 'compartment', 'frame', 'site'],
+  zone: ['id', 'kind', 'label', 'compartment', 'holds', 'frame', 'site'],
   image: ['id', 'kind', 'label', 'frame', 'image', 'opacity', 'skin'],
   dock: ['on', 'side', 'face', 'from', 'to'],
   span: ['id', 'label', 'to', 'annotation', 'group', 'site', 'made'],

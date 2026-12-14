@@ -9,7 +9,7 @@
  * encloses that is docked to none of its sides.
  */
 
-import { DEFAULT_FOLD_AT, SIDES } from './constants.js'
+import { DEFAULT_FOLD_AT, SIDES, zoneHolds } from './constants.js'
 import { isAcross } from '../rects.js'
 
 /** A topology per validated list of pieces, which is frozen and so known by its identity. */
@@ -371,17 +371,20 @@ function buildTopology(pieces) {
   const pair = (a, b, toA, toB, context = {}) => {
     if (a && b && offered.has(a) && offered.has(b)) pairs.push([a, b, toA, toB, context])
   }
+  /** Every stretch of membrane and fold, as its path, with the membrane it is of. */
+  const walls = []
   for (const membrane of membranes) {
     const context = { membrane: membrane.id }
     // A membrane is joined to every compartment it encloses, bulk or docked to a side, as each meets it.
     for (const id of membrane.encloses) pair(id, membrane.id, 'membrane', 'inside', context)
-    const walls = [
+    const own = [
       ...spans.get(membrane.id).map((span) => span.path),
       ...ofKind('fold')
         .filter((fold) => fold.membrane === membrane.id)
         .map((fold) => fold.id),
     ]
-    for (const path of walls) {
+    for (const path of own) {
+      walls.push({ path, membrane: membrane.id })
       const inside = insideOf(path)
       // Only what it meets inside: a stretch against a microdomain reaches the cell through it, not past it.
       pair(path, inside, 'inside', 'protein', context)
@@ -394,7 +397,16 @@ function buildTopology(pieces) {
     const host = microdomainHostOf(compartment.id)
     if (host) pair(compartment.id, host, 'around', 'within', { membrane: bulkMembranes.get(host) })
   }
-  for (const zone of ofKind('zone')) pair(zone.id, zone.compartment, 'inside', 'process')
+  for (const zone of ofKind('zone')) {
+    pair(zone.id, zone.compartment, 'inside', 'process')
+    if (zoneHolds(zone) !== 'state') continue
+    // A state zone meets the proteins its compartment meets: on the walls whose inner face its compartment is, and on
+    // those whose outer face it is, as a fluid outside a cell meets the cell's.
+    for (const { path, membrane } of walls) {
+      if (insideOf(path) === zone.compartment) pair(path, zone.id, 'inside', 'protein', { membrane })
+      if (outsideOf(path).includes(zone.compartment)) pair(path, zone.id, 'outside', 'outerProtein', { membrane })
+    }
+  }
   // A tube lies along the way from its first end to its second, and so from the membrane of the cell at its first end
   // to that at its second, whose potential an axon carries.
   const membraneOfBulk = new Map([...bulks].filter(([, bulk]) => bulk).map(([membrane, bulk]) => [bulk, membrane]))
@@ -468,8 +480,9 @@ function buildTopology(pieces) {
    * @param {string} path
    * @returns {Array<{path: string, relation: string, context: {kind: string, membrane?: string, flux?: string,
    *   end?: number}}>} relation: how the neighbour lies to the site ('inside', 'outside', 'membrane', 'protein',
-   *   'process', 'around', 'within', 'upstream' or 'downstream'); context.kind: the neighbour's kind of piece; membrane:
-   *   the membrane the two meet across or in; flux and end: a tube's, and which of its ends the compartment is.
+   *   'outerProtein' (a protein a state zone meets on its outer face), 'process', 'around', 'within', 'upstream' or
+   *   'downstream'); context.kind: the neighbour's kind of piece; membrane: the membrane the two meet across or in;
+   *   flux and end: a tube's, and which of its ends the compartment is.
    */
   function neighbours(path) {
     const found = []

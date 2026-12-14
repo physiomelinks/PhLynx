@@ -171,7 +171,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
     if (!byId.has(id) && !place.piece) continue
     switch (place.kind) {
       case 'zone': {
-        // A flux zone of the pieces, over the compartment it is within.
+        // A flux or state zone of the pieces, over the compartment it is within.
         const { x, y, width, height } = place.rect
         parents.push({
           ...base(id),
@@ -187,6 +187,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
             // Whether any module is in it yet, which base says of every piece with no node of its own.
             empty: place.empty,
             named: place.named,
+            holds: place.holds,
             piece: place.piece,
             site: place.site,
             width,

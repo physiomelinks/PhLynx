@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { validatePieces, validatePiecesTemplate } from '../../../../../src/services/bioView/pieces/model.js'
+import { zoneHolds } from '../../../../../src/services/bioView/pieces/constants.js'
+import { validatePieces, validatePiecesTemplate, writtenPieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { template } from '../../../helpers/pieces.js'
 
@@ -327,6 +328,31 @@ describe('a zone saved when zones were process zones', () => {
     ['Process zone of the rod', 'Process zone of the rod'],
     ['Flux zone 2', 'Flux zone 2'],
   ])('reads %j as %j', (saved, read) => expect(labelOf(saved)).toBe(read))
+})
+
+describe('what a zone holds', () => {
+  const read = (zone) =>
+    validatePieces([{ id: 'cell', kind: 'compartment', label: 'Cell' }, { id: 'z', kind: 'zone', label: 'Z', compartment: 'cell', ...zone }])
+
+  it('keeps a state zone’s holds, which writes and reads back the same', () => {
+    const { pieces, errors } = read({ holds: 'state' })
+    expect(errors).toEqual([])
+    expect(pieces[1].holds).toBe('state')
+    expect(validatePieces(writtenPieces(pieces)).pieces).toEqual(pieces)
+  })
+
+  it('reads a zone that says nothing, or says flux, as a flux zone, kept and written without it', () => {
+    for (const zone of [{}, { holds: 'flux' }]) {
+      const { pieces, errors } = read(zone)
+      expect(errors).toEqual([])
+      expect(zoneHolds(pieces[1])).toBe('flux')
+      expect(writtenPieces(pieces)[1]).not.toHaveProperty('holds')
+    }
+  })
+
+  it('refuses what a zone can’t hold', () => {
+    expect(read({ holds: 'species' }).errors).toEqual(['Piece "z": "holds" must be one of flux, state.'])
+  })
 })
 
 describe('validatePiecesTemplate', () => {

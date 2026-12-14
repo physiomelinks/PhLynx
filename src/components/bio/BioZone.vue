@@ -1,8 +1,12 @@
 <template>
-  <!-- A flux zone of the pieces: an area within a compartment for process modules, outlined -->
+  <!-- A zone of the pieces: an area within a compartment for process modules, outlined. A state zone, whose modules
+       meet the membrane proteins around it, is tinted and drawn with a solid outline. -->
   <div
-    :class="['bio-zone', { 'bio-zone--empty': data.empty, 'bio-zone--selected': selected }]"
-    data-testid="bio-flux-zone"
+    :class="[
+      'bio-zone',
+      { 'bio-zone--state': data.holds === 'state', 'bio-zone--empty': data.empty, 'bio-zone--selected': selected },
+    ]"
+    :data-testid="data.holds === 'state' ? 'bio-state-zone' : 'bio-flux-zone'"
     :data-site="data.site ?? undefined"
   >
     <!-- The name it was added with says nothing once a module is in it: shown again while it is selected, or
@@ -37,6 +41,11 @@ defineProps({
   height: 100%;
   border-radius: 8px;
   border: 1px dashed color-mix(in srgb, var(--p-amber-500) 60%, transparent);
+}
+
+.bio-zone--state {
+  border: 1.5px solid color-mix(in srgb, var(--p-teal-500) 70%, transparent);
+  background: color-mix(in srgb, var(--p-teal-200) 25%, transparent);
 }
 
 .bio-zone--selected {

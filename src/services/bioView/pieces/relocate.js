@@ -265,8 +265,8 @@ export function detachPiece(pieces, id, rects, nameOf) {
 /**
  * Why a compartment can't hold a piece: one docked where the layout can't make it bigger for what stands in it (see
  * layoutPieces). A cleft between what it is against, and a fluid in a ring round its cell that runs along the cell's
- * top or bottom, hold flux zones and nothing else: the layout pushes a cleft's membranes apart, and makes a ring
- * reach further, for the zones in them. Any other compartment grows to fit what is put in it.
+ * top or bottom, hold zones (flux or state) and nothing else: the layout pushes a cleft's membranes apart, and makes a
+ * ring reach further, for the zones in them. Any other compartment grows to fit what is put in it.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id - A compartment's.
@@ -284,7 +284,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const holdsZones =
     shape === 'gap' || (shape === 'ring' && docks.some((dock) => isAcross(dock.side)))
   if (holdsZones && kind === 'zone') return null
-  const holds = holdsZones ? 'can hold only flux zones' : 'can’t hold other pieces'
+  const holds = holdsZones ? 'can hold only flux and state zones' : 'can’t hold other pieces'
   const between = `${name} lies between what it is against, and ${holds}.`
   if (isLumen(compartment, byId)) return `${name} fills a fold, and can’t hold other pieces.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between
