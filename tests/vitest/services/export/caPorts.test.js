@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { deriveCaPorts } from '../../../../src/services/export/caPorts.js'
+import { caPortChoiceKey, deriveCaPorts } from '../../../../src/services/export/caPorts.js'
 
 const CONC = 'OPB:00340'
 const FLOW = 'OPB:00592'
@@ -81,7 +81,7 @@ describe('deriveCaPorts', () => {
   it('derives nothing for a workspace with label ports only', () => {
     const p = labelled('pressure', ['u'])
     const nodes = [node('a', [p]), node('b', [p])]
-    expect(deriveCaPorts(nodes, [edge('a', 'b', [[p, p]])])).toEqual({ ports: new Map(), problems: [] })
+    expect(deriveCaPorts(nodes, [edge('a', 'b', [[p, p]])])).toEqual({ ports: new Map(), problems: [], conflicts: [] })
   })
 
   it('names a coupled pair by its property and species, exit and entrance ports by the edge direction', () => {
@@ -200,11 +200,56 @@ describe('deriveCaPorts', () => {
     expect(deriveCaPorts(nodes, edges).problems).toContain('CA would couple cell.c_Na to pump.c_i through "c_Na", which PhLynx doesn\'t')
   })
 
-  it('refuses a variable both a label port and an annotation coupling use', () => {
+  describe('a variable both a label port and an annotation coupling use', () => {
     const owner = cNa('c_Na', 'owner', 'self')
-    const label = labelled('conc', ['c_Na'])
-    const nodes = [node('cell', [label, owner]), node('heart', [label]), node('pump', [])]
-    const edges = [edge('heart', 'cell', [[label, label]]), edge('cell', 'pump', [[owner, cNa('c_i')]])]
-    expect(deriveCaPorts(nodes, edges).problems).toEqual(['cell.c_Na is in two ports, "conc" and "c_Na"'])
+    const workspace = (variables) => {
+      const label = labelled('conc', variables)
+      const nodes = [node('cell', [label, owner]), node('heart', [label]), node('pump', [])]
+      const edges = [edge('heart', 'cell', [[label, label]]), edge('cell', 'pump', [[owner, cNa('c_i')]])]
+      return { nodes, edges }
+    }
+    const conflict = (choice) => ({
+      key: caPortChoiceKey('cell', 'c_Na'),
+      nodeId: 'cell',
+      instance: 'cell',
+      variable: 'c_Na',
+      labelPort: 'conc',
+      annotationPort: 'c_Na',
+      choice,
+    })
+
+    it('is written in the annotation port by default, its label port going when it has nothing left', () => {
+      const { nodes, edges } = workspace(['c_Na'])
+      const { ports, problems, conflicts } = deriveCaPorts(nodes, edges)
+      expect(problems).toEqual([])
+      expect(conflicts).toEqual([conflict('annotation')])
+      expect(ports.get('cell')).toEqual([{ portType: 'exit_ports', label: 'c_Na', variables: ['c_Na'], multiportType: 'True' }])
+    })
+
+    it('stays in its label port when chosen, with no annotation port on that instance', () => {
+      const { nodes, edges } = workspace(['c_Na'])
+      const choices = new Map([[caPortChoiceKey('cell', 'c_Na'), 'label']])
+      const { ports, problems, conflicts } = deriveCaPorts(nodes, edges, { choices })
+      expect(problems).toEqual([])
+      expect(conflicts).toEqual([conflict('label')])
+      expect(ports.get('cell')).toEqual([labelled('conc', ['c_Na'])])
+      expect(ports.get('pump').map((port) => port.label)).toEqual(['c_Na'])
+    })
+
+    it("keeps its label port's other variables", () => {
+      const { nodes, edges } = workspace(['V', 'c_Na'])
+      nodes[0].data.ports[0].multiportType = ['None', 'True']
+      const { ports, problems } = deriveCaPorts(nodes, edges)
+      expect(problems).toEqual([])
+      expect(ports.get('cell')).toEqual([
+        { portType: 'general_ports', label: 'conc', variables: ['V'], multiportType: ['None'] },
+        { portType: 'exit_ports', label: 'c_Na', variables: ['c_Na'], multiportType: 'True' },
+      ])
+    })
+
+    it('refuses a choice that would shift the pairing of its label port', () => {
+      const { nodes, edges } = workspace(['c_Na', 'V'])
+      expect(deriveCaPorts(nodes, edges).problems).toEqual(['CA would couple heart.c_Na to cell.V through "conc", which PhLynx doesn\'t'])
+    })
   })
 })

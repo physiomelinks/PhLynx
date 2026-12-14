@@ -39,13 +39,15 @@ const CA_LEVEL_SEPARATOR = '__'
  * @param {Object} [options]
  * @param {(mathRef: string, paramRef: string) => Object|null} [options.getParameterSet] - Gives a loaded parameter
  *   set; each one an instance uses, chosen or its module's default, is written to `parameters/`.
+ * @param {Map<string, 'annotation'|'label'>} [options.portChoices] - The port each variable both a label port and an
+ *   annotation coupling use is written in (see findCaPortConflicts); the annotation port for any not given.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
-export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet } = {}) {
-  const blocker = findCaExportBlocker(nodes, edges, libraryStore)
+export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet, portChoices } = {}) {
+  const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
   if (blocker) throw new Error(blocker)
 
-  const { ports } = deriveCaPorts(nodes, edges)
+  const { ports } = deriveCaPorts(nodes, edges, { choices: portChoices })
   const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports)
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
@@ -256,14 +258,28 @@ function nodeParameters(node, paramRef, getParameterSet) {
 }
 
 /**
+ * Lists the variables both a label port and an annotation coupling use, each of which the CA export writes in one of
+ * the two ports, as the user chooses.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @returns {Array<import('./caPorts').CaPortConflict>} Each with the annotation port chosen.
+ */
+export function findCaPortConflicts(nodes, edges) {
+  return deriveCaPorts(nodes, edges).conflicts
+}
+
+/**
  * Finds what stops the workspace being exported to CA, so it can be checked before asking where to save.
  *
  * @param {Array} nodes - The array of nodes from Vue Flow.
  * @param {Array} edges - The array of edges from Vue Flow.
  * @param {Object} libraryStore - The Pinia builder store.
+ * @param {Object} [options]
+ * @param {Map<string, 'annotation'|'label'>} [options.portChoices] - As generateExportZip's.
  * @returns {string|null} Why it can't be exported, or null when it can.
  */
-export function findCaExportBlocker(nodes, edges, libraryStore) {
+export function findCaExportBlocker(nodes, edges, libraryStore, { portChoices } = {}) {
   const refused = refusedInstanceNames(nodes)
   if (refused.length) {
     return (
@@ -273,9 +289,12 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
     )
   }
   // Couplings made by annotations are written as named ports, where CA's pairing by port_type can carry them.
-  const { problems } = deriveCaPorts(nodes, edges)
+  const { problems, conflicts } = deriveCaPorts(nodes, edges, { choices: portChoices })
   if (problems.length) {
-    return `CA pairs ports by port_type, so the export can't write these couplings as PhLynx makes them: ${problems.join('; ')}. Export CellML instead.`
+    const instead = conflicts.length
+      ? 'Choose the other port for a variable in both a label port and an annotation port, or export CellML instead.'
+      : 'Export CellML instead.'
+    return `CA pairs ports by port_type, so the export can't write these couplings as PhLynx makes them: ${problems.join('; ')}. ${instead}`
   }
   // CA leaves a configured variable nothing sets undefined, so the model wouldn't build.
   const { unset } = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))

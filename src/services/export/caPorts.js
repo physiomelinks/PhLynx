@@ -11,8 +11,10 @@
  *   the target of every one, else a general port;
  * - a port takes several connections (multi_port True, or its own Sum or Multiply) where several edges couple it.
  *
- * Such an instance's manual couplings are written through the label ports they name, as before. Its other ports, its
- * hidden manual ones among them, are left out, as are the couplings kept aside in an edge's manualCouplings and an
+ * Such an instance's manual couplings are written through the label ports they name, as before. A variable both a label
+ * port and an annotation coupling use is written in one of the two, as the user chooses (the annotation port unless
+ * told otherwise): the label port without it, or the label port with it and no annotation port for it on that
+ * instance. Its other ports, its hidden manual ones among them, are left out, as are the couplings kept aside in an edge's manualCouplings and an
  * aggregator of an instance holding its summed flows at 0. Instances with no annotated port and no annotated coupling
  * keep their ports as they are.
  */
@@ -42,14 +44,38 @@ const HUB_ROLES = new Set(['owner', 'aggregator'])
 const SEP = '\u0000'
 
 /**
+ * The key a variable's port choice is given by (see deriveCaPorts).
+ *
+ * @param {string} nodeId
+ * @param {string} variable
+ * @returns {string}
+ */
+export const caPortChoiceKey = (nodeId, variable) => `${nodeId}${SEP}${variable}`
+
+/**
+ * @typedef {Object} CaPortConflict - A variable both a label port and an annotation coupling use.
+ * @property {string} key - Its choice's key (caPortChoiceKey).
+ * @property {string} nodeId
+ * @property {string} instance - Its instance's name.
+ * @property {string} variable
+ * @property {string} labelPort - The label port's port_type.
+ * @property {string} annotationPort - The port_type of the port its annotation couplings would be written as.
+ * @property {'annotation'|'label'} choice - The port it is written in.
+ */
+
+/**
  * Works out the ports the CA export writes for each instance coupled by annotations (see the module comment).
  *
  * @param {Array} nodes - Workspace nodes.
  * @param {Array} edges - Workspace edges, their couplings in effect in data.couplings.
- * @returns {{ ports: Map<string, Array<Object>>, problems: string[] }} The ports of each such instance by node id, as
- *   PhLynx stores ports, and why the couplings can't be written as CA ports; an instance not in the map keeps its own.
+ * @param {Object} [options]
+ * @param {Map<string, 'annotation'|'label'>} [options.choices] - The port each variable both a label port and an
+ *   annotation coupling use is written in, by caPortChoiceKey; 'annotation' for any not given.
+ * @returns {{ ports: Map<string, Array<Object>>, problems: string[], conflicts: CaPortConflict[] }} The ports of each
+ *   such instance by node id, as PhLynx stores ports; why the couplings can't be written as CA ports; and the variables
+ *   in both kinds of port, with the choice made. An instance not in the map keeps its own ports.
  */
-export function deriveCaPorts(nodes, edges) {
+export function deriveCaPorts(nodes, edges, { choices = new Map() } = {}) {
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
   const couplingsOf = (edge) => effectiveCouplings(edge, nodeById)
   const derived = new Set()
@@ -59,7 +85,7 @@ export function deriveCaPorts(nodes, edges) {
     if (couplingsOf(edge).some(isAnnotatedCoupling)) [edge.source, edge.target].forEach((id) => derived.add(id))
   }
   const ports = new Map()
-  if (!derived.size) return { ports, problems: [] }
+  if (!derived.size) return { ports, problems: [], conflicts: [] }
 
   const nameOf = (id) => nodeById.get(id)?.data?.name ?? id
   const labelPorts = new Map([...derived].map((id) => [id, []]))
@@ -67,6 +93,11 @@ export function deriveCaPorts(nodes, edges) {
   const groups = new UnionFind()
   // The variable pairs each directed instance pair couples, as `source var SEP target var`.
   const expected = new Map()
+  const expect = (edge, sourceVariable, targetVariable) => {
+    const direction = `${edge.source}${SEP}${edge.target}`
+    if (!expected.has(direction)) expected.set(direction, new Set())
+    expected.get(direction).add(`${sourceVariable}${SEP}${targetVariable}`)
+  }
 
   const addEnd = (nodeId, port, index, edge, isSource) => {
     const variable = port.variables[index]
@@ -96,6 +127,8 @@ export function deriveCaPorts(nodes, edges) {
         // An instance with no annotations keeps all its ports.
         if (derived.has(edge.source)) addLabelPort(labelPorts.get(edge.source), nodeById.get(edge.source), coupling.sourcePort)
         if (derived.has(edge.target)) addLabelPort(labelPorts.get(edge.target), nodeById.get(edge.target), coupling.targetPort)
+        const sourceVariables = coupling.sourcePort.variables ?? []
+        sourceVariables.forEach((variable, i) => expect(edge, variable, coupling.targetPort.variables?.[i]))
         continue
       }
       const { sourcePort, targetPort } = coupling
@@ -105,9 +138,7 @@ export function deriveCaPorts(nodes, edges) {
         const a = addEnd(edge.source, sourcePort, i, edge, true)
         const b = addEnd(edge.target, targetPort, i, edge, false)
         groups.union(a, b)
-        const direction = `${edge.source}${SEP}${edge.target}`
-        if (!expected.has(direction)) expected.set(direction, new Set())
-        expected.get(direction).add(`${sourcePort.variables[i]}${SEP}${targetPort.variables[i]}`)
+        expect(edge, sourcePort.variables[i], targetPort.variables[i])
       }
     }
   }
@@ -130,11 +161,33 @@ export function deriveCaPorts(nodes, edges) {
   const taken = new Set(nodes.flatMap((node) => (node.data?.ports ?? []).filter((port) => !isAnnotatedPort(port)).map((port) => port.label).filter(Boolean)))
   const names = groupNames(members, ends, nameOf, taken)
 
+  const conflicts = []
+  // The label ports a variable was taken out of, by port_type, whose pairing is checked again.
+  const narrowed = new Set()
+  members.forEach((keys, i) => {
+    for (const key of keys) {
+      const { nodeId, variable } = ends.get(key)
+      const inLabel = labelPorts.get(nodeId).filter((port) => (port.variables ?? []).includes(variable))
+      if (!inLabel.length) continue
+      const choice = choices.get(key) === 'label' ? 'label' : 'annotation'
+      conflicts.push({ key, nodeId, instance: nameOf(nodeId), variable, labelPort: inLabel[0].label, annotationPort: names[i], choice })
+      if (choice === 'label') {
+        ends.get(key).skipped = true
+        continue
+      }
+      inLabel.forEach((port) => narrowed.add(port.label))
+      labelPorts.set(
+        nodeId,
+        labelPorts.get(nodeId).flatMap((port) => (inLabel.includes(port) ? withoutVariable(port, variable) : [port]))
+      )
+    }
+  })
+
   for (const id of derived) ports.set(id, [...labelPorts.get(id)])
   members.forEach((keys, i) => {
     for (const key of keys) {
       const end = ends.get(key)
-      ports.get(end.nodeId).push(endPort(end, names[i]))
+      if (!end.skipped) ports.get(end.nodeId).push(endPort(end, names[i]))
     }
   })
 
@@ -150,7 +203,33 @@ export function deriveCaPorts(nodes, edges) {
     }
   }
   problems.push(...unexpectedPairs(edges, ports, new Set(names), expected, nameOf))
-  return { ports, problems: [...new Set(problems)] }
+  if (narrowed.size) {
+    const portsOf = (id) => ports.get(id) ?? nodeById.get(id)?.data?.ports ?? []
+    const touched = edges.filter((edge) => derived.has(edge.source) || derived.has(edge.target))
+    problems.push(...unexpectedPairs(touched, new Map([...nodeById.keys()].map((id) => [id, portsOf(id)])), narrowed, expected, nameOf))
+  }
+  return { ports, problems: [...new Set(problems)], conflicts }
+}
+
+/**
+ * A label port less one variable, with its per-variable multiport types and factors; none when it has no other.
+ *
+ * @param {Object} port
+ * @param {string} variable
+ * @returns {Array<Object>} The port, or nothing.
+ */
+function withoutVariable(port, variable) {
+  const keep = port.variables.map((name) => name !== variable)
+  if (!keep.some(Boolean)) return []
+  const pick = (value) => (Array.isArray(value) ? value.filter((_, i) => keep[i]) : value)
+  return [
+    {
+      ...port,
+      variables: port.variables.filter((_, i) => keep[i]),
+      multiportType: pick(port.multiportType),
+      ...('multiplyFactor' in port && { multiplyFactor: pick(port.multiplyFactor) }),
+    },
+  ]
 }
 
 /**
@@ -264,11 +343,11 @@ function endPort(end, label) {
 
 /**
  * Lists the variable pairs CA would make through the named ports that PhLynx doesn't couple: on each edge, the source's
- * exit and general ports pair with the target's entrance and general ports of the same port_type.
+ * exit and general ports pair with the target's entrance and general ports of the same port_type, variable by position.
  *
  * @param {Array} edges
  * @param {Map<string, Array<Object>>} ports
- * @param {Set<string>} names - The port_types of the annotation ports.
+ * @param {Set<string>} names - The port_types to check.
  * @param {Map<string, Set<string>>} expected - The pairs each directed instance pair couples.
  * @param {(nodeId: string) => string} nameOf
  * @returns {string[]}
@@ -284,10 +363,13 @@ function unexpectedPairs(edges, ports, names, expected, nameOf) {
     const targets = named(edge.target, ['entrance_ports', 'general_ports'])
     for (const out of named(edge.source, ['exit_ports', 'general_ports'])) {
       for (const into of targets.filter((port) => port.label === out.label)) {
-        if (expected.get(direction)?.has(`${out.variables[0]}${SEP}${into.variables[0]}`)) continue
-        problems.push(
-          `CA would couple ${nameOf(edge.source)}.${out.variables[0]} to ${nameOf(edge.target)}.${into.variables[0]} through "${out.label}", which PhLynx doesn't`
-        )
+        const count = Math.min(out.variables.length, into.variables.length)
+        for (let i = 0; i < count; i++) {
+          if (expected.get(direction)?.has(`${out.variables[i]}${SEP}${into.variables[i]}`)) continue
+          problems.push(
+            `CA would couple ${nameOf(edge.source)}.${out.variables[i]} to ${nameOf(edge.target)}.${into.variables[i]} through "${out.label}", which PhLynx doesn't`
+          )
+        }
       }
     }
   }
