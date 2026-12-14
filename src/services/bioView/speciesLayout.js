@@ -4,7 +4,7 @@
  * tokens go towards its edge away from the cells, a cell's in a row across its middle; each sits under or over the
  * proteins its paths run to (midway between them), nudged along so none overlap, and the rest are split between
  * the two ends of the row so it sits evenly in the compartment. Tokens keep inside the membrane and clear of
- * names, symbols and process zones, wrapping onto more rows where one is too long. A compartment whose tokens the
+ * names, symbols and flux zones, wrapping onto more rows where one is too long. A compartment whose tokens the
  * user put in order keeps those places, filled in that order. Paths run from a token to the
  * protein's face on that side and stop there, as the symbol shows what crosses; so does a dependence, ending in an
  * open circle.
@@ -148,8 +148,8 @@ const tenth = (value) => Math.round(value * 10) / 10
 const pointText = (point) => `${tenth(point.x)},${tenth(point.y)}`
 
 /**
- * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, process zones and cards,
- * and its proteins with their names; a region's name, its process zones and cards, the cells over it with their
+ * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, flux zones and cards,
+ * and its proteins with their names; a region's name, its flux zones and cards, the cells over it with their
  * facets' names, and the symbols that stick into it.
  *
  * @param {string} nodeId - The compartment's.
@@ -188,7 +188,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
   // What is nested in it.
   boxes.push(...nestedIn(nodeId, layout))
   for (const [id, other] of layout) {
-    // Its process zones, and the processes drawn in them.
+    // Its flux zones, and the processes drawn in them.
     if (other.cell === nodeId && other.kind === 'zone' && other.rect) boxes.push(other.rect)
     if (other.cell === nodeId && other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
     // A microdomain lies within its cell, which is no obstacle to it; the cell's organelles are.

@@ -257,7 +257,7 @@ export function usePieceMenus({ piecesStore, layout, diagram, pieces, links, ski
 
   /**
    * The Remove item of a piece's menu: the piece, or with a submenu, a cell whole or its membrane alone, and what is on
-   * it (folds, process zones, tubes), each with what goes with it.
+   * it (folds, flux zones, tubes), each with what goes with it.
    */
   function removeMenu(place, piece) {
     const remove = (ids, label) => ({ label, command: () => removeThesePieces(ids) })
