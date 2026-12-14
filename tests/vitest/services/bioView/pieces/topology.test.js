@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { dockCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
+import { addZone, dockCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { template, valid } from '../../../helpers/pieces.js'
@@ -248,6 +248,84 @@ describe('microdomains', () => {
         .sort(),
     ).toEqual([`${id} inside`, 'sarcolemma membrane'])
   })
+})
+
+describe('state zones', () => {
+  /** The topology with a zone added in a compartment, and the zone's id. */
+  const withZone = (pieces, compartment, holds) => {
+    const added = addZone(valid(pieces), compartment, holds)
+    return { t: topologyOf(valid(added.pieces)), id: added.id }
+  }
+  /** Every stretch of membrane and fold, by its path. */
+  const wallsOf = (t) => t.sites.filter((site) => site.role === 'membraneProtein').map((site) => site.path)
+  const named = (t, id) =>
+    t
+      .neighbours(id)
+      .map((n) => `${n.path} ${n.relation}`)
+      .sort()
+
+  it('joins a state zone to the proteins its compartment meets, inside and out; a flux zone to its compartment alone', () => {
+    const { t, id } = withZone(CARDIOMYOCYTE, 'myocyte', 'state')
+    const inner = wallsOf(t).filter((path) => t.insideOf(path) === 'myocyte')
+    const outer = wallsOf(t).filter((path) => t.outsideOf(path).includes('myocyte'))
+    // The sarcolemma's own stretches, not the T-tubule's walls, which meet the cleft; and the SR's that face the cytosol.
+    expect(inner).toContain('sarcolemma.surface')
+    expect(inner).not.toContain('t-tubule')
+    expect(outer.length).toBeGreaterThan(0)
+    expect(named(t, id)).toEqual(
+      [...inner.map((path) => `${path} protein`), ...outer.map((path) => `${path} outerProtein`), 'myocyte inside'].sort(),
+    )
+    // From each protein's side, the zone lies where its compartment does.
+    for (const path of inner)
+      expect(t.neighbours(path)).toContainEqual({
+        path: id,
+        relation: 'inside',
+        context: { kind: 'zone', membrane: path.startsWith('sr-membrane') ? 'sr-membrane' : 'sarcolemma' },
+      })
+    for (const path of outer) expect(t.neighbours(path)).toContainEqual(expect.objectContaining({ path: id, relation: 'outside' }))
+
+    const flux = withZone(CARDIOMYOCYTE, 'myocyte', 'flux')
+    expect(named(flux.t, flux.id)).toEqual(['myocyte inside'])
+  })
+
+  it('joins a state zone in the fluid outside a cell to the outer faces of the cell’s membrane', () => {
+    const { t, id } = withZone(CARDIOMYOCYTE, 'extracellular', 'state')
+    const outer = wallsOf(t).filter((path) => t.outsideOf(path).includes('extracellular'))
+    expect(outer).toContain('sarcolemma.surface')
+    expect(named(t, id)).toEqual([...outer.map((path) => `${path} outerProtein`), 'extracellular inside'].sort())
+  })
+
+  it('joins a state zone in a microdomain to the stretch it is docked to, which the bulk’s state zone does not meet', () => {
+    const docked = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const inMicrodomain = addZone(valid(docked.pieces), docked.id, 'state')
+    const both = addZone(valid(inMicrodomain.pieces), 'myocyte', 'state')
+    const t = topologyOf(valid(both.pieces))
+    const span = t.spansOf('sarcolemma').find((each) => t.insideOf(each.path) === docked.id).path
+    expect(named(t, inMicrodomain.id)).toEqual([`${docked.id} inside`, `${span} protein`])
+    expect(named(t, both.id)).not.toContain(`${span} protein`)
+    expect(named(t, both.id)).toContain('sarcolemma.surface protein')
+  })
+
+  it.each([['rod', ROD], ['neuron', template('neuron')]])(
+    'never joins a %s’s tubes, which hold process modules too, to the proteins of what they join',
+    (_, pieces) => {
+      const t = topology(pieces)
+      const tubes = valid(pieces).filter((piece) => piece.kind === 'tube')
+      expect(tubes.length).toBeGreaterThan(0)
+      for (const tube of tubes) {
+        expect(t.sites.find((site) => site.path === tube.id).role).toBe('cytosolic')
+        const relations = t.neighbours(tube.id).map((n) => n.relation)
+        expect(relations).not.toContain('protein')
+        expect(relations).not.toContain('outerProtein')
+      }
+    },
+  )
 })
 
 describe('neighbour context', () => {

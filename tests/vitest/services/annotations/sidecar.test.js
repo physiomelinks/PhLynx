@@ -275,7 +275,7 @@ local:entity_v1l1fufqx bqbiol:is go:0005886 ;
     expect(isMolarFlow(byVariable(older).v_A.property)).toBe(true)
   })
 
-  it('reads a compartment’s space kind, which no role depends on', async () => {
+  it('ignores a compartment’s kind of space, which only placement says', async () => {
     const text = readToy('pool.ttl').replace(
       'local:entity_self bqbiol:is sbo:0000290 .',
       'local:entity_self bqbiol:is sbo:0000290 ; bqbiol:isVersionOf go:0005576 .'
@@ -283,8 +283,7 @@ local:entity_v1l1fufqx bqbiol:is go:0005886 ;
     const spaced = await parsePool(text)
     const plain = await parsePool(readToy('pool.ttl'))
     expect(spaced.warnings).toEqual([])
-    expect(spaced.component.spaceKind).toBe('GO:0005576')
-    expect(plain.component.spaceKind).toBeNull()
+    expect(spaced.component).not.toHaveProperty('spaceKind')
     expect(spaced.variables).toEqual(plain.variables)
   })
 

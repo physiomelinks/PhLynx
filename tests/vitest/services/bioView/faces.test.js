@@ -186,6 +186,20 @@ describe('the couplings of what is selected', () => {
     }
   })
 
+  it('draws a protein’s coupling with its membrane along the bilayer even where its ports name no place', () => {
+    const plain = [
+      edge('mem', 'p', 'handle_po', 'wall', 'handle_w', [{ sourcePort: port('u'), targetPort: port('u') }]),
+    ]
+    const { handles } = focusCouplings(nodes, plain, layout, new Set(['p']), () => null)
+    const p = layout.get('p')
+    const cell = layout.get('cell').rect
+    const end = handles.get('wall').find((h) => h.id === 'mem:t')
+    // Beside the protein on the cell's outline, not in the cell's middle.
+    expect(cell.y + end.y).toBeCloseTo(p.y, 0)
+    expect(cell.x + end.x).not.toBe(p.x)
+    expect(end).not.toEqual({ id: 'mem:t', x: cell.width / 2, y: cell.height / 2 })
+  })
+
   it('draws a line nothing couples from the protein’s centre to its partner’s', () => {
     const uncoupled = [edge('none', 'p', 'handle_po', 'lumen', 'handle_l', [])]
     const { edges: drawn, handles } = focusCouplings(nodes, uncoupled, layout, new Set(['p']), () => null)

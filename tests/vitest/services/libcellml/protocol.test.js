@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { deserialiseError, handleRequest, serialiseError } from '../../../../src/services/libcellml/protocol.js'
+import { deserialiseError, handleRequest, isTrap, serialiseError } from '../../../../src/services/libcellml/protocol.js'
 
 const LIBCELLML = {} // checkModel returns early on empty math, so needs nothing from it
 
@@ -42,6 +42,23 @@ describe('handleRequest', () => {
   it('replies with an error for an unknown operation', async () => {
     const reply = await handleRequest({ id: 8, op: 'noSuchOp' }, async () => LIBCELLML)
     expect(reply).toEqual({ id: 8, error: { name: 'Error', message: 'Unknown libCellML operation: noSuchOp', props: {} } })
+  })
+
+  it('drops the libCellML instance when the operation crashed it, and only then', async () => {
+    const onTrap = vi.fn()
+    await handleRequest({ id: 10, op: 'noSuchOp' }, async () => LIBCELLML, onTrap)
+    expect(onTrap).not.toHaveBeenCalled()
+
+    // A WebAssembly trap, as libCellML throws it.
+    const trapping = { Parser: function () { throw new WebAssembly.RuntimeError('memory access out of bounds') } }
+    const reply = await handleRequest({ id: 11, op: 'checkModel', args: ['<model/>'] }, async () => trapping, onTrap)
+    expect(reply.error.message).toBe('memory access out of bounds')
+    expect(onTrap).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts an error an operation marks as trapped as a crash', () => {
+    expect(isTrap(Object.assign(new Error('crashed'), { trapped: true }))).toBe(true)
+    expect(isTrap(new Error('ordinary'))).toBe(false)
   })
 
   it('replies with an error when libCellML fails to load', async () => {

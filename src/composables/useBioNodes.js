@@ -171,7 +171,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
     if (!byId.has(id) && !place.piece) continue
     switch (place.kind) {
       case 'zone': {
-        // A process zone of the pieces, over the compartment it is within.
+        // A flux or state zone of the pieces, over the compartment it is within.
         const { x, y, width, height } = place.rect
         parents.push({
           ...base(id),
@@ -187,6 +187,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
             // Whether any module is in it yet, which base says of every piece with no node of its own.
             empty: place.empty,
             named: place.named,
+            holds: place.holds,
             piece: place.piece,
             site: place.site,
             width,
@@ -384,7 +385,7 @@ export function bioFlowNodes(nodes, roles, layout, transport = new Map(), { sele
         })
         break
       case 'cytosolic': {
-        // In a process zone of the pieces: its symbol, named under it, as a protein on a membrane is. It can be
+        // In a flux zone of the pieces: its symbol, named under it, as a protein on a membrane is. It can be
         // dragged out of the zone, to another site or none.
         const cell = layout.get(place.cell).rect
         children.push({
@@ -580,11 +581,14 @@ export function focusCouplings(nodes, edges, layout, selected, sidecarOf, facesO
     if (ends.some((end) => !end.place || !boxOf(end.place)) || edge.source === edge.target) continue
 
     // Proteins and cards first: where their end is fixes where a cell's or region's goes.
-    for (const end of ends) {
+    for (const [end, other] of [ends, [...ends].reverse()]) {
       if (end.place.kind === 'protein') {
         const node = byId.get(end.nodeId)
         const handle = node?.data?.handles?.find((h) => getHandleId(h) === end.handleId)
-        const face = handle ? handleFace(end.nodeId, handle, [edge], sidecarOf(node)) : null
+        // A protein sits in its membrane, so a coupling with that runs along the bilayer whatever its ports say.
+        const face =
+          (handle ? handleFace(end.nodeId, handle, [edge], sidecarOf(node)) : null) ??
+          (other.place.kind === 'membrane' && other.place.cell === end.place.cell ? 'membrane' : null)
         const size = { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }
         // No face to leave from (nothing couples it, or the faces tie): from its centre
         if (face) Object.assign(end, facePoint(end.place, face, size, facesOf(end.nodeId)))

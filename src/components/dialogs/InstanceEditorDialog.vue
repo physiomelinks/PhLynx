@@ -111,6 +111,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @update:component-name="onEditorComponentName"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
@@ -126,6 +127,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
             @save="handleSave"
@@ -430,6 +432,8 @@ import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
 import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
 
 import { useLibraryStore } from '../../stores/libraryStore'
+import { summariseImbalance } from '../../services/math/checkMath'
+import { locateImbalancesInBackground } from '../../services/math/mathCheckClient'
 import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { useIssueFilter } from '../../composables/useIssueFilter'
@@ -557,6 +561,20 @@ function suggestUnitsFor(typed) {
     create ? { ...item, onPick: () => store.addGeneratedUnits(create) } : item
   )
 }
+
+/**
+ * Checks the units of a math editor's math with the library's units, for the editor to mark the equations that
+ * don't balance (see the editors' checkUnits). A new function when the library's units change, so the editor
+ * checks again.
+ */
+const checkEquationUnits = computed(() => {
+  const definitions = store.unitDefinitions
+  return async (xml) =>
+    (await locateImbalancesInBackground(xml, definitions)).map(({ equation, imbalances }) => ({
+      equation,
+      messages: imbalances.map(summariseImbalance),
+    }))
+})
 
 // ── State ────────────────────────────────────────────────────────────────────
 const loading = ref(false)
