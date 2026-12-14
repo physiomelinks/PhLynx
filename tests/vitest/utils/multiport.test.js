@@ -10,7 +10,7 @@ import {
   multiplyFactor,
   multiportSummary,
   parseMultiport,
-  parseConfigMultiport,
+  parseMultiportStrict,
   restorePortVariables,
   unparseMultiport,
   setMultiport,
@@ -52,8 +52,8 @@ describe('parseMultiport', () => {
   })
 })
 
-describe('parseConfigMultiport', () => {
-  const read = (multi_port, variables = ['a']) => parseConfigMultiport({ port_type: 'p', variables, multi_port }, 'entry (t, s)')
+describe('parseMultiportStrict', () => {
+  const read = (multi_port, variables = ['a']) => parseMultiportStrict({ port_type: 'p', variables, multi_port }, 'entry (t, s)')
 
   it.each([
     [undefined, 'None'],
