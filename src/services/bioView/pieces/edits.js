@@ -664,7 +664,7 @@ export function addFold(pieces, { membrane, side, at }) {
 }
 
 /**
- * Adds a process zone within a compartment, in a row with its others.
+ * Adds a flux zone within a compartment, in a row with its others.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} compartment

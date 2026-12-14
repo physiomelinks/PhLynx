@@ -1,6 +1,6 @@
 /**
  * How the pieces of the physiology view relate, read from their structure alone, never from where they are drawn:
- * what lies inside and outside each stretch of membrane, what a process zone is within, what a tube joins, which
+ * what lies inside and outside each stretch of membrane, what a flux zone is within, what a tube joins, which
  * sites a module can go on, and which sites are neighbours. This is all the meaning code reads of the pieces.
  *
  * Sides are relative ("Russian dolls"): a membrane separates what it encloses (its inside) from the compartment it

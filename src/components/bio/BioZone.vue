@@ -1,8 +1,8 @@
 <template>
-  <!-- A process zone of the pieces: an area within a compartment for process modules, outlined -->
+  <!-- A flux zone of the pieces: an area within a compartment for process modules, outlined -->
   <div
     :class="['bio-zone', { 'bio-zone--empty': data.empty, 'bio-zone--selected': selected }]"
-    data-testid="bio-process-zone"
+    data-testid="bio-flux-zone"
     :data-site="data.site ?? undefined"
   >
     <!-- The name it was added with says nothing once a module is in it: shown again while it is selected, or

@@ -385,7 +385,7 @@ describe('dropping a tube, fold or zone', () => {
     const nodes = [named('n1', 'pieces/a', 'Cell'), named('n2', 'pieces/b', 'Hepatocyte')]
     expect(resolveDrop('tube', { x: 50, y: 50 }, dropScene(start, { nodes })).label).toBe('Joins Cell to Hepatocyte')
     expect(resolveDrop('zone', { x: 500, y: 50 }, dropScene(start, { nodes })).label).toBe(
-      'A process zone in Hepatocyte',
+      'A flux zone in Hepatocyte',
     )
     expect(resolveCarry(dropScene(start, { nodes }), 'a', { x: 500, y: 50 }, { x: 450, y: 20 }).label).toBe('Moves Cell into Hepatocyte')
     // With no modules, by their labels.
@@ -616,14 +616,14 @@ describe('dropping a tube, fold or zone', () => {
     expect(resolveDrop('fold', { x: rect.x + rect.width * 0.55, y: rect.y + 20 }, outside).invalid).toBeUndefined()
   })
 
-  it('puts a process zone in the compartment it is dropped in', () => {
+  it('puts a flux zone in the compartment it is dropped in', () => {
     const rect = cellRect(cell())
     const { pieces, id, drop } = dropped(cell(), 'zone', { x: rect.x + 100, y: rect.y + 100 })
-    expect(drop.label).toBe('A process zone in Cell')
+    expect(drop.label).toBe('A flux zone in Cell')
     expect(pieces.find((piece) => piece.id === id)).toMatchObject({
       kind: 'zone',
       compartment: 'cell',
-      label: 'Process zone',
+      label: 'Flux zone',
     })
     expect(resolveDrop('zone', { x: -500, y: -500 }, dropScene(cell())).invalid).toMatch(/in a compartment/)
   })

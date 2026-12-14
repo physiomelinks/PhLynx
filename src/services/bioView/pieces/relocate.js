@@ -26,7 +26,7 @@ const MOVABLE_KINDS = Object.freeze(['compartment', 'membrane', 'zone'])
 const containerOf = (piece) => containerIdOf(piece) ?? null
 
 /**
- * What is lifted with a piece: a compartment or process zone itself, or a cell whole (its membrane, taken for a
+ * What is lifted with a piece: a compartment or flux zone itself, or a cell whole (its membrane, taken for a
  * compartment that fills one) with every cell joined to it by gap junctions, which are never pulled apart; and with
  * each, all that stands in it, is a fold of it, or is docked to it and to nothing left behind. A compartment docked
  * to something left behind as well stays against that, even where it stands in what is lifted, as a fold's lumen
@@ -57,7 +57,7 @@ export function liftedWith(pieces, id, nameOf) {
   } else if (piece?.kind === 'membrane') label = named(byId.get(topology.bulkOf(id))) ?? label
   if (piece?.kind === 'image') return { error: 'An image stays on the canvas: drag it to move it there.' }
   if (!MOVABLE_KINDS.includes(piece?.kind)) {
-    return { error: 'Only a compartment, a cell or a process zone can be moved somewhere else.' }
+    return { error: 'Only a compartment, a cell or a flux zone can be moved somewhere else.' }
   }
   const tops = piece.kind === 'membrane' ? topology.junctionGroupOf(piece.id) : [piece.id]
   const ids = new Set(tops)
@@ -119,7 +119,7 @@ function letGo(raw, compartment) {
 
 /**
  * Stands a piece in a compartment, or on the view, moved by `shift` from where it is drawn: a compartment loses its
- * docks and stands by a frame its size, a cell goes whole with the cells joined to it, a process zone goes to the
+ * docks and stands by a frame its size, a cell goes whole with the cells joined to it, a flux zone goes to the
  * compartment (it has to have one). Standing where it stood already, it is only detached, or moved. A compartment that
  * was docked stands as big as it was seen (see seenRect), without what being docked added to how it was drawn, so
  * docking and detaching it again and again doesn't make it grow, nor leave it on the membrane it was against.
@@ -140,7 +140,7 @@ export function standPiece(pieces, id, { parent = null, shift = { x: 0, y: 0 } }
   if (parent && pieces.find((piece) => piece.id === parent)?.kind !== 'compartment') {
     return fail('It can only stand in a compartment, or on the view.')
   }
-  if (lifted.kind === 'zone' && !parent) return fail('A process zone goes in a compartment.')
+  if (lifted.kind === 'zone' && !parent) return fail('A flux zone goes in a compartment.')
   const full =
     parent && parent !== standingIn(pieces, lifted.root) && whyHoldsNothing(pieces, parent, nameOf, lifted.kind)
   if (full) return fail(full)
@@ -265,13 +265,13 @@ export function detachPiece(pieces, id, rects, nameOf) {
 /**
  * Why a compartment can't hold a piece: one docked where the layout can't make it bigger for what stands in it (see
  * layoutPieces). A cleft between what it is against, and a fluid in a ring round its cell that runs along the cell's
- * top or bottom, hold process zones and nothing else: the layout pushes a cleft's membranes apart, and makes a ring
+ * top or bottom, hold flux zones and nothing else: the layout pushes a cleft's membranes apart, and makes a ring
  * reach further, for the zones in them. Any other compartment grows to fit what is put in it.
  *
  * @param {ReadonlyArray<Object>} pieces - Validated.
  * @param {string} id - A compartment's.
  * @param {(id: string) => string|undefined} [nameOf] - Each piece's name as it is shown (see pieceNames).
- * @param {string} [kind] - What would be put in it: 'zone' for a process zone; anything else, a piece that isn't one.
+ * @param {string} [kind] - What would be put in it: 'zone' for a flux zone; anything else, a piece that isn't one.
  * @returns {string|null} Null for one that can.
  */
 export function whyHoldsNothing(pieces, id, nameOf, kind) {
@@ -284,7 +284,7 @@ export function whyHoldsNothing(pieces, id, nameOf, kind) {
   const holdsZones =
     shape === 'gap' || (shape === 'ring' && docks.some((dock) => isAcross(dock.side)))
   if (holdsZones && kind === 'zone') return null
-  const holds = holdsZones ? 'can hold only process zones' : 'can’t hold other pieces'
+  const holds = holdsZones ? 'can hold only flux zones' : 'can’t hold other pieces'
   const between = `${name} lies between what it is against, and ${holds}.`
   if (isLumen(compartment, byId)) return `${name} fills a fold, and can’t hold other pieces.`
   if (docks.some((dock) => !dock.side || byId.get(dock.on)?.kind !== 'membrane')) return between

@@ -38,7 +38,7 @@ export const STEP_LABELS = {
   'bio-pieces-membrane': 'Add membrane',
   'bio-pieces-tube': 'Add tube',
   'bio-pieces-fold': 'Add fold',
-  'bio-pieces-zone': 'Add process zone',
+  'bio-pieces-zone': 'Add flux zone',
   'bio-pieces-image': 'Add image',
   'bio-pieces-image-edit': 'Change image',
   'bio-pieces-edit': 'Edit pieces',
