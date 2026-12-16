@@ -181,7 +181,8 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     configs.get(signature).rows.push(row)
     instance_array.push(row)
     const set = addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet, warnSetClashes)
-    if (set && !configs.get(signature).sets.has(set.ref)) configs.get(signature).sets.set(set.ref, parametersJson(set))
+    const { sets, entry: configEntry } = configs.get(signature)
+    if (set && !sets.has(set.ref)) sets.set(set.ref, parametersJson(setFittedTo(set, configEntry)))
     const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
@@ -432,6 +433,25 @@ function warnConfigTypeClashes(nodes, libraryStore) {
     title: 'Computed Variables',
     message: `The math computes ${listNamed(clashes)}, so ${clashes.length === 1 ? 'it is' : 'they are'} exported as variable, with a config of ${clashes.length === 1 ? 'its' : 'their'} own.`,
   })
+}
+
+/**
+ * A set with only the values a config's variables take, and only the globals it makes global constants, as CA reads
+ * a version's parameterisation against its config; one made for the math before an edit can name others.
+ *
+ * @param {{globals: Map, values: Map}} set
+ * @param {{variables_and_units?: Array<Array>}} entry - The config entry.
+ * @returns {Object} The set, fitted.
+ */
+function setFittedTo(set, entry) {
+  const rows = entry.variables_and_units ?? []
+  const globals = new Set(rows.filter((row) => row[3] === 'global_constant').map((row) => row[0]))
+  const locals = new Set(rows.filter((row) => row[3] !== 'global_constant').map((row) => row[0]))
+  return {
+    ...set,
+    globals: new Map([...set.globals].filter(([name]) => globals.has(name))),
+    values: new Map([...set.values].filter(([name]) => locals.has(name))),
+  }
 }
 
 /**

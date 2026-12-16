@@ -925,6 +925,16 @@ describe('generateExportZip', () => {
         ])
       })
 
+      it("writes a workflow export's sets with only the variables the config has", async () => {
+        const param = (value) => ({ value, units: '', data_reference: '', extra: {} })
+        sets.stale = { ref: 'stale', globals: new Map([['F', param('96485')]]), values: new Map([['C', param('2')], ['gone', param('1')]]) }
+        library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'stale'
+        const { versionSets } = await buildCaExport('heart', [nodeWith('A', [C('m3_per_J')])], [], library, { getParameterSet, forWorkflow: true })
+        delete sets.stale
+        const written = JSON.parse([...versionSets.values()][0].get('stale'))
+        expect(written).toEqual({ schema_version: 1, C: { value: 2, units: '', data_reference: '' } })
+      })
+
       it('still keeps the subtype for untouched instances', async () => {
         const module = library.availableModules.get(BG_MODULE_REF)
         const node = buildInstance('A', 'A', 'moduleNode', module, [], null, library.getMathAnalysis(BG_MATH_REF), library.getMathDefaults(BG_MATH_REF))
