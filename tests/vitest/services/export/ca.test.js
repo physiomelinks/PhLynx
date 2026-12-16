@@ -880,6 +880,15 @@ describe('generateExportZip', () => {
       expect(subtypes).toEqual({ A: 'vp_A', B: 'vp', C: 'vp' })
     })
 
+    it("gives a workflow export's config with no stored set a default one of its instance's values", async () => {
+      const { module_config, versionSets } = await buildCaExport('heart', [nodeWith('A', [C('m3_per_J')])], [], library, { forWorkflow: true })
+      expect(module_config[0].default_parameterisation).toBe('default')
+      expect(JSON.parse(versionSets.get('arterial_simple:vp').get('default'))).toEqual({
+        schema_version: 1,
+        C: { value: 1, units: 'm3_per_J', data_reference: '' },
+      })
+    })
+
     it("names a split config clear of the library's subtypes", async () => {
       library.addModule({ moduleRef: 'arterial_simple:vp_B', mathRef: BG_MATH_REF, ports: [], variables: [] })
       const { subtypes } = await exportNodes([nodeWith('A', []), nodeWith('B', [C('m3_per_J')])])
@@ -933,6 +942,14 @@ describe('generateExportZip', () => {
         delete sets.stale
         const written = JSON.parse([...versionSets.values()][0].get('stale'))
         expect(written).toEqual({ schema_version: 1, C: { value: 2, units: '', data_reference: '' } })
+      })
+
+      it("writes a workflow version's default set beside a stored one its instance names", async () => {
+        library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'unstored'
+        const a = nodeWith('A', [C('m3_per_J')])
+        a.data.parameterisation = 'vp_fast'
+        const { versionSets } = await buildCaExport('heart', [a], [], library, { getParameterSet, forWorkflow: true })
+        expect([...[...versionSets.values()][0].keys()]).toEqual(['vp_fast', 'unstored'])
       })
 
       it('still keeps the subtype for untouched instances', async () => {

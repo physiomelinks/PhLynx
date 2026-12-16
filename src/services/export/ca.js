@@ -10,7 +10,7 @@ import { resolveBoundaryValues, storeOptions, unitOptions, unsetMessage } from '
 import { configuredTypes, findConfigTypeClashes } from '../math/reconcileRows'
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
-import { setAsUsedBy } from '../../utils/parameters/instanceSet'
+import { setAsUsedBy, setEntriesFromVariables } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
 import { deriveCaPorts } from './caPorts'
 
@@ -72,7 +72,7 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
 
   const { ports } = deriveCaPorts(nodes, edges, { choices: portChoices })
   const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports, {
-    warnSetClashes: !forWorkflow,
+    forWorkflow,
   })
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
@@ -129,12 +129,13 @@ function connectedInstances(node, edges, nodeNameMap) {
  * @param {Map<string, Array>} [derivedPorts] - The ports of instances coupled by annotations, by node id (see
  *   deriveCaPorts); any other instance's config has its own.
  * @param {Object} [options]
- * @param {boolean} [options.warnSetClashes=true] - Whether to warn of a set left out of `parameterFiles` as another
- *   math's set has its ref.
+ * @param {boolean} [options.forWorkflow] - Whether the configs' sets matter rather than `parameterFiles`: no warning of a
+ *   set left out of those, and every config gets its default set (`default` when it names none) and each set its
+ *   instances name, of the first such instance's values where none is stored, so a CUFLynx step can analyse it.
  * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
  *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
  */
-function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map(), { warnSetClashes = true } = {}) {
+function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map(), { forWorkflow = false } = {}) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -180,9 +181,17 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     }
     configs.get(signature).rows.push(row)
     instance_array.push(row)
-    const set = addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet, warnSetClashes)
+    const set = addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet, !forWorkflow)
     const { sets, entry: configEntry } = configs.get(signature)
     if (set && !sets.has(set.ref)) sets.set(set.ref, parametersJson(setFittedTo(set, configEntry)))
+    if (forWorkflow) {
+      // Every version gets its default set, and an instance its named one, of the instance's values where none is stored.
+      configEntry.default_parameterisation ??= 'default'
+      const ownValues = () => parametersJson(setFittedTo(setEntriesFromVariables(node.data.variables), configEntry))
+      for (const ref of new Set([configEntry.default_parameterisation, parameterisation].filter(Boolean))) {
+        if (!sets.has(ref)) sets.set(ref, ownValues())
+      }
+    }
     const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
