@@ -80,41 +80,8 @@ const html = md.render(changelog['../../docs/reference/change-log.md'])
   text-decoration: none;
 }
 
-:deep(.markdown-body a:hover) {
+/* Contributor tiles are styled in assets/changelog-contributors.css. */
+:deep(.markdown-body a:not(.changelog-contributor):hover) {
   text-decoration: underline;
-}
-
-/* Key tiles (kbd) styled with adaptive surfaces */
-:deep(kbd) {
-  display: inline-block;
-  vertical-align: top;
-  margin: 0 4px 4px 0;
-  padding: 8px;
-  border: 1px solid var(--p-content-border-color, var(--surface-border, #e5e7eb));
-  border-radius: 6px;
-  background-color: var(--p-surface-100, var(--surface-100, #f3f4f6));
-  box-shadow: inset 0 -1px 0 var(--p-content-border-color, var(--surface-border, #e5e7eb));
-  text-align: center;
-  line-height: 0;
-}
-
-:deep(kbd a) {
-  text-decoration: none;
-  color: var(--p-text-color, var(--text-color, #1f2937));
-  font-weight: bold;
-}
-
-:deep(kbd sub) {
-  display: block;
-  margin-top: 4px;
-  font-size: 11px;
-  color: var(--p-text-muted-color, var(--text-color-secondary, #6b7280));
-}
-
-:deep(kbd img) {
-  border-radius: 50%;
-  display: block;
-  margin: 0 auto;
-  background-color: var(--p-content-background, var(--surface-card, #ffffff));
 }
 </style>

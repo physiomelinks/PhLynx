@@ -7,13 +7,12 @@ import {
   draftEditOptions,
   getDraftEntry,
   getDraftKind,
-  getDraftSpaceKind,
   hasDraftEdits,
   importDraftSidecar,
   renameDraftVariables,
   setDraftEntry,
+  isTransporterCleared,
   setDraftKind,
-  setDraftSpaceKind,
   signDraft,
 } from '../../../../src/services/annotations/draft.js'
 import { SIDECAR_BASE_IRI } from '../../../../src/services/annotations/sidecar.js'
@@ -63,22 +62,16 @@ describe('annotation drafts', () => {
     expect(getDraftKind(membrane, SIDECAR)).toEqual({ componentKind: 'membrane', transporter: null })
     expect(hasDraftEdits(setDraftKind(membrane, SIDECAR, 'transporter'))).toBe(false)
     expect(setDraftKind(membrane, SIDECAR, 'transporter', 'uniprot:Q9Y6M7')).toMatchObject({ transporter: 'uniprot:Q9Y6M7' })
+    expect(isTransporterCleared(membrane)).toBe(false)
   })
 
-  it('reads and sets a compartment’s space kind, dropping a change back to the sidecar’s', () => {
-    const pool = { ...SIDECAR, component: { ...SIDECAR.component, kind: 'compartment', spaceKind: 'GO:0005737' } }
-    expect(getDraftSpaceKind(createAnnotationDraft(), pool)).toBe('GO:0005737')
-    expect(getDraftSpaceKind(createAnnotationDraft(), SIDECAR)).toBeNull()
-    const cleared = setDraftSpaceKind(createAnnotationDraft(), pool, null)
-    expect(cleared.spaceKind).toBeNull()
-    expect(hasDraftEdits(cleared)).toBe(true)
-    expect(signDraft(cleared)).toMatchObject({ spaceKind: null })
-    expect(getDraftSpaceKind(cleared, pool)).toBeNull()
-    expect(hasDraftEdits(setDraftSpaceKind(cleared, pool, 'GO:0005737'))).toBe(false)
-    const extracellular = setDraftSpaceKind(createAnnotationDraft(), pool, 'GO:0005576')
-    expect(applyAnnotationDraft(pool, extracellular, MATH_REF).component.spaceKind).toBe('GO:0005576')
-    const membrane = setDraftKind(extracellular, pool, 'membrane')
-    expect(applyAnnotationDraft(pool, membrane, MATH_REF).component.spaceKind).toBeNull()
+  it('clears a transporter’s term with null, rather than falling back to the sidecar’s', () => {
+    const cleared = setDraftKind(createAnnotationDraft(), SIDECAR, 'transporter', null)
+    expect(cleared).toMatchObject({ componentKind: 'transporter', transporter: null })
+    expect(getDraftKind(cleared, SIDECAR)).toEqual({ componentKind: 'transporter', transporter: null })
+    expect(isTransporterCleared(cleared)).toBe(true)
+    // Setting the sidecar's term again leaves nothing to save.
+    expect(hasDraftEdits(setDraftKind(cleared, SIDECAR, 'transporter', 'uniprot:P11168'))).toBe(false)
   })
 
   it('applies edits to the sidecar, giving a new entry its id subject, else a provisional one', () => {

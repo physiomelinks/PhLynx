@@ -15,7 +15,7 @@ import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { extractSimDataFromSedml } from '../services/import/sedml'
 import { extractSimDataFromSimulationJson } from '../services/import/simulation'
 import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
-import { putSlider } from '../services/simulation/parameterSliders'
+import { putSlider, slidableTest } from '../services/simulation/parameterSliders'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
 import { DEFAULT_CELLML_FILE_NAME } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
@@ -31,7 +31,7 @@ import { notify } from '../utils/notify'
  *   `defaultParametersStore`.
  * @param {Object} options.loaders - `loadCellMLData`, `loadParametersData` and `loadFlowSnapshot` (from
  *   useLibraryLoaders), `loadFromCellML`, and `loadFromInstanceArray`.
- * @param {Object} options.diagram - The workspace diagram: `nodes` (a ref), `updateNodeData`, `fitView`,
+ * @param {Object} options.diagram - The workspace diagram: `nodes` and `edges` (refs), `updateNodeData`, `fitView`,
  *   `fitViewParams` (a ref), `rebuildNodeEdgeIndex`, `recomputeMissingCouplings` and `snapshotFlowState`.
  * @param {Object} options.driving - From useAnnotationDrivenEdges: `prepareDriving` and `driveEdgesNow`.
  * @returns {{processImportedOmexArchive: Function}}
@@ -41,6 +41,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
   const { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray } = loaders
   const {
     nodes,
+    edges,
     updateNodeData,
     fitView,
     fitViewParams,
@@ -80,6 +81,11 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
     if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
     let nodeNameToIdMap = new Map()
+    // A study without a workflow is its model alone, built from the CellML below.
+    const study =
+      !result.files?.flowSnapshot && result.files?.study
+        ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
+        : null
     if (result.files?.flowSnapshot) {
       // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
       const flowSnapshotFile = archive.file(result.files.flowSnapshot)
@@ -99,10 +105,9 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
           libraryStore.assignGlobalConstant(name, value, units, data_reference)
         }
       }
-    } else if (result.files?.study) {
+    } else if (study) {
       // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
       // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
-      const study = await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
       await registerStudyLibrary(study, {
         loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
         libraryStore,
@@ -122,7 +127,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       }
       if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
     } else {
-      // Without a flow snapshot or a study, the workspace is built from the CellML file alone. An archive's module configuration
+      // Without a flow snapshot or a study's module array, the workspace is built from the CellML file alone. An archive's module configuration
       // could place the modules better, but it is not used yet.
       const refusal = cellmlFileNameProblem(result.files.cellml)
       if (refusal) throw new Error(refusal)
@@ -194,7 +199,8 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       const title = location.split('/').at(-1)
       try {
         const parsed = parseParamsForId(payload, location)
-        const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant)
+        const isSlidable = slidableTest(nodes.value, edges.value, libraryStore)
+        const resolved = resolveParamsForIdRows(parsed.rows, nodes.value, libraryStore.getGlobalConstant, isSlidable)
         const { selections } = resolved
         if (selections.length) {
           let scanConfig = simulationSettingsStore.parameterScanConfig

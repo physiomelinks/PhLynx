@@ -10,7 +10,7 @@
  * annotated in a place is the rate into that place.
  */
 
-import { OPB, isMolarFlow } from '../annotations/iris.js'
+import { OPB, TUBE_END, isMolarFlow } from '../annotations/iris.js'
 import { displayLabel } from '../annotations/labels.js'
 import { entryKey, selectionLabel } from './autoPlot.js'
 import { sideOf } from './sides.js'
@@ -87,6 +87,9 @@ function proteinFlow(sidecar, species, side) {
   )
 }
 
+/** A tube end's location, by the end it is. */
+const TUBE_ENDS = { [TUBE_END.upstream]: 'upstream', [TUBE_END.downstream]: 'downstream' }
+
 /**
  * Derives the species network.
  *
@@ -108,7 +111,7 @@ function proteinFlow(sidecar, species, side) {
  *     side: 'inside'|'outside'|null, proteinAnnotation: Object, compartmentAnnotation: Object}>,
  *   paths: Array<{protein: string, species: string, label: string, outside: string, inside: string}>,
  *   exchanges: Array<{process: string, compartment: string, species: string, label: string, variable: string,
- *     produces: 1|-1}>,
+ *     produces: 1|-1, end?: 'upstream'|'downstream'}>,
  *   dependences: Array<{protein: string, compartment: string, species: string, label: string,
  *     side: 'inside'|'outside'|null}>,
  *   species: Array<{species: string, label: string}>
@@ -116,7 +119,7 @@ function proteinFlow(sidecar, species, side) {
  *   way a membrane protein carries a species from outside its cell to inside, through flows coupled on both sides
  *   (on a side whose compartment is held at its concentration, the protein's own flow there, its amount coupled);
  *   each flow of a species between a process inside a cell and a compartment (`variable`: the process's flow,
- *   which times `produces` is positive while the process gives the species to the compartment);
+ *   which times `produces` is positive while the process gives the species to the compartment; `end`, a tube's end);
  *   each compartment species a protein reads only the amount of, as a pump does its ATP, with no flow coupled;
  *   and every species in scope, hidden ones too, in CURIE order.
  */
@@ -252,6 +255,8 @@ export function speciesNetwork({
       variable: link.proteinAnnotation.variable,
       // A flow is the rate into where it is annotated: into the process itself, or into the place it names.
       produces: link.proteinAnnotation.location === 'self' ? -1 : 1,
+      // A tube's flow at one of its ends, so its two ends' flows can be drawn as one run along it.
+      ...(TUBE_ENDS[link.proteinAnnotation.location] && { end: TUBE_ENDS[link.proteinAnnotation.location] }),
     })
   }
 

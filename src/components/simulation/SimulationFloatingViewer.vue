@@ -2,14 +2,18 @@
   <Dialog
     v-model:visible="state.visible"
     :modal="false"
-    draggable
+    :draggable="false"
     position="bottomright"
     :close-on-escape="false"
     :content-style="{ display: 'flex', flexDirection: 'column', minHeight: 0, padding: '0 12px 12px' }"
     :pt="{
       root: { class: ['simulation-floating-viewer', { 'simulation-floating-viewer--parked': !isCanvasShown }] },
       // The container the header's width is queried on, to make its buttons smaller as it narrows.
-      header: { style: { padding: '8px 12px', containerType: 'inline-size' } },
+      // Its header drags it, as our own drag, which nothing under the window can take over.
+      header: {
+        style: { padding: '8px 12px', containerType: 'inline-size', cursor: 'move', touchAction: 'none' },
+        onPointerdown: (event) => startHeaderDrag(event, event.currentTarget.closest('.simulation-floating-viewer')),
+      },
     }"
     aria-label="Floating simulation viewer"
     @show="pinWhereShown"
@@ -28,7 +32,6 @@
           size="small"
           class="viewer-chart-select"
           aria-label="Plot to show"
-          @mousedown.stop
         >
           <template #option="{ option }">
             <span :class="{ 'viewer-new-plot': option.id === NEW_PLOT }">
@@ -48,7 +51,6 @@
           aria-haspopup="true"
           v-hint.top="'Edit this plot’s variables'"
           class="viewer-plot-edit"
-          @mousedown.stop
           @click="(event) => plotEditor.toggle(event)"
         />
         <span class="viewer-spacer"></span>
@@ -57,7 +59,6 @@
           class="viewer-scope"
           aria-label="Simulate the whole model, not the selection"
           v-tooltip.top="isWholeModel ? 'Simulating the whole model' : `Simulating the selection (${selectedNodeIds.length})`"
-          @mousedown.stop
         />
         <Button
           v-if="isRunning"
@@ -68,7 +69,6 @@
           severity="danger"
           aria-label="Stop the simulation"
           v-hint.top="'Stop'"
-          @mousedown.stop
           @click="stop"
         />
         <Button
@@ -79,11 +79,25 @@
           :disabled="!canPlay"
           :aria-label="isWholeModel ? 'Simulate the whole model' : `Simulate the selection (${selectedNodeIds.length})`"
           v-tooltip.top="playHint"
-          @mousedown.stop
           @click="play"
         >
           <template #icon><RunIcon class="viewer-run-icon" aria-hidden="true" /></template>
         </Button>
+        <!-- Reruns the results as the model changes, rather than waiting for play. -->
+        <Button
+          v-show="!hidden.has('autoUpdate')"
+          icon="pi pi-sync"
+          :text="!isAutoUpdating"
+          rounded
+          size="small"
+          :severity="isAutoUpdating ? 'primary' : 'secondary'"
+          :aria-pressed="isAutoUpdating"
+          aria-label="Auto-update"
+          v-hint.top="autoUpdateHint"
+          data-testid="viewer-auto-update"
+          @mousedown.stop
+          @click="isAutoUpdating = !isAutoUpdating"
+        />
         <Button
           v-show="!hidden.has('sliders')"
           icon="pi pi-sliders-h"
@@ -94,7 +108,6 @@
           :aria-pressed="showSliders"
           aria-label="Show the sliders"
           v-hint.top="'Sliders'"
-          @mousedown.stop
           @click="showSliders = !showSliders"
         />
         <!-- Keeps the shown run's lines on the plot, as the Simulation tab's toolbar does. -->
@@ -108,7 +121,6 @@
           :disabled="!!trackBlocker"
           :aria-label="`Track this run (${store.trackedRuns.length} of ${MAX_TRACKED_RUNS} tracked)`"
           v-tooltip.top="trackBlocker ?? `Track this run (${store.trackedRuns.length} of ${MAX_TRACKED_RUNS} tracked)`"
-          @mousedown.stop
           @click="track"
         />
         <Button
@@ -120,7 +132,6 @@
           severity="secondary"
           aria-label="Back to the Simulation tab"
           v-hint.top="'Back to the Simulation tab'"
-          @mousedown.stop
           @click="returnToTab"
         />
         <Button
@@ -135,7 +146,6 @@
           aria-label="More viewer actions"
           aria-haspopup="true"
           v-hint.top="'More'"
-          @mousedown.stop
           @click="(event) => moreMenu.toggle(event)"
         />
         <Menu ref="moreMenu" :model="moreItems" popup />
@@ -210,10 +220,11 @@
               :note="chart.note"
               :series="chart.series"
               :references="chart.references"
-              :marker="chart.x ? null : voiCursor.marker"
+              legend-position="bottom"
               fill
-              @seek="voiCursor.seekValue"
+              @legend-height="(height) => setLegendHeight(chart.key, height)"
             />
+            <p v-if="plotId === SELECTION_PLOT_ID && selectionPlot.note.value" class="viewer-note">{{ selectionPlot.note.value }}</p>
           </template>
           <div v-else class="viewer-empty">
             <p>{{ emptyText }}</p>
@@ -249,7 +260,7 @@
  * view while editing the model. It can show the sliders too, which rerun the shown scope as in the
  * Simulation tab, and track the shown run to keep its lines on the plot.
  */
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
@@ -269,9 +280,12 @@ import AddFromSearch from './AddFromSearch.vue'
 import { useFloatingViewer } from '../../composables/useFloatingViewer'
 import { useOverflowMenu } from '../../composables/useOverflowMenu'
 import { useSimulationCharts } from '../../composables/useSimulationCharts'
+import { SELECTION_PLOT_ID } from '../../services/bioView/autoPlot'
 import { INSPECTION_PLOT, PROTOCOL_INPUTS_PLOT } from '../../services/simulation/plotSelections'
 import { OBS_DATA_PLOT } from '../../services/simulation/protocolPlotGroups'
+import { useAutoUpdate } from '../../composables/useAutoUpdate'
 import { useSelectionAutoRun } from '../../composables/useSelectionAutoRun'
+import { useSelectionPlot } from '../../composables/useSelectionPlot'
 import { useSimulationRunner } from '../../composables/useSimulationRunner'
 import { useSliderReruns } from '../../composables/useSliderReruns'
 import { useTrackRun } from '../../composables/useTrackRun'
@@ -281,7 +295,7 @@ import { buildVariableIndex, componentLabelOf, resolvePlotTarget } from '../../s
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
-import { useVoiCursorStore } from '../../stores/voiCursorStore'
+import { startHeaderDrag } from '../../utils/headerDrag'
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
@@ -292,17 +306,40 @@ const props = defineProps({
 
 const { state, returnToTab } = useFloatingViewer()
 const store = useSimulationResultsStore()
-const voiCursor = useVoiCursorStore()
 const { trackBlocker, track } = useTrackRun()
 const settingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
 // Play works as in the Simulation tab, sharing its choice of the selection or the whole model, and its reading of the
 // selection: a species focused in Bio view stands for its compartment and the proteins coupled to it.
-const { isRunning, isLoading, selectedNodeIds, scopeMode, blockedReason, canPlay, scopeNodes, play, stop, keepCurrent } =
-  useSimulationRunner()
+const {
+  nodes: flowNodes,
+  edges: flowEdges,
+  isRunning,
+  isLoading,
+  selectedNodeIds,
+  scopeMode,
+  blockedReason,
+  canPlay,
+  scopeNodes,
+  play,
+  stop,
+  keepCurrent,
+} = useSimulationRunner()
 const { rerunForSliders } = useSliderReruns()
 // Runs the canvas selection once it is chosen, while the box is open.
 useSelectionAutoRun({ isActive: () => state.visible && props.isCanvasShown })
+// With auto-update on, reruns the results as the model changes, while the box is open.
+const { isAutoUpdating } = useAutoUpdate({ isActive: () => state.visible && props.isCanvasShown, canPlay, play })
+const autoUpdateHint = computed(() =>
+  isAutoUpdating.value ? 'Auto-update is on: the results rerun as the model changes' : 'Auto-update: rerun the results as the model changes'
+)
+// With auto-update on, the physiological view's selection is plotted as the sidebar plots it: a protein's flows, a
+// compartment's concentrations, a membrane's potential, or what a species token clicked does.
+const selectionPlot = useSelectionPlot(flowNodes, flowEdges)
+const isFollowingSelection = computed(() => isAutoUpdating.value && selectionPlot.isOn.value)
+const { charts: selectionPlotCharts } = useSimulationCharts(scopeNodes, { plotConfig: selectionPlot.plotConfig })
+// Only its own plot: the charts of inspection modules and protocols are the workspace's.
+const selectionCharts = computed(() => selectionPlotCharts.value.filter((chart) => chart.plotId === SELECTION_PLOT_ID))
 
 const showSliders = ref(false)
 const isWholeModel = computed({
@@ -355,6 +392,7 @@ const { xAxis, charts, predictionPlotCharts } = useSimulationCharts(scopeNodes, 
 // Every plot, empty ones too, so one can be picked and filled here; inspection outputs make one of their own.
 const plotOptions = computed(() => {
   const plots = resolveGroups(settingsStore.plotConfig).map(({ id, name }) => ({ id, name }))
+  if (isFollowingSelection.value) plots.unshift({ id: SELECTION_PLOT_ID, name: 'Selection' })
   // The values a protocol set, while they're shown.
   if (charts.value.some((chart) => chart.plotId === PROTOCOL_INPUTS_PLOT.id)) plots.push({ ...PROTOCOL_INPUTS_PLOT })
   if (charts.value.some((chart) => chart.plotId === INSPECTION_PLOT.id)) plots.push({ ...INSPECTION_PLOT })
@@ -372,6 +410,11 @@ watch(
   },
   { immediate: true }
 )
+// A new selection, or a species token clicked, shows the Selection plot; another plot can be picked till the next one.
+const selectionKey = computed(() =>
+  isFollowingSelection.value ? selectionPlot.plotConfig.value.selections.map((selection) => selection.key).join('|') : null
+)
+watch(selectionKey, (key) => key !== null && (plotId.value = SELECTION_PLOT_ID), { immediate: true })
 // The picker's last option starts a new plot rather than showing one.
 const NEW_PLOT = '__new_plot__'
 const pickerOptions = computed(() => [...plotOptions.value, { id: NEW_PLOT, name: 'New plot' }])
@@ -381,11 +424,41 @@ const pickedPlot = computed({
 })
 const shownPlotName = computed(() => plotOptions.value.find((plot) => plot.id === plotId.value)?.name ?? 'the plot')
 // A plot from an older workspace that mixes units makes several charts, shown one under another.
-const shownCharts = computed(() => charts.value.filter((chart) => chart.plotId === plotId.value))
+const shownCharts = computed(() =>
+  plotId.value === SELECTION_PLOT_ID ? selectionCharts.value : charts.value.filter((chart) => chart.plotId === plotId.value)
+)
+
+// A legend below a plot takes its room from the drawing, so the window grows by as much, and shrinks back as
+// legends go; resizing it by hand in between is kept.
+const legendHeights = reactive(new Map())
+/**
+ * Notes the height of a chart's legend, or that it has none.
+ *
+ * @param {string} key - The chart's key.
+ * @param {number} height - Pixels.
+ */
+const setLegendHeight = (key, height) => (height ? legendHeights.set(key, height) : legendHeights.delete(key))
+const shownKeys = computed(() => new Set(shownCharts.value.map((chart) => chart.key)))
+const totalLegendHeight = computed(() =>
+  [...legendHeights].reduce((total, [key, height]) => total + (shownKeys.value.has(key) ? height : 0), 0)
+)
+let legendAddedHeight = 0
+watch(totalLegendHeight, async (total) => {
+  const element = document.querySelector('.simulation-floating-viewer')
+  if (!element) return
+  await nextTick()
+  legendAddedHeight += resizeBy(element, total - legendAddedHeight)
+})
 const shownPredictionPlot = computed(() => predictionPlotCharts.value.find((chart) => chart.key === plotId.value) ?? null)
 // The plots of the config, whose variables can be changed here; the others follow the run or the obs_data.
-const isEditablePlot = computed(() => plotId.value !== INSPECTION_PLOT.id && plotId.value !== OBS_DATA_PLOT && !shownPredictionPlot.value)
+const isEditablePlot = computed(
+  () => ![INSPECTION_PLOT.id, OBS_DATA_PLOT, SELECTION_PLOT_ID].includes(plotId.value) && !shownPredictionPlot.value
+)
 const emptyText = computed(() => {
+  if (plotId.value === SELECTION_PLOT_ID) {
+    if (selectionPlot.hint.value) return selectionPlot.hint.value
+    return store.results ? 'The last run didn’t simulate the selection.' : 'Press play to see the selection’s flows, concentrations, amounts or potential.'
+  }
   if (!shownSelections.value.length) return `Nothing on ${shownPlotName.value} yet.`
   return store.results ? `${shownPlotName.value}'s variables weren't in the last run.` : 'Press play to simulate it.'
 })
@@ -455,7 +528,7 @@ function startNewPlot() {
 // The header's buttons that go into the more menu when the window is too narrow for them, the least used first. Play
 // and the scope switch stay, as in the Simulation tab's toolbar.
 const head = ref(null)
-const hideable = computed(() => ['tab', 'track', 'sliders', isEditablePlot.value && 'edit'].filter(Boolean))
+const hideable = computed(() => ['tab', 'track', 'sliders', 'autoUpdate', isEditablePlot.value && 'edit'].filter(Boolean))
 const moreButton = ref(null)
 // Play's button changes to stop and back, but keeps its width. The menu's items, for the buttons hidden, are in the
 // header's order.
@@ -466,6 +539,11 @@ const { hidden, moreItems, moreMenu } = useOverflowMenu(head, hideable, {
       icon: 'pi pi-pencil',
       // Beside the more button, as the menu item it was opened from goes with the menu.
       command: ({ originalEvent }) => plotEditor.value.toggle(originalEvent, moreButton.value?.$el),
+    },
+    autoUpdate: {
+      label: isAutoUpdating.value ? 'Turn auto-update off' : 'Turn auto-update on',
+      icon: 'pi pi-sync',
+      command: () => (isAutoUpdating.value = !isAutoUpdating.value),
     },
     sliders: { label: showSliders.value ? 'Hide the sliders' : 'Show the sliders', icon: 'pi pi-sliders-h', command: () => (showSliders.value = !showSliders.value) },
     track: {

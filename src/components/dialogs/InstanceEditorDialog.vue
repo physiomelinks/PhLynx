@@ -111,6 +111,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @update:component-name="onEditorComponentName"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
@@ -126,6 +127,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
             @save="handleSave"
@@ -245,6 +247,7 @@
                 :connection-supplied="connectionSupplied"
                 :ignored-notices="ignoredNotices"
                 :connection-status="connectionStatus"
+                :config-types="configTypes"
                 :math-references="mathReferences"
                 :suggest-units="suggestUnitsFor"
                 :values-only="isMathLocked"
@@ -302,7 +305,7 @@
               <AnnotationTab
                 v-model:draft="annotationDraft"
                 :rows="parameterRows"
-                :variable-kinds="variableKinds"
+                :variable-kinds="annotationVariableKinds"
                 :sidecar="renamedSidecar"
                 :sidecar-text="store.getModuleAnnotations(mathRef)"
                 :confirm-import="confirmAnnotationImport"
@@ -312,6 +315,7 @@
                 :workspace-terms="workspaceSpecies"
                 :unit-definitions="store.unitDefinitions"
                 :port-status="annotationPortStatus"
+                :ambiguous="ambiguousAnnotations"
                 :is-placed="isNodePlaced"
                 :active="activeTab === 'annotations'"
                 :workspace-sidecars="workspaceSidecars"
@@ -428,6 +432,8 @@ import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
 import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
 
 import { useLibraryStore } from '../../stores/libraryStore'
+import { summariseImbalance } from '../../services/math/checkMath'
+import { locateImbalancesInBackground } from '../../services/math/mathCheckClient'
 import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { useIssueFilter } from '../../composables/useIssueFilter'
@@ -450,8 +456,9 @@ import { useEditorPlot } from '../../composables/useEditorPlot'
 import { useComponentSaveTarget } from '../../composables/useComponentSaveTarget'
 import { useDiagramSave } from '../../composables/useDiagramSave'
 
+import { annotationKinds } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { sideNamesOf } from '../../services/annotations/couple'
+import { ambiguousVariables, sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
@@ -463,10 +470,12 @@ import {
   getDraftEntry,
   getDraftKind,
   hasDraftEdits,
+  isTransporterCleared,
   renameDraftVariables,
   signDraft,
 } from '../../services/annotations/draft'
 import { hasPrefix } from '../../services/annotations/iris'
+import { isTransporterTerm } from '../../services/annotations/sidecar'
 import { editSidecar, renameSidecar } from '../../services/annotations/sidecarEdit'
 import { confirmPortEditDrives } from '../../services/drivenStoreQuestions'
 import { spreadConfig } from '../../services/configSpread'
@@ -484,7 +493,7 @@ import { notify } from '../../utils/notify'
 import { prepareSavedMathInBackground } from '../../services/libcellml/modelQueries'
 import { getEditorTabFormats, getModuleFormat } from '../../services/moduleFormats'
 import { buildElementTable, variableRenames } from '../../services/celldl/elementTable'
-import { renamePortVariables, renameValues } from '../../services/math/reconcileRows'
+import { configuredTypes, renamePortVariables, renameValues } from '../../services/math/reconcileRows'
 import { liveComponentMathInBackground } from '../../services/libcellml/cellmlImport'
 import { sectionLayout } from '../../services/celldl/sectionLayout'
 import { analyzeMathXml } from '../../services/math/analyzeMath'
@@ -553,6 +562,20 @@ function suggestUnitsFor(typed) {
   )
 }
 
+/**
+ * Checks the units of a math editor's math with the library's units, for the editor to mark the equations that
+ * don't balance (see the editors' checkUnits). A new function when the library's units change, so the editor
+ * checks again.
+ */
+const checkEquationUnits = computed(() => {
+  const definitions = store.unitDefinitions
+  return async (xml) =>
+    (await locateImbalancesInBackground(xml, definitions)).map(({ equation, imbalances }) => ({
+      equation,
+      messages: imbalances.map(summariseImbalance),
+    }))
+})
+
 // ── State ────────────────────────────────────────────────────────────────────
 const loading = ref(false)
 const activeTab = ref('parameters')
@@ -575,6 +598,9 @@ const DIALOG_PT = {
     onAfterEnter: () => {
       isDialogShown.value = true
     },
+    // Closes at once: Vue unmounts the content as a leave starts, so CodeMirror would clear its text while the dialog
+    // still faded out.
+    onLeave: (el, done) => done(),
   },
 }
 
@@ -619,6 +645,11 @@ function onEditorComponentName(name) {
 const mathEditorRef = ref(null)
 const parameterTableRef = ref(null)
 
+/** The types the node's module config gives its variables, which its rows keep. */
+const configTypes = computed(() =>
+  configuredTypes(store.availableModules.get(nodes.value.find((node) => node.id === props.id)?.data?.moduleRef))
+)
+
 // The math, its analysis and the parameter rows.
 const session = useMathSession({
   history,
@@ -628,12 +659,14 @@ const session = useMathSession({
   beforeInit: () => signEditorState() === savedEditorState.value,
   onInit: rebaselineEditorState,
   isLocked: () => isMathLocked.value,
+  configTypes: () => configTypes.value,
 })
 const {
   isManaged,
   currentModel,
   currentLayout,
   parameterRows,
+  analysis: mathAnalysis,
   editorDefinitions,
   keptVariables,
   variableKinds,
@@ -1020,7 +1053,15 @@ const { isScreenTooSmall, currentWidth } = useWindowTooNarrow(MIN_REQUIRED_WIDTH
 const { getUnitsNotice, connectionStatus, connectionSuppliedNames, ignoredNotices, issueMatchers, issueChips } =
   useParameterIssues({
     store,
-    instance: { id: instanceId, mathRef: instanceMathRef, rows: parameterRows, ports: editablePorts, variableKinds, isMissingUnits },
+    instance: {
+      id: instanceId,
+      mathRef: instanceMathRef,
+      analysis: mathAnalysis,
+      rows: parameterRows,
+      ports: editablePorts,
+      variableKinds,
+      isMissingUnits,
+    },
     canvas: { nodes, edges },
     celldl: { isModule: isCelldlModule, table: celldlTable },
     portChecks: { isBlankPort, isIncompletePort },
@@ -1402,6 +1443,10 @@ const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
 const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
 const sideNames = computed(() => sideNamesOf(instanceNode.value, couplingContext.value))
+// Annotated variables that could couple at more than one place, so couple at none.
+const ambiguousAnnotations = computed(() =>
+  couplingContext.value ? ambiguousVariables(nodes.value ?? [], instanceNode.value, couplingContext.value) : new Map()
+)
 
 /** An annotated port's quantity, for its chips' detail. */
 const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })
@@ -1524,13 +1569,16 @@ const annotationPortStatus = computed(
     )
 )
 
+// The Annotations tab's kinds: what a connection supplies is no constant there (see annotationKinds).
+const annotationVariableKinds = computed(() => annotationKinds(variableKinds.value, connectionSupplied.value))
+
 /** How many variables the draft leaves annotated, of those the Annotations tab lists by default. */
 const annotationCounts = computed(() => {
   let annotated = 0
   let annotatable = 0
   const base = draftBaseSidecar(annotationDraft.value, renamedSidecar.value)
   for (const row of parameterRows.value) {
-    const role = classifyAnnotationRow(row, variableKinds.value)
+    const role = classifyAnnotationRow(row, annotationVariableKinds.value)
     const isAnnotated = !!getDraftEntry(annotationDraft.value, base, row.name)
     if (isAnnotated) annotated++
     if (role === 'variable' || (role === 'constant' && isAnnotated)) annotatable++
@@ -1560,16 +1608,17 @@ async function findWorkspaceSpecies() {
  * @param {Object} draft - The Annotations tab's draft, under the saved math's names (see renameDraftVariables).
  * @param {(message: string) => void} [onWarning] - Told of other triples the edit drops (see editSidecar).
  * @returns {Promise<string>}
- * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no accession.
+ * @throws {Error} When the sidecar does not parse, a term is not a known CURIE or a transporter has no protein or
+ *   process.
  */
 async function buildAnnotationText(mathRef, math, draft, onWarning) {
   let text = draft.imported?.text ?? store.getModuleAnnotations(props.mathRef) ?? ''
   if (text && mathRef !== props.mathRef) text = await renameSidecar(text, props.mathRef, mathRef)
   const { componentKind, transporter } = getDraftKind(draft, null)
   const base = draftBaseSidecar(draft, instanceSidecar.value)
-  const hasSavedAccession = (base?.component?.is ?? []).some((curie) => hasPrefix(curie, 'uniprot'))
-  if (componentKind === 'transporter' && !transporter && !hasSavedAccession) {
-    throw new Error('a transporter needs a UniProt accession.')
+  const hasSavedAccession = (base?.component?.is ?? []).some(isTransporterTerm)
+  if (componentKind === 'transporter' && !transporter && (isTransporterCleared(draft) || !hasSavedAccession)) {
+    throw new Error('a transporter needs a UniProt accession or a transport process.')
   }
   return editSidecar(text, mathRef, {
     ...draftEditOptions(draft),

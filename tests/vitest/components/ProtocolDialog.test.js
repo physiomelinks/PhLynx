@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import ConfirmationService from 'primevue/confirmationservice'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addPredictionItem, createPredictionItem, ensureProtocol } from '@physiomelinks/protocol-kit'
 import { isSettable, searchVariables } from '@physiomelinks/protocol-kit/editor'
 
@@ -14,6 +14,9 @@ import { useOmexStore } from '../../../src/stores/omexStore.js'
 import { useProtocolStore } from '../../../src/stores/protocolStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
 import { mountWithPrime } from '../helpers/mounting.js'
+
+const flow = vi.hoisted(() => ({ edges: { value: [] } }))
+vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({ edges: flow.edges }) }))
 
 const NODES = [
   {
@@ -35,6 +38,7 @@ const { saveAppSettings } = useAppSettings()
 let wrapper
 afterEach(() => wrapper?.unmount())
 beforeEach(() => {
+  flow.edges.value = []
   setActivePinia(createPinia())
   saveAppSettings(defaultAppSettings())
 })
@@ -44,9 +48,9 @@ beforeEach(() => {
  *
  * @returns {Object} The stubbed editor's props.
  */
-function mountEditor() {
+function mountEditor(nodes = NODES) {
   wrapper = mountWithPrime(ProtocolDialog, {
-    props: { modelValue: true, nodes: NODES },
+    props: { modelValue: true, nodes },
     global: {
       plugins: [ConfirmationService],
       stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' }, ObsDataEditor: true },
@@ -66,11 +70,32 @@ describe('ProtocolDialog', () => {
     ])
   })
 
+  describe('a boundary condition', () => {
+    const nodes = [
+      { id: 'src', data: { name: 'src', variables: [{ name: 'I', type: 'variable', units: 'nA' }] } },
+      { id: 'soma', data: { name: 'soma', variables: [{ name: 'I', type: 'boundary_condition', value: '0', units: 'nA' }] } },
+    ]
+    const port = (variables) => ({ label: 'i_stim', variables })
+
+    it('is offered to set while nothing is connected to it, as it is then a constant of the model', () => {
+      const { variables } = mountEditor(nodes)
+      expect(variables.find(({ name }) => name === 'soma/I').kind).toBe('constant')
+      expect(searchVariables(variables, 'soma', { filter: isSettable }).map(({ name }) => name)).toEqual(['soma/I'])
+    })
+
+    it('is not offered once a connection supplies it', () => {
+      flow.edges.value = [{ source: 'src', target: 'soma', data: { couplings: [{ sourcePort: port(['I']), targetPort: port(['I']) }] } }]
+      const { variables } = mountEditor(nodes)
+      expect(variables.find(({ name }) => name === 'soma/I').kind).toBe('boundary_condition')
+      expect(searchVariables(variables, 'soma', { filter: isSettable })).toEqual([])
+    })
+  })
+
   it('offers the parameters to set as the variable index did, in the same order', () => {
     const { variables } = mountEditor()
     const index = buildVariableIndex(NODES)
     for (const query of ['', 'g', 'na', 'cell', 'r', 'global']) {
-      const before = searchVariableIndex(index, query, { filter: (entry) => entry.slidable }).map(({ path }) => path)
+      const before = searchVariableIndex(index, query, { filter: (entry) => entry.kind.endsWith('constant') }).map(({ path }) => path)
       expect(searchVariables(variables, query, { filter: isSettable }).map(({ name }) => name)).toEqual(before)
     }
   })

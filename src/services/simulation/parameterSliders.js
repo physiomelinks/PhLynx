@@ -1,22 +1,33 @@
 /**
- * Parameter sliders: constants and global constants whose values a run can try out without changing the
- * model. They are the parameter scan selections in simulationSettingsStore.parameterScanConfig, which
+ * Parameter sliders: values a run can try out without changing the model. As in circulatory_autogen, those are the
+ * model's parameters: global constants, constants nothing they are connected to supplies, and boundary conditions that
+ * use their own value. They are the parameter scan selections in simulationSettingsStore.parameterScanConfig, which
  * SimSettingsDialog also edits and the OMEX export writes for web OpenCOR.
  */
-
+import { isSetAsConstant, resolveBoundaryValues, storeOptions } from '../export/boundaryValues'
 import { globalKey, variableKey } from '../../utils/variableKeys'
 
-/** The row types a slider can vary. An initial value (`<state>_init`) is a constant row. */
-const SLIDABLE_TYPES = new Set(['constant', 'global_constant'])
-
 /**
- * Checks whether a row can have a slider.
+ * Makes the test of whether a row can have a slider, resolving the workspace's connections once. An initial value
+ * (`<state>_init`) is a constant row. Where the connections can't be resolved (a port export rejects), constants can.
  *
- * @param {Object} row
- * @returns {boolean}
+ * @param {Array<Object>} nodes - Workspace nodes.
+ * @param {Array<Object>} edges - Workspace edges.
+ * @param {Object} [libraryStore] - Provides getMathAnalysis, getMathSource and unitDefinitions, as export uses them.
+ * @returns {(nodeId: string, row: Object) => boolean}
  */
-export function isSlidableRow(row) {
-  return Boolean(row?.name) && SLIDABLE_TYPES.has(row.type)
+export function slidableTest(nodes, edges, libraryStore = null) {
+  let boundaryValues = null
+  try {
+    boundaryValues = resolveBoundaryValues(nodes ?? [], edges ?? [], libraryStore?.getMathAnalysis ?? null, storeOptions(libraryStore))
+  } catch {
+    // Export reports the port; meanwhile only constants slide.
+  }
+  return (nodeId, row) => {
+    if (!row?.name) return false
+    if (row.type === 'global_constant') return true
+    return boundaryValues ? isSetAsConstant(boundaryValues, nodeId, row) : row.type === 'constant'
+  }
 }
 
 /**

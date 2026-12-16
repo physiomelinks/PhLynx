@@ -12,6 +12,8 @@ const NODES = [
         { name: 'R', type: 'global_constant', value: '' },
         { name: 'q', type: 'constant', value: '1' },
         { name: 'v', type: 'variable', value: '5' },
+        { name: 'P', type: 'boundary_condition', value: '4' },
+        { name: 'P_in', type: 'boundary_condition', value: '4' },
       ],
     },
   },
@@ -22,6 +24,9 @@ const MAPPING = new Map([
   ['a::R', 'global_parameters/R'],
   ['a::q', 'a/q'],
   ['a::v', 'a/v'],
+  // A boundary condition using its own value is an instance parameter; one a connection supplies is computed.
+  ['a::P', 'instance_parameters/P'],
+  ['a::P_in', 'a/P_in'],
 ])
 const VARIABLES = new Map([
   ['instance_parameters/k', { kind: 'constant' }],
@@ -29,6 +34,8 @@ const VARIABLES = new Map([
   ['global_parameters/R', { kind: 'constant' }],
   ['a/q', { kind: 'computedConstant' }],
   ['a/v', { kind: 'state' }],
+  ['instance_parameters/P', { kind: 'constant' }],
+  ['a/P_in', { kind: 'computedConstant' }],
 ])
 const NONE = { rows: new Set(), globals: new Set() }
 
@@ -64,8 +71,13 @@ describe('buildParameterChanges', () => {
     ])
   })
 
+  it('changes a boundary condition that uses its own value, as it is a parameter', () => {
+    expect(changesFor({ rows: [['a::P', 7]] })).toEqual([{ component: 'instance_parameters', variable: 'P', value: 7 }])
+  })
+
   it.each([
     ['a variable libOpenCOR can’t change', { rows: [['a::q', 2]] }, NONE],
+    ['a boundary condition a connection now supplies', { rows: [['a::P_in', 2]] }, NONE],
     ['a blank value to put back', {}, { rows: new Set(['a::blank']), globals: new Set() }],
     ['a value that isn’t a number', { rows: [['a::k', Number.NaN]] }, NONE],
   ])('gives up on %s, so the model is flattened again', (_, overrides, flattenedWith) => {

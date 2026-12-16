@@ -7,7 +7,7 @@ const labelled = (label, variables = ['x'], portType = 'general_ports') => ({ po
 describe('isCompatible', () => {
   const TYPES = ['entrance_ports', 'exit_ports', 'general_ports']
 
-  it('takes an entrance port only as a target, and an exit port as a target only of a general port', () => {
+  it('couples a source’s exit or general port to a target’s entrance or general port, as physiome_schemas defines them', () => {
     const allowed = TYPES.flatMap((source) =>
       TYPES.filter((target) => isCompatible(source, target)).map((target) => [source, target])
     )
@@ -15,7 +15,6 @@ describe('isCompatible', () => {
       ['exit_ports', 'entrance_ports'],
       ['exit_ports', 'general_ports'],
       ['general_ports', 'entrance_ports'],
-      ['general_ports', 'exit_ports'],
       ['general_ports', 'general_ports'],
     ])
   })
@@ -49,9 +48,11 @@ describe('canCouple', () => {
     expect(canCouple(labelled('c_A'), cell, toy.port('porter_in', 'c_A_i'), porterIn, context)).toBe(false)
   })
 
-  it('does not couple annotated ports while their nodes have no place', () => {
-    const context = toy.context()
-    expect(canCouple(toy.port('cell', 'c_A'), toy.unplaced('cell'), toy.port('porter_in', 'c_A_i'), toy.unplaced('porter_in'), context)).toBe(false)
+  it('couples annotated ports across the edge while their nodes have no place', () => {
+    const [cell, porterIn] = [toy.unplaced('cell'), toy.unplaced('porter_in')]
+    expect(canCouple(toy.port('cell', 'c_A'), cell, toy.port('porter_in', 'c_A_i'), porterIn, toy.context())).toBe(true)
+    // Still never two readers.
+    expect(canCouple(toy.port('porter_in', 'c_A_o'), porterIn, toy.port('porter_in', 'c_A_i'), toy.unplaced('porter_out'), toy.context())).toBe(false)
   })
 })
 

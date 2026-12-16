@@ -3,7 +3,6 @@
  * as web OpenCOR lists `component/variable`. Each entry says whether it can be plotted or given a slider.
  */
 import { isPlottableRow } from './plotSelections'
-import { isSlidableRow } from './parameterSliders'
 import { globalKey, variableKey } from '../../utils/variableKeys'
 import { variableRowOf } from '../../utils/variables'
 
@@ -98,7 +97,7 @@ export function resolvePlotTarget(entry, nodes, inspectionModules = []) {
  * @param {Array<Object>} [options.inspectionModules] - Listed as `inspection_modules/<name>`, to plot.
  * @param {Array<Object>|null} [options.inspectionOutputs] - The last run's, to say which it covered.
  * @returns {Array<{key: string, path: string, component: string, name: string, nodeId: string, rowName: string,
- *   kind: string, units: string, plottable: boolean, slidable: boolean, inScope: boolean, reportedName: string|null,
+ *   kind: string, units: string, plottable: boolean, inScope: boolean, reportedName: string|null,
  *   equivalents: string[]}>}
  */
 export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null, inspectionModules = [], inspectionOutputs = null } = {}) {
@@ -127,7 +126,6 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
             kind: row.type,
             units: row.units || '',
             plottable: true,
-            slidable: isSlidableRow(row),
             inScope: inScope(node.id),
             reportedName: mapping?.get(key) ?? null,
             equivalents: [],
@@ -145,7 +143,6 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
         kind: row.type || 'variable',
         units: row.units || '',
         plottable: isPlottableRow(row),
-        slidable: isSlidableRow(row),
         inScope: inScope(node.id),
         reportedName: mapping?.get(key) ?? null,
         equivalents: [],
@@ -166,7 +163,6 @@ export function buildVariableIndex(nodes, { scopeNodeIds = null, mapping = null,
       kind: 'inspection',
       units: row.units,
       plottable: true,
-      slidable: false,
       inScope: !inspectionOutputs || inspectionOutputs.some((output) => output.id === module.id),
       reportedName: null,
       equivalents: [],

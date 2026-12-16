@@ -7,7 +7,8 @@ import { isAnnotatedCoupling } from '../../utils/portIdentity'
 import { isEmpty } from '../../utils/variables'
 import { fileSafeNamespace, namespaceOfModuleRef } from '../../utils/namespaces'
 import { configSignature, librarySignatures, moduleConfigEntry } from '../moduleConfig'
-import { resolveBoundaryValues, storeOptions, unitOptions } from './boundaryValues'
+import { resolveBoundaryValues, storeOptions, unitOptions, unsetMessage } from './boundaryValues'
+import { configuredTypes, findConfigTypeClashes } from '../math/reconcileRows'
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
@@ -22,8 +23,10 @@ const PARAMETER_TYPES = new Set(['constant', 'boundary_condition'])
 const RESERVED_PARAMETER_NAMES = new Set(['global', 'value', 'schema_version'])
 // The folder for CA's external_modules_dir, which reads every JSON file in it as a module config, so obs_data stays out.
 const MODULES_DIR = 'modules'
-// The folder the parameter sets the instances use are written to, each as `<ref>_parameters.json`.
-const PARAMETERS_DIR = 'parameters'
+// The folder, beside the module config that names them, the parameter sets the instances use are written to, each as
+// `<ref>/<ref>_parameters.json`: where a config's default_parameterisation and a record's parameterisation are found.
+const PARAMETERISATIONS_DIR = `${MODULES_DIR}/parameterisations`
+const parameterisationPath = (ref) => `${PARAMETERISATIONS_DIR}/${ref}/${parametersFileName(ref)}`
 // Joins the levels of a nested instance's path in CA's vessel names (heart/lv is heart__lv), so CA refuses an
 // instance name with a level that contains it or begins or ends with '_'.
 const CA_LEVEL_SEPARATOR = '__'
@@ -39,7 +42,8 @@ const CA_LEVEL_SEPARATOR = '__'
  *   `<fileName>_obs_data.json` beside the config, as CA names it.
  * @param {Object} [options]
  * @param {(mathRef: string, paramRef: string) => Object|null} [options.getParameterSet] - Gives a loaded parameter
- *   set; each one an instance uses, chosen or its module's default, is written to `parameters/`.
+ *   set; each one an instance uses, chosen or its module's default, is written to
+ *   `modules/parameterisations/<ref>/<ref>_parameters.json`.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  * @throws {Error} When the workspace can't go to CA, or a parameters file doesn't follow physiome_schemas.
  */
@@ -50,6 +54,7 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet)
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
+  warnConfigTypeClashes(nodes, libraryStore)
   const module_config = assignSubtypes(configsByRef, libraryStore)
 
   // The config's CellML, edits included; may rename component files so CA finds them.
@@ -59,7 +64,7 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
   // CA refuses a parameters file physiome_schemas refuses, so the export does too, naming what to fix.
   assertSchema('parameters', JSON.parse(parametersText), parametersFileName(fileName))
-  for (const [name, { text }] of parameterFiles) assertSchema('parameters', JSON.parse(text), `${PARAMETERS_DIR}/${name}`)
+  for (const [ref, { text }] of parameterFiles) assertSchema('parameters', JSON.parse(text), parameterisationPath(ref))
 
   return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles })
 }
@@ -207,7 +212,7 @@ async function zipExport(fileName, { module_config, instance_array, parametersTe
   zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
   zip.file(parametersFileName(fileName), parametersText)
   if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
-  for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
+  for (const [ref, { text }] of parameterFiles) zip.file(parameterisationPath(ref), text)
   for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
 
   const zipBlob = await zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
@@ -294,6 +299,9 @@ export function findCaExportBlocker(nodes, edges, libraryStore) {
       `${listNamed(annotated)}. Export CellML instead.`
     )
   }
+  // CA leaves a configured variable nothing sets undefined, so the model wouldn't build.
+  const { unset } = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
+  if (unset.length) return unsetMessage(unset)
   // CA would run the module's own equation for the store, so the export would hold the wrong math.
   const driven = drivenStoreLabels(nodes, edges, libraryStore)
   if (driven.length) return `Driving a CellDL store from a connection isn't supported in the CA export yet: ${driven.join(', ')}`
@@ -377,11 +385,31 @@ function warnMissingBoundaryValues(nodes, edges, libraryStore) {
 }
 
 /**
+ * Warns about rows the math computes though the module config gives them a value type: they are exported as
+ * `variable`, so their instances get a config of their own.
+ *
+ * @param {Array} nodes - The array of nodes from Vue Flow.
+ * @param {Object} libraryStore - Provides availableModules.
+ */
+function warnConfigTypeClashes(nodes, libraryStore) {
+  const clashes = nodes.flatMap((node) =>
+    findConfigTypeClashes(node.data.variables, configuredTypes(libraryStore.availableModules.get(node.data.moduleRef))).map(
+      ({ name, configType }) => `${node.data.name}.${name} (config: ${configType})`
+    )
+  )
+  if (!clashes.length) return
+  notify.warning({
+    title: 'Computed Variables',
+    message: `The math computes ${listNamed(clashes)}, so ${clashes.length === 1 ? 'it is' : 'they are'} exported as variable, with a config of ${clashes.length === 1 ? 'its' : 'their'} own.`,
+  })
+}
+
+/**
  * Adds the parameter set an instance uses to the files to write, once per ref; a set the instance made holds its
  * current values, blank ones written as EMPTY_MUST_BE_FILLED. CA finds a set by its ref alone, so a
  * second math's set of the same ref is left out, with a warning.
  *
- * @param {Map<string, {mathRef: string, text: string}>} parameterFiles - Added to.
+ * @param {Map<string, {mathRef: string, text: string}>} parameterFiles - Added to, by set ref.
  * @param {Object} node
  * @param {string|null|undefined} paramRef
  * @param {Function} [getParameterSet]
@@ -391,10 +419,9 @@ function addParameterFile(parameterFiles, node, paramRef, getParameterSet) {
   if (!stored) return
   // A set an instance made is written as that instance's values are now.
   const set = setAsUsedBy(stored, node)
-  const name = parametersFileName(set.ref)
-  const written = parameterFiles.get(name)
+  const written = parameterFiles.get(set.ref)
   if (!written) {
-    parameterFiles.set(name, { mathRef: node.data.mathRef, text: parametersJson(set) })
+    parameterFiles.set(set.ref, { mathRef: node.data.mathRef, text: parametersJson(set) })
   } else if (written.mathRef !== node.data.mathRef) {
     notify.warning({
       title: 'Parameter Set Not Exported',

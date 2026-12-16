@@ -83,6 +83,22 @@ const edit = (lines) => workbench().vm.$emit('equations-change', lines, { source
 const commit = (committed, reason = 'enter') => workbench().vm.$emit('line-commit', committed, { reason })
 
 describe('MathWorkbenchEditor', () => {
+  it("marks the line of each equation whose units the check finds don't balance", async () => {
+    // The second equation is on the second of two lines; the first line holds two equations.
+    const checkUnits = vi.fn().mockResolvedValue([{ equation: 2, messages: ["b = k: 'b' is in 'metre' while 'k' is in 'per_second'."] }])
+    await mountEditor({ props: { checkUnits } })
+    const twoEquations = EQUATION.replace('</math>', '<apply><eq/><ci>c</ci><ci>k</ci></apply></math>')
+    edit([line(twoEquations, { id: 'first' }), { ...line(OTHER_EQUATION, { id: 'second' }), variables: ['b', 'k'] }])
+    commit()
+    // It names the variables in the terms whose units don't match, which the workbench marks.
+    await vi.waitFor(() =>
+      expect(workbench().props('issues')).toEqual([
+        { lineId: 'second', message: "b = k: 'b' is in 'metre' while 'k' is in 'per_second'.", variables: ['b', 'k'] },
+      ])
+    )
+    expect(checkUnits).toHaveBeenLastCalledWith(changes().at(-1).xml)
+  })
+
   it('reports init with the model rebuilt from the loaded equations', async () => {
     await mountEditor()
     const [init] = changes()

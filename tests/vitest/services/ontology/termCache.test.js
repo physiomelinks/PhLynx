@@ -14,6 +14,7 @@ import {
   getCachedTerm,
   isObsoleteTerm,
   labelRevision,
+  lookUpMissingLabels,
   rememberTerms,
   resetTermCache,
   setCachedSearch,
@@ -119,5 +120,33 @@ describe('cached label source', () => {
     expect(displayLabel('CHEBI:29101')).toBe('Na⁺')
     expect(displayLabel('CHEBI:9999999')).toBe('remote species')
     expect(createCachedLabelSource().labelFor('CHEBI:9999999')).toBe('remote species')
+  })
+
+  it('looks up a label it lacks once, and shows it once found', async () => {
+    const lookup = vi.fn(async (curie) => rememberTerms([{ curie, label: 'glycogen' }]))
+    lookUpMissingLabels(lookup)
+    expect(displayLabel('CHEBI:28087')).toBe('CHEBI:28087')
+    expect(displayLabel('CHEBI:28087')).toBe('CHEBI:28087')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(lookup).toHaveBeenCalledTimes(1)
+    expect(lookup).toHaveBeenCalledWith('CHEBI:28087')
+    expect(displayLabel('CHEBI:28087')).toBe('glycogen')
+    // A term the built-in tables label is never asked for.
+    displayLabel('CHEBI:29101')
+    await Promise.resolve()
+    expect(lookup).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks once for a term it can’t find, and carries on', async () => {
+    const lookup = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    lookUpMissingLabels(lookup)
+    expect(displayLabel('CHEBI:28087')).toBe('CHEBI:28087')
+    await Promise.resolve()
+    displayLabel('CHEBI:28087')
+    await Promise.resolve()
+    expect(lookup).toHaveBeenCalledTimes(1)
   })
 })

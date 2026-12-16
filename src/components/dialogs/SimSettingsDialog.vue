@@ -62,6 +62,7 @@
               v-model:scan-config="draftScanConfig"
               :nodes="nodes"
               :get-global-constant="libraryStore.getGlobalConstant"
+              :is-slidable="isSlidable"
             />
           </section>
           <section class="block">
@@ -238,6 +239,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
+import { useVueFlow } from '@vue-flow/core'
+
 import Button from 'primevue/button'
 import Dialog from 'primevue/dialog'
 import InputNumber from 'primevue/inputnumber'
@@ -255,6 +258,7 @@ import SweepEditor from '../simulation/SweepEditor.vue'
 import ScientificNumberInput from '../ScientificNumberInput.vue'
 import AddFromSearch from '../simulation/AddFromSearch.vue'
 import { useDraftCloseGuard } from '../../composables/useDraftCloseGuard'
+import { slidableTest } from '../../services/simulation/parameterSliders'
 import { plotVariable, resolveGroups } from '../../services/simulation/plotSelections'
 import {
   MAX_SOLVER_STEPS,
@@ -268,6 +272,7 @@ import { buildVariableIndex, indexKeyOf, resolvePlotTarget } from '../../service
 import { useInspectionModuleStore } from '../../stores/inspectionModuleStore'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { FLOW_IDS } from '../../utils/constants'
 
 const visible = defineModel({ type: Boolean, default: false })
 
@@ -283,6 +288,7 @@ const props = defineProps({
 const libraryStore = useLibraryStore()
 const simulationSettingsStore = useSimulationSettingsStore()
 const inspectionStore = useInspectionModuleStore()
+const { edges } = useVueFlow(FLOW_IDS.MAIN)
 const { simulationSettings, plotConfig, parameterScanConfig } = storeToRefs(simulationSettingsStore)
 
 // The drafts Save writes back.
@@ -294,6 +300,7 @@ const SECTION_TABS = { plots: 'plots', sliders: 'sliders', sweep: 'sliders', tim
 const activeTab = ref('plots')
 
 const variableIndex = computed(() => buildVariableIndex(props.nodes, { inspectionModules: inspectionStore.modules }))
+const isSlidable = computed(() => slidableTest(props.nodes, edges.value, libraryStore))
 const plotOptions = computed(() => resolveGroups(draftPlotConfig.value))
 const targetPlotId = ref(null)
 watch(plotOptions, (plots) => {

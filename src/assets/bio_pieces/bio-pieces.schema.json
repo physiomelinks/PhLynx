@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "PhLynx physiology template, written as pieces",
-  "description": "A template for the physiology view written as the five pieces it is built from: compartments, membranes, tubes, folds and process zones. Dropping it on the view adds copies of its pieces, the workspace's own from then on. Keys this schema does not list are ignored with a warning.",
+  "description": "A template for the physiology view written as the five pieces it is built from: compartments, membranes, tubes, folds and flux zones. Dropping it on the view adds copies of its pieces, the workspace's own from then on. Keys this schema does not list are ignored with a warning.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -44,7 +44,7 @@
       "maxLength": 64
     },
     "pieces": {
-      "description": "The pieces, each a compartment, membrane, tube, fold or process zone.",
+      "description": "The pieces, each a compartment, membrane, tube, fold or flux zone.",
       "type": "array",
       "maxItems": 256,
       "items": {
@@ -591,7 +591,7 @@
         },
         "kind": {
           "const": "zone",
-          "description": "A process zone."
+          "description": "A zone: a flux zone or a state zone, as its holds says."
         },
         "label": {
           "$ref": "#/$defs/label",
@@ -600,6 +600,14 @@
         "compartment": {
           "$ref": "#/$defs/pieceId",
           "description": "The compartment it is within."
+        },
+        "holds": {
+          "enum": [
+            "flux",
+            "state"
+          ],
+          "default": "flux",
+          "description": "What it holds: flux modules, joined to its compartment's (a flux zone), or state modules, joined to its compartment's and to the membrane proteins its compartment meets (a state zone)."
         },
         "frame": {
           "description": "Where it is drawn, from its compartment's corner; without one, in a row along its compartment's top.",

@@ -91,7 +91,7 @@
       v-if="withPicker && isAdding"
       ref="pickerEl"
       :index="index"
-      :filter="(entry) => entry.slidable && !sliderKeys.has(entry.key)"
+      :filter="(entry) => isSlidableEntry(entry) && !sliderKeys.has(entry.key)"
       :describe="describeEntry"
       placeholder="Add a slider…"
       aria-label="Add a slider"
@@ -137,12 +137,6 @@
 </template>
 
 <script setup>
-/**
- * The parameter sliders of the whole model. A slider's value is tried out in runs without changing the
- * model until it is applied; moving one asks for runs as it moves. Sliders of instances the last run left
- * out are listed apart. While the protocol runs, the sliders are off and keep their values for the time
- * course; adding, removing and changing ranges still work, as they run nothing.
- */
 import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 
@@ -157,14 +151,15 @@ import AddFromSearch from './AddFromSearch.vue'
 import SweepIcon from '../icons/SweepIcon.vue'
 import {
   createSliderDefinition,
-  isSlidableRow,
   pickDefaultValue,
   putSlider,
   removeSlider,
+  slidableTest,
   groupBySliderValue,
   sliderValueKey,
 } from '../../services/simulation/parameterSliders'
 import { formatValue } from '../../services/simulation/chartStyle'
+import { resolveScope } from '../../services/simulation/scopedModel'
 import { createFamily, createSweep, familyValues, isSameParameter, withoutFamily } from '../../services/simulation/sweep'
 import { buildVariableIndex, describeEntry, GLOBAL_COMPONENT } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
@@ -179,29 +174,28 @@ const POSITIONS = 1000
 
 const props = defineProps({
   nodes: { type: Array, default: () => [] },
-  // The nodes the last run simulated, or null for all of them.
   scopeNodeIds: { type: Array, default: null },
-  // Makes a change that keeps the shown results true (see useSimulation).
   keepCurrent: { type: Function, default: (change) => change() },
-  // With a search to add sliders for constants and global constants across the model.
   withPicker: { type: Boolean, default: false },
-  // Beside a Sweep view, which the sweep's menu can show (see `edit-sweep`).
   hasSweepView: { type: Boolean, default: false },
 })
-// `edit-sweep`: asks the controls to show the Sweep view.
 const emit = defineEmits(['change', 'edit-sweep'])
 
 const libraryStore = useLibraryStore()
 const protocolStore = useProtocolStore()
 const resultsStore = useSimulationResultsStore()
 const settingsStore = useSimulationSettingsStore()
-const { updateNodeData } = useVueFlow(FLOW_IDS.MAIN)
+const { edges, updateNodeData } = useVueFlow(FLOW_IDS.MAIN)
 const { recordEdit } = useNodeDataHistory(FLOW_IDS.MAIN)
 const rangeId = useId()
 
 const definitions = computed(() => settingsStore.parameterScanConfig?.selections ?? [])
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
-// The global constants the run's instances use: a global's slider counts for the run when any of them does.
+const isSlidable = computed(() => {
+  const scope = props.scopeNodeIds ? resolveScope(props.scopeNodeIds, props.nodes, edges.value) : null
+  return slidableTest(scope?.nodes ?? props.nodes, scope?.internalEdges ?? edges.value, libraryStore)
+})
+const isSlidableEntry = (entry) => isSlidable.value(entry.nodeId, variableRowOf(nodesById.value.get(entry.nodeId), entry.rowName))
 const globalsInScope = computed(() => {
   if (!props.scopeNodeIds) return null
   const names = props.nodes
@@ -251,7 +245,6 @@ const isSwept = (definition) => resultsStore.isSweepMode && !protocolStore.isAct
  */
 const isOff = (slider) => protocolStore.areSlidersOff || slider.isSwept
 
-// Each definition with its row, or none when the row is gone or can no longer slide.
 const resolved = computed(() =>
   definitions.value.map((definition) => {
     const node = nodesById.value.get(definition.nodeId)
@@ -260,7 +253,7 @@ const resolved = computed(() =>
     return {
       definition,
       node,
-      row: isSlidableRow(row) ? row : null,
+      row: node && isSlidable.value(node.id, row) ? row : null,
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
     }
   })
@@ -339,7 +332,6 @@ function addSlider(entry) {
 
 let rerunFrame = null
 onBeforeUnmount(() => {
-  // A run still waited for is asked for now, so a slider moved just before leaving still counts.
   if (rerunFrame && !protocolStore.areSlidersOff) emit('change')
   cancelAnimationFrame(rerunFrame)
 })
@@ -610,7 +602,6 @@ function openMenu(event, slider) {
  */
 function openRange(slider) {
   rangeSlider.value = { ...slider }
-  // Once the menu's click is over, which would otherwise count as a click outside the editor and close it.
   setTimeout(() => rangePopover.value?.show({ currentTarget: menuAnchor }, menuAnchor), 0)
 }
 </script>
@@ -679,7 +670,6 @@ function openRange(slider) {
   height: 14px;
 }
 
-/* Set up, the sweep's curves take a colour each, as on the run-mode tab. */
 .slider-sweep--on :deep(.sweep-curve--1) {
   stroke: var(--p-red-500);
 }
@@ -713,7 +703,6 @@ function openRange(slider) {
 }
 
 .slider-control {
-  /* Room for the handle at either end, which would otherwise be cropped by the sidebar's edge. */
   margin: 0 16px 4px;
 }
 

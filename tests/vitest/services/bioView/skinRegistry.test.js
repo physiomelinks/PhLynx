@@ -39,7 +39,7 @@ describe('the skins a thing is offered', () => {
 
   it('come built in before loaded, and say how they are drawn', () => {
     setLoadedSkins([area('local:mine', ['subcompartment'])])
-    expect(skinsFor(segment()).map((skin) => skin.id)).toEqual(['rod-inner-segment', 'rod-outer-segment', 'local:mine'])
+    expect(skinsFor(segment()).map((skin) => skin.id)).toEqual(['body-tissues', 'rod-inner-segment', 'rod-outer-segment', 'local:mine'])
     expect(getSkin('local:mine')).toMatchObject({ renderer: 'area', isBuiltIn: false })
     expect(getSkin('generic')).toMatchObject({ renderer: 'symbol', isBuiltIn: true })
     expect(getSkin('bilayer')).toMatchObject({ renderer: 'line' })
@@ -122,7 +122,7 @@ describe('a tube’s joint', () => {
     ])
     expect(resolveSkin(tube('bridge'), { ref: 'dashed-way' }).id).toBe('dashed-way')
     expect(resolveSkin(tube('gapJunction'), { ref: 'dashed-way' }).id).toBe('connexon-pair')
-    expect(skinsFor(tube('diffusion')).map((skin) => skin.id)).toEqual(['open-way', 'dashed-way'])
+    expect(skinsFor(tube('diffusion')).map((skin) => skin.id)).toEqual(['open-way', 'dashed-way', 'exchange-arrows'])
   })
 
   it('can be a loaded symbol for it', () => {

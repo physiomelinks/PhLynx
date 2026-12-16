@@ -207,6 +207,13 @@ describe('generateExportZip', () => {
     library = makeLibrary()
   })
 
+  it('makes public a constant its component sets inside, as CA sets it from the parameters file', async () => {
+    library.addMath(BG_MATH_REF, VP_MATH.replace('<variable name="C" units="m3_per_J" interface="public"/>', '<variable name="C" units="m3_per_J"/>'))
+    const node = nodeWith('vp', [{ name: 'C', units: 'm3_per_J', access: 'no_access', type: 'constant', value: '2' }])
+    const files = await readZip(await generateExportZip('heart', [node], [], library))
+    expect(files['modules/BG_modules.cellml']).toMatch(/<variable name="C" units="m3_per_J" interface="public"\/>/)
+  })
+
   it("writes the workspace's obs_data beside the module array, as CA names it", async () => {
     const obsData = new TextEncoder().encode('{"protocol_info": {"pre_times": [0], "sim_times": [[1]]}}\n').buffer
     const files = await readZip(await generateExportZip('heart', [], [], library, obsData))
@@ -314,11 +321,11 @@ describe('generateExportZip', () => {
 
     const files = await readZip(await generateExportZip('heart', nodes, [], library, null, { getParameterSet }))
 
-    expect(Object.keys(files).filter((name) => name.startsWith('parameters/')).sort()).toEqual([
-      'parameters/vp_calibrated_parameters.json',
-      'parameters/vp_parameters.json',
+    expect(Object.keys(files).filter((name) => name.startsWith('modules/parameterisations/')).sort()).toEqual([
+      'modules/parameterisations/vp/vp_parameters.json',
+      'modules/parameterisations/vp_calibrated/vp_calibrated_parameters.json',
     ])
-    expect(files['parameters/vp_parameters.json']).toBe(
+    expect(files['modules/parameterisations/vp/vp_parameters.json']).toBe(
       [
         '{',
         ' "schema_version": 1,',
@@ -331,15 +338,18 @@ describe('generateExportZip', () => {
         '',
       ].join('\n')
     )
-    const calibrated = JSON.parse(files['parameters/vp_calibrated_parameters.json'])
+    const calibrated = JSON.parse(files['modules/parameterisations/vp_calibrated/vp_calibrated_parameters.json'])
     expect(calibrated).toEqual({
       schema_version: 1,
       E: { value: 7, units: 'J_per_m3', data_reference: 'paper' },
       note: { value: 'n/a', units: 'J_per_m3', data_reference: 'paper' },
     })
+    // Each set sits beside the module config that names it, as libcuflynx looks for it, and nowhere else.
+    expect(Object.keys(files).some((name) => name.startsWith('parameters/'))).toBe(false)
+    expect(Object.keys(files)).toContain('modules/heart_module_config.json')
     // The module array's ref names the file written.
     const rows = JSON.parse(files['heart_module_array.json'])
-    expect(files[`parameters/${rows[1].parameterisation}_parameters.json`]).toBeDefined()
+    expect(files[`modules/parameterisations/${rows[1].parameterisation}/${rows[1].parameterisation}_parameters.json`]).toBeDefined()
   })
 
   it("writes a set an instance made from its current values, and names it on the instance's row", async () => {
@@ -353,7 +363,7 @@ describe('generateExportZip', () => {
     const rows = [
       { name: 'E', type: 'constant', value: '5', units: 'J_per_m3', data_reference: 'mine' },
       { name: 'C', type: 'constant', value: '', units: 'm3_per_J' },
-      { name: 'q', type: 'variable', value: '', units: 'm3' },
+      { name: 'q_C', type: 'variable', value: '', units: 'm3' },
     ]
     const nodes = [nodeWith('a', rows), nodeWith('b', [{ ...rows[0], value: '8' }])]
     nodes[0].data.parameterisation = 'a'
@@ -361,13 +371,13 @@ describe('generateExportZip', () => {
 
     const files = await readZip(await generateExportZip('heart', nodes, [], library, null, { getParameterSet }))
 
-    expect(JSON.parse(files['parameters/a_parameters.json'])).toEqual({
+    expect(JSON.parse(files['modules/parameterisations/a/a_parameters.json'])).toEqual({
       schema_version: 1,
       E: { value: 5, units: 'J_per_m3', data_reference: 'mine' },
       C: { value: 'EMPTY_MUST_BE_FILLED', units: 'm3_per_J', data_reference: '' },
     })
     // An imported set is written as imported, whatever its instance holds.
-    expect(JSON.parse(files['parameters/vp_parameters.json']).E.value).toBe(1)
+    expect(JSON.parse(files['modules/parameterisations/vp/vp_parameters.json']).E.value).toBe(1)
     const array = JSON.parse(files['heart_module_array.json'])
     expect(array.map((row) => row.parameterisation)).toEqual(['a', undefined])
   })
@@ -382,7 +392,7 @@ describe('generateExportZip', () => {
 
     expect(JSON.parse(files['modules/heart_module_config.json'])[0].default_parameterisation).toBe('a')
     expect(JSON.parse(files['heart_module_array.json'])[0]).not.toHaveProperty('parameterisation')
-    expect(JSON.parse(files['parameters/a_parameters.json']).E.value).toBe(5)
+    expect(JSON.parse(files['modules/parameterisations/a/a_parameters.json']).E.value).toBe(5)
   })
 
   it('refuses a parameter set physiome_schemas refuses, naming its file and problem, and exports it once fixed', async () => {
@@ -396,16 +406,16 @@ describe('generateExportZip', () => {
     const exportWith = (set) => generateExportZip('heart', [nodeWith('vp', [])], [], library, null, { getParameterSet: () => set })
 
     await expect(exportWith(setWith({ origin: 'set_by_hand' }))).rejects.toThrow(
-      'parameters/vp_parameters.json doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: E has no "reason".'
+      'modules/parameterisations/vp/vp_parameters.json doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: E has no "reason".'
     )
     const files = await readZip(await exportWith(setWith({ origin: 'set_by_hand', reason: 'fits the trace' })))
-    expect(JSON.parse(files['parameters/vp_parameters.json']).E.reason).toBe('fits the trace')
+    expect(JSON.parse(files['modules/parameterisations/vp/vp_parameters.json']).E.reason).toBe('fits the trace')
   })
 
-  it('writes no parameters folder without a parameter set lookup', async () => {
+  it('writes no parameterisations folder without a parameter set lookup', async () => {
     library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
     const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library))
-    expect(Object.keys(files).some((name) => name.startsWith('parameters/'))).toBe(false)
+    expect(Object.keys(files).some((name) => name.startsWith('modules/parameterisations/'))).toBe(false)
   })
 
   it('writes a module generated from another format as CellML, the math CA gets', async () => {
@@ -418,13 +428,13 @@ describe('generateExportZip', () => {
 
   it('refuses a CellDL store a connection drives, as CA would run its own equation', async () => {
     library.setMathSource(BG_MATH_REF, { format: 'celldl', document: null, documentUri: 'https://example.org/vp.celldl' })
-    const store = nodeWith('s', [{ name: 'q', type: 'variable', stateRole: 'state', units: 'm3' }])
+    const store = nodeWith('s', [{ name: 'q_C', type: 'variable', stateRole: 'state', units: 'm3' }])
     const source = nodeWith('src', [{ name: 'X', type: 'variable', units: 'm3' }])
     source.data.mathRef = 'other.cellml:x'
-    const coupling = { sourcePort: { label: 'p', variables: ['X'] }, targetPort: { label: 'p', variables: ['q'] }, drivesState: true }
+    const coupling = { sourcePort: { label: 'p', variables: ['X'] }, targetPort: { label: 'p', variables: ['q_C'] }, drivesState: true }
     const edge = { id: 'e', source: 'src', target: 's', data: { couplings: [coupling] } }
 
-    const message = "Driving a CellDL store from a connection isn't supported in the CA export yet: s.q"
+    const message = "Driving a CellDL store from a connection isn't supported in the CA export yet: s.q_C"
     expect(findCaExportBlocker([source, store], [edge], library)).toBe(message)
     await expect(generateExportZip('heart', [source, store], [edge], library)).rejects.toThrow(message)
     // The caller reports it, so it shows once.
@@ -437,8 +447,10 @@ describe('generateExportZip', () => {
     expect(findCaExportBlocker([named('global', 'C'), named('a', 'value'), named('b', 'C')], [], library)).toBe(
       'The CA parameters file reserves the names global, value, schema_version, so rename: global, a.value'
     )
-    // A variable the file doesn't list may keep the name.
-    expect(findCaExportBlocker([nodeWith('a', [{ name: 'value', type: 'variable', units: 'm3' }])], [], library)).toBeNull()
+    // A variable the file doesn't list may keep the name (in math the library doesn't hold, so nothing checks it is set).
+    const reader = nodeWith('a', [{ name: 'value', type: 'variable', units: 'm3' }])
+    reader.data.mathRef = 'other.cellml:value'
+    expect(findCaExportBlocker([reader], [], library)).toBeNull()
     library.assignGlobalConstant('schema_version', '1', 'dimensionless')
     await expect(generateExportZip('heart', [named('a', 'C')], [], library)).rejects.toThrow('rename: global.schema_version')
   })
@@ -484,7 +496,7 @@ describe('generateExportZip', () => {
         { name: 'T', type: 'global_constant', units: 'second' },
         { name: 'g', type: 'global_constant', units: 'dimensionless' },
         { name: 'q', type: 'state', units: 'm3', value: '1' },
-        { name: 'v', type: 'variable', units: 'm3_per_s' },
+        { name: 'u', type: 'variable', units: 'J_per_m3' },
       ])
       const files = await exportFiles([node])
 
@@ -859,9 +871,9 @@ describe('generateExportZip', () => {
           ['B', 'vp_B', undefined],
           ['C', 'vp_B', 'vp_fast'],
         ])
-        expect(Object.keys(files).filter((name) => name.startsWith('parameters/')).sort()).toEqual([
-          'parameters/vp_fast_parameters.json',
-          'parameters/vp_parameters.json',
+        expect(Object.keys(files).filter((name) => name.startsWith('modules/parameterisations/')).sort()).toEqual([
+          'modules/parameterisations/vp/vp_parameters.json',
+          'modules/parameterisations/vp_fast/vp_fast_parameters.json',
         ])
       })
 
@@ -880,7 +892,7 @@ describe('generateExportZip', () => {
         const files = await readZip(await generateExportZip('heart', [b], [], library, null, { getParameterSet }))
         const [entry] = JSON.parse(files['modules/heart_module_config.json'])
         expect(entry).toMatchObject({ module_subtype: 'vp_own', default_parameterisation: 'vp' })
-        expect(files['parameters/vp_parameters.json']).toBeDefined()
+        expect(files['modules/parameterisations/vp/vp_parameters.json']).toBeDefined()
       })
     })
   })

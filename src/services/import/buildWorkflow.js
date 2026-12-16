@@ -2,15 +2,16 @@ import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handle
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
 import { edgeIdBetween, resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
-import { getPortVariables, reconcileRows } from '../math/reconcileRows'
+import { configuredTypes, getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isEmpty } from '../../utils/variables'
 import { seedInstance, seedRefFor } from '../../utils/parameters/seed'
 import { findModule } from '../../utils/namespaces'
 import { listWithMore, plural } from '../../utils/text'
 
 /**
- * Builds an instance's variables from its math analysis. The module's configured rows keep its values, a blank one
- * staying blank to be reported missing; only rows the module doesn't list take the values taken out of its math.
+ * Builds an instance's variables from its math analysis. The module's configured rows keep its values and types, a
+ * blank one staying blank to be reported missing; only rows the module doesn't list take the values taken out of its
+ * math.
  *
  * @param {Object} moduleData
  * @param {Object|null} mathAnalysis
@@ -25,6 +26,7 @@ function resolveInstanceVariables(moduleData, mathAnalysis, mathDefaults) {
   return reconcileRows(mathAnalysis, templateRows, {
     portVariables: getPortVariables(moduleData.ports),
     defaults: mathDefaults,
+    configTypes: configuredTypes(moduleData),
   })
 }
 

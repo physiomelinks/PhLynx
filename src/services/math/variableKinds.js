@@ -44,6 +44,20 @@ export function findConnectionSupplied(analysis, rows) {
 }
 
 /**
+ * The kinds the Annotations tab reads: what is constant only because a connection supplies it is no constant there,
+ * so a flux computed from connected concentrations is a variable to annotate, though alone the math makes it a
+ * computed constant.
+ *
+ * @param {Map<string, string>|null} kinds - From classifyRows.
+ * @param {Set<string>|null} supplied - From findConnectionSupplied.
+ * @returns {Map<string, string>|null}
+ */
+export function annotationKinds(kinds, supplied) {
+  if (!kinds || !supplied?.size) return kinds
+  return new Map([...kinds].map(([name, kind]) => [name, supplied.has(name) ? 'algebraic' : kind]))
+}
+
+/**
  * Whether a row can be a state's initial value: a constant or computed constant. Without kinds,
  * only constant rows can.
  *

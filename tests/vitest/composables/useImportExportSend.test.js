@@ -54,6 +54,11 @@ const ODE_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   </component>
 </model>`
 
+// The decay, also computing the flow v that the other nodes take through their ports.
+const SOURCE_XML = ODE_XML.replace('name="decay">\n  <component name="decay">', 'name="source">\n  <component name="source">')
+  .replace('<variable name="x"', '<variable name="k" units="per_second"/>\n    <variable name="v" units="per_second"/>\n    <variable name="x"')
+  .replace('</math>', '  <apply><eq/><ci>v</ci><ci>k</ci></apply>\n    </math>')
+
 const flowPort = (portType, multiportType = 'None') => ({ portType, label: 'flow', variables: ['v'], multiportType })
 
 /**
@@ -63,12 +68,12 @@ const flowPort = (portType, multiportType = 'None') => ({ portType, label: 'flow
  * @param {Object} [options]
  * @returns {Object}
  */
-function createNode(id, { vType = 'variable', ports = [flowPort('general_ports')] } = {}) {
+function createNode(id, { vType = 'variable', ports = [flowPort('general_ports')], mathRef = 'file:decay' } = {}) {
   return {
     id,
     data: {
       name: id,
-      mathRef: 'file:decay',
+      mathRef,
       variables: [
         { name: 'x', type: 'variable', units: 'dimensionless' },
         { name: 'v', type: vType, value: '', units: 'per_second' },
@@ -93,8 +98,9 @@ describe('useImportExportSend selection exports', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     useLibraryStore().addMath('file:decay', ODE_XML)
+    useLibraryStore().addMath('file:source', SOURCE_XML)
     // Only a computes v; b and c take it from the connections.
-    nodes = ref([createNode('a'), createNode('b', { vType: 'boundary_condition' }), createNode('c', { vType: 'boundary_condition' })])
+    nodes = ref([createNode('a', { mathRef: 'file:source' }), createNode('b', { vType: 'boundary_condition' }), createNode('c', { vType: 'boundary_condition' })])
     edges = ref([connect(nodes.value[0], nodes.value[1]), connect(nodes.value[1], nodes.value[2])])
     selectedNodeIds = ref([])
     snapshotFlowState = vi.fn(() => '{}')
