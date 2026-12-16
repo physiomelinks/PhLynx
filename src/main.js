@@ -31,11 +31,15 @@ import { waitForIsolationReload } from './utils/isolation'
 import { applyAccentColour, createThemePreset } from './utils/themePreset'
 import { libopencor, loadLibOpenCOR } from './services/simulation/libopencorLoader'
 import { initAnalytics } from './composables/useGA4'
+import { lookupTerm } from './services/ontology/ols'
+import { lookUpMissingLabels } from './services/ontology/termCache'
 import { useAppSettings } from './composables/useAppSettings'
 
 // The first visit reloads once to install the isolation service worker; starting the app before that
 // would load anything it was opened with twice.
 waitForIsolationReload().then(() => {
+  // Terms read from side-cars show their names: each ChEBI or GO label not yet known is looked up on OLS.
+  lookUpMissingLabels(lookupTerm)
   const app = createApp(App)
   const pinia = createPinia()
   const { settings } = useAppSettings()

@@ -410,7 +410,7 @@ def set_element_field(dialog, element_id, label, value):
 BIO = ".bio-flow"
 BIO_NODE = f"{BIO} .vue-flow__node"
 LIBRARY_CARD = ".mlc__card--draggable"
-# The view's nodes that are diagram instances: not a piece with no module on it, a process zone or a grip.
+# The view's nodes that are diagram instances: not a piece with no module on it, a flux zone or a grip.
 PLACED = f'{BIO_NODE}:not([data-id^="pc:"]):not([data-id^="grip:"])'
 
 # Drag a library card onto the screen point the way the browser would: dragstart on the card, then dragover and
@@ -485,7 +485,7 @@ def add_template(page, name, at=(450, 200)):
 
 
 def inside_of(page, path, margin=40):
-    """A screen point on a cell's or compartment's own inside, clear of what is drawn in it (its process zones, the
+    """A screen point on a cell's or compartment's own inside, clear of what is drawn in it (its flux zones, the
     compartments in it), of its name and of its edges: where a drop goes to its inside."""
     node_id = piece(page, path).get_attribute("data-id")
     point = page.evaluate(

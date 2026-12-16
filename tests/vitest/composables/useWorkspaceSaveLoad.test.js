@@ -28,6 +28,7 @@ import { useWorkspaceAppearanceStore } from '../../../src/stores/workspaceAppear
 import { PHLYNX_PROJECT_IDENTIFIER, PHLYNX_PROJECT_VERSION } from '../../../src/utils/constants'
 import { isAnnotatedCoupling } from '../../../src/utils/portIdentity'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
+import { syntheticWorkspace } from '../helpers/syntheticWorkspaces/index.js'
 import { TOY_PLACEMENTS, loadToyNodes } from '../helpers/toy/toyNodes.js'
 import { readToy } from '../helpers/toy/toyModel.js'
 
@@ -459,6 +460,27 @@ describe('applyWorkspaceState', () => {
     expect(edges.value[0].data.couplings).toEqual([])
     const message = expect.stringContaining('pump.I_K')
     expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message }))
+  })
+
+  it('loads a workspace saved when zones were process zones: flux zones, with the modules in them', async () => {
+    const saved = syntheticWorkspace('1.4.0', ['physiologyView'])
+    saved.bioPieces.pieces.push(
+      { id: 'zone', kind: 'zone', label: 'Process zone', compartment: 'cell' },
+      { id: 'zone-3', kind: 'zone', label: 'Process zone 3', compartment: 'cell' },
+    )
+    const card = { id: 'card', position: { x: 1, y: 2 }, data: { bioView: { role: 'cytosolic', site: 'pieces/zone' } } }
+    saved.flow.nodes.push(card)
+
+    await view.applyWorkspaceState(saved)
+
+    const zones = useBioPiecesStore().pieces.filter((piece) => piece.kind === 'zone')
+    expect(zones.map(({ id, label }) => [id, label])).toEqual([
+      ['metabolism', 'Metabolism'],
+      ['zone', 'Flux zone'],
+      ['zone-3', 'Flux zone 3'],
+    ])
+    const loaded = flow.fromObject.mock.calls.at(-1)[0].nodes.find((node) => node.id === 'card')
+    expect(loaded.data.bioView).toEqual(card.data.bioView)
   })
 
   it('migrates an older workspace before it applies it', async () => {

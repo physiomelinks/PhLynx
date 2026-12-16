@@ -19,7 +19,9 @@ import {
   curieAsName,
   hasPrefix,
   isFlowProperty,
+  isProcessKindTerm,
   isTubeEnd,
+  CONTAINER,
   ownPlaceLocation,
   ownPlaceTerm,
   splitSubject,
@@ -56,6 +58,11 @@ export const SIDECAR_BASE_IRI = 'https://phlynx.invalid/modules/'
  * which is its GO term; a quantity of the space itself is borne by the side:
  *   local:Na_out bqbiol:is chebi:29101 ; bqbiol:isPartOf local:outside .
  *   local:outside bqbiol:is go:0005576 .
+ * A transporter's or a membrane's sides are relative: 'local:inside', 'local:outside' and 'local:membrane' (the
+ * membrane it is in) are physical compartments and nothing else, which placement, or an ApiCoord, says what they
+ * are. They read as the plasma-membrane GO terms, cytoplasm, extracellular region and plasma membrane, which
+ * placement already reads relatively:
+ *   local:outside bqbiol:is sbo:0000290 .
  * Entities named after one variable, 'local:entity_<id>' with named participants, read the same, as do blank nodes.
  * A bare 'bqbiol:isPartOf go:0005576' reads the same.
  * A tube's ends are two local places with no term, 'local:upstream' and 'local:downstream' say, told apart by the
@@ -249,8 +256,7 @@ function readVariableIds(cellml, componentName) {
  * @param {object} graph - From createGraph.
  * @param {{ mathRef?: string, cellml?: string }} [options]
  * @returns {{ mathRef: string|null, file: string|null, componentName: string|null,
- *   component: { subject: string, kind: string|null, is: string[], isVersionOf: string[],
- *   spaceKind: string|null }|null,
+ *   component: { subject: string, kind: string|null, is: string[], isVersionOf: string[] }|null,
  *   variables: Array<{ variable: string, id: string, subject: string, property: string|null, entity: object,
  *   species: string[], location: string|null, process: object|null, from: string|null }>,
  *   unresolved: Array<{ subject: string, id: string }>, warnings: Array<{ subject?: string, message: string }> }}
@@ -298,7 +304,6 @@ export function readSidecar(graph, { mathRef, cellml } = {}) {
       kind: componentKind(is),
       is,
       isVersionOf: graph.objects(componentSubject, BQBIOL.isVersionOf).map((term) => canonicalCurie(term.value)),
-      spaceKind: selfIri ? readSpaceKind(graph, selfIri) : null,
     }
     if (!component.kind) warn(component.subject, `The component has no ${KIND_TERMS_TEXT} term.`)
     else checkSelfEntity(graph, selfIri, is, warn)
@@ -368,26 +373,19 @@ function checkSelfEntity(graph, selfIri, componentIs, warn) {
 }
 
 /**
- * Reads the kind of space a module is, the GO cellular component 'local:entity_self' is a version of, if any. It
- * is the user's choice, never a role.
- *
- * @param {object} graph
- * @param {string} selfIri
- * @returns {string|null}
- */
-function readSpaceKind(graph, selfIri) {
-  const terms = graph.objects(selfIri, BQBIOL.isVersionOf).map((term) => canonicalCurie(term.value))
-  return terms.find((curie) => GO_LOCATIONS.has(curie)) ?? null
-}
-
-/**
  * Whether a CURIE says what kind of module a component is.
  *
  * @param {string} curie
  * @returns {boolean}
  */
 export function isKindCurie(curie) {
-  return curie === SBO.physicalCompartment || curie === GO.plasmaMembrane || hasPrefix(curie, 'uniprot') || isProcessTerm(curie)
+  return (
+    curie === SBO.physicalCompartment ||
+    curie === GO.plasmaMembrane ||
+    hasPrefix(curie, 'uniprot') ||
+    isProcessTerm(curie) ||
+    isProcessKindTerm(curie)
+  )
 }
 
 /**
@@ -437,6 +435,7 @@ export function componentKind(is) {
   if (is.some((curie) => hasPrefix(curie, 'uniprot'))) return 'transporter'
   if (is.includes(GO.plasmaMembrane)) return 'membrane'
   if (is.includes(SBO.physicalCompartment)) return 'compartment'
+  if (is.some(isProcessKindTerm)) return 'process'
   if (is.some(isProcessTerm)) return 'transporter'
   return null
 }
@@ -574,6 +573,42 @@ function tubeEndsOf(graph, selfIri, warn) {
   return { ends, directions }
 }
 
+// A transporter's or a membrane's relative sides, by name, as the GO terms placement reads relatively.
+const RELATIVE_SIDES = {
+  inside: GO.cytoplasm,
+  outside: GO.extracellularRegion,
+  membrane: GO.plasmaMembrane,
+}
+
+/**
+ * The GO term a relative side stands for: a node of the side-car's own named 'inside', 'outside' or 'membrane' that
+ * is a physical compartment and nothing else, and part of nothing.
+ *
+ * @param {Object} graph
+ * @param {Object} term
+ * @returns {string|null}
+ */
+function relativeSideOf(graph, term) {
+  if (term.termType !== 'NamedNode' || !isLocalResource(term.value)) return null
+  const go = RELATIVE_SIDES[decodeURIComponent(splitSubject(term.value)?.fragment ?? '')]
+  if (!go || graph.objects(term, BQBIOL.isPartOf).length) return null
+  const is = graph.objects(term, BQBIOL.is).map((object) => canonicalCurie(object.value))
+  return is.length === 1 && is[0] === SBO.physicalCompartment ? go : null
+}
+
+/**
+ * Whether a place an entity is part of is the compartment a process module is in (CONTAINER): a node the side-car
+ * defines that is a physical compartment and nothing else.
+ *
+ * @param {Object} graph
+ * @param {Object} term
+ * @returns {boolean}
+ */
+function isContainerPlace(graph, term) {
+  const is = graph.objects(term, BQBIOL.is).map((object) => canonicalCurie(object.value))
+  return is.length === 1 && is[0] === SBO.physicalCompartment
+}
+
 /**
  * Reads the place an entity is part of: the module, 'self'; a GO cellular component; or a node the sidecar
  * defines that is one GO term: 'self+GO:…' when it is part of the module, such as 'local:place_<id>', else that
@@ -587,6 +622,9 @@ function readPlace(graph, placeTerm, selfIri) {
   if (!isNode) return canonicalCurie(placeTerm.value)
   const end = tubeEnds.get(graph)?.get(termKey(placeTerm))
   if (end) return end
+  const side = relativeSideOf(graph, placeTerm)
+  if (side) return side
+  if (isContainerPlace(graph, placeTerm)) return CONTAINER
   const ownTerm = ownPlaceTermOf(graph, placeTerm, new Set([selfIri]))
   if (ownTerm) return ownPlaceLocation(ownTerm)
   const go = graph.objects(placeTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
@@ -626,6 +664,14 @@ function readEntity(graph, entityTerm, selfIri, warn) {
     warn('The entity is a literal.')
     return { entity: null, species: [], location: null }
   }
+  // A relative place itself, as its volume is a property of: a tube's end, or the compartment a process is in.
+  if (entityTerm.termType === 'BlankNode' || isLocalResource(entityTerm.value)) {
+    const relative =
+      tubeEnds.get(graph)?.get(termKey(entityTerm)) ??
+      relativeSideOf(graph, entityTerm) ??
+      (isContainerPlace(graph, entityTerm) ? CONTAINER : null)
+    if (relative) return { entity: { self: false, is: [], isPartOf: null }, species: [], location: relative }
+  }
 
   const is = graph.objects(entityTerm, BQBIOL.is).map((object) => canonicalCurie(object.value))
   const partOf = graph.objects(entityTerm, BQBIOL.isPartOf).map((object) => readPlace(graph, object, selfIri))
@@ -641,7 +687,8 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   if (unknown.length) warn(`Unrecognised entity terms: ${unknown.join(', ')}.`)
   if (goTerms.length > 1) warn(`Several GO locations: ${goTerms.join(', ')}.`)
   const isOwnPlace = ownPlaceTerm(isPartOf) !== null
-  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf) && !isTubeEnd(isPartOf)) {
+  const isRelativePlace = isTubeEnd(isPartOf) || isPartOf === CONTAINER
+  if (isPartOf && isPartOf !== 'self' && !isOwnPlace && !isGoPlace(isPartOf) && !isRelativePlace) {
     warn(`Unrecognised bqbiol:isPartOf ${isPartOf}.`)
   }
 
@@ -653,7 +700,7 @@ function readEntity(graph, entityTerm, selfIri, warn) {
   } else if (isPartOf === 'self') {
     location = goTerms.length ? ownPlaceLocation(goTerms[0]) : 'self'
   } else {
-    location = goTerms[0] ?? (isGoPlace(isPartOf) || isTubeEnd(isPartOf) ? isPartOf : null)
+    location = goTerms[0] ?? (isGoPlace(isPartOf) || isRelativePlace ? isPartOf : null)
     if (goTerms.length && isGoPlace(isPartOf) && isPartOf !== goTerms[0]) {
       warn(`The GO term ${goTerms[0]} and bqbiol:isPartOf ${isPartOf} disagree.`)
     }
