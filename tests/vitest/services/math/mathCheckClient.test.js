@@ -62,3 +62,46 @@ describe('checkMathInBackground', () => {
     expect(worker.messages[0].args[0]).toContain('<units name="per_second">')
   })
 })
+
+describe('locateImbalancesInBackground', () => {
+  let locateImbalancesInBackground
+  let runLibCellML
+
+  beforeEach(async () => {
+    vi.resetModules()
+    vi.doMock('../../../../src/services/libcellml/libcellmlClient', () => ({ runLibCellML: vi.fn() }))
+    ;({ runLibCellML } = await import('../../../../src/services/libcellml/libcellmlClient'))
+    ;({ locateImbalancesInBackground } = await import('../../../../src/services/math/mathCheckClient.js'))
+  })
+
+  afterEach(() => {
+    vi.doUnmock('../../../../src/services/libcellml/libcellmlClient')
+  })
+
+  const crash = (crashed) => Object.assign(new Error("libCellML's Analyser crashed"), { trapped: true, crashed })
+
+  it('narrows a crash down to one equation by halves, leaves it out, and searches again', async () => {
+    // Equation 2 of 0-3 crashes the Analyser, alone or with others.
+    const calls = []
+    runLibCellML.mockImplementation(async (op, xml, { exclude, within }) => {
+      calls.push(structuredClone(within ? { exclude, within } : { exclude }))
+      const searched = (within ?? [0, 1, 2, 3]).filter((index) => !exclude.includes(index))
+      if (searched.includes(2)) throw crash(searched)
+      return [{ equation: 0, imbalances: ['found'] }]
+    })
+
+    await expect(locateImbalancesInBackground(MATH, DEFINITIONS)).resolves.toEqual([{ equation: 0, imbalances: ['found'] }])
+    expect(calls).toEqual([
+      { exclude: [] }, // crashes on [0, 1, 2, 3]
+      { exclude: [], within: [0, 1] }, // fine: so in [2, 3]
+      { exclude: [], within: [2] }, // crashes: so 2
+      { exclude: [2] },
+    ])
+  })
+
+  it('passes on an error that is not a crash', async () => {
+    runLibCellML.mockRejectedValue(new Error('worker failed'))
+    await expect(locateImbalancesInBackground(MATH, DEFINITIONS)).rejects.toThrow('worker failed')
+  })
+})
+

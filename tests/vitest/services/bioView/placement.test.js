@@ -41,7 +41,7 @@ describe('placementsOf on the pieces', () => {
     ])
     expect(summary(places.get('g'))).toEqual([
       { key: 'site:pieces/metabolism', kind: 'cytosolic', as: [] },
-      { key: 'site:pieces/cell', kind: 'cytosol', as: [GO.cytoplasm] },
+      { key: 'site:pieces/cell', kind: 'cytosol', as: [GO.cytoplasm, 'container'] },
     ])
     expect(places.get('r')).toEqual([
       {

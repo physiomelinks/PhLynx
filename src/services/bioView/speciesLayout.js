@@ -4,7 +4,7 @@
  * tokens go towards its edge away from the cells, a cell's in a row across its middle; each sits under or over the
  * proteins its paths run to (midway between them), nudged along so none overlap, and the rest are split between
  * the two ends of the row so it sits evenly in the compartment. Tokens keep inside the membrane and clear of
- * names, symbols and process zones, wrapping onto more rows where one is too long. A compartment whose tokens the
+ * names, symbols and flux zones, wrapping onto more rows where one is too long. A compartment whose tokens the
  * user put in order keeps those places, filled in that order. Paths run from a token to the
  * protein's face on that side and stop there, as the symbol shows what crosses; so does a dependence, ending in an
  * open circle.
@@ -148,9 +148,9 @@ const tenth = (value) => Math.round(value * 10) / 10
 const pointText = (point) => `${tenth(point.x)},${tenth(point.y)}`
 
 /**
- * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, process zones and cards,
- * and its proteins with their names; a region's name, the cells over it with their facets' names, and the symbols
- * that stick into it.
+ * What else is drawn in a compartment, for its tokens to keep clear of: a cell's name, flux zones and cards,
+ * and its proteins with their names; a region's name, its flux zones and cards, the cells over it with their
+ * facets' names, and the symbols that stick into it.
  *
  * @param {string} nodeId - The compartment's.
  * @param {Map<string, Object>} layout - The view's places: layoutPieces', and layoutPhysiology's for modules on no
@@ -180,6 +180,7 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
       if (other.cell !== nodeId) continue
       if (other.kind === 'protein') boxes.push(...proteinBoxes(other, labelOf(id)))
       if (other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
+      if (other.kind === 'zone' && other.rect) boxes.push(other.rect)
     }
     return boxes
   }
@@ -187,6 +188,9 @@ export function obstaclesOf(nodeId, layout, labelOf = () => undefined) {
   // What is nested in it.
   boxes.push(...nestedIn(nodeId, layout))
   for (const [id, other] of layout) {
+    // Its flux zones, and the processes drawn in them.
+    if (other.cell === nodeId && other.kind === 'zone' && other.rect) boxes.push(other.rect)
+    if (other.cell === nodeId && other.kind === 'cytosolic') boxes.push(...processBoxes(other, labelOf(id)))
     // A microdomain lies within its cell, which is no obstacle to it; the cell's organelles are.
     if (other.kind === 'cell' && id !== place.parent) boxes.push(grownBy(other.rect, HEAD_OFFSET + 4))
     for (const facet of other.kind === 'cell' ? facetLabelBoxes(id, layout, labelOf) : []) {
@@ -458,6 +462,65 @@ const cardPlaceIn = (layout) => (id) => {
   return place?.kind === 'cytosolic' || place?.kind === 'card' ? place : null
 }
 
+/**
+ * The way of the tube a module is drawn on, as the card on a conduit's way is: its points, from its upstream end.
+ *
+ * @param {Map<string, Object>} layout
+ * @returns {(id: string) => Array<{x: number, y: number}>|null} Null for a module on no tube with a way.
+ */
+const tubeWayIn = (layout) => (id) => {
+  const card = layout.get(id)
+  const points = card?.kind === 'card' && card.link ? layout.get(card.link)?.points : null
+  return points?.length >= 2 ? points : null
+}
+
+/** How far apart the runs of different species along one tube are drawn. */
+const LANE_GAP = 6
+
+/**
+ * A way moved sideways, each of its stretches by the same distance, its corners mitred.
+ *
+ * @param {Array<{x: number, y: number}>} points
+ * @param {number} by - To the left of its run, in the y-down plane; negative to the right.
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function offsetWay(points, by) {
+  if (!by) return points
+  const normal = (a, b) => {
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    return { x: (b.y - a.y) / length, y: -(b.x - a.x) / length }
+  }
+  const normals = points.slice(1).map((point, i) => normal(points[i], point))
+  return points.map((point, i) => {
+    const before = normals[i - 1] ?? normals[i]
+    const after = normals[i] ?? normals[i - 1]
+    const scale = by / (1 + before.x * after.x + before.y * after.y || 1)
+    return { x: point.x + (before.x + after.x) * scale, y: point.y + (before.y + after.y) * scale }
+  })
+}
+
+/**
+ * A leg from one token along a tube's way to another: curving into the way's first point as though from the
+ * compartment it leaves, straight along the way, and curving out of its last to the token.
+ *
+ * @param {Object} from - The token it leaves.
+ * @param {Object} to - The token it reaches.
+ * @param {Array<{x: number, y: number}>} points - The way, from `from`'s end.
+ * @returns {string} An SVG path, running from `from` to `to`.
+ */
+function wayLeg(from, to, points) {
+  const unit = (a, b) => {
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1
+    return { x: (b.x - a.x) / length, y: (b.y - a.y) / length }
+  }
+  const start = points[0]
+  const end = points.at(-1)
+  const into = leg(from, { point: start, direction: unit(points[1], start) }, false)
+  const out = leg(to, { point: end, direction: unit(points.at(-2), end) }, true)
+  const along = points.slice(1).map((point) => `L${pointText(point)}`)
+  return `${into} ${along.join(' ')} ${out.slice(out.indexOf('C'))}`
+}
+
 /** How far apart the legs meeting one side of a process card are kept. */
 const CARD_LEG_GAP = 20
 
@@ -656,7 +719,7 @@ export function routeSpecies(
   const cardPlace = cardPlaceIn(layout)
   const flows = network.paths.map((path) => flowOf(path))
   // A process's exchanges with compartments, and the species its card only reads: the legs that meet a card.
-  const exchanges = (network.exchanges ?? [])
+  const placed = (network.exchanges ?? [])
     .map((exchange) => ({
       ...exchange,
       source: exchange,
@@ -665,6 +728,35 @@ export function routeSpecies(
       token: tokenAt.get(tokenKey(exchange.compartment, exchange.species)),
     }))
     .filter((exchange) => exchange.place && exchange.token)
+  // A tube's exchanges of a species at its two ends are one run along its way, from the one compartment to the other.
+  const wayOf = tubeWayIn(layout)
+  const runs = []
+  const run = new Set()
+  for (const down of placed) {
+    if (down.end !== 'downstream') continue
+    const up = placed.find(
+      (other) => other.end === 'upstream' && other.process === down.process && other.species === down.species,
+    )
+    const points = up && wayOf(down.process)
+    if (!points) continue
+    runs.push({ up, down, points })
+    run.add(up).add(down)
+  }
+  // Side by side across their tube, in the order of their species, so none hides another.
+  for (const entry of runs) {
+    const lanes = runs.filter((other) => other.down.process === entry.down.process).map((other) => other.down.species)
+    lanes.sort()
+    entry.points = offsetWay(entry.points, (lanes.indexOf(entry.down.species) - (lanes.length - 1) / 2) * LANE_GAP)
+  }
+  const exchanges = placed.filter((exchange) => !run.has(exchange))
+  // Which way a run went: downstream while its flow is into its downstream end, or out of its upstream one.
+  const runFlows = runs.map(({ up, down }) => {
+    const downFlow = flowOf(down.source)
+    if (downFlow?.direction) return { ...downFlow, downstream: downFlow.direction === 'out' }
+    const upFlow = flowOf(up.source)
+    if (upFlow?.direction) return { ...upFlow, downstream: upFlow.direction === 'in' }
+    return null
+  })
   const read = (network.dependences ?? [])
     .map((dependence) => ({
       ...dependence,
@@ -676,7 +768,8 @@ export function routeSpecies(
   const cardFace = cardFaces([...exchanges, ...read])
   // Asked of the network's own exchange, as a path's flow is of its own path: a caller may know them by identity.
   const exchangeFlows = exchanges.map((exchange) => flowOf(exchange.source))
-  const largest = largestGiven ?? Math.max(0, ...[...flows, ...exchangeFlows].map((flow) => Math.abs(flow?.size ?? 0)))
+  const largest =
+    largestGiven ?? Math.max(0, ...[...flows, ...exchangeFlows, ...runFlows].map((flow) => Math.abs(flow?.size ?? 0)))
   // In WIDTH_STEPS steps, so a flow followed through a run redraws its arrowheads only as it changes visibly.
   const widthOf = (flow, source) => {
     const most = typeof largest === 'function' ? largest(source) : largest
@@ -734,6 +827,25 @@ export function routeSpecies(
       head: flow?.direction ? arrowHead(width) : 0,
       legs: { process: leg(exchange.token, face, toToken) },
       ends: { process: { token: exchange.token.key, face, toToken } },
+    })
+  }
+
+  // A tube's run is one leg from the token at the end it leaves, along the tube's way, to the token at the other, so
+  // its arrows run with the species down the tube. Drawn again when laid out again, it keeps no ends to drift by.
+  for (const [index, { up, down, points }] of runs.entries()) {
+    const flow = runFlows[index]
+    const width = widthOf(flow, down.source)
+    const isBack = flow && !flow.downstream
+    paths.push({
+      key: `${down.process}::${down.species}::${up.compartment}::${down.compartment}`,
+      protein: down.process,
+      species: down.species,
+      upstream: up.compartment,
+      downstream: down.compartment,
+      direction: flow ? (flow.downstream ? 'downstream' : 'upstream') : null,
+      width,
+      head: flow ? arrowHead(width) : 0,
+      legs: { way: isBack ? wayLeg(down.token, up.token, [...points].reverse()) : wayLeg(up.token, down.token, points) },
     })
   }
 

@@ -4,7 +4,7 @@
  * pieces does (see drop.js).
  */
 
-import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABEL, fail, fraction, freeId, isWithinPiece } from './constants.js'
+import { IMAGE_LABEL, LIMITS, SIDES, TONES, ZONE_LABELS, fail, fraction, freeId, isWithinPiece } from './constants.js'
 import { setStretch, writtenPieces, writtenSpans } from './model.js'
 import { foldMouths } from './stretches.js'
 import { isLumen, lumenParents, parseSpanPath, spanPath, topologyOf } from './topology.js'
@@ -565,9 +565,14 @@ export function joinsTwoCells(pieces, ends) {
   return !!a && !!b && a !== b && topology.depthOf(ends[0]) === topology.depthOf(ends[1])
 }
 
-/** What a tube carries, by what it joins: two spaces of one cell, an open channel; two cells, a gap junction. */
+/**
+ * What a tube carries, by what it joins: a microdomain and the inside it is open to, an exchange by diffusion; two
+ * spaces of one cell, an open channel; two cells, a gap junction.
+ */
 export function fluxBetween(pieces, ends) {
   const topology = topologyOf(pieces)
+  const [first, second] = ends
+  if (topology.microdomainHostOf(first) === second || topology.microdomainHostOf(second) === first) return 'diffusion'
   const [a, b] = ends.map((end) => topology.enclosureOf(end))
   if (a && a === b) return 'bridge'
   return joinsTwoCells(pieces, ends) ? 'junction' : 'flow'
@@ -659,16 +664,18 @@ export function addFold(pieces, { membrane, side, at }) {
 }
 
 /**
- * Adds a process zone within a compartment, in a row with its others.
+ * Adds a zone within a compartment, in a row with its others.
  *
  * @param {ReadonlyArray<Object>} pieces
  * @param {string} compartment
+ * @param {'flux'|'state'} [holds] - What it holds (see ZONE_HOLDS).
  * @returns {{pieces: Array<Object>, id: string}}
  */
-export function addZone(pieces, compartment) {
+export function addZone(pieces, compartment, holds = 'flux') {
   const id = freeId('zone', taken(pieces))
-  const label = numbered(pieces, 'zone', ZONE_LABEL)
-  return { pieces: [...writtenPieces(pieces), { id, kind: 'zone', label, compartment }], id }
+  const label = numbered(pieces, 'zone', ZONE_LABELS[holds])
+  const zone = { id, kind: 'zone', label, compartment, ...(holds !== 'flux' && { holds }) }
+  return { pieces: [...writtenPieces(pieces), zone], id }
 }
 
 /**

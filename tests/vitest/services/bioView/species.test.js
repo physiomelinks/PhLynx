@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { annotatedMatches, couplingsFromMatches } from '../../../../src/services/annotations/couple.js'
-import { CHEBI, GO, OPB } from '../../../../src/services/annotations/iris.js'
+import { CHEBI, GO, OPB, TUBE_END } from '../../../../src/services/annotations/iris.js'
 import { resolveBioRole } from '../../../../src/services/bioView/roles.js'
 import {
   crossingFlow,
@@ -143,6 +143,21 @@ describe('the species network', () => {
     // An exchange is a flux: its species stay with Species with Fluxes, and go when hidden.
     expect(build({ fluxes: true }).compartments.get('cell')).toHaveLength(2)
     expect(build({ hidden: [CHEBI.sodium] }).exchanges.map(({ species }) => species)).toEqual([CHEBI.glucose])
+  })
+
+  it('says which end of a tube each of its exchanges is at', () => {
+    const TUBE = {
+      variables: [flow('f_Na_up', CHEBI.sodium, TUBE_END.upstream), flow('f_Na_down', CHEBI.sodium, TUBE_END.downstream)],
+    }
+    const nodes = [node('gut', 'pool'), node('liver', 'pool'), node('vein', 'tube')]
+    const roles = { gut: 'region', liver: 'region', vein: 'cytosolic' }
+    const edges = [edge('gut', 'vein', [['v_Na', 'f_Na_up']]), edge('vein', 'liver', [['f_Na_down', 'v_Na']])]
+    const sidecars = { pool: POOL, tube: TUBE }
+    const network = speciesNetwork({ nodes, edges, roleOf: (id) => roles[id], sidecarOf: (n) => sidecars[n.data.mathRef] })
+    expect(network.exchanges.map(({ compartment, variable, end }) => [compartment, variable, end])).toEqual([
+      ['gut', 'f_Na_up', 'upstream'],
+      ['liver', 'f_Na_down', 'downstream'],
+    ])
   })
 
   it('counts a held reservoir with only a dependence as no flux, unless it is the focused one', () => {

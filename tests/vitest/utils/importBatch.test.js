@@ -162,6 +162,15 @@ describe('parseForRole', () => {
     expect(result).toMatchObject({ key: IMPORT_KEYS.CELLML_FILE, data: '<model/>', components: [{ name: 'child' }] })
   })
 
+  it('returns the units a CellML file defines, for the dialog to register', async () => {
+    const cellmlField = { key: IMPORT_KEYS.CELLML_FILE, accept: '.cellml', parser: async () => '<model/>', processUpload: 'cellml' }
+    const units = { count: 1, model: '<model><units name="u"/></model>' }
+    processCellMLData.mockReturnValue({ type: 'success', components: [{ name: 'm' }], units })
+    const result = await parseForRole(entry('m.cellml').file, [cellmlField])
+
+    expect(result.units).toEqual(units)
+  })
+
   it('drops imported units it cannot find in the batch and reports them', async () => {
     const withImport =
       '<model xmlns="http://www.cellml.org/cellml/2.0#" xmlns:xlink="http://www.w3.org/1999/xlink" name="NCX">' +
@@ -190,6 +199,18 @@ describe('parseForRole', () => {
 
     expect(result.key).toBeUndefined()
     expect(result.error).toBeTruthy()
+  })
+
+  it("refuses a config whose multi_port CA refuses, with CA's message", async () => {
+    const port = { port_type: 'vessel_port', variables: ['q', 'p'], multi_port: ['multiply'] }
+    const result = await parseForRole(entry('config.json', JSON.stringify([{ ...CONFIG[0], general_ports: [port] }])).file, [
+      { ...fieldFor(IMPORT_KEYS.MODULE_CONFIG), processUpload: 'config' },
+    ])
+
+    expect(result.key).toBeUndefined()
+    expect(result.error).toContain(
+      'module config entry (heart, simple): port "vessel_port" has a list-form multi_port ["multiply"] of length 1, but 2 variables ["q","p"]. The list must have one entry per port variable.'
+    )
   })
 
   it('skips files that no candidate accepts', async () => {

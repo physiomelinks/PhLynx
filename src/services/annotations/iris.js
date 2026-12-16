@@ -155,7 +155,8 @@ export const OPB = {
   concentration: 'OPB:00340',
   amount: 'OPB:00425',
   molarFlowRate: 'OPB:00592',
-  // OPB's "chemical amount density flow rate": still read as a flow from older side-cars, never offered.
+  // OPB's "chemical amount density flow rate": a concentration's rate of change, such as mM/s, offered as a
+  // concentration flow rate.
   amountDensityFlowRate: 'OPB:00593',
   fluidVolume: 'OPB:00154',
   spatialArea: 'OPB:00295',
@@ -164,7 +165,7 @@ export const OPB = {
   chargeFlowRate: 'OPB:00318',
 }
 
-// Flows of a species: a molar flow rate, or the density flow rate older side-cars use.
+// Flows of a species: a molar flow rate (an amount per time, or per area and time), or a concentration flow rate.
 export const MOLAR_FLOW_PROPERTIES = new Set([OPB.molarFlowRate, OPB.amountDensityFlowRate])
 
 /**
@@ -258,6 +259,28 @@ export const ownPlaceLocation = (term) => `${OWN_PLACE_PREFIX}${term}`
 export const isSelfLocation = (location) => location === 'self' || ownPlaceTerm(location) !== null
 
 /**
+ * A tube's two ends as locations: the place its own process takes from, and the place it delivers to. A side-car
+ * names neither by a term: they are its untyped local places, told apart by the direction of a process between them
+ * (see readSidecar). Placement gives the tube's first end 'upstream' and its second 'downstream'.
+ */
+export const TUBE_END = Object.freeze({ upstream: 'end:upstream', downstream: 'end:downstream' })
+
+/**
+ * Whether a location is one of a tube's ends.
+ *
+ * @param {string|null|undefined} location - A sidecar location.
+ * @returns {boolean}
+ */
+export const isTubeEnd = (location) => location === TUBE_END.upstream || location === TUBE_END.downstream
+
+/**
+ * The compartment a process module is in, as a location: whichever compartment holds the zone it is placed in, a
+ * cell's inside or a region outside every membrane. A side-car names it as a local place that is a physical
+ * compartment (SBO:0000290) and not the module itself.
+ */
+export const CONTAINER = 'container'
+
+/**
  * A CURIE as the name of a local node, its letters and digits kept and the rest made '_', e.g. 'CHEBI_29101'.
  *
  * @param {string} curie
@@ -292,7 +315,26 @@ export const isGoPlace = (curie) => typeof curie === 'string' && (GO_LOCATIONS.h
 export const SBO = {
   physicalCompartment: 'SBO:0000290',
   transportReaction: 'SBO:0000185',
+  // A process module's kinds: any process, and the ones offered by name.
+  process: 'SBO:0000375',
+  biochemicalReaction: 'SBO:0000176',
+  nonCovalentBinding: 'SBO:0000177',
+  degradation: 'SBO:0000179',
 }
+
+/**
+ * Whether a CURIE names what a process module is: an SBO term other than a physical compartment or a transport
+ * reaction, which name a compartment and a transporter. A process module is no protein and in no membrane, such as a
+ * reaction, a binding or a degradation within a compartment.
+ *
+ * @param {string|null|undefined} curie - Canonical.
+ * @returns {boolean}
+ */
+export const isProcessKindTerm = (curie) =>
+  typeof curie === 'string' &&
+  /^SBO:\d{7}$/.test(curie) &&
+  curie !== SBO.physicalCompartment &&
+  curie !== SBO.transportReaction
 
 /**
  * Whether a CURIE can name the transport process a module is when it is no one protein: SBO's transport reaction, or

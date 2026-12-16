@@ -188,7 +188,7 @@ describe('AnnotationTab', () => {
 
     it('names a placed module’s sides after the spaces there', async () => {
       await mountTab({ sideNames: { 'GO:0005737': 'Enterocyte cytosol' } }, TRANSPORTER)
-      expect(cell('x', 'whose').props('options').map(({ label }) => label)).toContain('Cytoplasm · Enterocyte cytosol')
+      expect(cell('x', 'whose').props('options').map(({ label }) => label)).toContain('Inside · Enterocyte cytosol')
     })
   })
 
@@ -271,21 +271,6 @@ describe('AnnotationTab', () => {
       expect(wrapper.props('draft').componentKind).toBeUndefined()
     })
 
-    it('offers a compartment, and only a compartment, a space kind of None until one is chosen', async () => {
-      await mountTab()
-      const space = () => wrapper.findComponent('[data-test="space-kind"]')
-      expect(space().props('modelValue')).toBe('none')
-      expect(space().props('options').map(({ label }) => label)).toEqual(['None', 'Cytoplasm', 'Extracellular'])
-
-      await space().vm.$emit('update:modelValue', 'GO:0005576')
-      expect(wrapper.props('draft').spaceKind).toBe('GO:0005576')
-      await space().vm.$emit('update:modelValue', 'none')
-      expect(wrapper.props('draft').spaceKind).toBeUndefined()
-
-      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'membrane')
-      expect(wrapper.find('[data-test="space-kind"]').exists()).toBe(false)
-    })
-
     it('takes a transporter’s UniProt accession only once it is valid, and names the protein', async () => {
       await mountTab()
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
@@ -304,46 +289,46 @@ describe('AnnotationTab', () => {
       expect(wrapper.find('[data-test="protein-label"]').text()).toBe('Sodium/potassium pump')
     })
 
-    it('reads a transporter named by a process as a process, and takes a process term once it is valid', async () => {
+    it('reads a transporter named by a process as a transporter, whose field takes a protein or a process', async () => {
       // The transporter's flow, through a leak with no one protein.
       await mountTab({}, TRANSPORTER.replace(/uniprot:P13866 /g, 'go:0022840 '))
-      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('process')
+      expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('transporter')
       const field = () => wrapper.find('[data-test="uniprot-accession"]')
       expect(field().find('input').element.value).toBe('GO:0022840')
       expect(rowOf('x').find('[data-test="process"]').attributes('aria-label')).toMatch(/, via decay$/)
 
-      // A protein's accession is not a process term.
-      await field().find('input').setValue('P11168')
-      expect(field().classes()).toContain('p-invalid')
-      expect(wrapper.props('draft').componentKind).toBeUndefined()
       await field().find('input').setValue('sbo:0000185')
       expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
+      await field().find('input').setValue('P11168')
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'uniprot:P11168' })
     })
 
-    it('saves a process as a transporter, offering a typed term and then the transport reaction', async () => {
+    it('saves a process as one, an SBO process unless named otherwise, offering the kinds of process', async () => {
       const searchProteins = vi.fn(async () => [])
       await mountTab({ searchProteins })
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'process')
       expect(wrapper.findComponent('[data-test="module-kind"]').props('modelValue')).toBe('process')
-      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter' })
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'process' })
       const field = wrapper.findComponent('[data-test="uniprot-accession"]')
-      expect(field.classes()).toContain('p-invalid')
+      // With no term it is SBO's process, which covers any.
+      expect(field.classes()).not.toContain('p-invalid')
 
       field.vm.$emit('complete', { query: '' })
       await flushPromises()
-      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(['SBO:0000185'])
+      const kinds = ['SBO:0000375', 'SBO:0000176', 'SBO:0000177', 'SBO:0000179']
+      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(kinds)
 
-      field.vm.$emit('complete', { query: 'go:0022840' })
+      field.vm.$emit('complete', { query: 'go:0005978' })
       await flushPromises()
-      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(['GO:0022840', 'SBO:0000185'])
+      expect(field.props('suggestions').map((entry) => entry.accession)).toEqual(['GO:0005978', ...kinds])
       expect(searchProteins).not.toHaveBeenCalled()
 
-      await field.vm.$emit('update:modelValue', field.props('suggestions')[1])
-      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: 'SBO:0000185' })
+      await field.vm.$emit('update:modelValue', field.props('suggestions')[2])
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'process', transporter: 'SBO:0000176' })
 
-      // Back to a protein, the field starts afresh.
-      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
-      expect(wrapper.find('[data-test="uniprot-accession"] input').element.value).toBe('')
+      // A protein names no process.
+      await wrapper.find('[data-test="uniprot-accession"] input').setValue('P11168')
+      expect(wrapper.find('[data-test="uniprot-accession"]').classes()).toContain('p-invalid')
     })
 
     it('clears a saved protein on switching to a process or emptying its field, rather than keeping it', async () => {
@@ -353,7 +338,7 @@ describe('AnnotationTab', () => {
 
       await kindSwitch().vm.$emit('update:modelValue', 'process')
       expect(kindSwitch().props('modelValue')).toBe('process')
-      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'transporter', transporter: null })
+      expect(wrapper.props('draft')).toMatchObject({ componentKind: 'process', transporter: null })
 
       await kindSwitch().vm.$emit('update:modelValue', 'transporter')
       await wrapper.find('[data-test="uniprot-accession"] input').setValue('')
@@ -429,6 +414,14 @@ describe('AnnotationTab', () => {
       expect(port('x').attributes('aria-label')).toBe('Port exists')
     })
 
+    it('warns of a port that could couple at more than one place, naming them', async () => {
+      await mountTab({ portStatus: new Map([['x', 'exists']]), ambiguous: new Map([['x', ['capillary_gut', 'capillary_liver']]]) })
+      expect(port('x').text()).toBe('⚠')
+      expect(port('x').attributes('aria-label')).toBe(
+        'Could couple to capillary_gut and capillary_liver, so isn’t coupled. Give it a place only one of them is, or connect it by hand.'
+      )
+    })
+
     it('says no port for a row with a place but no property', async () => {
       await mountTab()
       await edit('J', 'whose', 'self')
@@ -436,12 +429,13 @@ describe('AnnotationTab', () => {
       expect(port('J').attributes('aria-label')).toBe('No port until it has what')
     })
 
-    it('offers the eight properties in words, Amount among them, and None to clear', async () => {
+    it('offers the nine properties in words, Amount among them, and None to clear', async () => {
       await mountTab()
       expect(cell('x', 'what').props('options').map(({ label }) => label)).toEqual([
         'Concentration',
         'Amount',
-        'Molar flow rate',
+        'Molar flow rate (e.g. fmol/s)',
+        'Concentration flow rate (e.g. mM/s)',
         'Fluid volume',
         'Spatial area',
         'Chemical potential',
@@ -454,12 +448,11 @@ describe('AnnotationTab', () => {
       expect(port('x').text()).toBe('–')
     })
 
-    it('keeps showing an older side-car’s density flow rate, without offering it elsewhere', async () => {
+    it('shows a side-car’s concentration flow rate as the one it offers', async () => {
       await mountTab({}, SIDECAR.replace('opb:00340', 'opb:00593'))
       const labels = (name) => cell(name, 'what').props('options').map(({ label }) => label)
       expect(cell('x', 'what').props('modelValue')).toBe('OPB:00593')
-      expect(labels('x')[0]).toBe('Chemical amount density flow rate')
-      expect(labels('J')).not.toContain('Chemical amount density flow rate')
+      expect(labels('x').filter((label) => label.startsWith('Concentration flow rate'))).toHaveLength(1)
     })
 
     it('lets a current name the ion that carries it, keeping it when the current becomes a molar flow', async () => {
@@ -547,9 +540,7 @@ describe('AnnotationTab', () => {
 
     it('offers the places the module kind has, and keeps a saved one it does not', async () => {
       await mountTab()
-      // Each list ends with the way to any other place, which is tested on its own.
-      const places = (name) => cell(name, 'whose').props('options').slice(0, -1).map(({ value, label }) => [value, label])
-      expect(cell('J', 'whose').props('options').at(-1)).toEqual({ value: '__other-place__', label: 'Another place…' })
+      const places = (name) => cell(name, 'whose').props('options').map(({ value, label }) => [value, label])
       expect(places('J')).toEqual([
         ['self', 'This compartment'],
         ['self+GO:0005886', 'Its membrane'],
@@ -561,13 +552,30 @@ describe('AnnotationTab', () => {
       await kind.vm.$emit('update:modelValue', 'membrane')
       expect(places('J')).toEqual([
         ['self', 'This membrane'],
-        ['GO:0005737', 'Cytoplasm'],
-        ['GO:0005576', 'Extracellular'],
+        ['GO:0005737', 'Inside'],
+        ['GO:0005576', 'Outside'],
       ])
       await kind.vm.$emit('update:modelValue', 'transporter')
       expect(places('J').map(([value]) => value)).toEqual(['GO:0005737', 'GO:0005576', 'GO:0005886'])
+      await kind.vm.$emit('update:modelValue', 'process')
+      expect(places('J')).toEqual([['container', 'Its compartment']])
       await kind.vm.$emit('update:modelValue', 'none')
-      expect(places('J')).toHaveLength(5)
+      // Only places that are the module's own or relative: never a named space.
+      expect(places('J')).toEqual([
+        ['self', 'This compartment'],
+        ['self+GO:0005886', 'Its membrane'],
+        ['end:upstream', 'Upstream end'],
+        ['end:downstream', 'Downstream end'],
+      ])
+    })
+
+    it('offers a module placed on a tube the tube’s ends, named by what is at each', async () => {
+      await mountTab({ sideNames: { 'end:upstream': 'capillary_gut', 'end:downstream': 'capillary_liver' } })
+      const kind = wrapper.findComponent('[data-test="module-kind"]')
+      await kind.vm.$emit('update:modelValue', 'transporter')
+      const labels = cell('J', 'whose').props('options').map(({ label }) => label)
+      expect(labels).toContain('Upstream end · capillary_gut')
+      expect(labels).toContain('Downstream end · capillary_liver')
     })
 
     it('leaves Whose empty on an unannotated row', async () => {
@@ -593,7 +601,7 @@ describe('AnnotationTab', () => {
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
       await edit('J', 'whose', 'GO:0005737')
       expect(cell('J', 'from').props('modelValue')).toBe('GO:0005576')
-      expect(cell('J', 'from').props('options').map(({ value }) => value)).toEqual(['GO:0005576', '__other-place__'])
+      expect(cell('J', 'from').props('options').map(({ value }) => value)).toEqual(['GO:0005576'])
 
       // Flowing into its source turns it round.
       await edit('J', 'whose', 'GO:0005576')
@@ -605,23 +613,24 @@ describe('AnnotationTab', () => {
       expect(entryOf('J')).toMatchObject({ location: 'GO:0005886', from: 'GO:0005737' })
     })
 
-    it('fills a process’s flow from the other side of its membrane, as a transporter’s', async () => {
+    it('places a process’s flow in its compartment, with no other side to fill', async () => {
       await mountTab()
       await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'process')
+      expect(cell('J', 'whose').props('options').map(({ value }) => value)).toContain('container')
       await edit('J', 'what', 'OPB:00592')
-      await edit('J', 'whose', 'GO:0005737')
-      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
+      await edit('J', 'whose', 'container')
+      expect(entryOf('J')).toMatchObject({ location: 'container', from: null })
     })
 
     it('shows the process on hover, naming the mediator by its protein once known', async () => {
       await mountTab({}, TRANSPORTER)
       const process = () => rowOf('x').find('[data-test="process"]').attributes('aria-label')
       expect(cell('x', 'from').props('modelValue')).toBe('GO:0005576')
-      expect(process()).toBe('Process: Na⁺ extracellular → cytoplasm, via decay')
+      expect(process()).toBe('Process: Na⁺ outside → inside, via decay')
 
       rememberTerms([{ curie: 'uniprot:P13866', label: 'SGLT1' }])
       await flushPromises()
-      expect(process()).toBe('Process: Na⁺ extracellular → cytoplasm, via SGLT1')
+      expect(process()).toBe('Process: Na⁺ outside → inside, via SGLT1')
     })
   })
 
@@ -866,8 +875,8 @@ describe('AnnotationTab placement and held flows', () => {
     await mountPool()
     const hint = wrapper.find('[data-test="unplaced-hint"]').text()
     expect(hint).toContain('couple with the instances it is connected to')
-    // A pool of no kind of space is asked for one.
-    expect(hint).toContain('Set its kind of space')
+    // Where it is placed, not its annotations, says what space it is.
+    expect(hint).not.toContain('kind of space')
     await wrapper.setProps({ isPlaced: true })
     expect(wrapper.find('[data-test="unplaced-hint"]').exists()).toBe(false)
   })
@@ -895,68 +904,12 @@ describe('AnnotationTab placement and held flows', () => {
     expect(holdBox().props('modelValue')).toBe(false)
   })
 
-  describe('a place that is none of the usual ones', () => {
-    const OUTER = { curie: 'GO:0001750', label: 'photoreceptor outer segment' }
-
-    it('is searched for among GO’s cellular components, and set without being flagged', async () => {
-      vi.useFakeTimers()
-      const searchPlaces = vi.fn(async () => [OUTER, { curie: 'GO:0000000', label: 'gone', isObsolete: true }])
-      await mountTab({ searchPlaces })
-      expect(rowOf('J').find('[data-test="place-search"]').exists()).toBe(false)
-      await edit('J', 'whose', '__other-place__')
-      // Nothing is set by asking: the cell becomes a search.
-      expect(entryOf('J')?.location ?? null).not.toBe('__other-place__')
-      const search = cell('J', 'place-search')
-      expect(search.exists()).toBe(true)
-      search.vm.$emit('complete', { query: 'outer seg' })
-      await vi.advanceTimersByTimeAsync(400)
-      expect(searchPlaces).toHaveBeenCalledWith('outer seg', expect.anything())
-      expect(search.props('suggestions')).toEqual([OUTER])
-
-      search.vm.$emit('option-select', { value: OUTER })
-      await wrapper.vm.$nextTick()
-      expect(entryOf('J').location).toBe('GO:0001750')
-      expect(rowOf('J').find('[data-test="place-search"]').exists()).toBe(false)
-      const own = cell('J', 'whose').props('options').find(({ value }) => value === 'GO:0001750')
-      expect(own.isUnusual).toBe(false)
-    })
-
-    it('says the lookup is unavailable when the search fails', async () => {
-      vi.useFakeTimers()
-      const searchPlaces = vi.fn(async () => {
-        throw new LookupUnavailableError('offline')
-      })
-      await mountTab({ searchPlaces })
-      await edit('J', 'whose', '__other-place__')
-      const search = cell('J', 'place-search')
-      search.vm.$emit('complete', { query: 'outer seg' })
-      await vi.advanceTimersByTimeAsync(400)
-      await flushPromises()
-      const notice = search.vm.$slots.empty().map((node) => node.children).join('')
-      expect(notice).toBe('Online lookup unavailable')
-    })
-
-    it('is not searched for once the tab has closed', async () => {
-      vi.useFakeTimers()
-      const searchPlaces = vi.fn(async () => [OUTER])
-      await mountTab({ searchPlaces })
-      await edit('J', 'whose', '__other-place__')
-      cell('J', 'place-search').vm.$emit('complete', { query: 'outer seg' })
-      wrapper.unmount()
-      await vi.advanceTimersByTimeAsync(400)
-      expect(searchPlaces).not.toHaveBeenCalled()
-    })
-
-    it('can be where a flow comes from, too', async () => {
-      await mountTab({ searchPlaces: vi.fn(async () => [OUTER]) })
-      await wrapper.findComponent('[data-test="module-kind"]').vm.$emit('update:modelValue', 'transporter')
-      await edit('J', 'what', 'OPB:00592')
-      await edit('J', 'whose', 'GO:0005737')
-      await edit('J', 'from', '__other-place__')
-      cell('J', 'place-search').vm.$emit('option-select', { value: OUTER })
-      await wrapper.vm.$nextTick()
-      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: 'GO:0001750' })
-      expect(cell('J', 'from').props('options').map(({ value }) => value)).toEqual(['GO:0005576', 'GO:0001750', '__other-place__'])
-    })
+  it('keeps a named place a saved entry has, which the tab no longer offers, flagged', async () => {
+    await mountTab()
+    await edit('J', 'whose', 'GO:0001750')
+    expect(entryOf('J').location).toBe('GO:0001750')
+    const own = cell('J', 'whose').props('options').find(({ value }) => value === 'GO:0001750')
+    expect(own.isUnusual).toBe(true)
+    expect(rowOf('J').find('[data-test="place-search"]').exists()).toBe(false)
   })
 })

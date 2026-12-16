@@ -39,6 +39,13 @@
         data-testid="bio-joint-chevron"
       />
     </template>
+    <!-- An exchange between a compartment and one inside it: three arrows side by side, the way it goes -->
+    <g v-else-if="drawn === 'arrow'" class="bio-joint-symbol__arrow" data-testid="bio-joint-arrow">
+      <template v-for="(each, index) in arrows" :key="index">
+        <line v-bind="each.shaft" class="bio-joint-symbol__flow" />
+        <path :d="each.head" class="bio-joint-symbol__head" />
+      </template>
+    </g>
     <line
       v-else-if="drawn !== 'junction'"
       v-bind="openWay"
@@ -72,7 +79,10 @@ import { getSkin } from '../../services/bioView/skinRegistry'
 import { toneColour } from '../../services/bioView/pieces/constants'
 
 const props = defineProps({
-  /** 'flow' between tubes; 'junction', a gap junction between cells; 'bridge' or 'diffusion', an open way. */
+  /**
+   * 'flow' between tubes; 'junction', a gap junction between cells; 'bridge' or 'diffusion', an open way; 'arrow', an
+   * exchange between a compartment and one inside it.
+   */
   kind: { type: String, required: true },
   /** The skin it is drawn with (see resolveSkin): a built-in joint's id or a symbol's; none, as its kind is. */
   skin: { type: String, default: null },
@@ -83,6 +93,8 @@ const props = defineProps({
   selected: { type: Boolean, default: false },
   /** Drawn as a drop's preview: in the drop colour, dashed, as where it would go. */
   ghost: { type: Boolean, default: false },
+  /** An arrow's way: up or left, not down or right. */
+  reverse: { type: Boolean, default: false },
   /** The colour of the tube it goes on from, for its lumen. */
   tone: { type: String, default: null },
 })
@@ -94,7 +106,13 @@ const BARREL = { width: 20, height: 60 }
 
 
 /** The drawing each built-in joint skin is: one of the kinds. */
-const DRAWN = Object.freeze({ narrowing: 'flow', 'connexon-pair': 'junction', 'open-way': 'bridge', 'dashed-way': 'diffusion' })
+const DRAWN = Object.freeze({
+  narrowing: 'flow',
+  'connexon-pair': 'junction',
+  'open-way': 'bridge',
+  'dashed-way': 'diffusion',
+  'exchange-arrows': 'arrow',
+})
 
 /** A symbol skin, drawn in place of a built-in joint. */
 const symbol = computed(() => {
@@ -139,6 +157,25 @@ const openWay = computed(() =>
     : { x1: 0, y1: props.height / 2, x2: props.width, y2: props.height / 2 },
 )
 
+/** How far an arrow stops short of its box's ends, how long and wide its head is, and how far apart the three are. */
+const ARROW = Object.freeze({ inset: 6, head: 10, half: 6, apart: 16 })
+
+/** Three arrows side by side about the middle, across or down, each with its head at the end it goes to. */
+const arrows = computed(() => {
+  const length = props.vertical ? props.height : props.width
+  const [start, end] = props.reverse ? [length - ARROW.inset, ARROW.inset] : [ARROW.inset, length - ARROW.inset]
+  const back = end + (props.reverse ? ARROW.head : -ARROW.head)
+  return [-ARROW.apart, 0, ARROW.apart].map((offset) => {
+    // Along the arrow, and across it from the middle.
+    const at = (along, across = 0) =>
+      props.vertical ? [props.width / 2 + offset + across, along] : [along, props.height / 2 + offset + across]
+    const [x1, y1] = at(start)
+    const [x2, y2] = at(back)
+    const head = [at(back, -ARROW.half), at(end), at(back, ARROW.half)]
+    return { shaft: { x1, y1, x2, y2 }, head: `M ${head.map((point) => point.join(' ')).join(' L ')} Z` }
+  })
+})
+
 /** The two connexons, either side of the middle, where the cells' membranes are. */
 const barrels = computed(() => [props.width / 2 - BARREL.width - 1, props.width / 2 + 1])
 </script>
@@ -162,6 +199,14 @@ const barrels = computed(() => [props.width / 2 - BARREL.width - 1, props.width 
 .bio-joint-symbol__flow {
   stroke: var(--p-text-color);
   stroke-width: 2;
+}
+
+.bio-joint-symbol__head {
+  fill: var(--p-text-color);
+}
+
+.bio-joint-symbol--ghost .bio-joint-symbol__head {
+  fill: var(--bio-drop-active);
 }
 
 .bio-joint-symbol__open--diffusion {
