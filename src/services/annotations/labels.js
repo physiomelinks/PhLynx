@@ -12,7 +12,7 @@ export const BUILT_IN_LABELS = new Map([
   [OPB.concentration, 'concentration'],
   [OPB.amount, 'amount'],
   [OPB.molarFlowRate, 'molar flow rate'],
-  [OPB.amountDensityFlowRate, 'chemical amount density flow rate'],
+  [OPB.amountDensityFlowRate, 'concentration flow rate'],
   [OPB.fluidVolume, 'fluid volume'],
   [OPB.spatialArea, 'spatial area'],
   [OPB.chemicalPotential, 'chemical potential'],
@@ -28,6 +28,10 @@ export const BUILT_IN_LABELS = new Map([
   [GO.inwardRectifierPotassiumChannel, 'inward rectifier potassium channel activity'],
   [GO.glycolysis, 'glycolytic process'],
   // SBO
+  [SBO.process, 'process'],
+  [SBO.biochemicalReaction, 'biochemical reaction'],
+  [SBO.nonCovalentBinding, 'non-covalent binding'],
+  [SBO.degradation, 'degradation'],
   [SBO.physicalCompartment, 'physical compartment'],
 ])
 

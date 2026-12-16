@@ -40,7 +40,7 @@ describe('selectionPlotVariables', () => {
     expect(variables[0]).toEqual({ nodeId: 'p', variable: 'v_Na_i', label: 'NKA · Na⁺ molar flow rate (cytoplasm)' })
   })
 
-  it("plots a protein's older density flow rates as it does its molar flow rates", () => {
+  it("plots a protein's concentration flow rates as it does its molar flow rates", () => {
     const flux = {
       variables: [
         annotation('I', OPB.chargeFlowRate),
@@ -49,7 +49,7 @@ describe('selectionPlotVariables', () => {
     }
     const variables = selectionPlotVariables(node('p', 'SGLT1'), 'membraneProtein', flux)
     expect(names(variables)).toEqual(['j_Na', 'I'])
-    expect(variables[0].label).toBe('SGLT1 · Na⁺ chemical amount density flow rate (cytoplasm)')
+    expect(variables[0].label).toBe('SGLT1 · Na⁺ concentration flow rate (cytoplasm)')
   })
 
   it("plots a storage site's concentrations, then amounts and volume, but not the flows summed into it", () => {

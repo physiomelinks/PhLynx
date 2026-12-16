@@ -2,7 +2,16 @@ import { ref, computed } from 'vue'
 import { detachReactivity } from '../utils/reactivity'
 import { carryDrivesState, comparableCouplings, isSingleConnection, resolvePortCouplings } from '../utils/edges'
 import { canCouple, isCompatible } from '../utils/ports'
-import { findPort, isAnnotatedPort, isHiddenPort, portDisplayName, portRef, samePort } from '../utils/portIdentity'
+import {
+  findPort,
+  isAnnotatedCoupling,
+  isAnnotatedPort,
+  isHiddenPort,
+  portDisplayName,
+  portRef,
+  samePort,
+  preferAnnotated,
+} from '../utils/portIdentity'
 import { notify } from '../utils/notify'
 import { isMultiport } from '../utils/multiport'
 import { mirrorAnnotation, mirroredPort } from '../services/annotations/couple'
@@ -38,19 +47,39 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   /** A port of either side by its dialog uid. */
   const portByUid = (uid) => portLookup.value.get(uid)?.port
 
-  /** Whether a port is a manual one its side's annotated ports hide: kept, but never newly connected. */
+  /**
+   * Whether a port is a manual one its side's annotated ports hide on the canvas. It couples only where it is chosen
+   * here or a module array names it, never by label alone.
+   */
   const isHidden = (port) => {
     const side = portLookup.value.get(port?._uid)?.side
     return !!side && isHiddenPort(port, side === 'source' ? localSrcPorts.value : localTgtPorts.value)
   }
 
-  /** Whether a new connection may join a source port to a target port. */
+  /**
+   * Whether a new connection may join a source port to a target port: where they couple by label or annotation, and
+   * any two annotated ports whose types fit, so a coupling the annotations don't suggest can be tried by hand.
+   */
   const canConnect = (sp, tp) =>
-    !isHidden(sp) && !isHidden(tp) && canCouple(sp, props.sourceNode, tp, props.targetNode, getContext())
+    canCouple(sp, props.sourceNode, tp, props.targetNode, getContext()) ||
+    (isAnnotatedPort(sp) && isAnnotatedPort(tp) && isCompatible(sp.portType, tp.portType))
+
+  /**
+   * Whether a coupling joins two annotated ports that their annotations don't pair, as one made by hand to try a
+   * mechanism does.
+   *
+   * @param {string} srcUid
+   * @param {string} tgtUid
+   * @returns {boolean}
+   */
+  const isUnpaired = (srcUid, tgtUid) => {
+    const [sp, tp] = [portByUid(srcUid), portByUid(tgtUid)]
+    return isAnnotatedPort(sp) && isAnnotatedPort(tp) && !canCouple(sp, props.sourceNode, tp, props.targetNode, getContext())
+  }
 
   /**
    * Whether a coupling may stay. One with an annotated port is kept while its port types fit, since only its
-   * annotations, not its labels, made it; so is one through a hidden manual port while its labels still match.
+   * annotations, not its labels, made it; a label one while its labels still match.
    */
   const canKeep = (sp, tp) =>
     !!sp &&
@@ -61,10 +90,9 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   const connectedSrcUids = computed(() => new Set(localCouplings.value.map(c => c.srcUid)))
   const connectedTgtUids = computed(() => new Set(localCouplings.value.map(c => c.tgtUid)))
 
-  /** The ports a side lists: its active ones (see activePorts), and the hidden ones a coupling still uses. */
-  const shownPorts = (ports, connected) => ports.filter((port) => !isHidden(port) || connected.has(port._uid))
-  const visibleSrcPorts = computed(() => shownPorts(localSrcPorts.value, connectedSrcUids.value))
-  const visibleTgtPorts = computed(() => shownPorts(localTgtPorts.value, connectedTgtUids.value))
+  /** The ports a side lists: all of them, so a hidden manual port can be chosen beside the annotated ones. */
+  const visibleSrcPorts = computed(() => localSrcPorts.value)
+  const visibleTgtPorts = computed(() => localTgtPorts.value)
 
   function stampUids(nodeId, labels) {
     return (labels || []).map((p) => ({
@@ -135,8 +163,10 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
   /**
    * Sets the edge's couplings to those its ports give (see resolvePortCouplings), the same as save and export
    * apply: the single-connection slots its couplings here name are kept, and those other edges hold are passed by.
-   * Couplings with an annotated port, or through a hidden manual port, are kept while they still fit (see
-   * canKeep), as labels can't recreate them. Call it after any change to the ports or the couplings.
+   * Couplings with an annotated port, or through a hidden manual port (chosen by hand or from a module array), are
+   * kept while they still fit (see canKeep), as labels can't recreate them. A label coupling joining the same
+   * variables as an annotated one is left out (see preferAnnotated). Call it after any change to the ports or the
+   * couplings.
    */
   function deriveCouplings() {
     const { sourceIndex = 0, targetIndex = 0 } = props.ordinals ?? {}
@@ -150,12 +180,11 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
       stored,
       held,
     })
-    const kept = stored.filter(
-      ({ sourcePort, targetPort }) =>
-        (isAnnotatedPort(sourcePort) || isAnnotatedPort(targetPort) || isHidden(sourcePort) || isHidden(targetPort)) &&
-        canKeep(sourcePort, targetPort)
-    )
-    localCouplings.value = [...resolved, ...kept].map(({ sourcePort, targetPort }) => ({
+    const kept = stored.filter(({ sourcePort, targetPort }) => canKeep(sourcePort, targetPort))
+    const annotated = kept.filter(isAnnotatedCoupling)
+    const hidden = kept.filter(({ sourcePort, targetPort }) => isHidden(sourcePort) || isHidden(targetPort))
+    const label = [...resolved, ...hidden.filter((coupling) => !annotated.includes(coupling))]
+    localCouplings.value = preferAnnotated([...label, ...annotated]).map(({ sourcePort, targetPort }) => ({
       srcUid: sourcePort._uid,
       tgtUid: targetPort._uid,
     }))
@@ -353,11 +382,6 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
       notify.warning({ message: `"${portDisplayName(inferFrom)}" has no place yet, so it can't be copied.` })
       return null
     }
-    // A manual port would be hidden at once by the node's annotated ports, and could never connect.
-    if (!annotation && ports.some(isAnnotatedPort)) {
-      notify.warning({ message: `${node.data?.name ?? 'This instance'} connects only through its annotation ports.` })
-      return null
-    }
     const entry = annotation
       ? { _uid: uid, ...mirroredPort(annotation, portType) }
       : {
@@ -396,6 +420,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     swapConnections,
     connectPorts,
     canConnect,
+    isUnpaired,
     deletePort,
     activateGhost,
     buildPayload,

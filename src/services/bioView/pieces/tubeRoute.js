@@ -196,14 +196,15 @@ export function channelBox({ from, to, half, vertical }) {
  * Where two rects touch, if they do, and how big a joint there is drawn: on the stretch of edge they share where both
  * run straight, past their rounded corners, as long along it as that stretch allows (no shorter than `least`, nor
  * longer than `size`), as near the middle of what they share as it may; or, with one inside the other, at the middle
- * of the inner one's right side, as big as `size`.
+ * of the inner one's side facing the most of the outer's inside, across it (see facingInside).
  *
  * @param {Object} a
  * @param {Object} b
  * @param {{radii?: [number, number], size?: {width: number, height: number}, least?: number}} [options] - How rounded
  *   each one's corners are; the joint's size, its height along a side they share side by side, its width along one
  *   they share one above the other; and the least it is drawn along it.
- * @returns {{x: number, y: number, size: {width: number, height: number}}|null} Its middle, and size.
+ * @returns {{x: number, y: number, size: {width: number, height: number}, nested?: true, vertical?: true,
+ *   reverse?: true}|null} Its middle and size; with one inside the other, whether it runs down, and up or left.
  */
 export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, least = 0 } = {}) {
   const near = (p, q) => Math.abs(p - q) <= TOUCHING
@@ -216,11 +217,12 @@ export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, 
     if (to - from < long) return { at: to > from ? (from + to) / 2 : middle, long }
     return { at: Math.min(to - long / 2, Math.max(from + long / 2, middle)), long }
   }
-  // One inside the other: where the inner one's right side meets the outer's inside.
+  // One inside the other: at the middle of the inner one's side facing the most of the outer's inside, as a
+  // microdomain's open side faces its cell's away from the membrane it lies against.
   const holds = (outer, inner) =>
     inner.x >= outer.x && inner.y >= outer.y && rightOf(inner) <= rightOf(outer) && bottomOf(inner) <= bottomOf(outer)
-  const inner = holds(a, b) ? b : holds(b, a) ? a : null
-  if (inner) return { x: rightOf(inner), y: inner.y + inner.height / 2, size }
+  const [outer, inner] = holds(a, b) ? [a, b] : holds(b, a) ? [b, a] : []
+  if (inner) return facingInside(outer, inner, size, inner === a)
   const overlapX = a.x < rightOf(b) && b.x < rightOf(a)
   const overlapY = a.y < bottomOf(b) && b.y < bottomOf(a)
   const sideBySide = (x) => {
@@ -236,6 +238,48 @@ export function contact(a, b, { radii = [0, 0], size = { width: 0, height: 0 }, 
   if (overlapX && near(bottomOf(a), b.y)) return oneAbove((bottomOf(a) + b.y) / 2)
   if (overlapX && near(bottomOf(b), a.y)) return oneAbove((bottomOf(b) + a.y) / 2)
   return null
+}
+
+/** How far short of an inner compartment's far side a joint across its open side stops: clear of the membrane there. */
+const FAR_CLEAR = MEMBRANE_BAND_HALF + 4
+
+/**
+ * Where a joint between a rect and one inside it goes: across the middle of the inner one's side with the most room
+ * before the outer one's, as a microdomain's open side faces its cell's inside, away from the membrane it lies against.
+ * It runs across that side, down across a top or bottom one, from one into the other: into the outer one no further
+ * than the room there, into the inner one no further than short of its far side. The way from the first to the
+ * second, into the inner one or out of it, is `reverse` where that is up or left.
+ *
+ * @param {Object} outer
+ * @param {Object} inner
+ * @param {{width: number, height: number}} size - The joint's size.
+ * @param {boolean} fromInner - Whether the inner one is the first.
+ * @returns {{x: number, y: number, size: {width: number, height: number}, nested: true, vertical?: true,
+ *   reverse?: true}}
+ */
+function facingInside(outer, inner, size, fromInner) {
+  const room = {
+    right: rightOf(outer) - rightOf(inner),
+    left: inner.x - outer.x,
+    bottom: bottomOf(outer) - bottomOf(inner),
+    top: inner.y - outer.y,
+  }
+  const side = Object.keys(room).reduce((best, each) => (room[each] > room[best] ? each : best))
+  const middle = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 }
+  // Out of the inner one is right or down from its right or bottom side; into it, from its left or top one.
+  const isForward = (side === 'right' || side === 'bottom') === fromInner
+  const way = { nested: true, ...(!isForward && { reverse: true }) }
+  const isAcrossSide = side === 'right' || side === 'left'
+  const half = (isAcrossSide ? size.width : size.height) / 2
+  const depth = isAcrossSide ? inner.width : inner.height
+  const into = Math.max(0, Math.min(half, depth - FAR_CLEAR))
+  const out = Math.min(half, room[side])
+  // From the side, signed the way out of the inner one: its far end out, its near end in.
+  const edge = { right: rightOf(inner), left: inner.x, bottom: bottomOf(inner), top: inner.y }[side]
+  const outward = side === 'right' || side === 'bottom' ? 1 : -1
+  const centre = edge + (outward * (out - into)) / 2
+  if (isAcrossSide) return { x: centre, y: middle.y, size: { width: into + out, height: size.height }, ...way }
+  return { x: middle.x, y: centre, size: { width: size.width, height: into + out }, vertical: true, ...way }
 }
 
 /**

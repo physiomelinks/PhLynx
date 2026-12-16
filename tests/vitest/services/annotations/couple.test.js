@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import {
   annotatedCompatible,
+  ambiguousVariables,
   annotatedCouplingsBetween,
   annotationsAgree,
   buildCouplingContext,
@@ -16,6 +17,7 @@ import { PLACEMENT_SOURCE } from '../../../../src/services/annotations/locationS
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { matchCouplings } from '../../../../src/services/annotations/match.js'
 import { parseSidecar } from '../../../../src/services/annotations/sidecar.js'
+import { editSidecar } from '../../../../src/services/annotations/sidecarEdit.js'
 import { portIdentity } from '../../../../src/utils/portIdentity.js'
 import { readToy } from '../../helpers/toy/toyModel.js'
 import { TOY_TEMPLATES, loadToyNodes } from '../../helpers/toy/toyNodes.js'
@@ -356,24 +358,10 @@ describe('annotated couplings across a drawn edge', () => {
       ({ sourcePort, targetPort }) => `${sourcePort.annotation.variable} -> ${targetPort.annotation.variable}`
     )
 
-  it('couples a space outside cells with a porter’s outside, and a cell’s inside with its inside', () => {
+  it('ignores a space kind a side-car saved, as only placement says what space a compartment is', () => {
     const porter = node('porter', 'porter.cellml:porter')
-    expect(coupled(node('lumen', '0005576.cellml:pool'), porter).sort()).toEqual(['c_A -> c_A_o', 'v_A -> v_A_o'])
-    expect(coupled(node('cytosol', '0005737.cellml:pool'), porter).sort()).toEqual([
-      'area -> area',
-      'c_A -> c_A_i',
-      'v_A -> v_A_i',
-    ])
-  })
-
-  it('matches only the two nodes, so two spaces outside cells are not confused', () => {
-    const [lumen, blood, porter] = [
-      node('lumen', '0005576.cellml:pool'),
-      node('blood', '0005576.cellml:pool'),
-      node('porter', 'porter.cellml:porter'),
-    ]
-    expect(coupled(lumen, porter, [lumen, blood, porter])).toHaveLength(2)
-    expect(coupled(blood, porter, [lumen, blood, porter])).toHaveLength(2)
+    expect(coupled(node('lumen', '0005576.cellml:pool'), porter)).toEqual([])
+    expect(coupled(node('cytosol', '0005737.cellml:pool'), porter)).toEqual([])
   })
 
   it('couples nothing next to a compartment of unknown kind where a quantity could be either side', () => {
@@ -383,10 +371,12 @@ describe('annotated couplings across a drawn edge', () => {
   it('places the two nodes only for each other', () => {
     const [lumen, porter, other] = [node('lumen', '0005576.cellml:pool'), node('porter', 'porter.cellml:porter'), node('x', 'porter.cellml:porter')]
     const context = edgeContext(lumen, porter, contextFor([lumen, porter, other]))
-    expect(placesOf(lumen, context).map((place) => place.key)).toEqual(['node:lumen'])
+    expect(placesOf(lumen, context).map((place) => place.key)).toEqual(['node:lumen', 'node:lumen#membrane'])
+    // A compartment, whatever its side-car once said, could be either side of the porter's membrane.
     expect(placesOf(porter, context)).toMatchObject([
       { key: 'node:porter', kind: 'membraneProtein', as: [] },
-      { key: 'node:lumen', as: ['GO:0005576'] },
+      { key: 'node:lumen', as: ['GO:0005737', 'GO:0005576'] },
+      { key: 'node:lumen#membrane', as: ['GO:0005886'] },
     ])
     expect(placesOf(other, context)).toEqual([])
   })
@@ -395,5 +385,117 @@ describe('annotated couplings across a drawn edge', () => {
     const [cell, porterIn] = [toy.node('cell'), toy.node('porter_in')]
     const context = toy.context([cell, porterIn])
     expect(edgeContext(cell, porterIn, context)).toBe(context)
+  })
+})
+
+describe('a tube whose two ends answer to the same place', () => {
+  // As the portal vein between two capillaries: both ends are outside every membrane, so both are extracellular, and
+  // a tube quantity annotated there could be at either end.
+  const pieces = [
+    { id: 'upstream', kind: 'compartment', label: 'Upstream' },
+    { id: 'downstream', kind: 'compartment', label: 'Downstream' },
+    { id: 'pipe', kind: 'tube', label: 'Pipe', ends: ['upstream', 'downstream'] },
+  ]
+  let sidecarFor
+  const placed = (id, mathRef, site) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { name: id, mathRef, ports: [], bioView: { site: `pieces/${site}` } },
+  })
+
+  beforeAll(async () => {
+    const extracellular = readToy('duct.ttl').replace(/GO_0001750|GO_0001917/g, 'GO_0005576')
+    const duct = await parseSidecar(extracellular, { mathRef: 'duct.cellml:duct', cellml: readToy('duct.cellml') })
+    sidecarFor = (mathRef) => (mathRef === duct.mathRef ? duct : toy.sidecarFor(mathRef))
+  })
+
+  const setUp = () => {
+    const nodes = [
+      placed('up', 'pool.cellml:pool', 'upstream'),
+      placed('down', 'pool.cellml:pool', 'downstream'),
+      placed('pipe', 'duct.cellml:duct', 'pipe'),
+    ]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    return { nodes, context }
+  }
+
+  it('couples neither end, rather than each tube quantity to both', () => {
+    const { nodes, context } = setUp()
+    const [up, down, pipe] = nodes
+    expect(annotatedCouplingsBetween(pipe, up, nodes, context).couplings).toEqual([])
+    expect(annotatedCouplingsBetween(pipe, down, nodes, context).couplings).toEqual([])
+  })
+
+  it('names the places each such quantity could couple to', () => {
+    const { nodes, context } = setUp()
+    const ambiguous = ambiguousVariables(nodes, nodes[2], context)
+    expect(Object.fromEntries(ambiguous)).toEqual({
+      c_A_a: ['up', 'down'],
+      c_A_b: ['up', 'down'],
+      v_A_a: ['up', 'down'],
+      v_A_b: ['up', 'down'],
+    })
+    // A compartment owning its own quantity rightly couples to many, so isn't ambiguous.
+    expect(ambiguousVariables(nodes, nodes[0], context).size).toBe(0)
+  })
+
+  it('couples each end’s quantities to the compartment at that end, when they are annotated by end', async () => {
+    const pipe = await parseSidecar(readToy('pipe.ttl'), { mathRef: 'pipe.cellml:duct', cellml: readToy('duct.cellml') })
+    const byEnd = (mathRef) => (mathRef === pipe.mathRef ? pipe : sidecarFor(mathRef))
+    const nodes = [
+      placed('up', 'pool.cellml:pool', 'upstream'),
+      placed('down', 'pool.cellml:pool', 'downstream'),
+      placed('pipe', 'pipe.cellml:duct', 'pipe'),
+    ]
+    const context = buildCouplingContext({ sidecarFor: byEnd, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    const pairs = (other) =>
+      annotatedCouplingsBetween(nodes[2], other, nodes, context).couplings.map(
+        ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+      )
+    expect(pairs(nodes[0])).toEqual(['c_A_a -> c_A', 'v_A_a -> v_A'])
+    expect(pairs(nodes[1])).toEqual(['c_A_b -> c_A', 'v_A_b -> v_A'])
+    expect(ambiguousVariables(nodes, nodes[2], context).size).toBe(0)
+  })
+})
+
+describe('a process in a zone of a compartment', () => {
+  const NA = 'CHEBI:29101'
+  const inIt = {
+    c_A: { property: 'OPB:00340', species: [NA], location: 'container' },
+    v_A: { property: 'OPB:00592', species: [NA], location: 'container' },
+  }
+  let sidecarFor
+  const placed = (id, mathRef, site) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { name: id, mathRef, ports: [], bioView: { site: `pieces/${site}` } },
+  })
+  const pairs = (process, other, nodes, context) =>
+    annotatedCouplingsBetween(process, other, nodes, context).couplings.map(
+      ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+    )
+
+  beforeAll(async () => {
+    const text = await editSidecar('', 'process.cellml:pool', { componentKind: 'process', variables: inIt, cellml: readToy('pool.cellml') })
+    const process = await parseSidecar(text, { mathRef: 'process.cellml:pool', cellml: readToy('pool.cellml') })
+    sidecarFor = (mathRef) => (mathRef === process.mathRef ? process : toy.sidecarFor(mathRef))
+  })
+
+  it('couples to the region its zone is in, outside every membrane', () => {
+    const pieces = [
+      { id: 'body', kind: 'compartment', label: 'Body' },
+      { id: 'zone', kind: 'zone', label: 'Process zone', compartment: 'body' },
+    ]
+    const nodes = [placed('body', 'pool.cellml:pool', 'body'), placed('sink', 'process.cellml:pool', 'zone')]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } })
+    expect(pairs(nodes[1], nodes[0], nodes, context).sort()).toEqual(['c_A -> c_A', 'v_A -> v_A'])
+  })
+
+  it('couples to the cell its zone is in', () => {
+    const cell = toy.node('cell')
+    const process = { ...toy.node('cell'), id: 'node_metabolism', data: { name: 'metabolism', mathRef: 'process.cellml:pool', ports: [], bioView: { site: 'pieces/metabolism' } } }
+    const nodes = [cell, process]
+    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: TOY_TEMPLATES })
+    expect(pairs(process, cell, nodes, context).sort()).toEqual(['c_A -> c_A', 'v_A -> v_A'])
   })
 })
