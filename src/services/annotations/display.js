@@ -3,7 +3,7 @@
  * label), and readable places for resolved quantities.
  */
 
-import { TUBE_END, canonicalCurie, expandCurie, isTubeEnd, ownPlaceTerm } from './iris.js'
+import { CONTAINER, TUBE_END, canonicalCurie, expandCurie, isTubeEnd, ownPlaceTerm } from './iris.js'
 import { displayLabel } from './labels.js'
 import { SIDECAR_BASE_IRI } from './sidecar.js'
 
@@ -38,6 +38,7 @@ export function locationText(location, selfName) {
   if (!location) return 'unlocated'
   if (location === 'self') return selfName ?? 'self'
   if (isTubeEnd(location)) return location === TUBE_END.upstream ? 'upstream end' : 'downstream end'
+  if (location === CONTAINER) return 'its compartment'
   const ownTerm = ownPlaceTerm(location)
   if (ownTerm !== null) {
     const label = displayLabel(ownTerm)

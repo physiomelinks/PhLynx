@@ -38,7 +38,11 @@ const JOINT_SKINS = Object.freeze([
   jointSkin('connexon-pair', 'Connexon pair', ['gapJunction']),
   jointSkin('open-way', 'Open way', ['bridge', 'diffusion']),
   jointSkin('dashed-way', 'Dashed way', ['bridge', 'diffusion']),
+  jointSkin('exchange-arrows', 'Exchange arrows', ['diffusion']),
 ])
+
+/** What an exchange between a compartment and one inside it, as a microdomain and its cell's inside, is drawn with. */
+export const EXCHANGE_SKIN = 'exchange-arrows'
 
 /** What a membrane is drawn with when nothing is chosen: a lipid bilayer. */
 export const DEFAULT_MEMBRANE_SKIN = 'bilayer'

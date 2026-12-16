@@ -23,8 +23,9 @@ const PARAMETER_TYPES = new Set(['constant', 'boundary_condition'])
 const RESERVED_PARAMETER_NAMES = new Set(['global', 'value', 'schema_version'])
 // The folder for CA's external_modules_dir, which reads every JSON file in it as a module config, so obs_data stays out.
 const MODULES_DIR = 'modules'
-// The folder the parameter sets the instances use are written to, each as `<ref>_parameters.json`.
-const PARAMETERS_DIR = 'parameters'
+// The folder, beside the module config that names them, the parameter sets the instances use are written to, each as
+// `<ref>/<ref>_parameters.json`: where a config's default_parameterisation and a record's parameterisation are found.
+const PARAMETERISATIONS_DIR = `${MODULES_DIR}/parameterisations`
 // Joins the levels of a nested instance's path in CA's vessel names (heart/lv is heart__lv), so CA refuses an
 // instance name with a level that contains it or begins or ends with '_'.
 const CA_LEVEL_SEPARATOR = '__'
@@ -40,7 +41,8 @@ const CA_LEVEL_SEPARATOR = '__'
  *   `<fileName>_obs_data.json` beside the config, as CA names it.
  * @param {Object} [options]
  * @param {(mathRef: string, paramRef: string) => Object|null} [options.getParameterSet] - Gives a loaded parameter
- *   set; each one an instance uses, chosen or its module's default, is written to `parameters/`.
+ *   set; each one an instance uses, chosen or its module's default, is written to
+ *   `modules/parameterisations/<ref>/<ref>_parameters.json`.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
 export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet } = {}) {
@@ -196,7 +198,7 @@ async function zipExport(fileName, { module_config, instance_array, parametersTe
   zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
   zip.file(parametersFileName(fileName), parametersText)
   if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
-  for (const [name, { text }] of parameterFiles) zip.file(`${PARAMETERS_DIR}/${name}`, text)
+  for (const [ref, { text }] of parameterFiles) zip.file(`${PARAMETERISATIONS_DIR}/${ref}/${parametersFileName(ref)}`, text)
   for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
 
   const zipBlob = await zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
@@ -409,7 +411,7 @@ function warnConfigTypeClashes(nodes, libraryStore) {
  * current values, blank ones written as EMPTY_MUST_BE_FILLED. CA finds a set by its ref alone, so a
  * second math's set of the same ref is left out, with a warning.
  *
- * @param {Map<string, {mathRef: string, text: string}>} parameterFiles - Added to.
+ * @param {Map<string, {mathRef: string, text: string}>} parameterFiles - Added to, by set ref.
  * @param {Object} node
  * @param {string|null|undefined} paramRef
  * @param {Function} [getParameterSet]
@@ -419,10 +421,9 @@ function addParameterFile(parameterFiles, node, paramRef, getParameterSet) {
   if (!stored) return
   // A set an instance made is written as that instance's values are now.
   const set = setAsUsedBy(stored, node)
-  const name = parametersFileName(set.ref)
-  const written = parameterFiles.get(name)
+  const written = parameterFiles.get(set.ref)
   if (!written) {
-    parameterFiles.set(name, { mathRef: node.data.mathRef, text: parametersJson(set) })
+    parameterFiles.set(set.ref, { mathRef: node.data.mathRef, text: parametersJson(set) })
   } else if (written.mathRef !== node.data.mathRef) {
     notify.warning({
       title: 'Parameter Set Not Exported',

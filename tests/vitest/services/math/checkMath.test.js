@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { checkMath, summariseImbalance, summariseInvalid, unitsNeededBy } from '../../../../src/services/math/checkMath.js'
+import { checkMath, imbalanceTerms, summariseImbalance, summariseInvalid, unitsNeededBy, withLibraryUnits } from '../../../../src/services/math/checkMath.js'
+import { locateImbalances } from '../../../../src/services/math/checkModel.js'
 import { getLibCellML } from '../../../../src/utils/cellml/libcellml.js'
 import { mergeUnitDefinitions } from '../../../../src/utils/units.js'
 import { UNITS, decay } from '../../fixtures/mathCheck.js'
@@ -20,6 +21,13 @@ describe('unitsNeededBy', () => {
   it("leaves out units the math defines itself", () => {
     const xml = '<model><units name="per_second"><unit units="second" exponent="-1"/></units><variable units="per_second"/></model>'
     expect(unitsNeededBy(xml, DEFINITIONS).size).toBe(0)
+  })
+})
+
+describe('imbalanceTerms', () => {
+  it('takes the terms whose units differ, not their units', () => {
+    expect(imbalanceTerms("dx/dt = k*x: 'dx/dt' is in 'metre x second^-1' while 'k*x' is in 'metre x second'.")).toEqual(['dx/dt', 'k*x'])
+    expect(imbalanceTerms("dx/dt = k*exp(x): 'x' in 'exp(x)' is not dimensionless; 'x' is in 'metre'.")).toEqual(['x', 'exp(x)', 'x'])
   })
 })
 
@@ -73,5 +81,58 @@ describe('checkMath', () => {
     expect(checkMath(libcellml, xml, DEFINITIONS).invalid.map(summariseInvalid)).toEqual([
       "MathML ci element has the child text 'k_typo' which does not correspond with any variable names.",
     ])
+  })
+})
+
+/** y = -(k*(x/x)^n), with k in units and n a variable, which crashes libCellML 0.7.2's Analyser. */
+const CRASHING =
+  '<apply><eq/><ci>y</ci><apply><minus/><apply><times/><ci>k</ci>' +
+  '<apply><power/><apply><divide/><ci>x</ci><ci>x</ci></apply><ci>n</ci></apply></apply></apply></apply>'
+
+describe('locateImbalances', () => {
+  let libcellml
+
+  beforeAll(async () => {
+    await ensureLibCellmlReady()
+    libcellml = getLibCellML()
+  }, 120000)
+
+  /** decay, with y = k after it, y in seconds: k in seconds balances only y = k, k per second only decay. */
+  const twoEquations = (kUnits) =>
+    decay(kUnits)
+      .replace('<variable name="k"', '<variable name="y" units="second" interface="public_and_private"/>\n    <variable name="k"')
+      .replace('</math>', '<apply><eq/><ci>y</ci><ci>k</ci></apply>\n    </math>')
+  const locate = (xml) => locateImbalances(libcellml, withLibraryUnits(xml, DEFINITIONS))
+
+  it('finds nothing in math whose units balance', () => {
+    expect(locate(decay('per_second'))).toEqual([])
+  })
+
+  it('names the equation each imbalance is in, counting from 0', () => {
+    expect(locate(twoEquations('second')).map(({ equation, imbalances }) => [equation, imbalances.map(summariseImbalance)])).toEqual([
+      [0, ["dx/dt = k*x: 'dx/dt' is in 'metre x second^-1' while 'k*x' is in 'metre x second'."]],
+    ])
+    expect(locate(twoEquations('per_second')).map(({ equation }) => equation)).toEqual([1])
+  })
+
+  it("stops when libCellML's Analyser crashes, naming the equations it was checking, and can leave them out", () => {
+    const xml = twoEquations('second')
+      .replace('<variable name="k"', '<variable name="n" units="dimensionless" interface="public_and_private"/>\n    <variable name="k"')
+      .replace('</math>', `${CRASHING}\n    </math>`)
+    let thrown
+    try {
+      locate(xml)
+    } catch (error) {
+      thrown = error
+    }
+    expect(thrown).toMatchObject({ trapped: true, crashed: [0, 1, 2] })
+
+    const wrapped = withLibraryUnits(xml, DEFINITIONS)
+    expect(locateImbalances(libcellml, wrapped, { exclude: [2] }).map(({ equation }) => equation)).toEqual([0])
+    expect(locateImbalances(libcellml, wrapped, { within: [1] })).toEqual([])
+  })
+
+  it('finds nothing in invalid math', () => {
+    expect(locate(decay('per_fortnight'))).toEqual([])
   })
 })

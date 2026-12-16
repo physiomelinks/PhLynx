@@ -1,18 +1,18 @@
-/** The row a process zone's symbols stand in, with their names under them, in the pieces' layout. */
+/** The row a flux zone's symbols stand in, with their names under them, in the pieces' layout. */
 
 import { CELL_RADIUS, SYMBOL_WIDTH, LABEL_GAP } from '../metrics.js'
 
-/** How far down a process zone its row starts: below its name, in its top-left corner, as a compartment's contents are. */
+/** How far down a flux zone its row starts: below its name, in its top-left corner, as a compartment's contents are. */
 const ZONE_ROW_TOP = 18
 
-/** Room along a process zone's row for a symbol with its name under it, a spare place's as a short name's. */
+/** Room along a flux zone's row for a symbol with its name under it, a spare place's as a short name's. */
 const zoneRoom = (width) => Math.max(SYMBOL_WIDTH, width) + LABEL_GAP
 
-/** How long a process zone's row is, for the names of its processes and a spare place past them. */
+/** How long a flux zone's row is, for the names of its processes and a spare place past them. */
 export const zoneLength = (widths) => [...widths, 0].reduce((sum, width) => sum + zoneRoom(width), 0)
 
 /**
- * Where the symbols in a process zone's row go, with a spare place past them: their top-lefts, in from the zone's
+ * Where the symbols in a flux zone's row go, with a spare place past them: their top-lefts, in from the zone's
  * corner, each centred in the room its name takes under it.
  *
  * @param {{x: number, y: number}} zone
