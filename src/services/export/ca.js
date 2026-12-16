@@ -44,7 +44,25 @@ const CA_LEVEL_SEPARATOR = '__'
  *   annotation coupling use is written in (see findCaPortConflicts); the annotation port for any not given.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
-export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, { getParameterSet, portChoices } = {}) {
+export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, options = {}) {
+  const built = await buildCaExport(fileName, nodes, edges, libraryStore, options)
+  return zipExport(fileName, { ...built, obsData })
+}
+
+/**
+ * Builds what the CA export writes, without zipping it: the module config, the module array's rows, the model's
+ * parameters file, the parameter sets the instances use, and the CellML and units files. Warns as the export does.
+ *
+ * @param {string} fileName - The name for the exported files; the units file is `<fileName>_units.cellml`.
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {Object} libraryStore
+ * @param {Object} [options] - `getParameterSet` and `portChoices`, as for generateExportZip.
+ * @returns {Promise<{module_config: Object[], instance_array: Object[], parametersText: string,
+ *   parameterFiles: Map<string, {mathRef: string, text: string}>, cellmlFiles: Map<string, string>}>}
+ * @throws {Error} With findCaExportBlocker's reason, when there is one.
+ */
+export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
   if (blocker) throw new Error(blocker)
 
@@ -61,7 +79,7 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
 
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
 
-  return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles })
+  return { module_config, instance_array, parametersText, parameterFiles, cellmlFiles }
 }
 
 /**

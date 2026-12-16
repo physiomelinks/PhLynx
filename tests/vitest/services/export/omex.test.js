@@ -420,6 +420,27 @@ describe('generateOmexArchive', () => {
       expect(manifestXml.match(/units\/units\.cellml/g)).toHaveLength(1)
     })
   })
+
+  it('writes extra files over the kept ones at their locations, and beside them', async () => {
+    omexStore.preservedExtras = [
+      { location: 'workflow/inputs/array.json', format: 'application/json', payload: 'stale' },
+      { location: 'workflow/notes.md', format: 'text/markdown', payload: 'kept' },
+    ]
+    const extraFiles = [
+      { location: 'workflow/inputs/array.json', format: 'application/json', text: 'current' },
+      { location: 'workflow/modules/a/a_modules.cellml', format: 'application/cellml', text: '<model/>' },
+    ]
+    const archive = await readArchive(
+      await generateOmexArchive({ blob: new Blob(['<model/>']) }, '{}', {}, { cellmlFileName: 'model.cellml', extractedData: {}, extraFiles })
+    )
+    const manifestXml = await archive.file('manifest.xml').async('string')
+
+    expect(await archive.file('workflow/inputs/array.json').async('string')).toBe('current')
+    expect(await archive.file('workflow/modules/a/a_modules.cellml').async('string')).toBe('<model/>')
+    expect(await archive.file('workflow/notes.md').async('string')).toBe('kept')
+    expect(manifestXml.match(/workflow\/inputs\/array\.json/g)).toHaveLength(1)
+    expect(manifestXml).toContain(`<content location="workflow/modules/a/a_modules.cellml" format="application/cellml"/>`)
+  })
 })
 
 describe('sending to Web OpenCOR', () => {
