@@ -255,8 +255,16 @@ export function speciesNetwork({
   // its amount, so the process's own flow of the species from or into where that amount is stands for the exchange.
   const exchanges = []
   const exchangeKeys = new Set()
+  // A membrane protein's flow of a species on one side only, such as ATP it uses up, is an exchange on that side.
+  const otherSide = { inside: 'outside', outside: 'inside' }
+  const isOneSided = (link) =>
+    roleOf(link.protein) === 'membraneProtein' &&
+    link.kind === 'flow' &&
+    !!link.side &&
+    !proteinFlow(sidecarFor(link.protein), link.species, otherSide[link.side])
   for (const link of links) {
-    if (roleOf(link.protein) !== 'cytosolic' || !holds(link.compartment, link.species)) continue
+    const oneSided = isOneSided(link)
+    if ((roleOf(link.protein) !== 'cytosolic' && !oneSided) || !holds(link.compartment, link.species)) continue
     const flow = link.kind === 'flow' ? link.proteinAnnotation : link.kind === 'amount' ? poolFlow(link) : null
     if (!flow?.variable) continue
     const key = [link.protein, link.compartment, link.species].join('|')
@@ -275,6 +283,8 @@ export function speciesNetwork({
       produces,
       // A tube's flow at one of its ends, so its two ends' flows can be drawn as one run along it.
       ...(TUBE_ENDS[at] && { end: TUBE_ENDS[at] }),
+      // A membrane protein's, at the face on the side it is.
+      ...(oneSided && { side: link.side }),
     })
   }
 

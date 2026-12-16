@@ -749,6 +749,17 @@ export function routeSpecies(
     entry.points = offsetWay(entry.points, (lanes.indexOf(entry.down.species) - (lanes.length - 1) / 2) * LANE_GAP)
   }
   const exchanges = placed.filter((exchange) => !run.has(exchange))
+  // A membrane protein's flow on one side only, met at its face on that side.
+  const proteinExchanges = (network.exchanges ?? [])
+    .filter((exchange) => exchange.side)
+    .map((exchange) => ({
+      ...exchange,
+      source: exchange,
+      place: proteinPlace(exchange.process),
+      token: tokenAt.get(tokenKey(exchange.compartment, exchange.species)),
+    }))
+    .filter((exchange) => exchange.place && exchange.token)
+  const proteinExchangeFlows = proteinExchanges.map((exchange) => flowOf(exchange.source))
   // Which way a run went: downstream while its flow is into its downstream end, or out of its upstream one.
   const runFlows = runs.map(({ up, down }) => {
     const downFlow = flowOf(down.source)
@@ -769,7 +780,11 @@ export function routeSpecies(
   // Asked of the network's own exchange, as a path's flow is of its own path: a caller may know them by identity.
   const exchangeFlows = exchanges.map((exchange) => flowOf(exchange.source))
   const largest =
-    largestGiven ?? Math.max(0, ...[...flows, ...exchangeFlows, ...runFlows].map((flow) => Math.abs(flow?.size ?? 0)))
+    largestGiven ??
+    Math.max(
+      0,
+      ...[...flows, ...exchangeFlows, ...proteinExchangeFlows, ...runFlows].map((flow) => Math.abs(flow?.size ?? 0))
+    )
   // In WIDTH_STEPS steps, so a flow followed through a run redraws its arrowheads only as it changes visibly.
   const widthOf = (flow, source) => {
     const most = typeof largest === 'function' ? largest(source) : largest
@@ -827,6 +842,28 @@ export function routeSpecies(
       head: flow?.direction ? arrowHead(width) : 0,
       legs: { process: leg(exchange.token, face, toToken) },
       ends: { process: { token: exchange.token.key, face, toToken } },
+    })
+  }
+
+  // A membrane protein's one-sided flow is one leg between the token and the protein's face on that side, running the
+  // way the species goes, under the species' arrow if the symbol has one.
+  for (const [index, exchange] of proteinExchanges.entries()) {
+    const flow = proteinExchangeFlows[index]
+    const width = widthOf(flow, exchange.source)
+    const { process: protein, species, compartment, place, token, side } = exchange
+    const offset = arrowOffset(arrowsOf(protein), species)
+    const face = facePoint(place, side, { width: SYMBOL_WIDTH, height: SYMBOL_HEIGHT }, facesOf(protein), offset)
+    const toToken = flow?.direction === 'out'
+    paths.push({
+      key: `${protein}::${species}::${compartment}`,
+      protein,
+      species,
+      compartment,
+      direction: flow?.direction ?? null,
+      width,
+      head: flow?.direction ? arrowHead(width) : 0,
+      legs: { process: leg(token, face, toToken) },
+      ends: { process: { token: token.key, face, toToken } },
     })
   }
 
