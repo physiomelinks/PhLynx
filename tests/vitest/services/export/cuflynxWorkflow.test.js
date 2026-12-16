@@ -42,7 +42,7 @@ const caExport = () => ({
   cellmlFiles: new Map([
     ['kir_modules.cellml', '<model name="kir"/>'],
     ['model_modules.cellml', '<model name="katp"/>'],
-    ['workflow_units.cellml', '<model name="units"/>'],
+    ['workflow_units.cellml', '<model name="units"><units name="pL"><unit units="litre" prefix="pico"/></units></model>'],
   ]),
 })
 
@@ -86,8 +86,18 @@ describe('workflowFiles', () => {
       { module_type: 'Katp_SS', module_subtype: 'Katp', component_file: 'Katp_SS_Katp_modules.cellml', default_parameterisation: 'katp' },
     ])
     expect(files.get(`${folder}Katp_SS_Katp_modules.cellml`).text).toBe('<model name="katp"/>')
-    expect(files.get(`${folder}Katp_SS_Katp_units.cellml`).text).toBe('<model name="units"/>')
+    expect(files.get(`${folder}Katp_SS_Katp_units.cellml`).text).toBe(caExport().cellmlFiles.get('workflow_units.cellml'))
     expect(files.get(`${folder}parameterisations/katp/katp_parameters.json`).text).toBe('{"katp": 1}')
+  })
+
+  it('writes the units the library already defines as the library does, from a file it leaves', () => {
+    const glc = 'workflow/modules/glc/glc_units.cellml'
+    const extras = [...studyExtras(), extra(glc, '<model><units name="pL"><unit units="pico_litre"/></units></model>')]
+    const files = byLocation(workflowFiles(extras, caExport()))
+    expect(files.get('workflow/modules/Katp_SS/versions/Katp/Katp_SS_Katp_units.cellml').text).toBe(
+      '<model name="units"><units name="pL"><unit units="pico_litre"/></units></model>'
+    )
+    expect(files.has(glc)).toBe(false)
   })
 
   it('writes the target where the manifest’s system names it too, when the archive holds it', () => {

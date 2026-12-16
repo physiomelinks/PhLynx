@@ -16,6 +16,9 @@ const CONFIG_SUFFIXES = ['_modules_config.json', '_module_config.json']
 // CA's default module library, relative to the workflow, when the workflow names none.
 const DEFAULT_LIBRARY = 'modules'
 
+// One <units> definition, by name.
+const UNITS_BLOCK = /<units\s+name="([^"]+)"[^>]*?(?:\/>|>[\s\S]*?<\/units>)/g
+
 const textOf = (payload) => (typeof payload === 'string' ? payload : new TextDecoder().decode(payload))
 
 /** Resolves a path a file names against the file's folder; null when it climbs out of the archive. */
@@ -74,13 +77,32 @@ function libraryVersions(extras, libraryFolders) {
 }
 
 /**
+ * The units the workflow's module libraries define, by name, from the units files the export leaves as they are.
+ *
+ * @param {Array<Object>} extras
+ * @param {string[]} libraryFolders - Each ending in '/'.
+ * @param {Set<string>} rewritten - The units files the export writes over.
+ * @returns {Map<string, string>} Each name's first definition, as written.
+ */
+function libraryUnits(extras, libraryFolders, rewritten) {
+  const units = new Map()
+  for (const extra of extras) {
+    if (!extra.location.endsWith('units.cellml') || rewritten.has(extra.location)) continue
+    if (!libraryFolders.some((folder) => extra.location.startsWith(folder))) continue
+    for (const [block, name] of textOf(extra.payload).matchAll(UNITS_BLOCK)) if (!units.has(name)) units.set(name, block)
+  }
+  return units
+}
+
+/**
  * The files a CUFLynx export writes into the study's workflow, from the CA export of the model:
  * - the target's module array and parameters, where the workflow names them, and where the manifest's `system` names
  *   them too, as the import reads those first;
  * - each module version the target uses: one the library has is rewritten where it is, its config entry keeping the
  *   fields the export doesn't write (its citations and notes) and its other files kept; one it lacks is added as
  *   `<library>/<type>/versions/<subtype>/`. Either way, the parameter sets its instances use are written into its
- *   `parameterisations/`, so they match its math.
+ *   `parameterisations/`, so they match its math. CA reads every units file in the library and refuses a name defined
+ *   two ways, even alike, so the units written use the library's definition of a name it already defines.
  *
  * @param {Array<{location: string, payload: ArrayBuffer|string}>} extras - The archive's kept files.
  * @param {Object} caExport - From buildCaExport, and the `fileName` it was built with.
@@ -111,7 +133,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     .filter((folder) => folder !== null)
     .map((folder) => (folder ? `${folder}/` : ''))
   const versions = libraryVersions(extras, libraryFolders)
-  const unitsText = cellmlFiles.get(`${fileName}_units.cellml`)
+  const unitsLocations = new Set()
   // Rewritten configs by location, so two versions in one config file are written into it together.
   const configs = new Map()
 
@@ -133,7 +155,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
         entries.map((old) => (isThis(old) ? { ...old, ...entry, component_file: componentFile } : old))
       )
       write(`${folder}${componentFile}`, math, COMBINE_FORMATS.cellml)
-      write(`${folder}${stem}_units.cellml`, unitsText, COMBINE_FORMATS.cellml)
+      unitsLocations.add(`${folder}${stem}_units.cellml`)
       writeSets(folder)
       continue
     }
@@ -141,9 +163,12 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     const componentFile = `${stem}_modules.cellml`
     configs.set(`${folder}${stem}_modules_config.json`, [{ ...entry, component_file: componentFile }])
     write(`${folder}${componentFile}`, math, COMBINE_FORMATS.cellml)
-    write(`${folder}${stem}_units.cellml`, unitsText, COMBINE_FORMATS.cellml)
+    unitsLocations.add(`${folder}${stem}_units.cellml`)
     writeSets(folder)
   }
   for (const [location, entries] of configs) write(location, `${JSON.stringify(entries, null, 2)}\n`)
+  const known = libraryUnits(extras, libraryFolders, unitsLocations)
+  const unitsText = cellmlFiles.get(`${fileName}_units.cellml`)?.replace(UNITS_BLOCK, (block, name) => known.get(name) ?? block)
+  for (const location of unitsLocations) write(location, unitsText, COMBINE_FORMATS.cellml)
   return [...files.values()].filter(({ text }) => typeof text === 'string')
 }
