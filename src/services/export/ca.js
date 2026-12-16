@@ -57,22 +57,31 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  * @param {Array} nodes
  * @param {Array} edges
  * @param {Object} libraryStore
- * @param {Object} [options] - `getParameterSet` and `portChoices`, as for generateExportZip, and `keepSubtypes`, as for
- *   assignSubtypes.
+ * @param {Object} [options] - `getParameterSet` and `portChoices`, as for generateExportZip.
+ * @param {boolean} [options.forWorkflow] - Whether it goes into a CUFLynx workflow's module library, where each version
+ *   keeps its subtype (assignSubtypes' `keepSubtypes`) and holds its own sets, so sets of one name don't clash.
  * @returns {Promise<{module_config: Object[], instance_array: Object[], parametersText: string,
- *   parameterFiles: Map<string, {mathRef: string, text: string}>, cellmlFiles: Map<string, string>}>}
+ *   parameterFiles: Map<string, {mathRef: string, text: string}>, versionSets: Map<string, Map<string, string>>,
+ *   cellmlFiles: Map<string, string>}>} `versionSets` holds the sets each config's instances use, by
+ *   `<type>:<subtype>` and then set ref.
  * @throws {Error} With findCaExportBlocker's reason, when there is one.
  */
-export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices, keepSubtypes } = {}) {
+export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices, forWorkflow = false } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
   if (blocker) throw new Error(blocker)
 
   const { ports } = deriveCaPorts(nodes, edges, { choices: portChoices })
-  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports)
+  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports, {
+    warnSetClashes: !forWorkflow,
+  })
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
   warnConfigTypeClashes(nodes, libraryStore)
-  const module_config = assignSubtypes(configsByRef, libraryStore, { keepSubtypes })
+  const module_config = assignSubtypes(configsByRef, libraryStore, { keepSubtypes: forWorkflow })
+  const versionSets = new Map()
+  for (const configs of configsByRef.values()) {
+    for (const { entry, sets } of configs.values()) versionSets.set(`${entry.module_type}:${entry.module_subtype}`, sets)
+  }
 
   // The config's CellML, edits included; may rename component files so CA finds them.
   const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
@@ -80,7 +89,7 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
 
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
 
-  return { module_config, instance_array, parametersText, parameterFiles, cellmlFiles }
+  return { module_config, instance_array, parametersText, parameterFiles, versionSets, cellmlFiles }
 }
 
 /**
@@ -119,10 +128,13 @@ function connectedInstances(node, edges, nodeNameMap) {
  * @param {Function} [getParameterSet]
  * @param {Map<string, Array>} [derivedPorts] - The ports of instances coupled by annotations, by node id (see
  *   deriveCaPorts); any other instance's config has its own.
+ * @param {Object} [options]
+ * @param {boolean} [options.warnSetClashes=true] - Whether to warn of a set left out of `parameterFiles` as another
+ *   math's set has its ref.
  * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
  *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
  */
-function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map()) {
+function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map(), { warnSetClashes = true } = {}) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -153,7 +165,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     const signature = configSignature(entry)
     if (!configsByRef.has(node.data.moduleRef)) configsByRef.set(node.data.moduleRef, new Map())
     const configs = configsByRef.get(node.data.moduleRef)
-    if (!configs.has(signature)) configs.set(signature, { entry, rows: [] })
+    if (!configs.has(signature)) configs.set(signature, { entry, rows: [], sets: new Map() })
 
     // An instance seeded with a set other than its module's default names it.
     const parameterisation = node.data.parameterisation
@@ -168,7 +180,8 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     }
     configs.get(signature).rows.push(row)
     instance_array.push(row)
-    addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet)
+    const set = addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet, warnSetClashes)
+    if (set && !configs.get(signature).sets.has(set.ref)) configs.get(signature).sets.set(set.ref, parametersJson(set))
     const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
@@ -430,21 +443,23 @@ function warnConfigTypeClashes(nodes, libraryStore) {
  * @param {Object} node
  * @param {string|null|undefined} paramRef
  * @param {Function} [getParameterSet]
+ * @param {boolean} [warnClash=true] - Whether to warn when the set is left out.
+ * @returns {Object|null} The set, as the instance uses it; null when it has none.
  */
-function addParameterFile(parameterFiles, node, paramRef, getParameterSet) {
+function addParameterFile(parameterFiles, node, paramRef, getParameterSet, warnClash = true) {
   const stored = paramRef && getParameterSet?.(node.data.mathRef, paramRef)
-  if (!stored) return
+  if (!stored) return null
   // A set an instance made is written as that instance's values are now.
   const set = setAsUsedBy(stored, node)
   const written = parameterFiles.get(set.ref)
   if (!written) {
     parameterFiles.set(set.ref, { mathRef: node.data.mathRef, text: parametersJson(set) })
-  } else if (written.mathRef !== node.data.mathRef) {
+  } else if (warnClash && written.mathRef !== node.data.mathRef) {
     notify.warning({
       title: 'Parameter Set Not Exported',
       message: `${node.data.mathRef} and ${written.mathRef} each have a parameter set named "${set.ref}", and CA finds sets by name, so only the one for ${written.mathRef} is written.`,
     })
-  }
+  }  return set
 }
 
 /**

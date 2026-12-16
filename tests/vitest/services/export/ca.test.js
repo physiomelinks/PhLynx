@@ -874,7 +874,7 @@ describe('generateExportZip', () => {
     it("keeps the module's subtype for the config most instances have when asked, though none is untouched", async () => {
       const edited = (name, units) => ({ ...nodeWith(name, [C(units)]) })
       const built = await buildCaExport('heart', [edited('A', 'm3_per_s'), edited('B', 'm3_per_J'), edited('C', 'm3_per_J')], [], library, {
-        keepSubtypes: true,
+        forWorkflow: true,
       })
       const subtypes = Object.fromEntries(built.instance_array.map((row) => [row.name, row.module_subtype]))
       expect(subtypes).toEqual({ A: 'vp_A', B: 'vp', C: 'vp' })
@@ -911,6 +911,17 @@ describe('generateExportZip', () => {
         expect(Object.keys(files).filter((name) => name.startsWith('modules/parameterisations/')).sort()).toEqual([
           'modules/parameterisations/vp/vp_parameters.json',
           'modules/parameterisations/vp_fast/vp_fast_parameters.json',
+        ])
+      })
+
+      it("gives each config of a workflow export the sets its instances use", async () => {
+        const b = nodeWith('B', [])
+        b.data.ports = [port('p')]
+        const c = { ...b, id: 'C', data: { ...b.data, name: 'C', parameterisation: 'vp_fast' } }
+        const { versionSets } = await buildCaExport('heart', [nodeWith('A', []), b, c], [], library, { getParameterSet, forWorkflow: true })
+        expect([...versionSets].map(([version, refs]) => [version, [...refs.keys()]])).toEqual([
+          ['arterial_simple:vp', ['vp']],
+          ['arterial_simple:vp_B', ['vp', 'vp_fast']],
         ])
       })
 

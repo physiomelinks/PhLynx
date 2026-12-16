@@ -79,14 +79,15 @@ function libraryVersions(extras, libraryFolders) {
  *   them too, as the import reads those first;
  * - each module version the target uses: one the library has is rewritten where it is, its config entry keeping the
  *   fields the export doesn't write (its citations and notes) and its other files kept; one it lacks is added as
- *   `<library>/<type>/versions/<subtype>/`, with its default parameterisation when the instances use it.
+ *   `<library>/<type>/versions/<subtype>/`. Either way, the parameter sets its instances use are written into its
+ *   `parameterisations/`, so they match its math.
  *
  * @param {Array<{location: string, payload: ArrayBuffer|string}>} extras - The archive's kept files.
  * @param {Object} caExport - From buildCaExport, and the `fileName` it was built with.
  * @returns {Array<{location: string, format: string, text: string}>} None when the archive carries no workflow, or its
  *   target isn't a module array and its parameters.
  */
-export function workflowFiles(extras, { fileName, module_config, instance_array, parametersText, parameterFiles, cellmlFiles }) {
+export function workflowFiles(extras, { fileName, module_config, instance_array, parametersText, versionSets, cellmlFiles }) {
   const found = findWorkflow(extras)
   const target = found?.workflow.target
   if (typeof target?.module_array !== 'string' || typeof target?.parameters !== 'string') return []
@@ -117,7 +118,11 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
   for (const entry of module_config) {
     const math = cellmlFiles.get(entry.component_file)
     const stem = `${entry.module_type}_${entry.module_subtype}`
-    const existing = versions.get(`${entry.module_type}:${entry.module_subtype}`)
+    const version = `${entry.module_type}:${entry.module_subtype}`
+    const existing = versions.get(version)
+    const writeSets = (folder) => {
+      for (const [ref, text] of versionSets?.get(version) ?? []) write(`${folder}parameterisations/${ref}/${parametersFileName(ref)}`, text)
+    }
     if (existing) {
       const folder = folderOf(existing.location)
       const entries = configs.get(existing.location) ?? existing.entries
@@ -129,6 +134,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
       )
       write(`${folder}${componentFile}`, math, COMBINE_FORMATS.cellml)
       write(`${folder}${stem}_units.cellml`, unitsText, COMBINE_FORMATS.cellml)
+      writeSets(folder)
       continue
     }
     const folder = `${libraryFolders[0] ?? ''}${entry.module_type}/versions/${entry.module_subtype}/`
@@ -136,11 +142,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     configs.set(`${folder}${stem}_modules_config.json`, [{ ...entry, component_file: componentFile }])
     write(`${folder}${componentFile}`, math, COMBINE_FORMATS.cellml)
     write(`${folder}${stem}_units.cellml`, unitsText, COMBINE_FORMATS.cellml)
-    const set = entry.default_parameterisation && parameterFiles.get(entry.default_parameterisation)
-    if (set) {
-      const ref = entry.default_parameterisation
-      write(`${folder}parameterisations/${ref}/${parametersFileName(ref)}`, set.text)
-    }
+    writeSets(folder)
   }
   for (const [location, entries] of configs) write(location, `${JSON.stringify(entries, null, 2)}\n`)
   return [...files.values()].filter(({ text }) => typeof text === 'string')

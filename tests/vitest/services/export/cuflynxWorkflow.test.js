@@ -35,7 +35,10 @@ const caExport = () => ({
   ],
   instance_array: [{ name: 'Kir', module_type: 'i_K1', module_subtype: 'v01', inp_instances: [], out_instances: [] }],
   parametersText: '{"schema_version": 1}',
-  parameterFiles: new Map([['katp', { mathRef: 'model.cellml:Katp_SS', text: '{"katp": 1}' }]]),
+  versionSets: new Map([
+    ['i_K1:v01', new Map([['default', '{"g": 2}']])],
+    ['Katp_SS:Katp', new Map([['katp', '{"katp": 1}']])],
+  ]),
   cellmlFiles: new Map([
     ['kir_modules.cellml', '<model name="kir"/>'],
     ['model_modules.cellml', '<model name="katp"/>'],
@@ -69,10 +72,14 @@ describe('workflowFiles', () => {
       { ...kirEntry, general_ports: [{ port_type: 'v' }], component_file: 'i_K1_v01_modules.cellml' },
     ])
     expect(files.get(`${KIR_FOLDER}i_K1_v01_modules.cellml`).text).toBe('<model name="kir"/>')
-    expect(files.has(`${KIR_FOLDER}parameterisations/default/default_parameters.json`)).toBe(false)
   })
 
-  it('adds a version the library lacks, with its default parameterisation', () => {
+  it("writes the sets a version's instances use into its parameterisations, over the ones it had", () => {
+    const files = byLocation(workflowFiles(studyExtras(), caExport()))
+    expect(files.get(`${KIR_FOLDER}parameterisations/default/default_parameters.json`).text).toBe('{"g": 2}')
+  })
+
+  it('adds a version the library lacks, with its parameterisation', () => {
     const files = byLocation(workflowFiles(studyExtras(), caExport()))
     const folder = 'workflow/modules/Katp_SS/versions/Katp/'
     expect(JSON.parse(files.get(`${folder}Katp_SS_Katp_modules_config.json`).text)).toEqual([
