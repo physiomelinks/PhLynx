@@ -57,12 +57,13 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  * @param {Array} nodes
  * @param {Array} edges
  * @param {Object} libraryStore
- * @param {Object} [options] - `getParameterSet` and `portChoices`, as for generateExportZip.
+ * @param {Object} [options] - `getParameterSet` and `portChoices`, as for generateExportZip, and `keepSubtypes`, as for
+ *   assignSubtypes.
  * @returns {Promise<{module_config: Object[], instance_array: Object[], parametersText: string,
  *   parameterFiles: Map<string, {mathRef: string, text: string}>, cellmlFiles: Map<string, string>}>}
  * @throws {Error} With findCaExportBlocker's reason, when there is one.
  */
-export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices } = {}) {
+export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices, keepSubtypes } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
   if (blocker) throw new Error(blocker)
 
@@ -71,7 +72,7 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
   warnConfigTypeClashes(nodes, libraryStore)
-  const module_config = assignSubtypes(configsByRef, libraryStore)
+  const module_config = assignSubtypes(configsByRef, libraryStore, { keepSubtypes })
 
   // The config's CellML, edits included; may rename component files so CA finds them.
   const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
@@ -476,6 +477,18 @@ export function exportedSubtypes(moduleRefs) {
 }
 
 /**
+ * The signature of the config most of a module ref's instances have, the first of those tied.
+ *
+ * @param {Map<string, {rows: Array}>} configs - A module ref's configs, by signature.
+ * @returns {string|undefined}
+ */
+function mostUsedSignature(configs) {
+  let best
+  for (const [signature, { rows }] of configs) if (!best || rows.length > configs.get(best).rows.length) best = signature
+  return best
+}
+
+/**
  * Gives a module ref's configs their subtypes. A config an untouched instance would have keeps the module ref's
  * subtype (exportedSubtypes). Each other config gets `<subtype>_<first instance>`, made unique, and its instances'
  * rows name it, so an edited config never goes out under a ref that resolves to the library module. Warns, naming the
@@ -483,9 +496,12 @@ export function exportedSubtypes(moduleRefs) {
  *
  * @param {Map<string, Map<string, {entry: Object, rows: Array}>>} configsByRef - Configs by module ref, then signature.
  * @param {Object} libraryStore - The library, for `availableModules` and its math.
+ * @param {Object} [options]
+ * @param {boolean} [options.keepSubtypes] - Whether a ref none of whose configs is untouched keeps its subtype for the
+ *   config most of its instances have, as when the export rewrites that version where it is.
  * @returns {Array<Object>} The config entries.
  */
-function assignSubtypes(configsByRef, libraryStore) {
+function assignSubtypes(configsByRef, libraryStore, { keepSubtypes = false } = {}) {
   const subtypes = exportedSubtypes(configsByRef.keys())
   const qualified = [...subtypes].filter(([ref, subtype]) => parseModuleRef(ref).moduleSubtype !== subtype)
   if (qualified.length) {
@@ -506,7 +522,8 @@ function assignSubtypes(configsByRef, libraryStore) {
     const { moduleType } = parseModuleRef(moduleRef)
     const moduleSubtype = subtypes.get(moduleRef)
     const libraryModule = libraryStore.availableModules.get(moduleRef)
-    const baseSignature = librarySignatures(libraryModule, libraryStore).find((signature) => configs.has(signature))
+    const untouched = librarySignatures(libraryModule, libraryStore).find((signature) => configs.has(signature))
+    const baseSignature = untouched ?? (keepSubtypes ? mostUsedSignature(configs) : undefined)
 
     for (const [signature, { entry, rows }] of configs) {
       entry.module_subtype = moduleSubtype

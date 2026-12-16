@@ -7,7 +7,7 @@ import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 const notified = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }))
 vi.mock('../../../../src/utils/notify', () => ({ notify: notified }))
 
-const { findCaExportBlocker, generateExportZip, moduleArrayJson } = await import('../../../../src/services/export/ca.js')
+const { buildCaExport, findCaExportBlocker, generateExportZip, moduleArrayJson } = await import('../../../../src/services/export/ca.js')
 const { caModuleFileName, groupingTag, renameClashingComponents } = await import('../../../../src/services/export/caCellml.js')
 const { combineComponentModels, processCellMLData } = await import('../../../../src/utils/cellml.js')
 const { useLibraryStore } = await import('../../../../src/stores/libraryStore.js')
@@ -869,6 +869,15 @@ describe('generateExportZip', () => {
       const { config, subtypes } = await exportNodes([nodeWith('A', [C('m3_per_J')]), nodeWith('B', [C('m3_per_J')])])
       expect(config.map((entry) => entry.module_subtype)).toEqual(['vp_A'])
       expect(subtypes).toEqual({ A: 'vp_A', B: 'vp_A' })
+    })
+
+    it("keeps the module's subtype for the config most instances have when asked, though none is untouched", async () => {
+      const edited = (name, units) => ({ ...nodeWith(name, [C(units)]) })
+      const built = await buildCaExport('heart', [edited('A', 'm3_per_s'), edited('B', 'm3_per_J'), edited('C', 'm3_per_J')], [], library, {
+        keepSubtypes: true,
+      })
+      const subtypes = Object.fromEntries(built.instance_array.map((row) => [row.name, row.module_subtype]))
+      expect(subtypes).toEqual({ A: 'vp_A', B: 'vp', C: 'vp' })
     })
 
     it("names a split config clear of the library's subtypes", async () => {

@@ -265,6 +265,8 @@ export function useImportExportSend({
     try {
       caExport = await buildCaExport(CUFLYNX_CA_NAME, nodes.value, edges.value, libraryStore, {
         getParameterSet: defaultParametersStore.getSet,
+        // The workflow's steps give their values to the target's instances by module version, so each keeps its own.
+        keepSubtypes: true,
       })
     } catch (error) {
       throw new Error(`The study's workflow can't be brought up to date with the model: ${error.message}`)
