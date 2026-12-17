@@ -114,6 +114,25 @@ export function useConfirmDialog() {
   }
 
   /**
+   * Asks for one choice per row, each row starting at its own value. Escape cancels.
+   *
+   * @param {Object} options - As confirm's, with:
+   * @param {Array<{key: string, label: string, choices: Array<{label: string, value: string}>, value: string}>}
+   *   options.rows - A row's label and the choices offered for it.
+   * @returns {Promise<Map<string, string>|null>} Each row's choice by key, or null when cancelled.
+   */
+  function pickEach(options) {
+    const rows = reactive(options.rows.map((row) => ({ ...row })))
+    return new Promise((resolve) => {
+      ask(
+        options,
+        { rejectLabel: options.rejectLabel ?? 'Cancel', rows },
+        { accept: () => resolve(new Map(rows.map((row) => [row.key, row.value]))), reject: () => resolve(null) },
+      )
+    })
+  }
+
+  /**
    * Tells the user something, with only an accept button.
    *
    * @param {AppConfirmOptions} options - Its reject label is ignored.
@@ -128,5 +147,6 @@ export function useConfirmDialog() {
     alert: alertDialog,
     choose,
     prompt,
+    pickEach,
   }
 }

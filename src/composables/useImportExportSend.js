@@ -24,7 +24,7 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 
 import { buildOpenCorUrl, createOmexDataFragment } from '../services/compress'
 import { generateOmexArchive } from '../services/export/omex'
-import { findCaExportBlocker, generateExportZip } from '../services/export/ca'
+import { findCaExportBlocker, findCaPortConflicts, generateExportZip } from '../services/export/ca'
 import { zipModularModel } from '../services/export/modularCellml'
 import { buildModularModelInBackground } from '../services/libcellml/modelBuilding'
 import { resolvePlotConfig } from '../services/simulation/plotSelections'
@@ -68,7 +68,7 @@ export function useImportExportSend({
   const omexStore = useOmexStore()
   const protocolStore = useProtocolStore()
   const defaultParametersStore = useDefaultParametersStore()
-  const { confirm } = useConfirmDialog()
+  const { confirm, pickEach } = useConfirmDialog()
 
   const currentImportKey = ref(IMPORT_KEYS.INSTANCE_ARRAY)
   const currentExportKey = ref(EXPORT_KEYS.CELLML)
@@ -145,14 +145,47 @@ export function useImportExportSend({
     })
   }
 
+  // The port each variable both a label port and an annotation coupling use is written in, as chosen for the CA
+  // export under way.
+  let caPortChoices = new Map()
+
   /**
-   * Checks the workspace can be exported to CA before asking where to save it.
+   * Asks which port each variable both a label port and an annotation coupling use is written in, the annotation
+   * port first.
    *
-   * @returns {boolean} Whether to export.
+   * @returns {Promise<Map<string, string>|null>} The choices, or null when cancelled.
    */
-  const confirmCaExport = () => {
-    const blocker = findCaExportBlocker(nodes.value, edges.value, libraryStore)
+  const chooseCaPorts = async () => {
+    const conflicts = findCaPortConflicts(nodes.value, edges.value)
+    if (!conflicts.length) return new Map()
+    return pickEach({
+      header: 'Export to Circulatory Autogen',
+      message: 'CA writes a variable in one port. Choose the port for each variable in both a label port and an annotation port.',
+      severity: 'warning',
+      acceptLabel: 'Export',
+      rows: conflicts.map(({ key, instance, variable, labelPort, annotationPort }) => ({
+        key,
+        label: `${instance}.${variable}`,
+        choices: [
+          { label: `${annotationPort} (annotation)`, value: 'annotation' },
+          { label: `${labelPort} (label)`, value: 'label' },
+        ],
+        value: 'annotation',
+      })),
+    })
+  }
+
+  /**
+   * Checks the workspace can be exported to CA, with the ports chosen for it, before asking where to save it.
+   *
+   * @returns {Promise<boolean>} Whether to export.
+   */
+  const confirmCaExport = async () => {
+    const choices = await chooseCaPorts()
+    if (!choices) return false
+    const blocker = findCaExportBlocker(nodes.value, edges.value, libraryStore, { portChoices: choices })
     if (blocker) notify.error({ title: 'Export failed', message: blocker })
+    caPortChoices = choices
     return !blocker
   }
 
@@ -250,6 +283,7 @@ export function useImportExportSend({
           getParameterSet: defaultParametersStore.getSet,
           derivations: defaultParametersStore.derivations,
           derivationParameters: defaultParametersStore.derivationParameters,
+          portChoices: caPortChoices,
         }),
       successMessage: () => 'Circulatory Autogen export zip generated.',
     },
