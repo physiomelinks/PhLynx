@@ -11,7 +11,7 @@ import { configuredTypes, findConfigTypeClashes } from '../math/reconcileRows'
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { derivationsFiles } from '../../utils/parameters/derivations'
-import { setAsUsedBy } from '../../utils/parameters/instanceSet'
+import { setAsUsedBy, setEntriesFromVariables } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
 import { deriveCaPorts } from './caPorts'
 
@@ -50,31 +50,54 @@ const CA_LEVEL_SEPARATOR = '__'
  * @param {Map<string, Map>} [options.derivationParameters] - Their own parameters, by `<name>` or `<instance>/<name>`.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
  */
-export async function generateExportZip(
+export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, options = {}) {
+  const built = await buildCaExport(fileName, nodes, edges, libraryStore, { ...options, hasObsData: obsData != null })
+  return zipExport(fileName, { ...built, obsData })
+}
+
+/**
+ * Builds what the CA export writes, without zipping it: the module config, the module array's rows, the model's
+ * parameters file, the parameter sets the instances use, and the CellML and units files. Warns as the export does.
+ *
+ * @param {string} fileName - The name for the exported files; the units file is `<fileName>_units.cellml`.
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {Object} libraryStore
+ * @param {Object} [options] - `getParameterSet`, `portChoices`, `derivations` and `derivationParameters`, as for
+ *   generateExportZip.
+ * @param {boolean} [options.hasObsData] - Whether obs data goes with the export, for the derivations that read it.
+ * @param {boolean} [options.forWorkflow] - Whether it goes into a CUFLynx workflow's module library, where each version
+ *   keeps its subtype (assignSubtypes' `keepSubtypes`) and holds its own sets, so sets of one name don't clash.
+ * @returns {Promise<{module_config: Object[], instance_array: Object[], parametersText: string,
+ *   parameterFiles: Map<string, {mathRef: string, text: string}>, versionSets: Map<string, Map<string, string>>,
+ *   cellmlFiles: Map<string, string>, derivationFiles: {text: string, files: Map<string, string>}|null}>}
+ *   `versionSets` holds the sets each config's instances use, by `<type>:<subtype>` and then set ref.
+ * @throws {Error} With findCaExportBlocker's reason, when there is one.
+ */
+export async function buildCaExport(
   fileName,
   nodes,
   edges,
   libraryStore,
-  obsData = null,
-  { getParameterSet, portChoices, derivations = new Map(), derivationParameters = new Map() } = {}
+  { getParameterSet, portChoices, derivations = new Map(), derivationParameters = new Map(), hasObsData = false, forWorkflow = false } = {}
 ) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
   if (blocker) throw new Error(blocker)
 
   const { ports } = deriveCaPorts(nodes, edges, { choices: portChoices })
-  const kept = exportedDerivations(derivations, new Set(nodes.map((node) => node.data.name)), obsData != null)
-  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(
-    nodes,
-    edges,
-    libraryStore,
-    getParameterSet,
-    ports,
-    new Set(kept.map(({ name }) => name))
-  )
+  const kept = exportedDerivations(derivations, new Set(nodes.map((node) => node.data.name)), hasObsData)
+  const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports, {
+    derivationNames: new Set(kept.map(({ name }) => name)),
+    forWorkflow,
+  })
 
   warnMissingBoundaryValues(nodes, edges, libraryStore)
   warnConfigTypeClashes(nodes, libraryStore)
-  const module_config = assignSubtypes(configsByRef, libraryStore)
+  const module_config = assignSubtypes(configsByRef, libraryStore, { keepSubtypes: forWorkflow })
+  const versionSets = new Map()
+  for (const configs of configsByRef.values()) {
+    for (const { entry, sets } of configs.values()) versionSets.set(`${entry.module_type}:${entry.module_subtype}`, sets)
+  }
 
   // The config's CellML, edits included; may rename component files so CA finds them.
   const { files: cellmlFiles, missingUnits, renamedComponents } = await buildCaCellmlFiles(fileName, module_config, libraryStore)
@@ -85,7 +108,7 @@ export async function generateExportZip(
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config, ownParameters)
   const derivationFiles = kept.length ? derivationsFiles(kept, `${fileName}_derivations.json`) : null
 
-  return zipExport(fileName, { module_config, instance_array, parametersText, obsData, parameterFiles, cellmlFiles, derivationFiles })
+  return { module_config, instance_array, parametersText, parameterFiles, versionSets, cellmlFiles, derivationFiles }
 }
 
 /**
@@ -144,11 +167,15 @@ function connectedInstances(node, edges, nodeNameMap) {
  * @param {Function} [getParameterSet]
  * @param {Map<string, Array>} [derivedPorts] - The ports of instances coupled by annotations, by node id (see
  *   deriveCaPorts); any other instance's config has its own.
- * @param {Set<string>} [derivationNames] - The derivations exported.
+ * @param {Object} [options]
+ * @param {Set<string>} [options.derivationNames] - The derivations exported.
+ * @param {boolean} [options.forWorkflow] - Whether the configs' sets matter rather than `parameterFiles`: no warning of a
+ *   set left out of those, and every config gets its default set (`default` when it names none) and each set its
+ *   instances name, of the first such instance's values where none is stored, so a CUFLynx step can analyse it.
  * @returns {{ configsByRef: Map<string, Map<string, {entry: Object, rows: Object[]}>>, instance_array: Object[],
  *   instanceParameters: Map<string, Map>, parameterFiles: Map<string, {mathRef: string, text: string}> }}
  */
-function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map(), derivationNames = new Set()) {
+function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPorts = new Map(), { derivationNames = new Set(), forWorkflow = false } = {}) {
   // Node names by id, for quick lookup
   const nodeNameMap = new Map()
   for (const node of nodes) {
@@ -179,7 +206,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     const signature = configSignature(entry)
     if (!configsByRef.has(node.data.moduleRef)) configsByRef.set(node.data.moduleRef, new Map())
     const configs = configsByRef.get(node.data.moduleRef)
-    if (!configs.has(signature)) configs.set(signature, { entry, rows: [] })
+    if (!configs.has(signature)) configs.set(signature, { entry, rows: [], sets: new Map() })
 
     // An instance seeded with a set other than its module's default names it.
     const parameterisation = node.data.parameterisation
@@ -194,7 +221,17 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
     }
     configs.get(signature).rows.push(row)
     instance_array.push(row)
-    addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet)
+    const set = addParameterFile(parameterFiles, node, parameterisation || defaultSet, getParameterSet, !forWorkflow)
+    const { sets, entry: configEntry } = configs.get(signature)
+    if (set && !sets.has(set.ref)) sets.set(set.ref, parametersJson(setFittedTo(set, configEntry)))
+    if (forWorkflow) {
+      // Every version gets its default set, and an instance its named one, of the instance's values where none is stored.
+      configEntry.default_parameterisation ??= 'default'
+      const ownValues = () => parametersJson(setFittedTo(setEntriesFromVariables(node.data.variables), configEntry))
+      for (const ref of new Set([configEntry.default_parameterisation, parameterisation].filter(Boolean))) {
+        if (!sets.has(ref)) sets.set(ref, ownValues())
+      }
+    }
     const params = nodeParameters(node, parameterisation || defaultSet, getParameterSet, derivationNames)
     if (params.size) instanceParameters.set(node.data.name, params)
   }
@@ -461,6 +498,25 @@ function warnConfigTypeClashes(nodes, libraryStore) {
 }
 
 /**
+ * A set with only the values a config's variables take, and only the globals it makes global constants, as CA reads
+ * a version's parameterisation against its config; one made for the math before an edit can name others.
+ *
+ * @param {{globals: Map, values: Map}} set
+ * @param {{variables_and_units?: Array<Array>}} entry - The config entry.
+ * @returns {Object} The set, fitted.
+ */
+function setFittedTo(set, entry) {
+  const rows = entry.variables_and_units ?? []
+  const globals = new Set(rows.filter((row) => row[3] === 'global_constant').map((row) => row[0]))
+  const locals = new Set(rows.filter((row) => row[3] !== 'global_constant').map((row) => row[0]))
+  return {
+    ...set,
+    globals: new Map([...set.globals].filter(([name]) => globals.has(name))),
+    values: new Map([...set.values].filter(([name]) => locals.has(name))),
+  }
+}
+
+/**
  * Adds the parameter set an instance uses to the files to write, once per ref; a set the instance made holds its
  * current values, blank ones written as EMPTY_MUST_BE_FILLED. CA finds a set by its ref alone, so a
  * second math's set of the same ref is left out, with a warning.
@@ -469,21 +525,23 @@ function warnConfigTypeClashes(nodes, libraryStore) {
  * @param {Object} node
  * @param {string|null|undefined} paramRef
  * @param {Function} [getParameterSet]
+ * @param {boolean} [warnClash=true] - Whether to warn when the set is left out.
+ * @returns {Object|null} The set, as the instance uses it; null when it has none.
  */
-function addParameterFile(parameterFiles, node, paramRef, getParameterSet) {
+function addParameterFile(parameterFiles, node, paramRef, getParameterSet, warnClash = true) {
   const stored = paramRef && getParameterSet?.(node.data.mathRef, paramRef)
-  if (!stored) return
+  if (!stored) return null
   // A set an instance made is written as that instance's values are now.
   const set = setAsUsedBy(stored, node)
   const written = parameterFiles.get(set.ref)
   if (!written) {
     parameterFiles.set(set.ref, { mathRef: node.data.mathRef, text: parametersJson(set) })
-  } else if (written.mathRef !== node.data.mathRef) {
+  } else if (warnClash && written.mathRef !== node.data.mathRef) {
     notify.warning({
       title: 'Parameter Set Not Exported',
       message: `${node.data.mathRef} and ${written.mathRef} each have a parameter set named "${set.ref}", and CA finds sets by name, so only the one for ${written.mathRef} is written.`,
     })
-  }
+  }  return set
 }
 
 /**
@@ -516,6 +574,18 @@ export function exportedSubtypes(moduleRefs) {
 }
 
 /**
+ * The signature of the config most of a module ref's instances have, the first of those tied.
+ *
+ * @param {Map<string, {rows: Array}>} configs - A module ref's configs, by signature.
+ * @returns {string|undefined}
+ */
+function mostUsedSignature(configs) {
+  let best
+  for (const [signature, { rows }] of configs) if (!best || rows.length > configs.get(best).rows.length) best = signature
+  return best
+}
+
+/**
  * Gives a module ref's configs their subtypes. A config an untouched instance would have keeps the module ref's
  * subtype (exportedSubtypes). Each other config gets `<subtype>_<first instance>`, made unique, and its instances'
  * rows name it, so an edited config never goes out under a ref that resolves to the library module. Warns, naming the
@@ -523,9 +593,12 @@ export function exportedSubtypes(moduleRefs) {
  *
  * @param {Map<string, Map<string, {entry: Object, rows: Array}>>} configsByRef - Configs by module ref, then signature.
  * @param {Object} libraryStore - The library, for `availableModules` and its math.
+ * @param {Object} [options]
+ * @param {boolean} [options.keepSubtypes] - Whether a ref none of whose configs is untouched keeps its subtype for the
+ *   config most of its instances have, as when the export rewrites that version where it is.
  * @returns {Array<Object>} The config entries.
  */
-function assignSubtypes(configsByRef, libraryStore) {
+function assignSubtypes(configsByRef, libraryStore, { keepSubtypes = false } = {}) {
   const subtypes = exportedSubtypes(configsByRef.keys())
   const qualified = [...subtypes].filter(([ref, subtype]) => parseModuleRef(ref).moduleSubtype !== subtype)
   if (qualified.length) {
@@ -546,7 +619,8 @@ function assignSubtypes(configsByRef, libraryStore) {
     const { moduleType } = parseModuleRef(moduleRef)
     const moduleSubtype = subtypes.get(moduleRef)
     const libraryModule = libraryStore.availableModules.get(moduleRef)
-    const baseSignature = librarySignatures(libraryModule, libraryStore).find((signature) => configs.has(signature))
+    const untouched = librarySignatures(libraryModule, libraryStore).find((signature) => configs.has(signature))
+    const baseSignature = untouched ?? (keepSubtypes ? mostUsedSignature(configs) : undefined)
 
     for (const [signature, { entry, rows }] of configs) {
       entry.module_subtype = moduleSubtype
