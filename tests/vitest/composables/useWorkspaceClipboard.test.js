@@ -535,6 +535,27 @@ describe('useWorkspaceClipboard', () => {
       expect(fresh.getGlobalConstant('RT')).toEqual({ value: '2577.34', units: 'J_per_mol', data_reference: 'R T' })
     })
 
+    it('copies the library units the math uses, and those they build on, adding those the workspace lacks', async () => {
+      const unitsXml = (rate) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="my_units">
+  <units name="per_ms"><unit units="second" prefix="milli" exponent="-1"/></units>
+  <units name="${rate}"><unit units="per_ms"/><unit units="metre"/></units>
+</model>`
+      library.addUnitsFile({ componentFile: 'my_units.cellml', model: unitsXml('metre_per_ms') })
+      library.addMath(MATH_REF, DECAY_XML.replace('units="metre"', 'units="metre_per_ms"'))
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      expect(Object.keys(JSON.parse(systemClipboard.text).units).sort()).toEqual(['metre_per_ms', 'per_ms'])
+
+      setActivePinia(createPinia())
+      const fresh = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(fresh.availableUnitNames.has('metre_per_ms')).toBe(true)
+      expect(fresh.availableUnitNames.has('per_ms')).toBe(true)
+    })
+
     it('pastes without asking when the workspace holds the same math, configs and constants', async () => {
       const choose = vi.fn()
       const allNodeNames = computed(() => nodes.value.map((node) => node.data.name))

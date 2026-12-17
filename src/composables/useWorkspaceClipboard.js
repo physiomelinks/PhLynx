@@ -17,7 +17,7 @@ import { getUniqueName } from '../utils/identifiers'
 import { isSame } from '../utils/misc'
 import { reconcileNodePorts as reconcilePorts } from '../services/annotations/reconcileNodes'
 import { parseSidecar } from '../services/annotations/sidecar'
-import { findPasteClashes, globalsOf, keepBoth, replacedEntries } from '../services/clipboard/pasteClashes'
+import { findPasteClashes, globalsOf, keepBoth, replacedEntries, unitsOf } from '../services/clipboard/pasteClashes'
 import { rowsFromMath } from '../services/math/rowsFromMath'
 
 /**
@@ -117,11 +117,19 @@ export function useWorkspaceClipboard({
       }
     }
 
+    const globals = globalsOf(nodes, libraryStore.getGlobalConstant)
     const payload = {
       nodes: detachReactivity(nodes),
       edges: detachReactivity(edges),
       storeSnapshot,
-      globals: globalsOf(nodes, libraryStore.getGlobalConstant),
+      globals,
+      units: detachReactivity(
+        unitsOf(
+          Object.values(storeSnapshot).map((entry) => entry.math),
+          Object.values(globals),
+          libraryStore.unitDefinitions
+        )
+      ),
     }
 
     clipboard.value = payload
@@ -317,6 +325,11 @@ export function useWorkspaceClipboard({
     if (!sourceClipboard.nodes || sourceClipboard.nodes.length === 0) return []
     sourceClipboard = await settleClashes(sourceClipboard)
     if (!sourceClipboard) return []
+
+    // Units this workspace lacks go in its generated units file; one it defines already keeps its definition.
+    for (const [name, parts] of Object.entries(sourceClipboard.units ?? {})) {
+      if (!libraryStore.availableUnitNames.has(name)) libraryStore.addGeneratedUnits({ name, parts })
+    }
 
     // Nodes copied from an older version keep values in their math; they move into the rows here.
     const clipboardMath = Object.values(sourceClipboard.storeSnapshot ?? {}).map((entry) => [

@@ -31,6 +31,30 @@ export function globalsOf(nodes, getGlobalConstant) {
 }
 
 /**
+ * The library units a copy needs: those its maths and global constants name, and those they are built from, each
+ * with its definition as the library holds it. CellML's built-in units, and units a math defines itself, are left out.
+ *
+ * @param {string[]} maths - The copied maths.
+ * @param {Object[]} globals - The copied global constants.
+ * @param {Map<string, Array<Object>>} definitions - The library's units definitions (libraryStore.unitDefinitions).
+ * @returns {Object<string, Array<{units: string, prefix: number, exponent: number, multiplier: number}>>}
+ */
+export function unitsOf(maths, globals, definitions) {
+  const named = [
+    ...maths.flatMap((math) => [...(math ?? '').matchAll(/\bunits="([^"]+)"/g)].map((match) => match[1])),
+    ...globals.map((constant) => constant.units),
+  ]
+  const units = {}
+  const visit = (name) => {
+    if (!name || name in units || !definitions.has(name)) return
+    units[name] = definitions.get(name)
+    units[name].forEach((part) => visit(part.units))
+  }
+  named.forEach(visit)
+  return units
+}
+
+/**
  * The snapshot's entries with one per math, the first that names it.
  *
  * @param {Object} storeSnapshot - The clipboard's, by `moduleRef::mathRef`.
