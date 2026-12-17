@@ -426,6 +426,23 @@ describe('generateExportZip', () => {
     expect(JSON.parse(files['modules/parameterisations/a/a_parameters.json']).E.value).toBe(5)
   })
 
+  it('refuses a parameter set physiome_schemas refuses, naming its file and problem, and exports it once fixed', async () => {
+    library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
+    const setWith = (extra) => ({
+      ref: 'vp',
+      source: { file: 'vp_parameters.json', importedAt: '' },
+      globals: new Map(),
+      values: new Map([['E', { value: '1', units: 'J_per_m3', data_reference: 'paper', extra }]]),
+    })
+    const exportWith = (set) => generateExportZip('heart', [nodeWith('vp', [])], [], library, null, { getParameterSet: () => set })
+
+    await expect(exportWith(setWith({ origin: 'set_by_hand' }))).rejects.toThrow(
+      'modules/parameterisations/vp/vp_parameters.json doesn\'t follow physiome_schemas v0.2.0, which circulatory_autogen reads: E has no "reason".'
+    )
+    const files = await readZip(await exportWith(setWith({ origin: 'set_by_hand', reason: 'fits the trace' })))
+    expect(JSON.parse(files['modules/parameterisations/vp/vp_parameters.json']).E.reason).toBe('fits the trace')
+  })
+
   it('writes no parameterisations folder without a parameter set lookup', async () => {
     library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
     const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library))
@@ -601,12 +618,12 @@ describe('generateExportZip', () => {
     library.assignGlobalConstant('unused', '1', 'dimensionless')
     const nodes = [
       nodeWith('aortic_root', [
-        { name: 'C', type: 'constant', units: 'm3_per_J', value: '1e-8', data_reference: 'doe2020' },
-        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', value: '' },
-        { name: 'rho', type: 'global_constant', units: 'kg_per_m3' },
-        { name: 'q_C', type: 'variable', units: 'm3' },
+        { name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '1e-8', data_reference: 'doe2020' },
+        { name: 'u_in', type: 'boundary_condition', units: 'J_per_m3', access: 'access', value: '' },
+        { name: 'rho', type: 'global_constant', units: 'kg_per_m3', access: 'access' },
+        { name: 'q_C', type: 'variable', units: 'm3', access: 'access' },
       ]),
-      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', value: '2e-8' }]),
+      nodeWith('venous_ivc', [{ name: 'C', type: 'constant', units: 'm3_per_J', access: 'access', value: '2e-8' }]),
     ]
     const edges = [{ source: 'aortic_root', target: 'venous_ivc', data: { couplings: [] } }]
     const files = await readZip(await generateExportZip('small', nodes, edges, library))
@@ -953,6 +970,28 @@ describe('generateExportZip', () => {
         delete sets.stale
         const written = JSON.parse([...versionSets.values()][0].get('stale'))
         expect(written).toEqual({ schema_version: 1, C: { value: 2, units: '', data_reference: '' } })
+      })
+
+      it("refuses a workflow export's set physiome_schemas refuses, though another module's of its name is fine", async () => {
+        library.addMath('my_math.cellml:rate_type', RATE_MATH)
+        library.addModule({ moduleRef: 'rate:default', mathRef: 'my_math.cellml:rate_type', defaultParameterisation: 'vp', ports: [], variables: [] })
+        const b = nodeWith('B', [{ ...C('m3_per_J'), name: 'k' }])
+        Object.assign(b.data, { moduleRef: 'rate:default', mathRef: 'my_math.cellml:rate_type' })
+        // Not the instances' value, so the model's own file doesn't take the set's metadata and stays valid.
+        const param = (extra) => ({ value: '2', units: 'm3_per_J', data_reference: 'paper', extra })
+        const exportWith = (name) =>
+          buildCaExport('heart', [nodeWith('A', [C('m3_per_J')]), b], [], library, {
+            getParameterSet: (mathRef, ref) => ({
+              ref,
+              globals: new Map(),
+              values: new Map(mathRef === BG_MATH_REF ? [['C', param({})]] : [[name, param({ origin: 'set_by_hand' })]]),
+            }),
+            forWorkflow: true,
+          })
+
+        await expect(exportWith('k')).rejects.toThrow("rate:default's vp_parameters.json doesn't follow physiome_schemas")
+        // A value the config has no variable for isn't written, so it isn't checked.
+        await expect(exportWith('gone')).resolves.toBeTruthy()
       })
 
       it("writes a workflow version's default set beside a stored one its instance names", async () => {
