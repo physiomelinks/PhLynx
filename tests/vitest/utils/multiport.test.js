@@ -316,6 +316,38 @@ describe('multi_port lists through a CA module config', () => {
     const [p] = normalisePorts({ general_ports: [{ port_type: 'p', variables: ['a'], multi_port: 'yes' }] })
     expect(p.multiportType).toBe('None')
   })
+
+  describe('as its port is edited', () => {
+    const editedRoundTrip = (multi_port, variables, edit) => {
+      const { ports } = normaliseConfig({ module_type: 't', module_subtype: 's', general_ports: [{ port_type: 'p', variables, multi_port }] })
+      edit(ports[0])
+      return restorePorts(ports).general_ports[0].multi_port
+    }
+    const cycleBack = (p) => [0, 1, 2].forEach(() => cycleMultiportType(p, 'a'))
+
+    it('keeps a list a list when its variables come to agree', () => {
+      expect(editedRoundTrip(['True', 'True'], ['a', 'b'], cycleBack)).toEqual(['True', 'True'])
+      expect(editedRoundTrip(['sum', 'True'], ['a', 'b'], (p) => cycleMultiportType(p, 'b'))).toEqual(['sum', 'sum'])
+    })
+
+    it('keeps a list a list when it takes one connection and then several again', () => {
+      expect(editedRoundTrip(['sum', 'sum'], ['a', 'b'], (p) => setMultiport(p, false))).toBeUndefined()
+      const again = (p) => {
+        setMultiport(p, false)
+        setMultiport(p, true)
+      }
+      expect(editedRoundTrip(['sum', 'sum'], ['a', 'b'], again)).toEqual(['True', 'True'])
+    })
+
+    it('keeps a list a list when a variable is added', () => {
+      expect(editedRoundTrip(['True'], ['a'], (p) => setPortVariables(p, ['a', 'b']))).toEqual(['True', 'True'])
+    })
+
+    it('keeps a whole-port value whole', () => {
+      expect(editedRoundTrip('True', ['a', 'b'], cycleBack)).toBe('True')
+      expect(editedRoundTrip('True', ['a', 'b'], (p) => setMultiport(p, true))).toBe('True')
+    })
+  })
 })
 
 describe('multiply_factor in a CA module config', () => {

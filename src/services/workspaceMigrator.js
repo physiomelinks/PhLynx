@@ -395,6 +395,9 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  * - Any version: `parameters` may have `derivations` (the study's CellML derivations, `{name, entry, cellml}`) and
  *   `derivationParameters` (their own parameters by `<name>` or `<instance>/<name>`), and a node's row a
  *   `derivation`, the name of the derivation that sets its value. Files without them have no derivations.
+ * - Any version: a port may have `multiportList: true`, set when its module config wrote multi_port as a list:
+ *   the editors keep its multiportType a list (see utils/multiport.js). Ports without it collapse to a
+ *   whole-port value where every variable agrees, so files without it need no migration.
  */
 const LEGACY_VERSION = 'legacy'
 
