@@ -10,13 +10,14 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from .fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
+    from .fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_test_defaults, workspace_url
 except ImportError:
     from config import BASE_URL, HEADLESS_MODE, RESOURCE_PATH
-    from fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_default_timeouts, workspace_url
+    from fixtures import APP_READY_TIMEOUT, CHAIN_NODES, node, use_test_defaults, workspace_url
 
 
-MANIFEST_PATTERN = "**/manifests/vitalworkshop.json"
+# The default module library's manifest, which the app reads before the library is ready.
+MANIFEST_PATTERN = "**/manifests/index.json"
 
 # Drop a binary file, given as base64, on the canvas, the way the OS would.
 DROP_BINARY_FILE_JS = """
@@ -32,9 +33,9 @@ DROP_BINARY_FILE_JS = """
 
 
 def delay_manifest(route):
-    # Hold the manifest back so the built-in library always loads first, reproducing the URL load race.
+    """Holds the module library's manifest back, so a URL load must wait for the library, then serves it."""
     time.sleep(3)
-    route.continue_()
+    route.fallback()
 
 
 class TestLoadViaUrl(unittest.TestCase):
@@ -50,7 +51,7 @@ class TestLoadViaUrl(unittest.TestCase):
         """A page in a context of its own, so nothing one load leaves behind reaches another."""
         context = self.browser.new_context()
         self.addCleanup(context.close)
-        use_default_timeouts(context)
+        use_test_defaults(context)
         return context.new_page()
 
     def test_workspace_json_base64(self):
@@ -59,7 +60,7 @@ class TestLoadViaUrl(unittest.TestCase):
                 page = self.new_page()
                 page.route(MANIFEST_PATTERN, answer)
                 page.goto(workspace_url())
-                # The instances come once the built-in library has loaded.
+                # The instances come once the module library has loaded, or failed to.
                 expect(node(page, CHAIN_NODES[0])).to_be_visible(timeout=APP_READY_TIMEOUT)
                 for name in CHAIN_NODES:
                     expect(node(page, name)).to_be_visible()
@@ -72,7 +73,7 @@ class TestLoadViaUrl(unittest.TestCase):
             workspace_omex = f.read().strip()
         page.goto(BASE_URL + f"?open=omex#{workspace_omex}")
 
-        # A real archive, PhLynx's export of the SN model: the instances come once the built-in library has loaded.
+        # A real archive, PhLynx's export of the SN model: the instances come once the libraries have loaded.
         expect(node(page, "var_SN")).to_be_visible(timeout=APP_READY_TIMEOUT)
         for name in ("axon_SN", "soma_SN"):
             expect(node(page, name)).to_be_visible()
