@@ -221,6 +221,49 @@ describe('the couplings of what is selected', () => {
     expect(handles.get('gj')).toEqual([{ id: 'j:s', x: zone.width / 2, y: zone.height / 2 }])
   })
 
+  it('draws a tube module’s couplings with the compartments it joins from its tube’s ends, out into each', () => {
+    // A diffusion from a cell into a microdomain inside it, drawn as a joint across the microdomain's right side.
+    const zone = { x: 260, y: 120, width: 80, height: 60 }
+    const places = new Map([
+      ['diff', { kind: 'card', joint: 'arrow', x: 210, y: 114, link: 'piece:t' }],
+      [
+        'piece:t',
+        {
+          kind: 'link',
+          joint: 'arrow',
+          rect: zone,
+          zone,
+          ends: ['outer', 'inner'],
+          way: [
+            { x: 340, y: 150 },
+            { x: 260, y: 150 },
+          ],
+        },
+      ],
+      ['cell', { kind: 'cell', piece: 'pm', bulk: 'outer', rect: { x: 0, y: 0, width: 600, height: 400 } }],
+      ['wall', { kind: 'membrane', cell: 'cell' }],
+      ['micro', { kind: 'region', piece: 'inner', rect: { x: 100, y: 100, width: 200, height: 100 } }],
+      ['other', { kind: 'card', x: 400, y: 300 }],
+    ])
+    const joined = [
+      edge('up', 'cell', 'handle_c', 'diff', 'handle_d', [{ sourcePort: port('c_Na'), targetPort: port('c_Na_i') }]),
+      edge('down', 'diff', 'handle_d', 'micro', 'handle_m', []),
+      edge('mem', 'wall', 'handle_w', 'diff', 'handle_d', []),
+      edge('else', 'diff', 'handle_d', 'other', 'handle_o', []),
+    ]
+    const { handles } = focusCouplings([], joined, places, new Set(['diff']), () => null)
+    const at = (nodeId, id) => handles.get(nodeId).find((h) => h.id === id)
+    // From its upstream end, out into the cell; its membrane counts as the cell.
+    expect(at('diff', 'up:t')).toMatchObject({ x: 80, y: 30 })
+    expect(at('cell', 'up:s')).toMatchObject({ x: 340 + 56, y: 150 })
+    expect(at('diff', 'mem:t')).toMatchObject({ x: 80, y: 30 })
+    // From its downstream end, into the microdomain.
+    expect(at('diff', 'down:s')).toMatchObject({ x: 0, y: 30 })
+    expect(at('micro', 'down:t')).toMatchObject({ x: 260 - 56 - 100, y: 50 })
+    // Anything else still from the joint's middle.
+    expect(at('diff', 'else:s')).toMatchObject({ x: 40, y: 30 })
+  })
+
   it('marks what the selection is coupled to, so a membrane’s proteins and a protein’s membrane light up', () => {
     expect([...focus('wall').partners]).toEqual(['p'])
     expect(focus('p').partners).toEqual(new Set(['lumen', 'cell', 'wall']))

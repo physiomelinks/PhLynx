@@ -76,3 +76,29 @@ export function facePoint(place, face, { width, height }, anchors, offset = 0) {
   const reach = key === 'membrane' ? width / 2 : height / 2
   return { point: moved({ x: place.x + direction.x * reach, y: place.y + direction.y * reach }), direction }
 }
+
+/**
+ * Where a module on a tube meets one of the compartments its tube joins: the end of the tube's way on that
+ * compartment's side, a joint's as a routed tube's, facing out of the tube. So its couplings there leave its tube,
+ * not the middle of its card or joint.
+ *
+ * @param {Map<string, Object>} layout - The view's places.
+ * @param {string} nodeId - The module's.
+ * @param {string} compartmentId - The compartment's node, or a membrane's, which counts as its cell.
+ * @returns {{point: {x: number, y: number}, direction: {x: number, y: number}, end: 0|1}|null} The point, the way
+ *   out of the tube there, and which end it is, upstream first; null for a module on no tube, or a compartment at
+ *   neither of its ends.
+ */
+export function tubeEndPoint(layout, nodeId, compartmentId) {
+  const card = layout.get(nodeId)
+  const link = card?.kind === 'card' && card.link ? layout.get(card.link) : null
+  const way = link?.points ?? link?.way
+  if (!link?.ends || !(way?.length >= 2)) return null
+  let place = layout.get(compartmentId)
+  if (place?.kind === 'membrane') place = layout.get(place.cell)
+  const end = place ? link.ends.findIndex((id) => id === place.piece || id === place.bulk) : -1
+  if (end < 0) return null
+  const [point, next] = end === 0 ? [way[0], way[1]] : [way.at(-1), way.at(-2)]
+  const length = Math.hypot(point.x - next.x, point.y - next.y) || 1
+  return { point, direction: { x: (point.x - next.x) / length, y: (point.y - next.y) / length }, end }
+}
