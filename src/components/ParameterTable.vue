@@ -116,6 +116,14 @@
             >
               <span class="cell-static-text">{{ slotProps.data.textInit }}</span>
             </span>
+            <span
+              v-else-if="isDerivedRow(slotProps.data)"
+              class="cell-static text-muted"
+              :title="`Set by derivation ${slotProps.data.derivation}`"
+            >
+              <span class="cell-static-text">{{ slotProps.data.value }}</span>
+              <i class="pi pi-calculator derived-flag"></i>
+            </span>
             <Select
               v-else-if="slotProps.data.stateRole === 'state'"
               :key="`${slotProps.data.name}:${initialiserPickerKey}`"
@@ -226,6 +234,8 @@ const props = defineProps({
   issueFilter: { type: Object, required: true },
   /** Each variable's kind from useMathSession, or null before the first analysis. */
   variableKinds: { type: Map, default: null },
+  /** The study's CellML derivations by name: a row one of them sets only shows its value. */
+  derivations: { type: Map, default: () => new Map() },
   /** Names constant only because a connection supplies them, from useMathSession, or null. */
   connectionSupplied: { type: Set, default: null },
   /** Names whose value export ignores, as something else supplies them, to why. */
@@ -612,7 +622,9 @@ const filteredParameterRows = computed(() => {
 
 // ── Row types ────────────────────────────────────────────────────────────────
 
-const isTypeFixed = (row) => isRowTypeFixed(row, props.variableKinds)
+/** Whether one of the study's CellML derivations sets a row's value, which the row then only shows. */
+const isDerivedRow = (row) => Boolean(row.derivation) && props.derivations.has(row.derivation)
+const isTypeFixed = (row) => isDerivedRow(row) || isRowTypeFixed(row, props.variableKinds)
 const typeOptionsFor = (row) => rowTypeOptionsFor(row, props.variableKinds)
 
 /** Applies the bulk type to the selected rows, skipping any row that can't take it. */
@@ -852,5 +864,6 @@ defineExpose({ flushPendingRenames })
 
 .search-column { width: 130px; flex: 0 0 auto; }
 .bulk-select { width: 180px; }
+.derived-flag { margin-left: 0.35rem; font-size: 0.75rem; }
 .bulk-label { font-size: var(--dlg-fs-small); color: var(--p-text-muted-color); white-space: nowrap; }
 </style>

@@ -1,6 +1,7 @@
 /**
  * Default parameter sets: the parameterisations imported for each math, which seed new instances. A set is keyed
- * `mathRef:paramRef`; one imported before any config names it waits unlinked until a config does.
+ * `mathRef:paramRef`; one imported before any config names it waits unlinked until a config does. Also the study's
+ * CellML derivations, which set the parameters their outputs name, and their own parameters.
  */
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
@@ -109,6 +110,13 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
   const unlinked = ref(new Map())
   /** Links made when configs arrived, with their warnings, until the import report takes them. Not saved. */
   const recentLinks = ref([])
+  /** name -> Derivation: the study's CellML derivations. */
+  const derivations = ref(new Map())
+  /**
+   * The derivations' own parameters (`derivation_<name>` groups), by `<name>`, or `<instance>/<name>` for an
+   * instance's own: kept for the export.
+   */
+  const derivationParameters = ref(new Map())
 
   const libraryStore = useLibraryStore()
 
@@ -380,6 +388,31 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
     sets.value = new Map()
     unlinked.value = new Map()
     recentLinks.value = []
+    resetDerivations()
+  }
+
+  /** Forgets the study's derivations and their own parameters, as a new study is imported. */
+  function resetDerivations() {
+    derivations.value = new Map()
+    derivationParameters.value = new Map()
+  }
+
+  /**
+   * Adds a study's CellML derivations, replacing any of the same name.
+   *
+   * @param {import('../utils/parameters/derivations').Derivation[]} added
+   */
+  function addDerivations(added) {
+    for (const derivation of added) derivations.value.set(derivation.name, derivation)
+  }
+
+  /**
+   * Adds derivations' own parameters, replacing any group of the same key.
+   *
+   * @param {Map<string, Map<string, Param>>} groups - As a ParameterFile's `derivations`.
+   */
+  function addDerivationParameters(groups) {
+    for (const [key, params] of groups) derivationParameters.value.set(key, new Map(params))
   }
 
   /**
@@ -392,13 +425,21 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
     for (const [mathRef, bucket] of sets.value) {
       for (const [paramRef, set] of bucket) linked.push([keyOf(mathRef, paramRef), setState(set)])
     }
-    return { sets: linked, unlinked: Array.from(unlinked.value, ([paramRef, set]) => [paramRef, setState(set)]) }
+    return {
+      sets: linked,
+      unlinked: Array.from(unlinked.value, ([paramRef, set]) => [paramRef, setState(set)]),
+      ...(derivations.value.size && { derivations: Array.from(derivations.value.values()) }),
+      ...(derivationParameters.value.size && {
+        derivationParameters: Array.from(derivationParameters.value, ([key, params]) => [key, Array.from(params)]),
+      }),
+    }
   }
 
   /**
    * Restores a saved state, replacing the sets held. Malformed entries are skipped.
    *
-   * @param {{sets?: Array<[string, Object]>, unlinked?: Array<[string, Object]>}} [state]
+   * @param {{sets?: Array<[string, Object]>, unlinked?: Array<[string, Object]>, derivations?: Array<Object>,
+   *   derivationParameters?: Array<[string, Array]>}} [state]
    */
   function loadState(state) {
     resetState()
@@ -411,12 +452,21 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
       const set = readSetState(saved, paramRef)
       if (set) unlinked.value.set(cleanRef(paramRef), set)
     }
+    const isDerivation = (saved) => typeof saved?.name === 'string' && typeof saved.cellml === 'string' && saved.entry
+    addDerivations((Array.isArray(state?.derivations) ? state.derivations : []).filter(isDerivation))
+    const groups = Array.isArray(state?.derivationParameters) ? state.derivationParameters : []
+    addDerivationParameters(groups.filter(([, params]) => Array.isArray(params)).map(([key, params]) => [key, new Map(params)]))
   }
 
   return {
     sets,
     unlinked,
     recentLinks,
+    derivations,
+    derivationParameters,
+    addDerivations,
+    addDerivationParameters,
+    resetDerivations,
     addSet,
     planSet,
     commitSet,

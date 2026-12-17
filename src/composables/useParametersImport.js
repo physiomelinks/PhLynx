@@ -323,6 +323,7 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
       changes.nodeIds,
       () => {
         writeRows(changes.variablesById)
+        defaults.addDerivationParameters(file.derivations ?? new Map())
         assign(added)
         if (overwrite) assign(changed, true)
       },
@@ -335,8 +336,21 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
   }
 
   /**
+   * Keeps a study's CellML derivations, so the rows they set show read-only and the CA export writes them back.
+   *
+   * @param {import('../utils/parameters/derivations').DerivationsFile} file
+   * @param {string} fileName
+   * @param {boolean} record
+   */
+  async function importDerivationsFile(file, fileName, record) {
+    await edit('import-parameters', [], () => defaults.addDerivations(file.derivations), record)
+    // It sets no value itself, so it adds nothing to the count of values applied.
+    return { fileName, ok: file.derivations.length > 0, count: 0, stored: [], warnings: file.warnings }
+  }
+
+  /**
    * Imports parsed parameter files that are not `<variable>_<instance>` CSVs: the module files first, as one
-   * confirmation and undo step, then each model file.
+   * confirmation and undo step, then each model file and derivations file.
    *
    * @param {Array<{file: import('../utils/parameters/parse').ParameterFile, fileName: string}>} entries
    * @param {{record?: boolean}} [options] - `record: false` leaves the undo history alone, as a model load does.
@@ -348,7 +362,8 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
     const moduleResults = await importModuleFiles(entries.filter(isModule), record)
     const byEntry = new Map(entries.filter(isModule).map((entry, index) => [entry, moduleResults[index]]))
     for (const entry of entries.filter((each) => !isModule(each))) {
-      byEntry.set(entry, await importModelFile(entry.file, entry.fileName, record))
+      const importFile = entry.file.kind === 'derivations' ? importDerivationsFile : importModelFile
+      byEntry.set(entry, await importFile(entry.file, entry.fileName, record))
     }
     return entries.map((entry) => byEntry.get(entry))
   }

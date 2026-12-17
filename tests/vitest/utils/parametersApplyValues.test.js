@@ -288,3 +288,21 @@ describe('skippedParametersMessage', () => {
     )
   })
 })
+
+describe('applyParameterValues derivations', () => {
+  const derived = { value: '4', data_reference: 'derived', extra: { origin: 'derived', derivation: 'a_E' } }
+
+  it('keeps the derivation a derived value names on its row, and drops it once a plain value is applied', () => {
+    const { variables } = applyParameterValues([row('E', 'constant')], () => derived)
+    expect(variables[0]).toMatchObject({ value: '4', derivation: 'a_E' })
+
+    const again = applyParameterValues(variables, () => ({ value: '5', data_reference: 'paper', extra: {} }))
+    expect(again.variables[0].value).toBe('5')
+    expect(again.variables[0]).not.toHaveProperty('derivation')
+  })
+
+  it('names no derivation for a value calibrated or set by hand', () => {
+    const calibrated = { ...derived, extra: { origin: 'calibrated', derivation: 'a_E' } }
+    expect(applyParameterValues([row('E', 'constant')], () => calibrated).variables[0]).not.toHaveProperty('derivation')
+  })
+})

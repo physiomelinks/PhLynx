@@ -4,6 +4,7 @@ import Papa from 'papaparse'
 import { IMPORT_KEYS, IMPORT_LABELS, RELEVANT_EXTENSIONS, TTL_FILE_TYPES } from './constants'
 import { isCellMLInBackground } from '../services/libcellml/cellmlImport'
 import { csvToParameterFile, parseParametersJson } from './parameters/parse'
+import { isDerivationsFileName, parseDerivationsJson } from './parameters/derivations'
 import { readSidecarComponent } from '../services/annotations/sidecarFiles'
 import { KIND_TERMS_TEXT } from '../services/annotations/sidecar'
 import { findModule, sanitiseNamespace } from './namespaces'
@@ -338,15 +339,20 @@ export const parseParametersFile = (file) => {
 }
 
 /**
- * Reads a parameters file, JSON or CSV, into one shape.
+ * Reads a parameters file, JSON or CSV, into one shape; or a study's derivations file, with the CellML its CellML
+ * derivations name from the files imported with it.
  *
  * @param {File|string} input - The file, or its text.
  * @param {string} [fileName] - The file's name, when `input` is text.
- * @returns {Promise<import('./parameters/parse').ParameterFile>} A `<variable>_<instance>` CSV keeps its rows.
+ * @param {{path?: string, source?: import('../services/import/cellmlImports').FileSource}} [options] - The file's
+ *   path among the files imported with it, and those files.
+ * @returns {Promise<import('./parameters/parse').ParameterFile|import('./parameters/derivations').DerivationsFile>}
+ *   A `<variable>_<instance>` CSV keeps its rows.
  */
-export const parseParameters = async (input, fileName) => {
+export const parseParameters = async (input, fileName, { path, source = null } = {}) => {
   // An import field's parser is also given the library store, after the file.
   const name = typeof fileName === 'string' ? fileName : (input?.name ?? '')
+  if (isDerivationsFileName(name)) return parseDerivationsJson(input, path ?? name, source)
   return extensionOf(name) === '.json'
     ? parseParametersJson(input, name)
     : csvToParameterFile(await parseParametersFile(input), name)

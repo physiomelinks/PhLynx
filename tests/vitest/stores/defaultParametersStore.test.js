@@ -169,6 +169,21 @@ describe('useDefaultParametersStore', () => {
     expect(restored.getSet(NKA, 'NKA').values).toEqual(store.getSet(NKA, 'NKA').values)
   })
 
+  it("saves and restores the study's derivations and their own parameters, which a reset forgets", () => {
+    const derivation = { name: 'R_T0', entry: { name: 'R_T0', outputs: { R: 'a/R' }, cellml: 'r.cellml' }, cellml: '<model/>' }
+    store.addDerivations([derivation])
+    store.addDerivationParameters(new Map([['a/R_T0', new Map([['k', param('2')]])]]))
+    const state = JSON.parse(JSON.stringify(store.getState()))
+
+    setActivePinia(createPinia())
+    const restored = useDefaultParametersStore()
+    restored.loadState(state)
+    expect(restored.derivations.get('R_T0')).toEqual(derivation)
+    expect(restored.derivationParameters.get('a/R_T0').get('k')).toEqual(param('2'))
+    restored.resetState()
+    expect(restored.getState()).toEqual({ sets: [], unlinked: [] })
+  })
+
   it('loads nothing from an older file, and skips malformed entries', () => {
     store.addSet(smallSet('fast'), { mathRef: NKA })
     store.loadState(undefined)

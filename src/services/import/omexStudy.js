@@ -8,6 +8,7 @@
 import { normalisePath } from './cellmlImports'
 import { moduleArrayRows } from '../../utils/import'
 import { parseParametersJson } from '../../utils/parameters/parse'
+import { parseDerivationsJson } from '../../utils/parameters/derivations'
 import { fileKeyOf, moduleRefOf, sanitiseNamespace } from '../../utils/namespaces'
 import { toParamSet } from '../../stores/defaultParametersStore'
 
@@ -72,6 +73,7 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
   const parameters = parametersLocation
     ? await parseParametersJson(await readText(archive, parametersLocation), parametersLocation)
     : null
+  const derivations = await readStudyDerivations(archive, parametersLocation, warnings)
 
   const namespace = sanitiseNamespace(study.study_name) || 'study'
   const modules = []
@@ -97,7 +99,29 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
       parameterSets,
     })
   }
-  return { namespace, instances, parameters, parametersName: parametersLocation, modules, warnings }
+  return { namespace, instances, parameters, parametersName: parametersLocation, derivations, modules, warnings }
+}
+
+/**
+ * Reads the CellML derivations of the derivations file beside a study's parameters file, if the archive holds one.
+ *
+ * @param {Object} archive
+ * @param {string|null} parametersLocation
+ * @param {string[]} warnings - Added to.
+ * @returns {Promise<import('../../utils/parameters/derivations').Derivation[]>}
+ */
+async function readStudyDerivations(archive, parametersLocation, warnings) {
+  const location = parametersLocation?.replace(/_parameters\.json$/, '_derivations.json')
+  if (!location || location === parametersLocation || !archive.file(location)) return []
+  try {
+    const source = { read: async (path) => (archive.file(path) ? archive.file(path).async('string') : null) }
+    const file = await parseDerivationsJson(await readText(archive, location), location, source)
+    warnings.push(...file.warnings.map((warning) => `${location}: ${warning}.`))
+    return file.derivations
+  } catch (error) {
+    warnings.push(`${location}: ${error.message}.`)
+    return []
+  }
 }
 
 /**

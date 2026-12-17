@@ -80,7 +80,8 @@ function describeFailures(errors) {
 
 /**
  * Parses a file against each candidate field that accepts its extension and returns the first
- * role whose parser succeeds. Nothing outside the returned object is changed.
+ * role whose parser succeeds. Nothing outside the returned object is changed. Each parser is given the file, the
+ * store, and `{path, source}`.
  * @param {File} file
  * @param {Object[]} candidates - Import field configs, in order of preference.
  * @param {Object} [store] - Library store, passed to each parser.
@@ -100,7 +101,7 @@ export async function parseForRole(file, candidates, store = null, { path = file
   const errors = []
   for (const field of accepting) {
     try {
-      const parsed = await field.parser(file, store)
+      const parsed = await field.parser(file, store, { path, source })
       let data = parsed?.data ?? parsed
 
       if (field.processUpload === 'config') {

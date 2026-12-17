@@ -314,3 +314,23 @@ describe('ParameterTable values only', () => {
     expect(rowSelects().some((select) => !select.props('disabled'))).toBe(true)
   })
 })
+
+describe('ParameterTable derived rows', () => {
+  const derived = { name: 'R', units: 'metre', type: 'constant', value: '7', derivation: 'R_T0', access: 'access' }
+  const valueInputs = () => wrapper.findAll('input.p-inputtext').filter((input) => !input.classes('search-input'))
+
+  it('shows the value of a row a CellML derivation sets, read-only, with its type fixed', () => {
+    mountTable(new Set(['t', 'x', 'k']), { extraRows: [derived], props: { derivations: new Map([['R_T0', {}]]) } })
+
+    expect(valueInputs().map((input) => input.element.value)).not.toContain('7')
+    expect(wrapper.find('[title="Set by derivation R_T0"]').text()).toBe('7')
+    expect(wrapper.vm.isTypeFixed(derived)).toBe(true)
+  })
+
+  it('edits a row whose derivation PhLynx does not have as any other', () => {
+    mountTable(new Set(['t', 'x', 'k']), { extraRows: [derived] })
+
+    expect(valueInputs().map((input) => input.element.value)).toContain('7')
+    expect(wrapper.find('[title="Set by derivation R_T0"]').exists()).toBe(false)
+  })
+})
