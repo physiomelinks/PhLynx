@@ -191,6 +191,9 @@ const LEGACY_ARRAY_KEYS = ['vessel_type', 'BC_type', 'inp_vessels', 'out_vessels
 /** Keys of hierarchical (super-module) records, which PhLynx can't build yet. */
 const HIERARCHICAL_ARRAY_KEYS = ['per_submodule_inputs', 'per_submodule_outputs']
 
+/** Keys of a module array record that the CA export writes from the instance itself. */
+const HANDLED_ARRAY_KEYS = new Set([...INSTANCE_ARRAY_COLUMNS, 'parameterisation'])
+
 /** Keys that mark a JSON record as a module config or port definition rather than an instance. */
 const CONFIG_RECORD_KEYS = ['component_file', 'entrance_ports', 'exit_ports', 'general_ports']
 
@@ -221,7 +224,8 @@ function hierarchicalError(found, name) {
 
 /**
  * Normalises module array JSON records to the rows the CSV parser gives: trimmed strings, with the instance lists
- * space-joined. `phlynx_*` keys are dropped. Throws for records physiome_schemas refuses.
+ * space-joined. Keys PhLynx doesn't use (description, phlynx_ metadata, ...) are also kept as they were in
+ * `recordExtras`, for the CA export to write back. Throws for records physiome_schemas refuses.
  * @param {Object[]} records
  * @returns {Object[]}
  */
@@ -236,7 +240,6 @@ export function moduleArrayRows(records) {
 
     const row = {}
     for (const [key, value] of Object.entries(record)) {
-      if (key.startsWith('phlynx_')) continue
       if (key === 'inp_instances' || key === 'out_instances') {
         row[key] = joinInstanceList(value)
         const path = row[key].split(' ').find((other) => other.includes('/'))
@@ -250,6 +253,8 @@ export function moduleArrayRows(records) {
     row.out_instances ??= ''
     const schemaError = missingFieldsError('instance array file', INSTANCE_ARRAY_COLUMNS, Object.keys(row), 'keys')
     if (schemaError) throw schemaError
+    const extras = Object.entries(record).filter(([key]) => !HANDLED_ARRAY_KEYS.has(key))
+    if (extras.length) row.recordExtras = Object.fromEntries(extras)
     return row
   })
   assertSchema('array', records, 'This module array')

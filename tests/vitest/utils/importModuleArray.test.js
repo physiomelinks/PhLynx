@@ -23,9 +23,12 @@ describe('parseInstanceArrayFile, for a JSON file', () => {
     ])
   })
 
-  it('drops phlynx_* keys and keeps scalar extras', async () => {
-    const rows = await parseRows([record(' a ', { phlynx_position: [1, 2], parameterisation: 'vp_fast' })])
-    expect(rows).toEqual([{ ...record('a'), parameterisation: 'vp_fast', inp_instances: '', out_instances: '' }])
+  it("keeps the keys PhLynx doesn't use as they were, in recordExtras", async () => {
+    const extras = { description: ' The root ', phlynx_position: [1, 2], licence: null, creator: { name: 'A' }, order: 2 }
+    const [a, b] = await parseRows([record(' a ', { ...extras, parameterisation: 'vp_fast' }), record('b')])
+    expect(a).toMatchObject({ ...record('a'), parameterisation: 'vp_fast', inp_instances: '', out_instances: '' })
+    expect(a.recordExtras).toEqual(extras)
+    expect(b).toEqual({ ...record('b'), inp_instances: '', out_instances: '' })
   })
 
   it('returns readiness when given a library store', async () => {

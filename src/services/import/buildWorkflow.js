@@ -126,6 +126,7 @@ function buildInstances(
     const mathAnalysis = getMathAnalysis?.(module.mathRef) ?? null
     const mathDefaults = getMathDefaults?.(module.mathRef) ?? new Map()
     const instance = buildInstance(nodeId, instanceRef.name, nodeType, module, handles, position, mathAnalysis, mathDefaults)
+    if (instanceRef.recordExtras) instance.data.recordExtras = instanceRef.recordExtras
     const seedRef = seedRefFor(module, instanceRef.parameterisation)
     pendingInstances.push(seedInstance(instance, (seedRef && getParameterSet?.(module.mathRef, seedRef)) || null))
 

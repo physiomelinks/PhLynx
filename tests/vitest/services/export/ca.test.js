@@ -7,7 +7,7 @@ import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 const notified = vi.hoisted(() => ({ error: vi.fn(), warning: vi.fn() }))
 vi.mock('../../../../src/utils/notify', () => ({ notify: notified }))
 
-const { findCaExportBlocker, generateExportZip, moduleArrayJson } = await import('../../../../src/services/export/ca.js')
+const { buildCaExport, findCaExportBlocker, generateExportZip, moduleArrayJson } = await import('../../../../src/services/export/ca.js')
 const { caModuleFileName, groupingTag, renameClashingComponents } = await import('../../../../src/services/export/caCellml.js')
 const { combineComponentModels, processCellMLData } = await import('../../../../src/utils/cellml.js')
 const { useLibraryStore } = await import('../../../../src/stores/libraryStore.js')
@@ -295,6 +295,17 @@ describe('generateExportZip', () => {
   it('writes no parameterisation key when every instance uses its default', async () => {
     const files = await readZip(await generateExportZip('heart', [nodeWith('vp', [])], [], library))
     expect(Object.keys(JSON.parse(files['heart_module_array.json'])[0])).toEqual(['name', 'module_type', 'module_subtype', 'inp_instances', 'out_instances'])
+  })
+
+  it("writes back an imported record's other keys unchanged, after its own, sharing the config", async () => {
+    const extras = { description: 'The root', phlynx_position: [1, 2], licence: null, creator: { name: 'A' } }
+    const nodes = [nodeWith('a', []), nodeWith('b', [])]
+    nodes[0].data.recordExtras = extras
+    const files = await readZip(await generateExportZip('heart', nodes, [], library))
+    const [a, b] = JSON.parse(files['heart_module_array.json'])
+    expect(Object.keys(a)).toEqual([...Object.keys(b), ...Object.keys(extras)])
+    expect(a).toMatchObject(extras)
+    expect(JSON.parse(files['modules/heart_module_config.json'])).toHaveLength(1)
   })
 
   it("writes the module array as JSON in CA's dump_vessel_records layout, with no CSV", async () => {
@@ -888,6 +899,24 @@ describe('generateExportZip', () => {
       expect(subtypes).toEqual({ A: 'vp_A', B: 'vp_A' })
     })
 
+    it("keeps the module's subtype for the config most instances have when asked, though none is untouched", async () => {
+      const edited = (name, units) => ({ ...nodeWith(name, [C(units)]) })
+      const built = await buildCaExport('heart', [edited('A', 'm3_per_s'), edited('B', 'm3_per_J'), edited('C', 'm3_per_J')], [], library, {
+        forWorkflow: true,
+      })
+      const subtypes = Object.fromEntries(built.instance_array.map((row) => [row.name, row.module_subtype]))
+      expect(subtypes).toEqual({ A: 'vp_A', B: 'vp', C: 'vp' })
+    })
+
+    it("gives a workflow export's config with no stored set a default one of its instance's values", async () => {
+      const { module_config, versionSets } = await buildCaExport('heart', [nodeWith('A', [C('m3_per_J')])], [], library, { forWorkflow: true })
+      expect(module_config[0].default_parameterisation).toBe('default')
+      expect(JSON.parse(versionSets.get('arterial_simple:vp').get('default'))).toEqual({
+        schema_version: 1,
+        C: { value: 1, units: 'm3_per_J', data_reference: '' },
+      })
+    })
+
     it("names a split config clear of the library's subtypes", async () => {
       library.addModule({ moduleRef: 'arterial_simple:vp_B', mathRef: BG_MATH_REF, ports: [], variables: [] })
       const { subtypes } = await exportNodes([nodeWith('A', []), nodeWith('B', [C('m3_per_J')])])
@@ -920,6 +949,35 @@ describe('generateExportZip', () => {
           'modules/parameterisations/vp/vp_parameters.json',
           'modules/parameterisations/vp_fast/vp_fast_parameters.json',
         ])
+      })
+
+      it("gives each config of a workflow export the sets its instances use", async () => {
+        const b = nodeWith('B', [])
+        b.data.ports = [port('p')]
+        const c = { ...b, id: 'C', data: { ...b.data, name: 'C', parameterisation: 'vp_fast' } }
+        const { versionSets } = await buildCaExport('heart', [nodeWith('A', []), b, c], [], library, { getParameterSet, forWorkflow: true })
+        expect([...versionSets].map(([version, refs]) => [version, [...refs.keys()]])).toEqual([
+          ['arterial_simple:vp', ['vp']],
+          ['arterial_simple:vp_B', ['vp', 'vp_fast']],
+        ])
+      })
+
+      it("writes a workflow export's sets with only the variables the config has", async () => {
+        const param = (value) => ({ value, units: '', data_reference: '', extra: {} })
+        sets.stale = { ref: 'stale', globals: new Map([['F', param('96485')]]), values: new Map([['C', param('2')], ['gone', param('1')]]) }
+        library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'stale'
+        const { versionSets } = await buildCaExport('heart', [nodeWith('A', [C('m3_per_J')])], [], library, { getParameterSet, forWorkflow: true })
+        delete sets.stale
+        const written = JSON.parse([...versionSets.values()][0].get('stale'))
+        expect(written).toEqual({ schema_version: 1, C: { value: 2, units: '', data_reference: '' } })
+      })
+
+      it("writes a workflow version's default set beside a stored one its instance names", async () => {
+        library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'unstored'
+        const a = nodeWith('A', [C('m3_per_J')])
+        a.data.parameterisation = 'vp_fast'
+        const { versionSets } = await buildCaExport('heart', [a], [], library, { getParameterSet, forWorkflow: true })
+        expect([...[...versionSets.values()][0].keys()]).toEqual(['vp_fast', 'unstored'])
       })
 
       it('still keeps the subtype for untouched instances', async () => {
