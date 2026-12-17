@@ -395,6 +395,8 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  * - Any version: a port may have `multiportList: true`, set when its module config wrote multi_port as a list:
  *   the editors keep its multiportType a list (see utils/multiport.js). Ports without it collapse to a
  *   whole-port value where every variable agrees, so files without it need no migration.
+ * - Any version: an edge's data may have `portTypes`, the only port labels it couples (see utils/edges.js). An edge
+ *   without it couples every label its nodes share, so files without it need no migration.
  */
 const LEGACY_VERSION = 'legacy'
 

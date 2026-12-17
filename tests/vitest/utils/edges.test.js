@@ -17,6 +17,7 @@ import {
   singleConnectionConflicts,
   slotOrderedEdges,
   withEdgeAppearance,
+  withChosenCouplings,
 } from '../../../src/utils/edges.js'
 import { loadToyNodes } from '../helpers/toy/toyNodes.js'
 
@@ -236,6 +237,39 @@ describe('precedingInputs', () => {
     const portsOf = (id) => [port(id, 'exit_ports', ['q'])]
     expect(precedingInputs('leaf', edges, portsOf, 'c')).toEqual([portsOf('y')])
     expect(precedingInputs('leaf', edges, portsOf)).toEqual([portsOf('y'), portsOf('hub')])
+  })
+})
+
+describe('an edge limited to some port types', () => {
+  const [x, y] = ['x', 'y']
+  const source = [port(x, 'exit_ports', ['x_s']), port(y, 'exit_ports', ['y_s'])]
+  const target = [port(x, 'entrance_ports', ['x_t']), port(y, 'entrance_ports', ['y_t'])]
+  const labels = (couplings) => couplings.map(({ sourcePort }) => sourcePort.label)
+  const limited = (id, from, to, portTypes, couplings = []) => ({ id, source: from, target: to, data: { couplings, portTypes } })
+
+  it('couples only those, and any its stored couplings name', () => {
+    expect(labels(resolvePortCouplings(source, target))).toEqual([x, y])
+    expect(labels(resolvePortCouplings(source, target, { portTypes: [x] }))).toEqual([x])
+    const stored = [{ sourcePort: source[1], targetPort: target[1] }]
+    expect(labels(resolvePortCouplings(source, target, { portTypes: [x], stored }))).toEqual([x, y])
+  })
+
+  it('keeps the choice when a node is saved', () => {
+    const edges = [limited('e', 'a', 'b', [x], [{ sourcePort: source[0], targetPort: target[0] }])]
+    const couplings = previewCouplings('a', source, [node('a', source), node('b', target)], edges)
+    expect(labels(couplings.get('e'))).toEqual([x])
+  })
+
+  it('is no earlier input for a type it leaves out, its annotated ports kept', () => {
+    const reader = annotated('m#c.u', ['u'])
+    const edges = [limited('e', 'a', 'b', [x])]
+    expect(precedingInputs('b', edges, () => [...source, reader])).toEqual([[source[0], reader]])
+  })
+
+  it('takes the types of couplings chosen by hand', () => {
+    const couplings = [{ sourcePort: source[1], targetPort: target[1] }]
+    expect(withChosenCouplings({ portTypes: [x], couplings: [] }, couplings)).toEqual({ portTypes: [x, y], couplings })
+    expect(withChosenCouplings({ couplings: [] }, couplings)).toEqual({ couplings })
   })
 })
 

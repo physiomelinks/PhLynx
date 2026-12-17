@@ -263,6 +263,57 @@ describe('generateExportZip', () => {
     expect(rows[0].out_instances).toEqual(['a', 'b'])
   })
 
+  describe('connections that leave out a port type', () => {
+    const labelled = (portType, label) => ({ portType, label, variables: [`${label}_${portType}`], multiportType: 'None' })
+    const [outX, outY, inX, inY] = [['exit_ports', 'x'], ['exit_ports', 'y'], ['entrance_ports', 'x'], ['entrance_ports', 'y']].map((args) => labelled(...args))
+    const pair = () => {
+      const nodes = [nodeWith('a', []), nodeWith('b', [])]
+      nodes[0].data.ports = [outX, outY]
+      nodes[1].data.ports = [inX, inY]
+      return nodes
+    }
+    const edgeWith = (couplings) => [{ id: 'e', source: 'a', target: 'b', data: { couplings } }]
+    const x = { sourcePort: outX, targetPort: inX }
+    const y = { sourcePort: outY, targetPort: inY }
+    const arrayOf = async (nodes, edges) => JSON.parse((await readZip(await generateExportZip('heart', nodes, edges, library)))['heart_module_array.json'])
+
+    it('names the types coupled on both sides', async () => {
+      const rows = await arrayOf(pair(), edgeWith([x]))
+      expect(rows[0].out_instances).toEqual([{ name: 'b', port_types: ['x'] }])
+      expect(rows[1].inp_instances).toEqual([{ name: 'a', port_types: ['x'] }])
+    })
+
+    it('writes plain names when it couples every type CA would', async () => {
+      const rows = await arrayOf(pair(), edgeWith([x, y]))
+      expect([rows[0].out_instances, rows[1].inp_instances]).toEqual([['b'], ['a']])
+    })
+
+    it('writes plain names where an only_one_port ends the couplings', async () => {
+      const nodes = pair()
+      const only = { ...inX, onlyOnePort: true }
+      nodes[1].data.ports = [only, inY]
+      const rows = await arrayOf(nodes, edgeWith([{ sourcePort: outX, targetPort: only }]))
+      expect(rows[0].out_instances).toEqual(['b'])
+    })
+
+    it('reads back with the same couplings', async () => {
+      const { parseInstanceArrayFile } = await import('../../../../src/utils/import.js')
+      const { buildWorkflowGraph } = await import('../../../../src/services/import/buildWorkflow.js')
+      const nodes = pair()
+      const text = JSON.stringify(await arrayOf(nodes, edgeWith([y])))
+      const { data } = await parseInstanceArrayFile(new File([text], 'heart_module_array.json'))
+      const modules = new Map(data.map((row, i) => {
+        const moduleRef = `${row.module_type}:${row.module_subtype}`
+        return [moduleRef, { moduleRef, mathRef: BG_MATH_REF, ports: nodes[i].data.ports, variables: [] }]
+      }))
+      expect(modules.size).toBe(2)
+      const { pendingEdges, warnings } = buildWorkflowGraph(data, modules, () => null, [])
+      expect(warnings).toEqual([])
+      expect(pendingEdges[0].data.couplings.map(({ sourcePort }) => sourcePort.label)).toEqual(['y'])
+      expect(pendingEdges[0].data.portTypes).toEqual(['y'])
+    })
+  })
+
   describe('couplings made by annotations', () => {
     const annotated = (variable, role, multiportType = 'True') => ({
       portType: 'general_ports',
@@ -306,6 +357,22 @@ describe('generateExportZip', () => {
       const exits = JSON.parse(files['modules/heart_module_config.json']).find(({ exit_ports }) => exit_ports.length).exit_ports
       expect(exits.map(({ variables }) => variables)).toEqual([['v0', 'u0'], ['v1', 'u1']])
       expect(JSON.parse(files['heart_module_array.json'])[0].out_instances).toEqual(['a', 'b'])
+    })
+
+    it('names the annotation group beside the label ports where a connection leaves out a label', async () => {
+      const label = (portType, name) => ({ portType, label: name, variables: [`${name}_v`], multiportType: 'True' })
+      const [ax, ay, bx, by] = [label('exit_ports', 'x'), label('exit_ports', 'y'), label('entrance_ports', 'x'), label('entrance_ports', 'y')]
+      const nodes = [withPorts('pump', [contributor, ax, ay]), withPorts('cell', [sum, bx, by]), withPorts('other', [by]), withPorts('driver', [ay])]
+      const edges = [
+        { id: 'p', source: 'pump', target: 'cell', data: { couplings: [{ sourcePort: contributor, targetPort: sum }, { sourcePort: ax, targetPort: bx }] } },
+        // y is exported on pump and cell, coupled to others.
+        { id: 'o', source: 'pump', target: 'other', data: { couplings: [{ sourcePort: ay, targetPort: by }] } },
+        { id: 'd', source: 'driver', target: 'cell', data: { couplings: [{ sourcePort: ay, targetPort: by }] } },
+      ]
+      const rows = JSON.parse((await readZip(await generateExportZip('heart', nodes, edges, library)))['heart_module_array.json'])
+      const [toCell, toOther] = rows[0].out_instances
+      expect(toCell).toEqual({ name: 'cell', port_types: ['x', 'v_Na'] })
+      expect(toOther).toBe('other')
     })
 
     it("refuses couplings CA's pairing by port_type can't carry, naming them", async () => {

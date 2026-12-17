@@ -203,15 +203,33 @@ function isModuleArrayShape(parsed) {
   return !!first && typeof first === 'object' && 'name' in first && !CONFIG_RECORD_KEYS.some((key) => key in first)
 }
 
+/** Each connection list's key for the port types its entries name, as CA keeps them. */
+const PORT_TYPES_KEYS = { inp_instances: 'inp_port_types', out_instances: 'out_port_types' }
+
 /**
- * Joins a module array instance list (array, space-separated string or null) into the CSV's space-separated form.
- * @param {string[]|string|null|undefined} list
- * @returns {string}
+ * Reads a module array instance list (array, space-separated string or null): its names in the CSV's space-separated
+ * form, and the port types of each entry that is a connection object, `{"name": ..., "port_types": [...]}`.
+ * @param {Array<string|Object>|string|null|undefined} list
+ * @param {string} where - The list, for errors.
+ * @returns {{ names: string, portTypes: Object<string, string[]> }}
  */
-function joinInstanceList(list) {
-  if (list == null) return ''
-  const names = Array.isArray(list) ? list.map((name) => String(name).trim()) : String(list).trim().split(/\s+/)
-  return names.filter(Boolean).join(' ')
+function readInstanceList(list, where) {
+  const portTypes = {}
+  if (list == null) return { names: '', portTypes }
+  const entries = Array.isArray(list) ? list : String(list).trim().split(/\s+/)
+  const names = entries.map((entry) => {
+    if (!entry || typeof entry !== 'object') return String(entry ?? '').trim()
+    const name = typeof entry.name === 'string' ? entry.name.trim() : ''
+    if (!name) throw new Error(`A connection in ${where} has no name.`)
+    if (entry.port_types === undefined) return name
+    const types = entry.port_types
+    if (!Array.isArray(types) || !types.length || !types.every((type) => typeof type === 'string' && type.trim())) {
+      throw new Error(`The port_types of '${name}' in ${where} must be a list of one or more port types.`)
+    }
+    portTypes[name] = [...new Set(types.map((type) => type.trim()))]
+    return name
+  })
+  return { names: names.filter(Boolean).join(' '), portTypes }
 }
 
 function hierarchicalError(found, name) {
@@ -220,7 +238,8 @@ function hierarchicalError(found, name) {
 
 /**
  * Normalises module array JSON records to the rows the CSV parser gives: trimmed strings, with the instance lists
- * space-joined. `phlynx_*` keys are dropped.
+ * space-joined and the port types they name in `inp_port_types` and `out_port_types`, by neighbour. `phlynx_*` keys are
+ * dropped.
  * @param {Object[]} records
  * @returns {Object[]}
  */
@@ -237,7 +256,9 @@ export function moduleArrayRows(records) {
     for (const [key, value] of Object.entries(record)) {
       if (key.startsWith('phlynx_')) continue
       if (key === 'inp_instances' || key === 'out_instances') {
-        row[key] = joinInstanceList(value)
+        const { names, portTypes } = readInstanceList(value, `the ${key} of instance '${name}'`)
+        row[key] = names
+        if (Object.keys(portTypes).length) row[PORT_TYPES_KEYS[key]] = portTypes
         const path = row[key].split(' ').find((other) => other.includes('/'))
         if (path) throw hierarchicalError(path, name)
       } else if (value !== null && typeof value !== 'object') {

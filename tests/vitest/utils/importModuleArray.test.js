@@ -23,6 +23,13 @@ describe('parseInstanceArrayFile, for a JSON file', () => {
     ])
   })
 
+  it('keeps the port types connections name, by neighbour', async () => {
+    const [row] = await parseRows([
+      record('a', { inp_instances: ['b', { name: ' c ', port_types: ['x', ' y '] }], out_instances: [{ name: 'd' }] }),
+    ])
+    expect(row).toEqual({ ...record('a'), inp_instances: 'b c', inp_port_types: { c: ['x', 'y'] }, out_instances: 'd' })
+  })
+
   it('drops phlynx_* keys and keeps scalar extras', async () => {
     const rows = await parseRows([record(' a ', { phlynx_position: [1, 2], parameterisation: 'vp_fast' })])
     expect(rows).toEqual([{ ...record('a'), parameterisation: 'vp_fast', inp_instances: '', out_instances: '' }])
@@ -38,6 +45,13 @@ describe('parseInstanceArrayFile, for a JSON file', () => {
     ['older vessel-array keys', [{ name: 'a', vessel_type: 'arterial', BC_type: 'vp' }], /older vessel-array keys \(found vessel_type on instance 'a'\)/],
     ['per_submodule_* keys', [record('a', { per_submodule_inputs: {} })], hierarchical('per_submodule_inputs', 'a')],
     ['path instance names', [record('a', { out_instances: ['sub/b'] })], hierarchical('sub/b', 'a')],
+    ['a path in a connection object', [record('a', { out_instances: [{ name: 'sub/b', port_types: ['x'] }] })], hierarchical('sub/b', 'a')],
+    ['a connection with no name', [record('a', { out_instances: [{ port_types: ['x'] }] })], "A connection in the out_instances of instance 'a' has no name."],
+    ...[[], 'x', [1], null].map((types) => [
+      `port_types ${JSON.stringify(types)}`,
+      [record('a', { inp_instances: [{ name: 'b', port_types: types }] })],
+      "The port_types of 'b' in the inp_instances of instance 'a' must be a list of one or more port types.",
+    ]),
     ['zero rows', [], 'Instance array file has no rows.'],
     ['missing keys', [{ name: 'a', module_type: 'x' }], 'Invalid instance array file format. Missing keys: module_subtype.'],
   ])('refuses %s', async (_, value, message) => {

@@ -1,6 +1,6 @@
 import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handles'
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
-import { edgeHeldPorts, edgeIdBetween, resolvePortCouplings } from '../../utils/edges'
+import { edgeHeldPorts, edgeIdBetween, portsOfTypes, resolvePortCouplings, sharedLabels } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { configuredTypes, getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isEmpty } from '../../utils/variables'
@@ -138,6 +138,31 @@ function buildInstances(
 /** An instance array row's names in one of its connection lists. */
 const listedNames = (list) => (list ?? '').split(' ').filter((name) => name.trim())
 
+/** Port types as CA's messages list them. */
+const listedTypes = (types) => `[${types.map((type) => `'${type}'`).join(', ')}]`
+
+/**
+ * The port types a connection is limited to, which either of its rows may name.
+ *
+ * @param {Object} source - The source's row.
+ * @param {Object} target - The target's row.
+ * @returns {{ portTypes: string[]|undefined, problem: string|null }} Undefined port types when neither row names any;
+ *   the problem, in CA's words, when they name different ones.
+ */
+function connectionPortTypes(source, target) {
+  const out = source?.out_port_types?.[target?.name]
+  const inp = target?.inp_port_types?.[source?.name]
+  const differ = out && inp && (out.length !== inp.length || out.some((type) => !inp.includes(type)))
+  return {
+    portTypes: out ?? inp,
+    problem: differ
+      ? `the connection from "${source.name}" to "${target.name}" names port_types ${listedTypes(out)} in ` +
+        `"${source.name}"'s out_instances but ${listedTypes(inp)} in "${target.name}"'s inp_instances. ` +
+        `Name the same port types on both sides, or on one only.`
+      : null,
+  }
+}
+
 /** CA connects a terminal to its outputs whether or not they list it as an input. */
 const isTerminal = (ref) => !!ref?.module_type?.endsWith('terminal')
 
@@ -223,6 +248,13 @@ function buildEdges(instanceRefs, pendingInstances) {
         return
       }
 
+      const targetRef = refMap.get(targetName)
+      const { portTypes: named, problem } = connectionPortTypes(instanceRef, targetRef)
+      if (problem) {
+        warn(problem)
+        return
+      }
+
       const sourceHandle = sourceNode.data.handles.find((p) => p.type === SOURCE_HANDLE_TYPE && p.name === targetName)
       const targetHandle = targetNode.data.handles.find((p) => p.type === TARGET_HANDLE_TYPE && p.name === instanceRef.name)
       if (!sourceHandle || !targetHandle) {
@@ -234,16 +266,28 @@ function buildEdges(instanceRefs, pendingInstances) {
       // of a label taken by its inputs in inp_instances order (see resolvePortCouplings).
       const precedingInputs = inputs
         .slice(0, inputs.indexOf(instanceRef.name))
-        .map((name) => nodeMap.get(name)?.data.ports ?? [])
+        .map((name) => portsOfTypes(nodeMap.get(name)?.data.ports ?? [], connectionPortTypes(refMap.get(name), targetRef).portTypes))
       const sourcePorts = sourceNode.data.ports ?? []
       const targetPorts = targetNode.data.ports ?? []
       const held = edgeHeldPorts(sourceNode.id, sourcePorts, targetNode.id, targetPorts, pendingEdges, null)
+      const shared = sharedLabels(sourcePorts, targetPorts)
+      const unshared = (named ?? []).filter((type) => !shared.includes(type))
+      if (unshared.length) {
+        const [lister, other, list] = instanceRef.out_port_types?.[targetName]
+          ? [instanceRef.name, targetName, 'out_instances']
+          : [targetName, instanceRef.name, 'inp_instances']
+        warn(
+          `"${lister}" names port_types ${listedTypes(unshared)} for "${other}" in its ${list}, but the facing ports of ` +
+            `the two modules share only ${shared.length ? listedTypes(shared) : 'no port type'}.`
+        )
+      }
+      const portTypes = named?.filter((type) => shared.includes(type))
       const full = []
-      const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs, full })
+      const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs, portTypes, full })
       full.forEach((label) => warn(fullSlotProblem(label, instanceRef.name, targetName)))
 
       if (couplings.length === 0) {
-        if (!full.length) {
+        if (!full.length && !unshared.length) {
           warn(
             lacksMatchingPort(sourcePorts, targetPorts)
               ? `upstream module ${instanceRef.name} and downstream module ${targetName} do not have a matching port, ` +
@@ -263,6 +307,7 @@ function buildEdges(instanceRefs, pendingInstances) {
         targetHandle: getHandleId(targetHandle),
         data: {
           couplings,
+          ...(portTypes && { portTypes }),
         },
       })
     })

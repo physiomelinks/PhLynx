@@ -46,6 +46,7 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
       const couplings = resolvePortCouplings(sourcePorts, targetPorts, {
         held: edgeHeldPorts(edge.source, sourcePorts, edge.target, targetPorts, edges.value, edge.id),
         precedingInputs: precedingInputs(edge.target, edges.value, (id) => nodeMap.get(id)?.data?.ports, edge.id),
+        portTypes: edge.data?.portTypes,
       })
 
       if (couplings.length) {
