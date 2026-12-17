@@ -307,6 +307,8 @@ describe('layoutPieces', () => {
     const tube = layout.places.get(pieceKey('cilium'))
     expect(tube).toMatchObject({ kind: 'link', joint: 'junction', flow: 'junction' })
     expect(tube.zone.x + tube.zone.width / 2).toBeCloseTo(right(a))
+    // Its way runs across the joint, from the one into the other.
+    expect(tube.way.map((point) => point.x)).toEqual([tube.zone.x, tube.zone.x + tube.zone.width])
     // With no bulk, the cell takes no module of its own.
     expect(layout.places.get(pieceKey('m')).site).toBeNull()
   })
@@ -322,6 +324,7 @@ describe('layoutPieces', () => {
     expect(place.channel.to.x).toBeCloseTo(b.x)
     // Its module goes in the middle of the gap.
     expect(place.zone.x + place.zone.width / 2).toBeCloseTo((right(a) + b.x) / 2)
+    expect(place.way.map((point) => point.x)).toEqual([place.zone.x, place.zone.x + place.zone.width])
     // A gap junction between the same two is no channel: a line, there being no touching.
     expect(laidOut([...cells, tube('junction')]).places.get(pieceKey('link')).channel).toBeUndefined()
   })
@@ -450,6 +453,40 @@ describe('a tube between a compartment and one inside it', () => {
     expect(tube.zone.x).toBeLessThan(300)
     expect(tube.zone.x + tube.zone.width).toBeGreaterThan(300)
     expect(tube.zone.y + tube.zone.height / 2).toBe(150)
+  })
+
+  const nestedPieces = (ends, frame = { x: 100, y: 100, width: 200, height: 100 }) => [
+    { id: 'outer', kind: 'compartment', label: 'Outer', frame: { x: 0, y: 0, width: 600, height: 400 } },
+    { id: 'inner', kind: 'compartment', label: 'Inner', parent: 'outer', frame },
+    { id: 't', kind: 'tube', label: 'T', ends, flux: 'diffusion' },
+  ]
+
+  it('runs its way through the joint, upstream end first, the way its arrows go', () => {
+    const pieces = (ends) => nestedPieces(ends)
+    const tube = laidOut(pieces(['outer', 'inner'])).places.get(pieceKey('t'))
+    const { zone } = tube
+    expect(tube.ends).toEqual(['outer', 'inner'])
+    // From the outer one, at the joint's right end, left into the inner one.
+    expect(tube.way).toEqual([
+      { x: zone.x + zone.width, y: 150 },
+      { x: zone.x, y: 150 },
+    ])
+    // Out of the inner one, the other way.
+    const back = laidOut(pieces(['inner', 'outer'])).places.get(pieceKey('t'))
+    expect(back.ends).toEqual(['inner', 'outer'])
+    expect(back.way).toEqual([...tube.way].reverse())
+  })
+
+  it('runs its way down through a joint across the inner one’s top', () => {
+    const tube = laidOut(nestedPieces(['outer', 'inner'], { x: 100, y: 250, width: 400, height: 140 })).places.get(
+      pieceKey('t'),
+    )
+    const { zone } = tube
+    expect(tube).toMatchObject({ joint: 'arrow', vertical: true })
+    expect(tube.way).toEqual([
+      { x: 300, y: zone.y },
+      { x: 300, y: zone.y + zone.height },
+    ])
   })
 })
 

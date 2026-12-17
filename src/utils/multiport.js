@@ -311,11 +311,13 @@ const factorAt = (port, i) => (Array.isArray(port.multiplyFactor) ? port.multipl
 const factorsOf = (port) => (port.variables ?? []).map((_, i) => factorAt(port, i) ?? null)
 
 /**
- * Stores per-variable types and factors, as one whole-port value wherever every variable agrees. A port
- * with no Multiply variable keeps a whole-port factor.
+ * Stores per-variable types and factors, as one whole-port value wherever every variable agrees, unless the
+ * port's config wrote its multi_port as a list (multiportList), which stays a list while it takes several
+ * connections. A port with no Multiply variable keeps a whole-port factor.
  */
 function setTypes(port, types, factors) {
-  port.multiportType = types.every((type) => type === types[0]) ? types[0] : types.map((type) => LIST_ENTRY[type])
+  const whole = types.every((type) => type === types[0]) && (!port.multiportList || types[0] === 'None')
+  port.multiportType = whole ? types[0] : types.map((type) => LIST_ENTRY[type])
   const used = factors.filter((_, i) => types[i] === 'Multiply')
   if (new Set(used).size > 1) {
     port.multiplyFactor = factors.map((factor, i) => (types[i] === 'Multiply' ? factor : null))
@@ -330,9 +332,13 @@ function setTypes(port, types, factors) {
  */
 export const isMultiport = (port) => Array.isArray(port.multiportType) || parseMultiport(port.multiportType) !== 'None'
 
-/** Makes a port take several connections, every variable True, or one, every variable None. */
+/**
+ * Makes a port take several connections, every variable True (a list of them on a multiportList port), or one,
+ * every variable None.
+ */
 export function setMultiport(port, multiport) {
-  port.multiportType = multiport ? 'True' : 'None'
+  const list = multiport && port.multiportList && port.variables?.length
+  port.multiportType = list ? port.variables.map(() => LIST_ENTRY.True) : multiport ? 'True' : 'None'
 }
 
 /**

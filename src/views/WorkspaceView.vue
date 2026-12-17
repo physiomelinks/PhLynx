@@ -1004,7 +1004,12 @@ onConnectEnd(() => {
   revertPendingGhostIfUnused()
 })
 
-const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({ mousePosition, allNodeNames })
+const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({
+  mousePosition,
+  allNodeNames,
+  choose,
+  recordEdit,
+})
 
 const onPaneClick = () => {
   if (searchQuery.value) {

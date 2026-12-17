@@ -221,27 +221,47 @@ describe('generateExportZip', () => {
     expect(files['heart_obs_data.json']).toBe('{"protocol_info": {"pre_times": [0], "sim_times": [[1]]}}\n')
   })
 
-  it('refuses couplings made by annotations, naming their edges', async () => {
-    const annotated = {
+  describe('couplings made by annotations', () => {
+    const annotated = (variable, role, multiportType = 'True') => ({
       portType: 'general_ports',
       label: '',
-      variables: ['u'],
-      multiportType: 'None',
-      annotation: { subject: 'm#c.u', variable: 'u', role: 'reader', source: { kind: 'sidecar' } },
-    }
-    const labelled = { portType: 'general_ports', label: 'u', variables: ['u'], multiportType: 'None' }
-    const nodes = [nodeWith('a', []), nodeWith('b', []), nodeWith('c', [])]
-    const edges = [
-      { id: 'ab', source: 'a', target: 'b', data: { couplings: [{ sourcePort: labelled, targetPort: labelled }] } },
-      { id: 'bc', source: 'b', target: 'c', data: { couplings: [{ sourcePort: annotated, targetPort: labelled }] } },
-    ]
-    const message =
-      "CA export can't carry couplings made by annotations, which have no port labels for CA to pair: b → c. " +
-      'Export CellML instead.'
-    expect(findCaExportBlocker(nodes, edges, library)).toBe(message)
-    await expect(generateExportZip('heart', nodes, edges, library)).rejects.toThrow(message)
-    // The caller reports it, so it shows once.
-    expect(notified.error).not.toHaveBeenCalled()
+      variables: [variable],
+      multiportType,
+      annotation: { subject: `m#${variable}`, variable, property: 'OPB:00592', species: ['CHEBI:29101'], role, location: 'self', source: { kind: 'sidecar' } },
+    })
+    const sum = annotated('v_in', 'aggregator', 'Sum')
+    const contributor = annotated('q_C', 'contributor')
+    const withPorts = (name, ports) => ({ ...nodeWith(name, []), data: { ...nodeWith(name, []).data, ports } })
+
+    it('writes them as named ports, one Sum port taking every contributor, each instance with a config of its own', async () => {
+      const nodes = [withPorts('cell', [sum]), withPorts('pump', [contributor]), withPorts('leak', [contributor])]
+      const edges = [
+        { id: 'p', source: 'pump', target: 'cell', data: { couplings: [{ sourcePort: contributor, targetPort: sum }] } },
+        { id: 'l', source: 'leak', target: 'cell', data: { couplings: [{ sourcePort: contributor, targetPort: sum }] } },
+      ]
+      expect(findCaExportBlocker(nodes, edges, library)).toBeNull()
+      const files = await readZip(await generateExportZip('heart', nodes, edges, library))
+      const config = JSON.parse(files['modules/heart_module_config.json'])
+      const ports = Object.fromEntries(config.map(({ module_subtype, entrance_ports, exit_ports }) => [module_subtype, { entrance_ports, exit_ports }]))
+      expect(ports.vp_cell.entrance_ports).toEqual([{ port_type: 'v_Na', variables: ['v_in'], multi_port: 'Sum' }])
+      expect(ports.vp_pump.exit_ports).toEqual([{ port_type: 'v_Na', variables: ['q_C'], multi_port: 'True' }])
+      // pump and leak have the same ports, so share a config.
+      expect(Object.keys(ports)).toEqual(['vp_cell', 'vp_pump'])
+      const rows = JSON.parse(files['heart_module_array.json'])
+      expect(rows.map(({ name, module_subtype }) => [name, module_subtype])).toEqual([['cell', 'vp_cell'], ['pump', 'vp_pump'], ['leak', 'vp_pump']])
+    })
+
+    it("refuses couplings CA's pairing by port_type can't carry, naming them", async () => {
+      const nodes = [withPorts('cell', []), withPorts('pump', [])]
+      const edges = [{ id: 'p', source: 'pump', target: 'cell', data: { couplings: [{ sourcePort: contributor, targetPort: sum }, { sourcePort: annotated('u', 'contributor'), targetPort: sum }] } }]
+      const message =
+        "CA pairs ports by port_type, so the export can't write these couplings as PhLynx makes them: pump's q_C and u " +
+        'are coupled through the same variables, which CA would join in one port. Export CellML instead.'
+      expect(findCaExportBlocker(nodes, edges, library)).toBe(message)
+      await expect(generateExportZip('heart', nodes, edges, library)).rejects.toThrow(message)
+      // The caller reports it, so it shows once.
+      expect(notified.error).not.toHaveBeenCalled()
+    })
   })
 
   it("names each config entry's CellML component, as CA's PhLynx schema needs", async () => {
@@ -583,6 +603,31 @@ describe('generateExportZip', () => {
     await expect(files['small_parameters.json']).toMatchFileSnapshot(`${dir}/small_parameters.json`)
     await expect(files['small_module_array.json']).toMatchFileSnapshot(`${dir}/small_module_array.json`)
     await expect(files['modules/small_module_config.json']).toMatchFileSnapshot(`${dir}/small_module_config.json`)
+  })
+
+  // A workspace with label ports only exports as it did before annotation couplings could be exported.
+  it('writes label ports as the snapshot files have them', async () => {
+    const port = (portType, label, variables, multiportType = 'None', extra = {}) => ({ portType, label, variables, multiportType, ...extra })
+    const vessel = port('exit_ports', 'vessel_port', ['v_in', 'u'])
+    const entrance = port('entrance_ports', 'vessel_port', ['v_in', 'u'])
+    const pressure = port('general_ports', 'pressure', ['u'], 'True')
+    const flow = port('general_ports', 'flow', ['v_in'], 'Sum')
+    const scaled = port('general_ports', 'flow', ['q_C'], 'Multiply', { multiplyFactor: 2 })
+    const unused = port('general_ports', 'spare', ['C'])
+    const nodes = [
+      { ...nodeWith('heart', []), data: { ...nodeWith('heart', []).data, ports: [vessel, pressure, unused] } },
+      { ...nodeWith('aorta', []), data: { ...nodeWith('aorta', []).data, ports: [entrance, flow] } },
+      { ...nodeWith('vein', []), data: { ...nodeWith('vein', []).data, ports: [scaled, pressure] } },
+    ]
+    const edges = [
+      { id: 'e1', source: 'heart', target: 'aorta', data: { couplings: [{ sourcePort: vessel, targetPort: entrance }] } },
+      { id: 'e2', source: 'vein', target: 'aorta', data: { couplings: [{ sourcePort: scaled, targetPort: flow }] } },
+      { id: 'e3', source: 'heart', target: 'vein', data: { couplings: [{ sourcePort: pressure, targetPort: pressure }] } },
+    ]
+    const files = await readZip(await generateExportZip('labels', nodes, edges, library))
+    const dir = '../../fixtures/ca_export'
+    await expect(files['labels_module_array.json']).toMatchFileSnapshot(`${dir}/labels_module_array.json`)
+    await expect(files['modules/labels_module_config.json']).toMatchFileSnapshot(`${dir}/labels_module_config.json`)
   })
 
   it("refuses instance names CA can't use as vessel names, naming them", async () => {

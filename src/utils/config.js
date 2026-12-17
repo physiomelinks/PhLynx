@@ -86,7 +86,8 @@ export function buildModule(moduleRef, mathRef, math, defaults) {
 }
 
 /**
- * A config's ports as PhLynx stores them.
+ * A config's ports as PhLynx stores them. A port whose multi_port is a list is marked multiportList, so the
+ * editors keep it a list (see utils/multiport.js).
  *
  * @param {Object} config - A CA module config entry.
  * @param {Object} [options]
@@ -106,6 +107,7 @@ export function normalisePorts(config, { strict = false } = {}) {
         label: p.port_type, 
         variables: p.variables || [],
         multiportType: strict ? parseMultiportStrict(p, description) : parseMultiport(p.multi_port),
+        ...(Array.isArray(p.multi_port) && { multiportList: true }),
         ...(p.multiply_factor != null && { multiplyFactor: p.multiply_factor }),
         ...(isTrue(p.only_one_port) && { onlyOnePort: true }),
       })
