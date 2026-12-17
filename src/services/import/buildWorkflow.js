@@ -1,6 +1,6 @@
 import { getHandleId, buildHandles, buildGhostHandles } from '../../utils/handles'
 import { MAIN_NODE_TYPE, SOURCE_HANDLE_TYPE, TARGET_HANDLE_TYPE } from '../../utils/constants'
-import { edgeIdBetween, resolvePortCouplings, checkAndClaimCouplings } from '../../utils/edges'
+import { edgeHeldPorts, edgeIdBetween, resolvePortCouplings } from '../../utils/edges'
 import { getId as getNextNodeId } from '../../utils/nodes'
 import { configuredTypes, getPortVariables, reconcileRows } from '../math/reconcileRows'
 import { isEmpty } from '../../utils/variables'
@@ -153,13 +153,10 @@ function buildEdges(instanceRefs, pendingInstances) {
 
   const nodeMap = new Map(pendingInstances.map((n) => [n.data.name, n]))
 
-  // Tracks consumed single-connection port label slots across all edges built so far.
-  // Populated via checkAndClaimCouplings; see portKey in utils/edges.js for the key format.
-  const usedPortKeys = new Set()
-
-  // For each target node, track how many times it has been connected to as a
-  // target so far — this is its inp_modules ordinal index for the next edge.
-  const targetInboundCount = new Map()
+  // Each row's inputs, in the order its inp_instances lists them, which orders its same-label entrance ports.
+  const inputsOf = new Map(
+    instanceRefs.map((ref) => [ref.name, (ref.inp_instances ?? '').split(' ').filter((name) => name.trim())])
+  )
 
   instanceRefs.forEach((instanceRef) => {
 
@@ -170,7 +167,7 @@ function buildEdges(instanceRefs, pendingInstances) {
     if (!sourceNode) return
 
     const targets = instanceRef.out_instances.split(' ').filter((t) => t.trim())
-    targets.forEach((targetName, sourceIndex) => {
+    targets.forEach((targetName) => {
       const targetNode = nodeMap.get(targetName)
       if (!targetNode) return
 
@@ -187,40 +184,21 @@ function buildEdges(instanceRefs, pendingInstances) {
         return
       }
 
-      // how many times this target node has already been connected
-      // to as a target. 
-      const targetIndex = targetInboundCount.get(targetName) ?? 0
-
-      // Resolve the specific port couplings for this conduit edge, taking
-      // ordinal position into account for repeated same-label slots.
-      const couplings = resolvePortCouplings(
-        sourceNode.data.ports ?? [],
-        targetNode.data.ports ?? [],
-        sourceIndex,
-        targetIndex,
-      )
+      // As CA maps the array: rows in order, past the slots edges made so far use, the target's entrance ports
+      // of a label taken by its inputs in inp_instances order (see resolvePortCouplings).
+      const inputs = inputsOf.get(targetName) ?? []
+      const precedingInputs = inputs
+        .slice(0, Math.max(inputs.indexOf(instanceRef.name), 0))
+        .map((name) => nodeMap.get(name)?.data.ports ?? [])
+      const sourcePorts = sourceNode.data.ports ?? []
+      const targetPorts = targetNode.data.ports ?? []
+      const held = edgeHeldPorts(sourceNode.id, sourcePorts, targetNode.id, targetPorts, pendingEdges, null)
+      const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs })
 
       if (couplings.length === 0) {
         skip(`${instanceRef.name} → ${targetName}: no ports with matching labels.`)
         return
       }
-
-      // Enforce the non-multiport single-connection constraint.
-      // All-or-nothing: if any coupling violates it, the whole conduit is rejected.
-      const { valid, conflicts } = checkAndClaimCouplings(
-        instanceRef.name,
-        targetName,
-        couplings,
-        usedPortKeys
-      )
-
-      if (!valid) {
-        skip(`${instanceRef.name} → ${targetName}: ${conflicts.join(' ')}`)
-        return
-      }
-
-      // Increment the target's inbound count only after a successful edge
-      targetInboundCount.set(targetName, targetIndex + 1)
 
       pendingEdges.push({
         id: edgeIdBetween(sourceNode.id, targetNode.id),
