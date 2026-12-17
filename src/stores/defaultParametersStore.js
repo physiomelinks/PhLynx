@@ -416,6 +416,17 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
   }
 
   /**
+   * Sets one of a derivation's own parameters.
+   *
+   * @param {string} name - The derivation's name.
+   * @param {string} symbol
+   * @param {Param} param
+   */
+  function setDerivationParameter(name, symbol, param) {
+    derivationParameters.value.set(name, new Map(derivationParameters.value.get(name)).set(symbol, param))
+  }
+
+  /**
    * Gives the saved state: linked sets by store key, unlinked ones by ref.
    *
    * @returns {{sets: Array<[string, Object]>, unlinked: Array<[string, Object]>}}
@@ -466,6 +477,7 @@ export const useDefaultParametersStore = defineStore('defaultParameters', () => 
     derivationParameters,
     addDerivations,
     addDerivationParameters,
+    setDerivationParameter,
     resetDerivations,
     addSet,
     planSet,

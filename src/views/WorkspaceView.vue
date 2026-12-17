@@ -626,6 +626,7 @@ import { useInstanceSave } from '../composables/useInstanceSave'
 import { useSidecarImport } from '../composables/useSidecarImport'
 import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 import { useParametersImport } from '../composables/useParametersImport'
+import { useDerivedRows } from '../composables/useDerivedRows'
 import { useLinkedSetsReport } from '../composables/useLinkedSetsReport'
 import { useLibraryLoaders } from '../composables/useLibraryLoaders'
 import { useOmexImport } from '../composables/useOmexImport'
@@ -816,6 +817,7 @@ const { importParameterFile, importParameterFiles, applyLinkedSets, applySetToNo
   choose,
   prompt,
 })
+useDerivedRows({ nodes })
 // Sets a config links as it arrives are offered to the instances named after them and reported then, or at the end
 // of the import that brought it.
 const { holdLinkReports } = useLinkedSetsReport((report) => notify(report), applyLinkedSets)

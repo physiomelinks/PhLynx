@@ -98,6 +98,30 @@
                   </Column>
                 </DataTable>
               </div>
+
+              <template v-if="derivationInputs.length > 0">
+                <div class="derivation-inputs-title">Derivation inputs</div>
+                <DataTable :value="derivationInputs" dataKey="key" class="p-datatable-sm parameters-table" data-testid="derivation-inputs">
+                  <Column header="Name" bodyClass="small-text-col" style="min-width: 90px">
+                    <template #body="slotProps">
+                      <span :title="`${slotProps.data.key}: ${slotProps.data.source}`">{{ slotProps.data.key }}</span>
+                    </template>
+                  </Column>
+                  <Column header="Value" style="width: 110px">
+                    <template #body="slotProps">
+                      <InputText
+                        :model-value="slotProps.data.value"
+                        size="small"
+                        class="w-full"
+                        :class="{ 'derivation-input--taken': !slotProps.data.isOwn }"
+                        :title="slotProps.data.isOwn ? 'Set for this derivation' : `From the ${slotProps.data.source}`"
+                        @change="setDerivationInput(slotProps.data, $event.target.value)"
+                      />
+                    </template>
+                  </Column>
+                  <Column field="units" bodyClass="small-text-col" header="Units" style="min-width: 80px" />
+                </DataTable>
+              </template>
           </section>
         </TabPanel>
 
@@ -140,8 +164,13 @@
                   <Column field="name" bodyClass="small-text-col" header="Name" style="min-width: 90px" />
                   <Column field="value" header="Value" style="min-width: 70px">
                     <template #body="slotProps">
+                      <span
+                        v-if="isDerivedRow(slotProps.data)"
+                        class="text-muted"
+                        :title="`Set by derivation ${slotProps.data.derivation}`"
+                      >{{ slotProps.data.value }} <i class="pi pi-calculator"></i></span>
                       <InputText
-                        v-if="hasValueCell(slotProps.data.type)"
+                        v-else-if="hasValueCell(slotProps.data.type)"
                         v-model="slotProps.data.value"
                         size="small"
                         :placeholder="valuePlaceholder(slotProps.data.type)"
@@ -157,7 +186,7 @@
                       <Select
                         v-model="slotProps.data.type"
                         :options="typeOptionsFor(slotProps.data)"
-                        :disabled="isTypeFixed(slotProps.data)"
+                        :disabled="isTypeFixed(slotProps.data) || isDerivedRow(slotProps.data)"
                         optionLabel="label"
                         optionValue="value"
                         size="small"
@@ -279,6 +308,10 @@ import { useNodeDataHistory } from '../composables/useNodeDataHistory'
 import { useVirtualScrollerOptions } from '../composables/useVirtualScrollerOptions'
 import { useInspectionModuleStore } from '../stores/inspectionModuleStore'
 import { useLibraryStore } from '../stores/libraryStore'
+import { useDefaultParametersStore } from '../stores/defaultParametersStore'
+import { useProtocolStore } from '../stores/protocolStore'
+import { derivationInputRows } from '../utils/parameters/derivedRows'
+import { isSame } from '../utils/misc'
 import EdgeAppearancePanel from './EdgeAppearancePanel.vue'
 import NodeColourPanel from './NodeColourPanel.vue'
 import BioPropertiesPanel from './bio/BioPropertiesPanel.vue'
@@ -428,6 +461,54 @@ function handleGlobalConstantChange(row) {
 onUnmounted(() => {
   clearTimeout(highlightTimeoutId)
 })
+
+// ── The study's derivations: their own parameters, and the rows they set ────
+const defaultParameters = useDefaultParametersStore()
+const protocolStore = useProtocolStore()
+
+/** Whether one of the study's CellML derivations sets a row's value, which the row then only shows. */
+const isDerivedRow = (row) => Boolean(row.derivation) && defaultParameters.derivations.has(row.derivation)
+
+/** Each derivation's data and input items and fixed constants, with the value each takes. */
+const derivationInputs = computed(() =>
+  derivationInputRows(defaultParameters.derivations, defaultParameters.derivationParameters, protocolStore.source?.document).map(
+    (row) => ({ ...row, key: `${row.derivation}/${row.symbol}` }),
+  ),
+)
+
+/** The derivations' own parameters as plain data, to compare and restore. */
+const ownParametersState = () => Array.from(defaultParameters.derivationParameters, ([name, params]) => [name, Array.from(params)])
+
+/**
+ * Sets a derivation input as the derivation's own parameter, as one undo step; the rows it sets follow.
+ *
+ * @param {{derivation: string, symbol: string, units: string}} row
+ * @param {string} value
+ */
+function setDerivationInput(row, value) {
+  const states = { before: ownParametersState() }
+  const previous = defaultParameters.derivationParameters.get(row.derivation)?.get(row.symbol)
+  recordEdit({
+    type: 'edit-derivation-input',
+    nodeIds: [],
+    keys: [],
+    apply: () => {
+      defaultParameters.setDerivationParameter(row.derivation, row.symbol, {
+        value: value.trim(),
+        units: row.units,
+        data_reference: previous?.data_reference || 'phlynx',
+        extra: previous?.extra ?? {},
+      })
+      states.after = ownParametersState()
+    },
+    library: {
+      isAt: (side) => isSame(ownParametersState(), states[side]),
+      restore: (side) => {
+        defaultParameters.derivationParameters = new Map(states[side].map(([name, params]) => [name, new Map(params)]))
+      },
+    },
+  })
+}
 
 // ── Selected node parameters (lower subsection) ─────────────────────────────
 const parameterRows = ref([])
@@ -654,6 +735,16 @@ function handleParameterTypeChange(row) {
   100% {
     background-color: transparent;
   }
+}
+
+.derivation-inputs-title {
+  margin-top: 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.derivation-input--taken {
+  color: var(--p-text-muted-color);
 }
 
 .empty-hint {
