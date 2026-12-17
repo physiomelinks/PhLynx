@@ -6,7 +6,7 @@ import {
 } from '../schemas/physiome_schemas/validators'
 
 /** The physiome_schemas version vendored in src/schemas/physiome_schemas (CA, CUFLynx and physiome-modules pin one). */
-export const PHYSIOME_SCHEMAS = { tag: 'v0.1.0', commit: 'f71da7f95c7c0cf78210af2c1917b55a2ab9b2f0' }
+export const PHYSIOME_SCHEMAS = { tag: 'v0.2.0', commit: '554fdd5a7a04142082271bd37f22f14af1fb9bab' }
 
 /** At most this many problems are listed in one error. */
 const MAX_LISTED = 5

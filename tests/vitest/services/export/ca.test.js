@@ -426,7 +426,7 @@ describe('generateExportZip', () => {
     const exportWith = (set) => generateExportZip('heart', [nodeWith('vp', [])], [], library, null, { getParameterSet: () => set })
 
     await expect(exportWith(setWith({ origin: 'set_by_hand' }))).rejects.toThrow(
-      'modules/parameterisations/vp/vp_parameters.json doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: E has no "reason".'
+      'modules/parameterisations/vp/vp_parameters.json doesn\'t follow physiome_schemas v0.2.0, which circulatory_autogen reads: E has no "reason".'
     )
     const files = await readZip(await exportWith(setWith({ origin: 'set_by_hand', reason: 'fits the trace' })))
     expect(JSON.parse(files['modules/parameterisations/vp/vp_parameters.json']).E.reason).toBe('fits the trace')

@@ -414,7 +414,7 @@ class TestWorkspaceCanvas(unittest.TestCase):
 
         # The second entry's problem is named, and nothing is staged to import.
         expect(page.locator(".p-toast-message").filter(has_text="Nothing Added")).to_contain_text(
-            "This module config doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: "
+            "This module config doesn't follow physiome_schemas v0.2.0, which circulatory_autogen reads: "
             'entry 2 (mixer leaky) variables_and_units[0][2] is "public", not one of "access", "no_access".')
         expect(dialog.locator(".p-dialog-footer button").filter(has_text=re.compile(r"^Import$"))).to_be_disabled()
 

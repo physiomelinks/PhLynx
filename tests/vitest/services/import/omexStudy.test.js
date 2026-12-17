@@ -119,7 +119,7 @@ describe('CUFLynx study archives', () => {
 
     expect(study.modules[0].parameterSets[0].file.values.get('k').value).toBe('1')
     expect(study.warnings).toEqual([
-      `${location}: doesn't follow physiome_schemas v0.1.0, so the CA export is refused until it does: k has no "reason"`,
+      `${location}: doesn't follow physiome_schemas v0.2.0, so the CA export is refused until it does: k has no "reason"`,
     ])
   })
 
@@ -129,14 +129,14 @@ describe('CUFLynx study archives', () => {
     configZip.file(location, JSON.stringify([{ ...config('store', 'v01')[0], default_instance: 'default' }]))
     const configResult = await importOmexFile(await configZip.generateAsync({ type: 'arraybuffer' }))
     await expect(readArchiveStudy(configZip, configResult.files.study, configResult.files.moduleConfigs)).rejects.toThrow(
-      `${location} doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: entry 1 (store v01) uses "default_instance" (now "default_parameterisation").`
+      `${location} doesn't follow physiome_schemas v0.2.0, which circulatory_autogen reads: entry 1 (store v01) uses "default_instance" (now "default_parameterisation").`
     )
 
     const arrayZip = await studyArchive()
     arrayZip.file('workflow/inputs/_target/cell_module_array.json', JSON.stringify([{ name: 'a__b', module_type: 'pump', module_subtype: 'v01' }]))
     const arrayResult = await importOmexFile(await arrayZip.generateAsync({ type: 'arraybuffer' }))
     await expect(readArchiveStudy(arrayZip, arrayResult.files.study, arrayResult.files.moduleConfigs)).rejects.toThrow(
-      'This module array doesn\'t follow physiome_schemas v0.1.0, which circulatory_autogen reads: record 1 (a__b) name is "a__b", not an instance name'
+      'This module array doesn\'t follow physiome_schemas v0.2.0, which circulatory_autogen reads: record 1 (a__b) name is "a__b", not an instance name'
     )
   })
 

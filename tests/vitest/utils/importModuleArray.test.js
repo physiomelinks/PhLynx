@@ -43,7 +43,7 @@ describe('parseInstanceArrayFile, for a JSON file', () => {
     [
       'records physiome_schemas refuses',
       [record('a'), record('b_', { parameterisation: 'x/y' })],
-      `This module array doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: record 2 (b_) name is "b_", not an instance name`,
+      `This module array doesn't follow physiome_schemas v0.2.0, which circulatory_autogen reads: record 2 (b_) name is "b_", not an instance name`,
     ],
   ])('refuses %s', async (_, value, message) => {
     const error = await parseInstanceArrayFile(jsonFile(value)).catch((e) => e)
@@ -102,7 +102,7 @@ describe('parseConfigJson', () => {
   it('checks every entry against physiome_schemas, not only the first', async () => {
     const entries = [entry('a'), entry('b', { exit_ports: [{ port_type: 'vessel_port' }] })]
     await expect(parser(jsonFile(entries, 'vp_modules_config.json'))).rejects.toThrow(
-      `This module config doesn't follow physiome_schemas v0.1.0, which circulatory_autogen reads: entry 2 (vp b) exit_ports[0] has no "variables".`
+      `This module config doesn't follow physiome_schemas v0.2.0, which circulatory_autogen reads: entry 2 (vp b) exit_ports[0] has no "variables".`
     )
   })
 })

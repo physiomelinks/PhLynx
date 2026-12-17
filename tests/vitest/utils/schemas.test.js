@@ -110,6 +110,12 @@ describe('schemaProblems', () => {
     ])
   })
 
+  it('passes a connection that names the port types it couples, and refuses an empty list of them', () => {
+    const linked = (port_types) => [record({ out_instances: [{ name: 'c', port_types }] })]
+    expect(schemaProblems('array', linked(['vessel_port']))).toEqual([])
+    expect(schemaProblems('array', linked([]))).toEqual([expect.stringContaining('record 1 (aorta) out_instances')])
+  })
+
   it('refuses a file that is not a list', () => {
     expect(schemaProblems('config', { module_type: 'vp' })).toEqual(['is not a list'])
   })
