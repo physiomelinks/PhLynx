@@ -180,6 +180,65 @@ describe('buildWorkflowGraph couplings', () => {
   })
 })
 
+describe('buildWorkflowGraph port types', () => {
+  const port = (portType, label, variable) => ({ portType, label, variables: [variable], multiportType: 'None' })
+  const moduleWith = (subtype, ports) => [`m:${subtype}`, { moduleRef: `m:${subtype}`, mathRef: `m.cellml:${subtype}`, ports, variables: [] }]
+  const modules = new Map([
+    moduleWith('out', [port('exit_ports', 'x', 'xs'), port('exit_ports', 'y', 'ys')]),
+    moduleWith('in', [port('entrance_ports', 'x', 'x0'), port('entrance_ports', 'x', 'x1'), port('entrance_ports', 'y', 'yt')]),
+  ])
+  const row = (name, subtype, extra) => ({ name, module_type: 'm', module_subtype: subtype, inp_instances: '', out_instances: '', ...extra })
+  const build = (rows) => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { pendingEdges, warnings } = buildWorkflowGraph(rows, modules, () => null, [])
+    log.mockRestore()
+    const edges = pendingEdges.map(({ data }) => ({
+      couplings: data.couplings.map((c) => `${c.sourcePort.variables[0]}>${c.targetPort.variables[0]}`),
+      portTypes: data.portTypes,
+    }))
+    return { edges, warnings }
+  }
+
+  it.each([
+    ['source', { out_port_types: { B: ['x'] } }, {}],
+    ['target', {}, { inp_port_types: { A: ['x'] } }],
+    ['source and target', { out_port_types: { B: ['x'] } }, { inp_port_types: { A: ['x'] } }],
+  ])('couples only the types the %s names', (_, out, inp) => {
+    const { edges, warnings } = build([row('A', 'out', { out_instances: 'B', ...out }), row('B', 'in', { inp_instances: 'A', ...inp })])
+    expect(edges).toEqual([{ couplings: ['xs>x0'], portTypes: ['x'] }])
+    expect(warnings).toEqual([])
+  })
+
+  it("doesn't count an input for a slot of a type its connection leaves out, as CA does", () => {
+    const { edges } = build([
+      row('A', 'out', { out_instances: 'C', out_port_types: { C: ['y'] } }),
+      row('B', 'out', { out_instances: 'C', out_port_types: { C: ['x'] } }),
+      row('C', 'in', { inp_instances: 'A B' }),
+    ])
+    expect(edges.map(({ couplings }) => couplings)).toEqual([['ys>yt'], ['xs>x0']])
+  })
+
+  it("leaves out a connection whose two sides name different types, in CA's words", () => {
+    const { edges, warnings } = build([
+      row('A', 'out', { out_instances: 'B', out_port_types: { B: ['x'] } }),
+      row('B', 'in', { inp_instances: 'A', inp_port_types: { A: ['x', 'y'] } }),
+    ])
+    expect(edges).toEqual([])
+    expect(warnings).toEqual([
+      `the connection from "A" to "B" names port_types ['x'] in "A"'s out_instances but ['x', 'y'] in "B"'s inp_instances. ` +
+        'Name the same port types on both sides, or on one only.',
+    ])
+  })
+
+  it('warns of a type the modules do not share and couples the rest', () => {
+    const { edges, warnings } = build([row('A', 'out', { out_instances: 'B' }), row('B', 'in', { inp_instances: 'A', inp_port_types: { A: ['x', 'z'] } })])
+    expect(edges).toEqual([{ couplings: ['xs>x0'], portTypes: ['x'] }])
+    expect(warnings).toEqual([
+      `"B" names port_types ['z'] for "A" in its inp_instances, but the facing ports of the two modules share only ['x', 'y'].`,
+    ])
+  })
+})
+
 describe('buildWorkflowGraph missing modules', () => {
   it('leaves out a row whose module the library lacks, and says so, rather than failing', () => {
     const rows = [

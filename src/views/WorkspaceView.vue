@@ -717,7 +717,7 @@ import {
   FLOW_IDS,
   PANEL_RESIZE_HANDLE_WIDTH,
 } from '../utils/constants'
-import { precedingInputs } from '../utils/edges'
+import { precedingInputs, withChosenCouplings } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
@@ -1281,14 +1281,14 @@ function onEdgeConnectionConfirm({
       // Couplings edited by hand: a physiology view move never takes these edges away (see isPlacementEdge).
       const activeEdge = findEdge(edgeDialogActiveEdge.value?.id)
       if (activeEdge) {
-        activeEdge.data = { ...activeEdge.data, couplings, placement: false }
+        activeEdge.data = { ...withChosenCouplings(activeEdge.data, couplings), placement: false }
       }
 
       // Sibling edges displaced by the user swapping a "taken elsewhere" port.
       for (const [edgeId, updatedCouplings] of Object.entries(foreignCouplings ?? {})) {
         const edge = findEdge(edgeId)
         if (edge) {
-          edge.data = { ...edge.data, couplings: updatedCouplings, placement: false }
+          edge.data = { ...withChosenCouplings(edge.data, updatedCouplings), placement: false }
         }
       }
     },

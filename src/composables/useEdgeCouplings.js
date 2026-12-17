@@ -175,6 +175,7 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
       stored,
       held,
       precedingInputs: props.precedingInputs ?? [],
+      portTypes: props.activeEdge?.data?.portTypes,
     })
     const kept = stored.filter(({ sourcePort, targetPort }) => canKeep(sourcePort, targetPort))
     const annotated = kept.filter(isAnnotatedCoupling)

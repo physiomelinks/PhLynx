@@ -13,8 +13,9 @@ import { modelParametersJson, parametersFileName, parametersJson } from '../../u
 import { setAsUsedBy } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
 import { connectionLabel, nodeNamesById } from '../../utils/nodes'
-import { singleConnectionConflicts, slotOrderedEdges } from '../../utils/edges'
+import { resolvePortCouplings, sharedLabels, singleConnectionConflicts, slotOrderedEdges } from '../../utils/edges'
 import { deriveCaPorts } from './caPorts'
+import { isAnnotatedCoupling, isAnnotatedPort } from '../../utils/portIdentity'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
 // uses it only while nothing is connected to it.
@@ -73,14 +74,49 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  * @param {Object} node
  * @param {Array} edges
  * @param {Map<string, string>} nodeNameMap - Node names by id.
- * @returns {{ inp_instances: string[], out_instances: string[] }}
+ * @param {Map<Object, string[]>} portTypes - From limitedPortTypes.
+ * @returns {{ inp_instances: Array<string|Object>, out_instances: Array<string|Object> }} Names, or for an edge with
+ *   port types `{name, port_types}`.
  */
-function connectedInstances(node, edges, nodeNameMap) {
+function connectedInstances(node, edges, nodeNameMap, portTypes) {
   const ends = (role, other) =>
-    slotOrderedEdges(edges.filter((edge) => edge[role] === node.id), node.data.ports ?? [], role)
-      .map((edge) => nodeNameMap.get(edge[other]))
-      .filter(Boolean)
+    slotOrderedEdges(edges.filter((edge) => edge[role] === node.id && nodeNameMap.get(edge[other])), node.data.ports ?? [], role)
+      .map((edge) => {
+        const name = nodeNameMap.get(edge[other])
+        return portTypes.has(edge) ? { name, port_types: portTypes.get(edge) } : name
+      })
   return { inp_instances: ends('target', 'source'), out_instances: ends('source', 'target') }
+}
+
+/**
+ * The port types of the connections that must name them: those where CA, given a plain name, would also couple a port
+ * type PhLynx leaves out. The others stay plain names, which every version of CA reads.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {Map<string, Array>} derivedPorts - From deriveCaPorts.
+ * @returns {Map<Object, string[]>} The port types each such edge couples.
+ */
+function limitedPortTypes(nodes, edges, derivedPorts) {
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  const ownLabels = new Set(nodes.flatMap((node) => (node.data.ports ?? []).filter((port) => !isAnnotatedPort(port)).map((port) => port.label)))
+  const exported = (id) => derivedPorts.get(id) ?? nodeById.get(id).data.ports ?? []
+  const limited = new Map()
+  for (const edge of edges) {
+    if (!nodeById.has(edge.source) || !nodeById.has(edge.target)) continue
+    // CA joins two instances once, so edges between the same two name the same types.
+    const stored = edges
+      .filter((other) => other.source === edge.source && other.target === edge.target)
+      .flatMap((other) => other.data?.couplings ?? [])
+    const coupled = new Set(stored.filter((coupling) => !isAnnotatedCoupling(coupling)).map(({ sourcePort }) => sourcePort.label))
+    // A label no instance has is an annotation group's (see deriveCaPorts), always coupled.
+    const isCoupled = (label) => coupled.has(label) || !ownLabels.has(label)
+    const [sourcePorts, targetPorts] = [exported(edge.source), exported(edge.target)]
+    if (resolvePortCouplings(sourcePorts, targetPorts, { stored }).every(({ sourcePort }) => isCoupled(sourcePort.label))) continue
+    const types = sharedLabels(sourcePorts, targetPorts).filter(isCoupled)
+    if (types.length) limited.set(edge, types)
+  }
+  return limited
 }
 
 /**
@@ -105,6 +141,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
 
   // Each node's config entry, by module ref and then by signature (the entry less its subtype).
   const configsByRef = new Map()
+  const portTypes = limitedPortTypes(nodes, edges, derivedPorts)
   const instance_array = []
   // Instance path -> its parameters, for `<fileName>_parameters.json`.
   const instanceParameters = new Map()
@@ -112,7 +149,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
   const parameterFiles = new Map()
 
   for (const node of nodes) {
-    const { inp_instances, out_instances } = connectedInstances(node, edges, nodeNameMap)
+    const { inp_instances, out_instances } = connectedInstances(node, edges, nodeNameMap, portTypes)
 
     const { moduleType, moduleSubtype } = parseModuleRef(node.data.moduleRef)
 
