@@ -135,68 +135,123 @@ function buildInstances(
   return { pendingInstances, problems }
 }
 
+/** An instance array row's names in one of its connection lists. */
+const listedNames = (list) => (list ?? '').split(' ').filter((name) => name.trim())
+
+/** CA connects a terminal to its outputs whether or not they list it as an input. */
+const isTerminal = (ref) => !!ref?.module_type?.endsWith('terminal')
+
 /**
- * Builds the edges an instance array's `out_instances` describe, between the instances built for it.
+ * Whether CA refuses an edge for want of a matching port: the source has exit and general ports, and no port of
+ * either kind shares a label with the target's entrance or general ports.
+ */
+function lacksMatchingPort(sourcePorts, targetPorts) {
+  const targetLabels = new Set(
+    targetPorts.filter((p) => p.portType === 'entrance_ports' || p.portType === 'general_ports').map((p) => p.label)
+  )
+  const kinds = ['exit_ports', 'general_ports'].map((kind) => sourcePorts.filter((p) => p.portType === kind))
+  return kinds.every((ports) => ports.length && !ports.some((p) => targetLabels.has(p.label)))
+}
+
+/**
+ * The problem a label with no free slot makes, in CA's words.
+ *
+ * @param {{label: string, side: 'source'|'target'}} full - From resolvePortCouplings.
+ * @param {string} source
+ * @param {string} target
+ * @returns {string}
+ */
+function fullSlotProblem({ label, side }, source, target) {
+  return side === 'target'
+    ? `module ${target} has a single port ${label}, connected to multiple ports. ` +
+        `Should it have a multiport:True entry in the module_config.json file?`
+    : `Cannot connect '${source}' to '${target}': all '${label}' ports on '${source}' are already connected. ` +
+        `If this port is meant to accept more than one connection, add "multi_port":"True" to it.`
+}
+
+/**
+ * Builds the edges an instance array's connection lists describe, as circulatory_autogen (CA) maps them: rows in
+ * order, each to the instances in its out_instances. Where CA would stop, or a connection or a coupling is left
+ * out, a warning says so, in CA's words where CA has them.
  *
  * @param {Array<Object>} instanceRefs - Instance array rows.
  * @param {Array<Object>} pendingInstances - From buildInstances.
- * @returns {{pendingEdges: Array, warnings: string[]}} `warnings` says which edges were left out, and why.
+ * @returns {{pendingEdges: Array, warnings: string[]}}
  */
 function buildEdges(instanceRefs, pendingInstances) {
   const pendingEdges = []
   const warnings = []
-  /** Leaves an edge out, saying why on the console and in the warnings. */
-  const skip = (message) => {
+  /** Records a problem with the file's connections, on the console and in the warnings. */
+  const warn = (message) => {
     console.warn(`[buildEdges] ${message}`)
     warnings.push(message)
   }
-
   const nodeMap = new Map(pendingInstances.map((n) => [n.data.name, n]))
-
-  // Each row's inputs, in the order its inp_instances lists them, which orders its same-label entrance ports.
-  const inputsOf = new Map(
-    instanceRefs.map((ref) => [ref.name, (ref.inp_instances ?? '').split(' ').filter((name) => name.trim())])
-  )
+  const refMap = new Map(instanceRefs.map((ref) => [ref.name, ref]))
+  const incorrectlyConnected = (source, target) =>
+    `"${source}" and "${target}" are incorrectly connected, check that they have eachother as output/input`
 
   instanceRefs.forEach((instanceRef) => {
+    // An input that doesn't list this row as an output: CA stops when it reads the input list.
+    for (const inputName of listedNames(instanceRef.inp_instances)) {
+      const input = refMap.get(inputName)
+      if (!input) warn(`the input module of ${inputName} is not defined`)
+      else if (!isTerminal(input) && !listedNames(input.out_instances).includes(instanceRef.name)) {
+        warn(incorrectlyConnected(inputName, instanceRef.name))
+      }
+    }
 
-    if (!instanceRef.out_instances) return
-
+    // A row with no node was left out, and named, by buildInstances.
     const sourceNode = nodeMap.get(instanceRef.name)
-
     if (!sourceNode) return
 
-    const targets = instanceRef.out_instances.split(' ').filter((t) => t.trim())
-    targets.forEach((targetName) => {
+    listedNames(instanceRef.out_instances).forEach((targetName) => {
+      if (!refMap.has(targetName)) {
+        warn(`the output module of ${targetName} is not defined`)
+        return
+      }
       const targetNode = nodeMap.get(targetName)
       if (!targetNode) return
 
-      const sourceHandle = sourceNode.data.handles.find(
-        (p) => p.type === SOURCE_HANDLE_TYPE && p.name === targetName
-      )
+      const inputs = listedNames(refMap.get(targetName).inp_instances)
+      if (!inputs.includes(instanceRef.name)) {
+        warn(
+          isTerminal(instanceRef)
+            ? `"${targetName}" doesn't list the terminal "${instanceRef.name}" as an input, so the connection is left out`
+            : incorrectlyConnected(instanceRef.name, targetName)
+        )
+        return
+      }
 
-      const targetHandle = targetNode.data.handles.find(
-        (p) => p.type === TARGET_HANDLE_TYPE && p.name === instanceRef.name
-      )
-
+      const sourceHandle = sourceNode.data.handles.find((p) => p.type === SOURCE_HANDLE_TYPE && p.name === targetName)
+      const targetHandle = targetNode.data.handles.find((p) => p.type === TARGET_HANDLE_TYPE && p.name === instanceRef.name)
       if (!sourceHandle || !targetHandle) {
-        skip(`${instanceRef.name} → ${targetName}: neither has a handle for the other.`)
+        warn(`${instanceRef.name} → ${targetName}: neither has a handle for the other.`)
         return
       }
 
       // As CA maps the array: rows in order, past the slots edges made so far use, the target's entrance ports
       // of a label taken by its inputs in inp_instances order (see resolvePortCouplings).
-      const inputs = inputsOf.get(targetName) ?? []
       const precedingInputs = inputs
-        .slice(0, Math.max(inputs.indexOf(instanceRef.name), 0))
+        .slice(0, inputs.indexOf(instanceRef.name))
         .map((name) => nodeMap.get(name)?.data.ports ?? [])
       const sourcePorts = sourceNode.data.ports ?? []
       const targetPorts = targetNode.data.ports ?? []
       const held = edgeHeldPorts(sourceNode.id, sourcePorts, targetNode.id, targetPorts, pendingEdges, null)
-      const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs })
+      const full = []
+      const couplings = resolvePortCouplings(sourcePorts, targetPorts, { held, precedingInputs, full })
+      full.forEach((label) => warn(fullSlotProblem(label, instanceRef.name, targetName)))
 
       if (couplings.length === 0) {
-        skip(`${instanceRef.name} → ${targetName}: no ports with matching labels.`)
+        if (!full.length) {
+          warn(
+            lacksMatchingPort(sourcePorts, targetPorts)
+              ? `upstream module ${instanceRef.name} and downstream module ${targetName} do not have a matching port, ` +
+                  `check the module configuration file`
+              : `no port of "${instanceRef.name}" couples to one of "${targetName}" (their labels, port kinds or ` +
+                  `variable counts differ), so the connection is left out`
+          )
+        }
         return
       }
 
@@ -216,20 +271,22 @@ function buildEdges(instanceRefs, pendingInstances) {
   return { pendingEdges, warnings }
 }
 
-// Connections listed in a notice before the rest are counted.
-const MAX_LISTED_CONNECTIONS = 5
+// Problems listed in a notice before the rest are counted.
+const MAX_LISTED_PROBLEMS = 5
 
 /**
- * The notice of the connections an import left out (buildWorkflowGraph's `warnings`).
+ * The notice of the problems an import found in the file's connections (buildWorkflowGraph's `warnings`): what CA
+ * would stop on, and the connections and couplings left out. It stays until closed, so none is missed.
  *
  * @param {string[]} warnings
- * @returns {{title: string, message: string}|null} Null when none were left out.
+ * @returns {{title: string, message: string, duration: number}|null} Null when there are none.
  */
-export function leftOutConnectionsNotice(warnings) {
+export function connectionProblemsNotice(warnings) {
   if (!warnings?.length) return null
   return {
-    title: 'Connections Left Out',
-    message: `${plural(warnings.length, 'connection')} in the file couldn't be made:\n${listWithMore(warnings, MAX_LISTED_CONNECTIONS, { separator: '\n', more: '\n…and ' })}`,
+    title: 'Connection Problems',
+    message: `${plural(warnings.length, 'problem')} with the file's connections:\n${listWithMore(warnings, MAX_LISTED_PROBLEMS, { separator: '\n', more: '\n…and ' })}`,
+    duration: 0,
   }
 }
 
@@ -246,8 +303,8 @@ export function leftOutConnectionsNotice(warnings) {
  * @param {string|null} [preferredNamespace] - The namespace the instance array targets; its modules are
  *   preferred where several namespaces define a row's type and subtype (see findModule).
  * @returns {{pendingInstances: Array, pendingEdges: Array, problems: string[], warnings: string[]}} `problems` names
- *   the rows left out because the library has no one module for them; `warnings` the edges left out, and why (see
- *   leftOutConnectionsNotice).
+ *   the rows left out because the library has no one module for them; `warnings` the problems with the file's
+ *   connections, in CA's words where CA has them (see connectionProblemsNotice).
  */
 export function buildWorkflowGraph(
   instanceRefs,
