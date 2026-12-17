@@ -67,7 +67,8 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  *   parameterFiles: Map<string, {mathRef: string, text: string}>, versionSets: Map<string, Map<string, string>>,
  *   cellmlFiles: Map<string, string>}>} `versionSets` holds the sets each config's instances use, by
  *   `<type>:<subtype>` and then set ref.
- * @throws {Error} With findCaExportBlocker's reason, when there is one.
+ * @throws {Error} With findCaExportBlocker's reason, when there is one, or when a parameters file or set doesn't follow
+ *   physiome_schemas.
  */
 export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices, forWorkflow = false } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
@@ -93,7 +94,10 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
   // CA refuses a parameters file physiome_schemas refuses, so the export does too, naming what to fix.
   assertSchema('parameters', JSON.parse(parametersText), parametersFileName(fileName))
-  for (const [ref, { text }] of parameterFiles) assertSchema('parameters', JSON.parse(text), parameterisationPath(ref))
+  const setTexts = forWorkflow
+    ? [...versionSets].flatMap(([version, sets]) => [...sets].map(([ref, text]) => [`${version}'s ${parametersFileName(ref)}`, text]))
+    : [...parameterFiles].map(([ref, { text }]) => [parameterisationPath(ref), text])
+  for (const [label, text] of setTexts) assertSchema('parameters', JSON.parse(text), label)
 
   return { module_config, instance_array, parametersText, parameterFiles, versionSets, cellmlFiles }
 }

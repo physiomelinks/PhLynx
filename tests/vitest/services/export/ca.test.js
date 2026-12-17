@@ -972,6 +972,28 @@ describe('generateExportZip', () => {
         expect(written).toEqual({ schema_version: 1, C: { value: 2, units: '', data_reference: '' } })
       })
 
+      it("refuses a workflow export's set physiome_schemas refuses, though another module's of its name is fine", async () => {
+        library.addMath('my_math.cellml:rate_type', RATE_MATH)
+        library.addModule({ moduleRef: 'rate:default', mathRef: 'my_math.cellml:rate_type', defaultParameterisation: 'vp', ports: [], variables: [] })
+        const b = nodeWith('B', [{ ...C('m3_per_J'), name: 'k' }])
+        Object.assign(b.data, { moduleRef: 'rate:default', mathRef: 'my_math.cellml:rate_type' })
+        // Not the instances' value, so the model's own file doesn't take the set's metadata and stays valid.
+        const param = (extra) => ({ value: '2', units: 'm3_per_J', data_reference: 'paper', extra })
+        const exportWith = (name) =>
+          buildCaExport('heart', [nodeWith('A', [C('m3_per_J')]), b], [], library, {
+            getParameterSet: (mathRef, ref) => ({
+              ref,
+              globals: new Map(),
+              values: new Map(mathRef === BG_MATH_REF ? [['C', param({})]] : [[name, param({ origin: 'set_by_hand' })]]),
+            }),
+            forWorkflow: true,
+          })
+
+        await expect(exportWith('k')).rejects.toThrow("rate:default's vp_parameters.json doesn't follow physiome_schemas")
+        // A value the config has no variable for isn't written, so it isn't checked.
+        await expect(exportWith('gone')).resolves.toBeTruthy()
+      })
+
       it("writes a workflow version's default set beside a stored one its instance names", async () => {
         library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'unstored'
         const a = nodeWith('A', [C('m3_per_J')])
