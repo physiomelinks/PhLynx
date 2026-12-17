@@ -1,0 +1,89 @@
+[
+  {
+    "module_type": "arterial_simple",
+    "module_subtype": "vp_heart",
+    "module_format": "cellml",
+    "component_file": "BG_modules.cellml",
+    "component_type": "vp_simple_type",
+    "entrance_ports": [],
+    "exit_ports": [
+      {
+        "port_type": "vessel_port",
+        "variables": [
+          "v_in",
+          "u"
+        ]
+      }
+    ],
+    "general_ports": [
+      {
+        "port_type": "pressure",
+        "variables": [
+          "u"
+        ],
+        "multi_port": "True"
+      },
+      {
+        "port_type": "spare",
+        "variables": [
+          "C"
+        ]
+      }
+    ],
+    "variables_and_units": []
+  },
+  {
+    "module_type": "arterial_simple",
+    "module_subtype": "vp_aorta",
+    "module_format": "cellml",
+    "component_file": "BG_modules.cellml",
+    "component_type": "vp_simple_type",
+    "entrance_ports": [
+      {
+        "port_type": "vessel_port",
+        "variables": [
+          "v_in",
+          "u"
+        ]
+      }
+    ],
+    "exit_ports": [],
+    "general_ports": [
+      {
+        "port_type": "flow",
+        "variables": [
+          "v_in"
+        ],
+        "multi_port": "Sum"
+      }
+    ],
+    "variables_and_units": []
+  },
+  {
+    "module_type": "arterial_simple",
+    "module_subtype": "vp_vein",
+    "module_format": "cellml",
+    "component_file": "BG_modules.cellml",
+    "component_type": "vp_simple_type",
+    "entrance_ports": [],
+    "exit_ports": [],
+    "general_ports": [
+      {
+        "port_type": "flow",
+        "variables": [
+          "q_C"
+        ],
+        "multi_port": "Multiply",
+        "multiply_factor": 2
+      },
+      {
+        "port_type": "pressure",
+        "variables": [
+          "u"
+        ],
+        "multi_port": "True"
+      }
+    ],
+    "variables_and_units": []
+  }
+]
