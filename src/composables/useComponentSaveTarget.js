@@ -185,6 +185,11 @@ export function useComponentSaveTarget({ store, module, instance, choose }) {
     return store.getMathSource(mathRef)?.format === 'celldl' ? mathRef : null
   }
 
+  // What saving the template's math as a new component does, and what may have been meant instead.
+  const NEW_MODULE_NOTICE =
+    'Saving adds a new module to the library. If this is meant to be another instance of a module you already have, ' +
+    'cancel and drop that module instead, then give that instance its own parameter set.'
+
   /**
    * Works out the math reference a save writes to, asking before overwriting stored math or renaming a save of the
    * template. Math saved under its component's name overwrites it in place; a new component, renamed or saved as new,
@@ -217,7 +222,7 @@ export function useComponentSaveTarget({ store, module, instance, choose }) {
         ? 'is the template new instances start from'
         : "is a template and can't be overwritten"
       const renamed = await promptComponentSaveAs(
-        `"${newComponentName}" ${why}. Save your changes as a new component instead.`,
+        `"${newComponentName}" ${why}. Save your changes as a new component instead. ${NEW_MODULE_NOTICE}`,
         { file },
       )
       return renamed ? renamedTo(renamed) : null
