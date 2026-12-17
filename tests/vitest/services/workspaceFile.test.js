@@ -82,7 +82,7 @@ describe('buildWorkspaceFile annotations', () => {
     const doc = {
       id: PHLYNX_PROJECT_IDENTIFIER,
       version: PHLYNX_PROJECT_VERSION,
-      flow: { nodes: [{ id: 'n1', position: { x: 0, y: 0 }, data: { name: 'pool' } }], edges: [] },
+      flow: { nodes: [{ id: 'n1', position: { x: 0, y: 0 }, data: { name: 'pool', recordExtras: { description: 'K pool', phlynx_position: [1, 2] } } }], edges: [] },
       store: { moduleAnnotations: [['pool.cellml:pool', '# sidecar']] },
     }
 
