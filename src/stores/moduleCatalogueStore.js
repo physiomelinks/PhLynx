@@ -10,6 +10,7 @@ import {
 } from '../services/library/catalogue'
 import { moduleRefOf } from '../utils/namespaces'
 import { notify } from '../utils/notify'
+import { plural } from '../utils/text'
 
 /**
  * The module catalogue's modules that Available Modules lists, and their loading: a version's config, CellML and units
@@ -256,7 +257,7 @@ export const useModuleCatalogueStore = defineStore('moduleCatalogue', () => {
       notify.info({
         title: 'Module library',
         message:
-          `This workspace uses ${newer.length} modules at the commits it was saved with; the module catalogue now ` +
+          `This workspace uses ${plural(newer.length, 'module')} at the commits it was saved with; the module catalogue now ` +
           `lists newer commits of ${newer.map((pin) => pin.id).join(', ')}. They load as saved.`,
         duration: 10000,
       })

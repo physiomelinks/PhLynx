@@ -164,7 +164,9 @@ describe('pins', () => {
       `https://cdn.jsdelivr.net/gh/physiomelinks/physiome-modules@${OLD}/modules/heart.json`
     )
     expect(store.pinsFor(['heart:vp'])[0].commit).toBe(OLD)
-    expect(notify.info).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('heart/vp') }))
+    expect(notify.info).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringMatching(/^This workspace uses 1 module at .*heart\/vp/) })
+    )
   })
 
   it("keeps a pinned module the workspace's library already holds, fetching nothing", async () => {
