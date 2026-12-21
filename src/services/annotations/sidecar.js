@@ -530,7 +530,7 @@ function readProcess(graph, processTerm, selfIri, warn) {
  * A tube's end places: local places with no term and not the module, between which a process runs. Where a process
  * takes from is the upstream end, where it delivers the downstream end. A place that is both is neither, with a
  * warning. A participant may be in such a place, or be the place itself, as in the process the editor writes to say
- * which way a tube runs.
+ * which way a tube runs: where there is one, it alone says, so a flow against the tube leaves the ends as they are.
  *
  * @param {Object} graph
  * @param {string|null} selfIri - The module's own IRI.
@@ -548,8 +548,7 @@ function tubeEndsOf(graph, selfIri, warn) {
     graph.objects(process, predicate).flatMap((participant) => graph.objects(participant, SEMSIM.hasPhysicalEntityReference))
   const placesOf = (entities) =>
     entities.flatMap((entity) => (isBarePlace(entity) ? [entity] : graph.objects(entity, BQBIOL.isPartOf))).filter(isEndPlace)
-  const upstream = new Map()
-  const downstream = new Map()
+  const runs = []
   const directions = new Set()
   for (const process of graph.subjectsOf()) {
     const sources = entitiesOf(process, SEMSIM.hasSourceParticipant)
@@ -557,7 +556,14 @@ function tubeEndsOf(graph, selfIri, warn) {
     const from = placesOf(sources)
     const to = placesOf(sinks)
     if (!from.length || !to.length) continue
-    if ([...sources, ...sinks].every(isBarePlace)) directions.add(termKey(process))
+    const isDirection = [...sources, ...sinks].every(isBarePlace)
+    if (isDirection) directions.add(termKey(process))
+    runs.push({ from, to, isDirection })
+  }
+  const upstream = new Map()
+  const downstream = new Map()
+  const stated = runs.filter((run) => run.isDirection)
+  for (const { from, to } of stated.length ? stated : runs) {
     for (const term of from) upstream.set(termKey(term), term)
     for (const term of to) downstream.set(termKey(term), term)
   }
