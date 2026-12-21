@@ -4,7 +4,7 @@ import {
   locationSource,
   registerLocationSource,
 } from '../../../../src/services/annotations/locationSources.js'
-import { nodeDataForCopy, withAnnotationData } from '../../../../src/services/annotations/nodeData.js'
+import { nodeDataForCopy } from '../../../../src/services/annotations/nodeData.js'
 import { buildCouplingContext, placesOf } from '../../../../src/services/annotations/couple.js'
 
 describe('location sources', () => {
@@ -41,10 +41,9 @@ describe('location sources', () => {
     expect(locationSource()).toBe(PLACEMENT_SOURCE)
   })
 
-  it('keeps the source’s node keys through a snapshot rebuild, and leaves them off a pasted copy', () => {
+  it('leaves the source’s node keys off a pasted copy', () => {
     unregister = registerLocationSource({ id: 'stub', nodeKeys: ['stubPlace'] })
     const data = { name: 'a', stubPlace: 'p', bioView: { role: 'region', site: 'bt/x' } }
-    expect(withAnnotationData({ name: 'a' }, data)).toEqual({ name: 'a', stubPlace: 'p', bioView: data.bioView })
     expect(nodeDataForCopy(data)).toEqual({ name: 'a' })
   })
 })

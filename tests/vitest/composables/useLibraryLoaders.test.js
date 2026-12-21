@@ -1,3 +1,4 @@
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref } from 'vue'
 
@@ -10,6 +11,8 @@ vi.mock('../../../src/utils/notify', () => {
 })
 
 import { useLibraryLoaders } from '../../../src/composables/useLibraryLoaders.js'
+import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore'
+import { useNodeThemeStore } from '../../../src/stores/nodeThemeStore'
 import { notify } from '../../../src/utils/notify'
 
 const variable = (name, value = '1') => ({ name, units: 'm', value, type: 'constant' })
@@ -24,6 +27,7 @@ function setUp({ nodes = [] } = {}) {
     getGlobalConstant: vi.fn(),
     setMathSource: vi.fn(),
     addMath: vi.fn(),
+    setModuleAnnotations: vi.fn(),
   }
   const historyStore = { startBatch: vi.fn(), endBatch: vi.fn(), addCommand: vi.fn() }
   const sessionMetadataStore = { lastSaveName: 'before', setLastSaveName: vi.fn() }
@@ -159,5 +163,35 @@ describe('useLibraryLoaders', () => {
     await loadFlowSnapshot('model.json', snapshot, {}, { notify: false })
     expect(diagram.addNodes).toHaveBeenCalledOnce()
     expect(notify.success).not.toHaveBeenCalled()
+  })
+
+  it('loads a flow snapshot as the workspace drew it: its nodes whole, their sidecars, pieces and theme', async () => {
+    setActivePinia(createPinia())
+    const { loadFlowSnapshot, diagram, libraryStore } = setUp()
+    const data = {
+      name: 'pump',
+      mathRef: 'pump.cellml:pump',
+      variables: [],
+      ports: [],
+      handles: [],
+      domainType: 'transport',
+      annotationOverlay: { heldConstant: true },
+      bioView: { facet: 'basolateral', order: 2 },
+    }
+    const snapshot = {
+      nodeData: [{ id: 'n1', type: 'instance', position: { x: 0, y: 0 }, style: { width: '320px', height: '150px' }, data }],
+      edges: [],
+      annotations: { 'pump.cellml:pump': '@prefix x: <x#> .' },
+      bioPieces: { pieces: [{ id: 'box', kind: 'compartment', label: 'Box' }] },
+      nodeTheme: { id: 'shared-theme' },
+    }
+    await loadFlowSnapshot('model.json', snapshot, {}, { notify: false })
+
+    const [[[added]]] = diagram.addNodes.mock.calls
+    expect(added.data).toMatchObject({ domainType: 'transport', annotationOverlay: { heldConstant: true }, bioView: data.bioView })
+    expect(added.style).toEqual({ width: '320px', height: '150px' })
+    expect(libraryStore.setModuleAnnotations).toHaveBeenCalledWith('pump.cellml:pump', '@prefix x: <x#> .')
+    expect(useBioPiecesStore().pieces.map((piece) => piece.id)).toEqual(['box'])
+    expect(useNodeThemeStore().activeThemeId).toBe('shared-theme')
   })
 })
