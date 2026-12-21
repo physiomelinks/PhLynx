@@ -1,6 +1,6 @@
 /**
  * The words and bounds of the pieces the physiology view is built from (schema 4): compartments, membranes, tubes,
- * folds and process zones, and images, which are only drawn. See model.js for what each piece holds and topology.js
+ * folds and flux zones, and images, which are only drawn. See model.js for what each piece holds and topology.js
  * for how they relate.
  */
 
@@ -10,7 +10,7 @@ export const PIECES_SCHEMA_VERSION = 4
 /** The kinds of piece. */
 export const PIECE_KINDS = Object.freeze(['compartment', 'membrane', 'tube', 'fold', 'zone', 'image'])
 
-/** Whether a piece stands within a compartment by its `compartment`, as a process zone does, not by its `parent`. */
+/** Whether a piece stands within a compartment by its `compartment`, as a flux zone does, not by its `parent`. */
 export const isWithinPiece = (piece) => isWithinKind(piece?.kind)
 
 /** Whether pieces of a kind stand within a compartment (see isWithinPiece). */
@@ -34,11 +34,24 @@ export const FACES = Object.freeze(['inside', 'outside'])
  */
 export const FLUXES = Object.freeze(['flow', 'junction', 'bridge', 'diffusion'])
 
-/** What a new process zone is called, numbered past the first (see addZone). */
-export const ZONE_LABEL = 'Process zone'
+/**
+ * What a zone holds: flux modules, joined to its compartment (a flux zone, as a zone with no `holds` is), or state
+ * modules, joined to its compartment and to the membrane proteins its compartment meets (a state zone).
+ */
+export const ZONE_HOLDS = Object.freeze(['flux', 'state'])
 
-/** Whether a process zone still has the name it was given when added, as no one has named it. */
-export const isDefaultZoneLabel = (label) => new RegExp(`^${ZONE_LABEL}( \\d+)?$`).test(String(label ?? ''))
+/** What a zone holds, as its `holds` says: 'flux' where it says nothing. */
+export const zoneHolds = (zone) => zone.holds ?? 'flux'
+
+/** What a new zone is called, by what it holds, numbered past the first (see addZone). */
+export const ZONE_LABELS = Object.freeze({ flux: 'Flux zone', state: 'State zone' })
+
+/** Whether a zone still has the name it was given when added, as no one has named it. */
+export const isDefaultZoneLabel = (label) =>
+  new RegExp(`^(${Object.values(ZONE_LABELS).join('|')})( \\d+)?$`).test(String(label ?? ''))
+
+/** The name a zone was given when added while zones were called process zones; read as a flux zone's (see readZone). */
+export const OLD_ZONE_LABEL = /^Process zone( \d+)?$/
 
 /** What a new image is called where its file gives it no name. */
 export const IMAGE_LABEL = 'Image'
@@ -121,7 +134,7 @@ export const PIECE_KEYS = Object.freeze({
   membrane: ['id', 'kind', 'label', 'parent', 'encloses', 'sides', 'frame', 'skin', 'site'],
   tube: ['id', 'kind', 'label', 'ends', 'flux', 'bends', 'skin', 'site'],
   fold: ['id', 'kind', 'label', 'membrane', 'side', 'at', 'depth', 'site'],
-  zone: ['id', 'kind', 'label', 'compartment', 'frame', 'site'],
+  zone: ['id', 'kind', 'label', 'compartment', 'holds', 'frame', 'site'],
   image: ['id', 'kind', 'label', 'frame', 'image', 'opacity', 'skin'],
   dock: ['on', 'side', 'face', 'from', 'to'],
   span: ['id', 'label', 'to', 'annotation', 'group', 'site', 'made'],
@@ -153,7 +166,7 @@ export function freeId(id, taken) {
 /** The least share of a side a stretch or span is given. */
 export const LEAST_SHARE = 0.05
 
-/** How far in from its compartment's corner a process zone is kept, at least: its layout keeps it its margin in. */
+/** How far in from its compartment's corner a flux zone is kept, at least: its layout keeps it its margin in. */
 export const ZONE_INSET = 8
 
 /** The pieces that are their module, so always offer its site and are named by it. */

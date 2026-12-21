@@ -8,6 +8,7 @@
  */
 
 import { CONTAINER, GO, TUBE_END } from '../../annotations/iris.js'
+import { zoneHolds } from './constants.js'
 import { pieceSiteRef } from './layout.js'
 import { topologyOf } from './topology.js'
 
@@ -112,9 +113,13 @@ export function piecePlaces(pieces, path) {
       const bulk = topology.bulkOf(path)
       return [membrane(path, [SELF]), ...(bulk ? [compartment(bulk, [GO.cytoplasm])] : [])]
     }
-    case 'zone':
-      // A process in a zone lies in the compartment the zone is in, whatever space that is (CONTAINER).
-      return [place(piecePlaceKey(path), piece.label, 'cytosolic', []), answering(space(piece.compartment), CONTAINER)]
+    case 'zone': {
+      // A process in a zone lies in the compartment the zone is in, whatever space that is (CONTAINER). A state
+      // zone's module stands for that compartment's state, so its own quantities are the compartment's too (SELF).
+      const found = answering(space(piece.compartment), CONTAINER)
+      const within = zoneHolds(piece) === 'state' ? { ...found, as: [SELF, ...found.as] } : found
+      return [place(piecePlaceKey(path), piece.label, 'cytosolic', []), within]
+    }
     case 'tube': {
       // Each end by what it is, and by which end it is, upstream first, for a tube quantity annotated at one end
       // (TUBE_END).

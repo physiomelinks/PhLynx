@@ -159,7 +159,7 @@ describe('editSidecar', () => {
       cellml: readToy('wall.cellml'),
     })
     expect(written).toContain(
-      'local:plasma_membrane bqbiol:is go:0005886 ;\n    dcterms:description "note" .'
+      'local:membrane bqbiol:is sbo:0000290 ;\n    dcterms:description "note" .'
     )
     expect(written).not.toMatch(/\[ bqbiol:/)
     const { byVariable, warnings } = await readToySidecar(written, 'wall')
@@ -604,32 +604,14 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
     expect(back).toContain('local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isPartOf go:0005576 .')
   })
 
-  describe('a compartment’s space kind', () => {
-    const edit = (text, options) => editSidecar(text, 'pool.cellml:pool', { cellml: POOL, ...options })
-
-    it('writes the kind chosen on local:entity_self, reads it back and removes it with null', async () => {
-      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
-      expect(cytoplasm).toContain('local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .')
-      const sidecar = await readToySidecar(cytoplasm, 'pool')
-      expect(sidecar.warnings).toEqual([])
-      expect(sidecar.component.spaceKind).toBe('GO:0005737')
-      expect(sidecar.byVariable.c_A).toMatchObject({ location: 'self' })
-      expect(await edit(cytoplasm, {})).toBe(cytoplasm)
-      expect(await edit(cytoplasm, { spaceKind: 'GO:0005737' })).toBe(cytoplasm)
-      expect(await listOtherTriples(cytoplasm, 'pool.cellml:pool', { cellml: POOL })).toEqual([])
-      const extracellular = await edit(cytoplasm, { spaceKind: 'GO:0005576' })
-      expect((await readToySidecar(extracellular, 'pool')).component.spaceKind).toBe('GO:0005576')
-      expect(extracellular).not.toContain('go:0005737')
-      expect(await edit(cytoplasm, { spaceKind: null })).toBe(await edit(readToy('pool.ttl'), {}))
-      expect((await readToySidecar(readToy('pool.ttl'), 'pool')).component.spaceKind).toBeNull()
-    })
-
-    it('is never written for another kind, and goes when the module stops being a compartment', async () => {
-      const wall = await editSidecar(readToy('wall.ttl'), 'wall.cellml:wall', { spaceKind: 'GO:0005737' })
-      expect(wall).not.toContain('isVersionOf go:0005737')
-      const cytoplasm = await edit(readToy('pool.ttl'), { spaceKind: 'GO:0005737' })
-      expect(await edit(cytoplasm, { componentKind: 'membrane' })).not.toContain('go:0005737')
-    })
+  it('drops a compartment’s kind of space on any edit, as only placement says it', async () => {
+    const spaced = readToy('pool.ttl').replace(
+      'local:entity_self bqbiol:is sbo:0000290 .',
+      'local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .'
+    )
+    const written = await editSidecar(spaced, 'pool.cellml:pool', { cellml: POOL })
+    expect(written).not.toContain('go:0005737')
+    expect(written).toBe(await editSidecar(readToy('pool.ttl'), 'pool.cellml:pool', { cellml: POOL }))
   })
 
   describe('a space next to the module', () => {
@@ -678,14 +660,33 @@ m:vay4adytm bqbiol:isVersionOf <http://example.org/other> .
       expect(warnings).toEqual([])
     })
 
-    it('goes when nothing is there any more, and keeps the plasma membrane its GO term', async () => {
+    it('goes when nothing is there any more, and writes the membrane the transporter is in as relative', async () => {
       const written = await edit(readToy('porter.ttl'), {
         v_A_i: null,
         j_A: { property: 'OPB:00318', species: [], location: 'GO:0005886' },
       })
       expect(written).not.toMatch(/local:(outside|inside)/)
-      expect(written).toContain('local:plasma_membrane bqbiol:is go:0005886 .')
-      expect((await readToySidecar(written, 'porter')).warnings).toEqual([])
+      expect(written).not.toContain('go:0005886 .\nm:')
+      expect(written).toContain('local:membrane bqbiol:is sbo:0000290 .')
+      const { byVariable, warnings } = await readToySidecar(written, 'porter')
+      expect(byVariable.j_A).toMatchObject({ location: 'GO:0005886' })
+      expect(warnings).toEqual([])
+    })
+
+    it('writes a transporter’s inside and outside as relative places, edited or not, reading as before', async () => {
+      const before = await readToySidecar(readToy('porter.ttl'), 'porter')
+      const written = await edit(readToy('porter.ttl'), {
+        j_A: { property: 'OPB:00592', species: ['CHEBI:29101'], location: 'GO:0005737', from: 'GO:0005576' },
+      })
+      expect(written).toContain('local:inside bqbiol:is sbo:0000290 .')
+      expect(written).toContain('local:outside bqbiol:is sbo:0000290 .')
+      expect(written).not.toMatch(/local:(inside|outside) bqbiol:is go:/)
+      const after = await readToySidecar(written, 'porter')
+      for (const [name, entry] of Object.entries(before.byVariable)) {
+        if (name !== 'j_A') expect(after.byVariable[name]).toMatchObject({ location: entry.location })
+      }
+      expect(after.byVariable.j_A).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
+      expect(after.warnings).toEqual([])
     })
   })
 

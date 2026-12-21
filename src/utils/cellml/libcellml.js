@@ -37,6 +37,16 @@ export function loadLibCellML() {
 }
 
 /**
+ * Drops the bound libCellML instance, so the next loadLibCellML loads a new one: the libCellML worker does this after
+ * a crash, which may leave the instance's memory corrupt. The main thread never does, as its synchronous functions
+ * need an instance bound.
+ */
+export function discardLibCellML() {
+  _libcellml = null
+  libcellmlLoading = null
+}
+
+/**
  * The libCellML instance initLibCellML bound.
  *
  * @returns {Object}

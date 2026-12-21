@@ -76,4 +76,19 @@ describe('useConfirmDialog', () => {
     answer('reject')
     await expect(cancelled).resolves.toBeNull()
   })
+
+  it('pickEach resolves each row\'s choice by key, or null when cancelled', async () => {
+    const { pickEach } = useConfirmDialog()
+    const rows = [{ key: 'k', label: 'L', choices: [{ label: 'a', value: 'a' }, { label: 'b', value: 'b' }], value: 'a' }]
+    const picked = pickEach({ message: 'M', rows })
+    expect(shown()).toMatchObject({ rejectLabel: 'Cancel', rows: [{ key: 'k', value: 'a' }] })
+    shown().rows[0].value = 'b'
+    answer('accept')
+    await expect(picked).resolves.toEqual(new Map([['k', 'b']]))
+    expect(rows[0].value).toBe('a')
+
+    const cancelled = pickEach({ message: 'M', rows })
+    answer('reject')
+    await expect(cancelled).resolves.toBeNull()
+  })
 })

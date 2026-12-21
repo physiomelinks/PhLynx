@@ -17,7 +17,7 @@ import { CELL_RADIUS } from '../metrics.js'
 import { bottomOf, boxOf, isAcross, middleOf, rightOf, sideLine } from '../rects.js'
 import { contextOfPiece } from '../skinContext.js'
 import { EXCHANGE_SKIN, resolveSkin } from '../skinRegistry.js'
-import { isDefaultZoneLabel, isWithinPiece } from './constants.js'
+import { isDefaultZoneLabel, isWithinPiece, zoneHolds } from './constants.js'
 import { abuttingDocks, dragModeOf, gapEndsOf, stretchingOf } from './docks.js'
 import { PIECES_INSTANCE, gripKey, pieceKey, pieceSiteRef } from './keys.js'
 import { OPPOSITE } from './layoutRects.js'
@@ -50,6 +50,47 @@ const GAP_GRIP_IN = 8
 
 /** How rounded a compartment standing freely is drawn (see BioRegion). */
 const REGION_RADIUS = 12
+
+/**
+ * The way through a joint, upstream end first: across its room, through its middle, the way its tube runs.
+ *
+ * @param {Object} zone - The joint's room.
+ * @param {boolean} vertical - Whether it runs down.
+ * @param {Object} a - The upstream end's rect.
+ * @param {Object} b - The downstream end's.
+ * @param {boolean} [reverse] - Whether it runs up or left; else as `b`'s middle lies from `a`'s.
+ * @returns {Array<{x: number, y: number}>} Its two ends.
+ */
+function jointWay(zone, vertical, a, b, reverse) {
+  const middle = middleOf(zone)
+  const axis = vertical ? 'y' : 'x'
+  const isBack = reverse ?? middleOf(b)[axis] < middleOf(a)[axis]
+  const ends = vertical
+    ? [
+        { x: middle.x, y: zone.y },
+        { x: middle.x, y: bottomOf(zone) },
+      ]
+    : [
+        { x: zone.x, y: middle.y },
+        { x: rightOf(zone), y: middle.y },
+      ]
+  return isBack ? ends.reverse() : ends
+}
+
+/**
+ * Whether a joint between two compartments side by side or one above the other runs down: its middle is on the top
+ * or bottom of the one, not on its left or right.
+ *
+ * @param {Object} zone - The joint's room.
+ * @param {Object} rect - One of the compartments it joins.
+ * @returns {boolean}
+ */
+function runsDown(zone, rect) {
+  const { x, y } = middleOf(zone)
+  const across = Math.min(Math.abs(x - rect.x), Math.abs(x - rightOf(rect)))
+  const down = Math.min(Math.abs(y - rect.y), Math.abs(y - bottomOf(rect)))
+  return down < across
+}
 
 /**
  * The places and sites of a layout, from the last of its passes (see layoutOnce): what the pass worked out about
@@ -328,6 +369,7 @@ export function placesOf(scene) {
       // Named by someone, so its name says what its processes share, not just what it is.
       named: !isDefaultZoneLabel(zone.label),
       label: zone.label,
+      holds: zoneHolds(zone),
     })
     // Its processes in a row along its top, each drawn as its symbol with its name under it, as a protein is.
     const row = zoneSlots(rect, members.map(widthOf))
@@ -383,6 +425,8 @@ export function placesOf(scene) {
       site: sitePath(tube),
       empty: !node,
       flow: tube.flux,
+      // The compartments it joins, upstream first, so its module's couplings meet each at its own end.
+      ends: [...tube.ends],
       label: shown(tube.id),
       // The skin its joint is drawn with, where it has one (see BioJointSymbol).
       jointSkin: resolveSkin(contextOfPiece(topology, tube.id), tube.skin)?.id ?? null,
@@ -421,6 +465,7 @@ export function placesOf(scene) {
         joint,
         tone: byId.get(tube.ends[0]).tone,
         zone,
+        way: jointWay(zone, vertical, a, b),
         ...(vertical && { vertical }),
       })
     } else if (channel) {
@@ -438,7 +483,8 @@ export function placesOf(scene) {
       )
       joint = tube.flux
       const rect = boxOf([zone, channelBox(channel)])
-      places.set(key, { ...base, rect, joint, tone: byId.get(tube.ends[0]).tone, zone, channel })
+      const way = jointWay(zone, vertical, a, b)
+      places.set(key, { ...base, rect, joint, tone: byId.get(tube.ends[0]).tone, zone, way, channel })
     } else if (touch) {
       zone = zoneAt(touch, touch.size)
       // Between a compartment and one inside it, as a microdomain and its cell's inside, an exchange is an arrow the
@@ -452,6 +498,9 @@ export function placesOf(scene) {
         joint,
         tone: byId.get(tube.ends[0]).tone,
         zone,
+        way: touch.nested
+          ? jointWay(zone, !!touch.vertical, a, b, !!touch.reverse)
+          : jointWay(zone, runsDown(zone, a), a, b),
         // Out from an inner one's top or bottom, it runs down; its way may be up or left.
         ...(touch.vertical && { vertical: true }),
         ...(touch.reverse && { reverse: true }),
