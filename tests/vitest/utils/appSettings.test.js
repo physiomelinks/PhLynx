@@ -93,11 +93,15 @@ describe('app settings registry', () => {
 })
 
 describe('module library settings', () => {
-  it('defaults to physiome-modules main, read through its index manifest', () => {
-    expect(sectionKeys('Module library')).toEqual(['librarySource', 'libraryRef', 'libraryManifest'])
+  it("defaults to the registry's catalogue and its default profile, with no extra repository", () => {
+    expect(sectionKeys('Module library')).toEqual(['catalogueUrl', 'librarySource', 'libraryRef', 'libraryManifest'])
     const defaults = defaultAppSettings()
+    expect([defaults.catalogueUrl, defaults.libraryProfile]).toEqual([
+      'https://physiomelinks.github.io/module-registry/catalogue.json',
+      'default',
+    ])
     expect([defaults.librarySource, defaults.libraryRef, defaults.libraryManifest]).toEqual([
-      'physiomelinks/physiome-modules',
+      '',
       'main',
       'manifests/index.json',
     ])
@@ -112,9 +116,9 @@ describe('module library settings', () => {
 })
 
 describe('settings remembered from a switch in their own view', () => {
-  it('keeps species mode, location shading and the minimap out of the dialog', () => {
+  it('keeps species mode, location shading, the minimap and the module profile out of the dialog', () => {
     const remembered = REMEMBERED_SETTINGS.map((setting) => setting.key)
-    expect(remembered).toEqual(['speciesOverlay', 'celldlLocationShading', 'showMiniMap'])
+    expect(remembered).toEqual(['speciesOverlay', 'celldlLocationShading', 'showMiniMap', 'libraryProfile'])
     const listed = LISTED.map((setting) => setting.key)
     for (const key of remembered) expect(listed, key).not.toContain(key)
   })

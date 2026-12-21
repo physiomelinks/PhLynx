@@ -170,3 +170,35 @@ describe('buildWorkspaceFile nodeTheme', () => {
     expect(loadAndSave(doc).nodeTheme).toEqual(nodeTheme)
   })
 })
+
+describe('buildWorkspaceFile modulePins', () => {
+  const PIN = {
+    moduleRef: 'heart:vp',
+    id: 'physiome-modules:heart/vp',
+    github: 'physiomelinks/physiome-modules',
+    commit: 'c'.repeat(40),
+    files: { config: 'modules/heart.json' },
+  }
+
+  function build(modulePins) {
+    setActivePinia(createPinia())
+    return buildWorkspaceFile({
+      flow: { nodes: [], edges: [] },
+      library: useLibraryStore(),
+      simulation: useSimulationSettingsStore(),
+      inspectionModules: useInspectionModuleStore(),
+      omex: useOmexStore(),
+      parameters: useDefaultParametersStore(),
+      ...(modulePins ? { modulePins } : {}),
+    })
+  }
+
+  it('records the pins of the catalogue modules the workspace uses', () => {
+    expect(build([PIN]).modulePins).toEqual([PIN])
+  })
+
+  it('saves a workspace with no pins as before', () => {
+    expect(build([])).not.toHaveProperty('modulePins')
+    expect(JSON.stringify(build([]))).toBe(JSON.stringify(build()))
+  })
+})

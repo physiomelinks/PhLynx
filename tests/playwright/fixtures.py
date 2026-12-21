@@ -144,10 +144,13 @@ FLATTEN_WORKSPACE_JS = """
 # ---------- opening the app and waiting for it -----------
 
 
-# The module library the app loads by default, served from tests/resources/library_repo instead of the network.
+# The module catalogue and library the app loads by default, served from tests/resources/library_repo instead of the
+# network.
 LIBRARY_REPO_PATH = os.path.join(RESOURCE_PATH, "library_repo")
 LIBRARY_CDN = re.compile(r"^https://cdn\.jsdelivr\.net/gh/physiomelinks/physiome-modules@[^/]+/(.+)$")
 LIBRARY_COMMITS = "https://api.github.com/repos/physiomelinks/physiome-modules/commits/**"
+CATALOGUE_URL = "https://physiomelinks.github.io/module-registry/catalogue.json"
+LIBRARY_CATALOGUE = os.path.join(LIBRARY_REPO_PATH, "catalogue.json")
 
 
 def serve_library(route):
@@ -159,10 +162,17 @@ def serve_library(route):
         route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"})
 
 
+def serve_catalogue(route):
+    """Answers a request for the module catalogue with the test library repository's."""
+    route.fulfill(path=LIBRARY_CATALOGUE, headers={"Access-Control-Allow-Origin": "*"})
+
+
 def use_test_defaults(page_or_context):
-    """Gives a page or context the suite's default timeouts, and the test library in place of physiome-modules."""
+    """Gives a page or context the suite's default timeouts, and the test library's catalogue and files in place of
+    the module registry's and physiome-modules'."""
     page_or_context.set_default_timeout(DEFAULT_TIMEOUT)
     page_or_context.set_default_navigation_timeout(APP_READY_TIMEOUT)
+    page_or_context.route(CATALOGUE_URL, serve_catalogue)
     page_or_context.route(LIBRARY_CDN, serve_library)
     # Without the commit, the app fetches the library at the branch, which the route above serves.
     page_or_context.route(LIBRARY_COMMITS, lambda route: route.fulfill(status=404))

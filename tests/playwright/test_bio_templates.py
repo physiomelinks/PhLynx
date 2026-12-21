@@ -997,11 +997,19 @@ class TestBioTemplates(unittest.TestCase):
         editor.get_by_role("button", name="Cancel").click()
         expect(editor).to_be_hidden()
 
-    def drop_module(self, index, point):
-        """Drag the library's index-th module onto a screen point of the physiological view."""
+    def library_card(self, which):
+        """The open group's index-th card, or the card of the module type named."""
+        cards = self.page.locator(LIBRARY_CARD)
+        if isinstance(which, int):
+            return cards.nth(which)
+        return cards.filter(has=self.page.locator(".mlc__card-name", has_text=re.compile(rf"^{re.escape(which)}$")))
+
+    def drop_module(self, which, point):
+        """Drag the library's index-th module, or the module type named, onto a screen point of the physiological
+        view."""
         page = self.page
         transfer = page.evaluate_handle("() => new DataTransfer()")
-        page.locator(LIBRARY_CARD).nth(index).dispatch_event("dragstart", {"dataTransfer": transfer})
+        self.library_card(which).dispatch_event("dragstart", {"dataTransfer": transfer})
         page.evaluate(DRAG_OVER_AND_DROP_JS, [point[0], point[1], transfer])
 
     def drag_over(self, index, point):
@@ -2004,13 +2012,13 @@ class TestBioTemplates(unittest.TestCase):
         self.piece_menu("cell", "Skin", "Nucleus art")
         expect(skin).to_have_count(1)
 
-    def swap_onto(self, path, index, point=None):
-        """Drop the library's index-th module on a compartment, membrane or tube, in place of its new, empty module,
-        which goes unasked. Gives the piece's node, now the dropped module's."""
+    def swap_onto(self, path, which, point=None):
+        """Drop the library's index-th module, or the module type named, on a compartment, membrane or tube, in place
+        of its new, empty module, which goes unasked. Gives the piece's node, now the dropped module's."""
         page = self.page
         node = piece(page, path)
         placeholder = node.get_attribute("data-id")
-        self.drop_module(index, point or centre(node.bounding_box()))
+        self.drop_module(which, point or centre(node.bounding_box()))
         expect(page.locator(f'{BIO_NODE}[data-id="{placeholder}"]')).to_have_count(0)
         expect(page.locator(".p-dialog")).to_have_count(0)
         expect(piece(page, path)).to_have_count(1)
@@ -2136,7 +2144,7 @@ class TestBioTemplates(unittest.TestCase):
         lumen = piece(page, "apical-fluid").bounding_box()
         region = self.swap_onto("apical-fluid", 1, (lumen["x"] + 20, lumen["y"] + lumen["height"] / 3))
         cell = piece(page, "cell").bounding_box()
-        self.drop_module(0, (cell["x"] + cell["width"] / 2, cell["y"]))
+        self.drop_module("flow_sum_2", (cell["x"] + cell["width"] / 2, cell["y"]))
         protein = bound(page, "bioProtein")
         expect(protein).to_have_count(1)
         return protein, f'{region.get_attribute("data-id")}--{protein.get_attribute("data-id")}'

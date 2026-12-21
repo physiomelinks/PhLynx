@@ -637,7 +637,8 @@ import { useLoadFromUrl } from '../composables/useLoadFromUrl'
 import { createLibraryGate, useModuleLibrary } from '../composables/useModuleLibrary'
 import { createUrlLoaders } from '../services/urlLoaders'
 import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
-import { loadModuleLibrary } from '../services/library/moduleLibrary'
+import { DEFAULT_LIBRARY_SOURCE, loadModuleLibrary } from '../services/library/moduleLibrary'
+import { useModuleCatalogueStore } from '../stores/moduleCatalogueStore'
 import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
 import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -1732,19 +1733,31 @@ const handleKeyDown = (event) => {
   runShortcuts(event, shortcuts)
 }
 
-/** The module library settings, as one value, so restoring all three loads the library once. */
+/** The module library settings, as one value, so restoring them all loads the library once. */
 const librarySettings = computed(() => ({
-  source: appSettings.librarySource,
-  ref: appSettings.libraryRef,
-  manifest: appSettings.libraryManifest,
+  catalogue: { url: appSettings.catalogueUrl, profile: appSettings.libraryProfile },
+  extra: { source: appSettings.librarySource, ref: appSettings.libraryRef, manifest: appSettings.libraryManifest },
 }))
+const moduleCatalogue = useModuleCatalogueStore()
+moduleCatalogue.connect({ libraryStore, loadCellMLData })
+
+/**
+ * Shows the catalogue's modules, fetching none until they are needed, and adds the extra library when one is set.
+ * With no catalogue, not even a kept copy, physiome-modules is read the way an extra library is.
+ */
+async function loadLibraries({ catalogue, extra }) {
+  const shown = await moduleCatalogue.load(catalogue)
+  if (extra.source) await loadModuleLibrary(extra, { loadCellMLData, libraryStore })
+  else if (!shown) await loadModuleLibrary({ ...extra, source: DEFAULT_LIBRARY_SOURCE }, { loadCellMLData, libraryStore })
+}
+
 // A changed setting adds the new library once Settings closes; modules already loaded stay, as a workspace may use
 // them. Workspace, OMEX and link loads wait on libraryReady, so each lands after the library loads asked for before it
 // (or after 20 s, whichever is sooner).
 const { start: startLibrary } = useModuleLibrary({
   ready: libraryReady,
   settings: () => librarySettings.value,
-  load: (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore }),
+  load: loadLibraries,
   held: () => settingsDialogVisible.value,
 })
 
