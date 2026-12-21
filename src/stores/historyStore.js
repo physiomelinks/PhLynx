@@ -15,6 +15,7 @@ export const STEP_LABELS = {
   'add-annotated-ports': 'Add annotated ports',
   'edit-parameters': 'Edit parameters',
   'edit-global-constant': 'Edit constant',
+  'paste-replace': 'Replace pasted modules',
   'rename-node': 'Rename module',
   'replace-module': 'Replace module',
   'remove-module': 'Remove library module',

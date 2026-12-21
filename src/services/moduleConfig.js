@@ -10,7 +10,8 @@ import { compareText } from '../utils/text'
 
 /**
  * Makes a module's CA config entry. Annotated ports are left out: each instance's side-car gives them, and CA pairs
- * ports by label, which they have none of, so they are never part of a config.
+ * ports by label, which they have none of. The CA export writes annotation couplings as named ports instead (see
+ * export/caPorts.js).
  *
  * @param {{moduleRef: string, mathRef: string, ports: Array, variables: Array}} module - A node's data or a library module;
  *   its library module gives `default_parameterisation` when it names none.

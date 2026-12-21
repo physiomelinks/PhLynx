@@ -491,6 +491,125 @@ describe('useWorkspaceClipboard', () => {
     })
   })
 
+  describe('pasting into a workspace that differs', () => {
+    const EDITED_XML = DECAY_XML.replace(
+      '<variable name="k" units="per_second" initial_value="0.5"/>',
+      '<variable name="k" units="per_second" initial_value="0.5"/>\n    <variable name="j" units="per_second" initial_value="0.1"/>'
+    ).replace('<apply><minus/><ci>k</ci></apply>', '<apply><minus/><apply><plus/><ci>k</ci><ci>j</ci></apply></apply>')
+    const GLOBAL_ROW = { name: 'F', type: 'global_constant', units: 'C_per_mol', value: '' }
+
+    /** Copies node A from a workspace whose decay math was edited and whose F differs, then opens another window. */
+    async function copyEditedThenOpenOriginal(choose) {
+      library.addMath(MATH_REF, EDITED_XML)
+      library.setModuleAnnotations(MATH_REF, DECAY_SIDECAR)
+      library.assignGlobalConstant('F', '96485', 'C_per_mol', null, true)
+      findNode('dndnode_0').data.variables = [GLOBAL_ROW]
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+
+      setActivePinia(createPinia())
+      const here = useLibraryStore()
+      registerDecay(here)
+      here.assignGlobalConstant('F', '96000', 'C_per_mol', null, true)
+      nodes.value = [createNode('dndnode_0', 'Here', 0, 0)]
+      edges.value = []
+      const allNodeNames = computed(() => nodes.value.map((node) => node.data.name))
+      return { here, other: useWorkspaceClipboard({ mousePosition, allNodeNames, choose }) }
+    }
+
+    it('copies the global constants the nodes read, and adds those the workspace lacks', async () => {
+      library.assignGlobalConstant('RT', '2577.34', 'J_per_mol', 'R T', true)
+      findNode('dndnode_0').data.variables = [{ ...GLOBAL_ROW, name: 'RT' }]
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      expect(JSON.parse(systemClipboard.text).globals).toEqual({
+        RT: { value: '2577.34', units: 'J_per_mol', data_reference: 'R T' },
+      })
+
+      setActivePinia(createPinia())
+      const fresh = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(fresh.getGlobalConstant('RT')).toEqual({ value: '2577.34', units: 'J_per_mol', data_reference: 'R T' })
+    })
+
+    it('copies the library units the math uses, and those they build on, adding those the workspace lacks', async () => {
+      const unitsXml = (rate) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="my_units">
+  <units name="per_ms"><unit units="second" prefix="milli" exponent="-1"/></units>
+  <units name="${rate}"><unit units="per_ms"/><unit units="metre"/></units>
+</model>`
+      library.addUnitsFile({ componentFile: 'my_units.cellml', model: unitsXml('metre_per_ms') })
+      library.addMath(MATH_REF, DECAY_XML.replace('units="metre"', 'units="metre_per_ms"'))
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      expect(Object.keys(JSON.parse(systemClipboard.text).units).sort()).toEqual(['metre_per_ms', 'per_ms'])
+
+      setActivePinia(createPinia())
+      const fresh = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(fresh.availableUnitNames.has('metre_per_ms')).toBe(true)
+      expect(fresh.availableUnitNames.has('per_ms')).toBe(true)
+    })
+
+    it('pastes without asking when the workspace holds the same math, configs and constants', async () => {
+      const choose = vi.fn()
+      const allNodeNames = computed(() => nodes.value.map((node) => node.data.name))
+      const own = useWorkspaceClipboard({ mousePosition, allNodeNames, choose })
+      select(['dndnode_0'])
+      await own.copySelection()
+      await own.pasteSelection()
+
+      expect(choose).not.toHaveBeenCalled()
+      expect(nodes.value).toHaveLength(4)
+    })
+
+    it('lists what differs, and Replace here gives every instance here the pasted math, side-car and constants', async () => {
+      const choose = vi.fn(async () => 'accept')
+      const { here, other } = await copyEditedThenOpenOriginal(choose)
+
+      await other.pasteSelection()
+
+      const { issues } = choose.mock.calls[0][0]
+      expect(issues.map((issue) => issue.key)).toEqual(['math:file:decay', 'global:F'])
+      expect(here.availableMath.get(MATH_REF)).toContain('name="j"')
+      expect(here.getModuleAnnotations(MATH_REF)).toBe(DECAY_SIDECAR)
+      expect(here.getGlobalConstant('F').value).toBe('96485')
+      expect(findNode('dndnode_0').data.variables.map((row) => row.name)).toContain('j')
+      expect(nodes.value[1].data.mathRef).toBe(MATH_REF)
+    })
+
+    it('Keep both moves the pasted math and its config to new names, leaving this workspace as it was', async () => {
+      const choose = vi.fn(async () => 'extra')
+      const { here, other } = await copyEditedThenOpenOriginal(choose)
+      const original = here.availableMath.get(MATH_REF)
+
+      await other.pasteSelection()
+
+      const pasted = nodes.value[1]
+      expect(pasted.data.mathRef).toBe('file:decay_2')
+      expect(pasted.data.moduleRef).toBe('mod:decay_2')
+      expect(here.availableMath.get(MATH_REF)).toBe(original)
+      expect(here.availableMath.get('file:decay_2')).toContain('<component name="decay_2">')
+      expect(here.availableModules.get('mod:decay_2').mathRef).toBe('file:decay_2')
+      expect(here.getModuleAnnotations('file:decay_2')).toContain('decay_2')
+      expect(here.getGlobalConstant('F').value).toBe('96000')
+    })
+
+    it('pastes nothing when the question is cancelled', async () => {
+      const { here, other } = await copyEditedThenOpenOriginal(vi.fn(async () => 'reject'))
+      const original = here.availableMath.get(MATH_REF)
+
+      expect(await other.pasteSelection()).toEqual([])
+      expect(nodes.value).toHaveLength(1)
+      expect(here.availableMath.get(MATH_REF)).toBe(original)
+    })
+  })
+
   describe('selectAllNodes', () => {
     it('selects every node', () => {
       select(['dndnode_1'])

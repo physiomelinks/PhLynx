@@ -97,11 +97,13 @@ export function pairInPasses(items, candidates, matchers) {
 function refreshPort(port, entry, mathRef) {
   const fresh = portFor({ ...entry, role: roleOf(entry), mathRef })
   const isRoleChanged = port.annotation.role !== fresh.annotation.role
+  // portFor writes from only when there is one, so a cleared one would otherwise survive the merge.
+  const { from, ...kept } = port.annotation
   return {
     ...port,
     variables: fresh.variables,
     multiportType: isRoleChanged ? fresh.multiportType : port.multiportType,
-    annotation: { ...port.annotation, ...fresh.annotation },
+    annotation: { ...kept, ...fresh.annotation },
   }
 }
 

@@ -160,6 +160,75 @@ describe('the species network', () => {
     ])
   })
 
+  it('draws a tube’s flow from a fixed pool, whose amount alone is coupled, as an exchange there', () => {
+    // The cytosol's ATP is a parameter: its amount is annotated, no flow of it. The tube's one flow runs from its
+    // upstream end, at the cytosol, into its downstream end, at the microdomain.
+    const CYTOSOL = { variables: [conc('c_ATP', CHEBI.atp, 'self')] }
+    const DOMAIN = { variables: [conc('c_ATP', CHEBI.atp, 'self'), flow('v_ATP', CHEBI.atp, 'self')] }
+    const TUBE = {
+      variables: [
+        conc('c_up', CHEBI.atp, TUBE_END.upstream),
+        conc('c_down', CHEBI.atp, TUBE_END.downstream),
+        { ...flow('J', CHEBI.atp, TUBE_END.downstream), from: TUBE_END.upstream },
+      ],
+    }
+    const nodes = [node('cytosol', 'cytosol'), node('domain', 'domain'), node('tube', 'tube')]
+    const roles = { cytosol: 'cytosol', domain: 'region', tube: 'cytosolic' }
+    const edges = [
+      edge('cytosol', 'tube', [['c_ATP', 'c_up']]),
+      edge('tube', 'domain', [
+        ['c_down', 'c_ATP'],
+        ['J', 'v_ATP'],
+      ]),
+    ]
+    const sidecars = { cytosol: CYTOSOL, domain: DOMAIN, tube: TUBE }
+    const network = speciesNetwork({
+      nodes,
+      edges,
+      roleOf: (id) => roles[id],
+      sidecarOf: (n) => sidecars[n.data.mathRef],
+      fluxes: true,
+    })
+    expect(network.exchanges.map(({ compartment, variable, produces, end }) => [compartment, variable, produces, end])).toEqual([
+      ['cytosol', 'J', -1, 'upstream'],
+      ['domain', 'J', 1, 'downstream'],
+    ])
+    // Both ends are the flux's, so both keep their ATP with Species with Fluxes, and neither is a mere dependence.
+    expect([...network.compartments.keys()].sort()).toEqual(['cytosol', 'domain'])
+    expect(network.dependences).toEqual([])
+  })
+
+  it('draws a membrane protein’s flow on one side only as an exchange on that side', () => {
+    // A pump using ATP up on its inside, and carrying Na⁺ across.
+    const DOMAIN = { variables: [conc('c_ATP', CHEBI.atp, 'self'), flow('v_ATP', CHEBI.atp, 'self'), ...POOL.variables] }
+    const PUMP = {
+      variables: [conc('c_ATP', CHEBI.atp, GO.cytoplasm), flow('v_ATP_i', CHEBI.atp, GO.cytoplasm), ...PORTER.variables],
+    }
+    const nodes = [node('domain', 'domain'), node('lumen', 'pool'), node('pump', 'pump')]
+    const roles = { domain: 'region', lumen: 'region', pump: 'membraneProtein' }
+    const edges = [
+      edge('domain', 'pump', [
+        ['c_ATP', 'c_ATP'],
+        ['v_ATP', 'v_ATP_i'],
+        ['c_Na', 'c_Na_i'],
+        ['v_Na', 'v_Na_i'],
+      ]),
+      edge('lumen', 'pump', [
+        ['c_Na', 'c_Na_o'],
+        ['v_Na', 'v_Na_o'],
+      ]),
+    ]
+    const sidecars = { domain: DOMAIN, pool: POOL, pump: PUMP }
+    const network = speciesNetwork({ nodes, edges, roleOf: (id) => roles[id], sidecarOf: (n) => sidecars[n.data.mathRef], fluxes: true })
+    expect(network.exchanges).toEqual([
+      { process: 'pump', compartment: 'domain', species: CHEBI.atp, label: 'ATP', variable: 'v_ATP_i', produces: 1, side: 'inside' },
+    ])
+    // Na⁺ crosses, so it is a path, not an exchange; ATP's amount, read too, is the exchange's end, not a dependence.
+    expect(network.paths.map(({ species }) => species)).toEqual([CHEBI.sodium])
+    expect(network.dependences).toEqual([])
+    expect(network.compartments.get('domain').map(({ species }) => species).sort()).toEqual([CHEBI.atp, CHEBI.sodium].sort())
+  })
+
   it('counts a held reservoir with only a dependence as no flux, unless it is the focused one', () => {
     const held = toyNetwork({ held: true, fluxes: true }).network
     expect(held.compartments.size).toBe(0)
