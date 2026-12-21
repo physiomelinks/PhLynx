@@ -10,6 +10,8 @@ import { folderOf } from '../import/omexStudy'
 import { normalisePath } from '../import/cellmlImports'
 import { parametersFileName } from '../../utils/parameters/write'
 import { COMBINE_FORMATS } from '../../utils/constants'
+import { extractUnitDefinitions } from '../../utils/units'
+import { isIdentityFactor, unitsFactor } from '../math/unitRescale'
 
 const JSON_FORMAT = 'application/json'
 const CONFIG_SUFFIXES = ['_modules_config.json', '_module_config.json']
@@ -77,21 +79,46 @@ function libraryVersions(extras, libraryFolders) {
 }
 
 /**
- * The units the workflow's module libraries define, by name, from the units files the export leaves as they are.
+ * The units the workflow's module libraries define, by name, from the units files a test picks.
  *
  * @param {Array<Object>} extras
  * @param {string[]} libraryFolders - Each ending in '/'.
- * @param {Set<string>} rewritten - The units files the export writes over.
- * @returns {Map<string, string>} Each name's first definition, as written.
+ * @param {(location: string) => boolean} isPicked - Whether to read a units file.
+ * @returns {Map<string, {block: string, definitions: Map<string, Array<Object>>}>} Each name's first definition, as
+ *   written, and the definitions of the file it is in.
  */
-function libraryUnits(extras, libraryFolders, rewritten) {
+function libraryUnits(extras, libraryFolders, isPicked) {
   const units = new Map()
   for (const extra of extras) {
-    if (!extra.location.endsWith('units.cellml') || rewritten.has(extra.location)) continue
+    if (!extra.location.endsWith('units.cellml') || !isPicked(extra.location)) continue
     if (!libraryFolders.some((folder) => extra.location.startsWith(folder))) continue
-    for (const [block, name] of textOf(extra.payload).matchAll(UNITS_BLOCK)) if (!units.has(name)) units.set(name, block)
+    const text = textOf(extra.payload)
+    const definitions = extractUnitDefinitions(text)
+    for (const [block, name] of text.matchAll(UNITS_BLOCK)) if (!units.has(name)) units.set(name, { block, definitions })
   }
   return units
+}
+
+/**
+ * Writes the export's units with the library's definitions: a name a units file the export leaves defines takes that
+ * definition, as CA refuses a name defined two ways; and one a rewritten file defined takes its earlier definition
+ * when that is the same unit, its units resolved among the export's, so a module keeps its own spelling.
+ *
+ * @param {string} text - The export's units file.
+ * @param {Map<string, Object>} kept - libraryUnits of the files the export leaves.
+ * @param {Map<string, Object>} rewritten - libraryUnits of the files it writes over.
+ * @returns {string}
+ */
+function withLibraryUnits(text, kept, rewritten) {
+  const own = extractUnitDefinitions(text)
+  return text.replace(UNITS_BLOCK, (block, name) => {
+    if (kept.has(name)) return kept.get(name).block
+    const before = rewritten.get(name)
+    const parts = before?.definitions.get(name)
+    if (!parts || !own.has(name)) return block
+    const factor = unitsFactor(name, name, { from: new Map([...own, [name, parts]]), to: own })
+    return factor && isIdentityFactor(factor) ? before.block : block
+  })
 }
 
 /**
@@ -102,7 +129,8 @@ function libraryUnits(extras, libraryFolders, rewritten) {
  *   fields the export doesn't write (its citations and notes) and its other files kept; one it lacks is added as
  *   `<library>/<type>/versions/<subtype>/`. Either way, the parameter sets its instances use are written into its
  *   `parameterisations/`, so they match its math. CA reads every units file in the library and refuses a name defined
- *   two ways, even alike, so the units written use the library's definition of a name it already defines.
+ *   two ways, even alike, so the units written use the library's definition of a name it already defines, and a
+ *   rewritten units file keeps its earlier definition of a name that is the same unit.
  *
  * @param {Array<{location: string, payload: ArrayBuffer|string}>} extras - The archive's kept files.
  * @param {Object} caExport - From buildCaExport, and the `fileName` it was built with.
@@ -167,8 +195,14 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     writeSets(folder)
   }
   for (const [location, entries] of configs) write(location, `${JSON.stringify(entries, null, 2)}\n`)
-  const known = libraryUnits(extras, libraryFolders, unitsLocations)
-  const unitsText = cellmlFiles.get(`${fileName}_units.cellml`)?.replace(UNITS_BLOCK, (block, name) => known.get(name) ?? block)
+  const exported = cellmlFiles.get(`${fileName}_units.cellml`)
+  const unitsText =
+    exported &&
+    withLibraryUnits(
+      exported,
+      libraryUnits(extras, libraryFolders, (location) => !unitsLocations.has(location)),
+      libraryUnits(extras, libraryFolders, (location) => unitsLocations.has(location))
+    )
   for (const location of unitsLocations) write(location, unitsText, COMBINE_FORMATS.cellml)
   return [...files.values()].filter(({ text }) => typeof text === 'string')
 }
