@@ -82,10 +82,16 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
     let nodeNameToIdMap = new Map()
     // A study without a workflow is its model alone, built from the CellML below.
-    const study =
-      !result.files?.flowSnapshot && result.files?.study
-        ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs)
-        : null
+    const study = result.files?.study ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs) : null
+    // A study's modules go to the library in the study's namespace, also under a flow snapshot, whose nodes name them
+    // and whose next CUFLynx export needs their configs.
+    if (study) {
+      await registerStudyLibrary(study, {
+        loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
+        libraryStore,
+        defaultParameters: defaultParametersStore,
+      })
+    }
     if (result.files?.flowSnapshot) {
       // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
       const flowSnapshotFile = archive.file(result.files.flowSnapshot)
@@ -106,13 +112,8 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         }
       }
     } else if (study) {
-      // A CUFLynx study: its modules go to the library in the study's namespace, then its module array builds the
-      // workspace, seeded with each row's parameterisation, and the study's parameters set the values.
-      await registerStudyLibrary(study, {
-        loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
-        libraryStore,
-        defaultParameters: defaultParametersStore,
-      })
+      // A CUFLynx study: its module array builds the workspace, seeded with each row's parameterisation, and the
+      // study's parameters set the values.
       await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
       if (study.parameters) {
         // The study's globals win over those the parameterisations seeded, without asking.
