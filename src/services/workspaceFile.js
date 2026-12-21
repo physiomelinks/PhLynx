@@ -35,18 +35,6 @@ export function buildWorkspaceFile({
   nodeTheme,
   appearance,
 }) {
-  // The pieces the physiology view is built from; older builds ignore the key, and nodes bound to the pieces' sites
-  // fall back to their role there.
-  const piecesState = bioPieces?.getState() ?? null
-  // Likewise the user's own skins the nodes and pieces are drawn with: a copy of each, so the workspace looks the same
-  // elsewhere.
-  const used = [
-    ...(flow?.nodes ?? []).map((node) => node.data?.bioView?.skin),
-    ...(piecesState?.pieces ?? []).map((piece) => piece.skin?.ref),
-  ]
-  const skinState = bioSkins?.getState(used) ?? null
-  // And the node colour theme: its id, with a copy unless it is built in, so categories keep their colours.
-  const themeState = nodeTheme?.getState() ?? null
   return {
     id: PHLYNX_PROJECT_IDENTIFIER,
     version: PHLYNX_PROJECT_VERSION,
@@ -56,10 +44,39 @@ export function buildWorkspaceFile({
     inspectionModules: inspectionModules.getState(),
     workspace: omex.getState(),
     parameters: parameters.getState(),
+    ...buildViewState(flow?.nodes, { bioPieces, bioSkins, nodeTheme }),
+    ...(appearance && !appearance.isDefault ? { appearance: appearance.getState() } : {}),
+  }
+}
+
+/**
+ * The blocks that draw a workspace as it was: the physiology pieces, the user's own skins, and the node colour theme.
+ * A workspace file and a flow snapshot both carry them; each is left out when its store has nothing to keep.
+ *
+ * @param {Array<Object>} [nodes] - The workspace's nodes.
+ * @param {Object} stores
+ * @param {Object} [stores.bioPieces] - bioPiecesStore.
+ * @param {Object} [stores.bioSkins] - skinLibraryStore.
+ * @param {Object} [stores.nodeTheme] - nodeThemeStore.
+ * @returns {{bioPieces?: Object, bioSkins?: Object, nodeTheme?: Object}}
+ */
+export function buildViewState(nodes, { bioPieces, bioSkins, nodeTheme }) {
+  // The pieces the physiology view is built from; older builds ignore the key, and nodes bound to the pieces' sites
+  // fall back to their role there.
+  const piecesState = bioPieces?.getState() ?? null
+  // Likewise the user's own skins the nodes and pieces are drawn with: a copy of each, so the workspace looks the same
+  // elsewhere.
+  const used = [
+    ...(nodes ?? []).map((node) => node.data?.bioView?.skin),
+    ...(piecesState?.pieces ?? []).map((piece) => piece.skin?.ref),
+  ]
+  const skinState = bioSkins?.getState(used) ?? null
+  // And the node colour theme: its id, with a copy unless it is built in, so categories keep their colours.
+  const themeState = nodeTheme?.getState() ?? null
+  return {
     ...(piecesState ? { bioPieces: piecesState } : {}),
     ...(skinState ? { bioSkins: skinState } : {}),
     ...(themeState ? { nodeTheme: themeState } : {}),
-    ...(appearance && !appearance.isDefault ? { appearance: appearance.getState() } : {}),
   }
 }
 
