@@ -26,7 +26,8 @@ const FILE_KINDS = [
  *   other URL that serves the repository's files (with CORS), such as a local server.
  * @param {string} [ref] - A branch, tag or commit; for a GitHub repository or PMR workspace only.
  * @returns {{ label: string, fileUrl: (path: string) => string, github?: { owner: string, repo: string, ref: string } }}
- * @throws {Error} When `source` is none of these.
+ * @throws {Error} When `source` is none of these, or is a github.com address of something other than a repository
+ *   (such as a branch's page).
  */
 export function librarySourceUrls(source, ref) {
   const trimmed = (source ?? '').trim()
@@ -36,6 +37,12 @@ export function librarySourceUrls(source, ref) {
     const at = ref?.trim() || DEFAULT_LIBRARY_REF
     const base = `https://cdn.jsdelivr.net/gh/${owner}/${repo}@${at}/`
     return { label: `${owner}/${repo}@${at}`, fileUrl: (path) => base + path, github: { owner, repo, ref: at } }
+  }
+  if (/^https?:\/\/(?:www\.)?github\.com\//.test(trimmed)) {
+    throw new Error(
+      `"${trimmed}" is not a GitHub repository address: give it as owner/repo or https://github.com/owner/repo, ` +
+        'and its branch under "Branch, tag or commit".'
+    )
   }
   if (PMR_WORKSPACE.test(trimmed)) {
     const at = ref?.trim() || 'HEAD'

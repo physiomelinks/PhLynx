@@ -634,6 +634,7 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArray'
 import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
+import { createLibraryGate, useModuleLibrary } from '../composables/useModuleLibrary'
 import { createUrlLoaders } from '../services/urlLoaders'
 import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
 import { loadModuleLibrary } from '../services/library/moduleLibrary'
@@ -882,10 +883,8 @@ const helperLineHorizontal = ref(null)
 const helperLineVertical = ref(null)
 const alignment = ref('edge')
 
-// Settles once the built-in library and the module library have loaded or failed to. Workspace and OMEX loads wait
-// on it, so a loaded workspace's library always lands after them, whatever the timing.
-let markLibraryReady
-const libraryReady = new Promise((resolve) => (markLibraryReady = resolve))
+// Settles once the library loads asked for so far have finished (see useModuleLibrary below).
+const libraryReady = createLibraryGate()
 const instanceEditorDefaultTab = ref('parameters')
 const instanceEditorDialogVisible = dialogFlag()
 const saveDialogVisible = dialogFlag()
@@ -1739,25 +1738,23 @@ const librarySettings = computed(() => ({
   ref: appSettings.libraryRef,
   manifest: appSettings.libraryManifest,
 }))
-const addModuleLibrary = (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore })
-
-// A changed setting adds the new library; modules already loaded stay, as a workspace may use them.
-watch(librarySettings, (settings, previous) => {
-  if (JSON.stringify(settings) !== JSON.stringify(previous)) void addModuleLibrary(settings)
+// A changed setting adds the new library once Settings closes; modules already loaded stay, as a workspace may use
+// them. Workspace, OMEX and link loads wait on libraryReady, so each lands after the library loads asked for before it
+// (or after 20 s, whichever is sooner).
+const { start: startLibrary } = useModuleLibrary({
+  ready: libraryReady,
+  settings: () => librarySettings.value,
+  load: (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore }),
+  held: () => settingsDialogVisible.value,
 })
 
 onMounted(async () => {
   setWorkspaceMounted(true)
 
-  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
-    .catch((error) => console.error('Failed to load the built-in library:', error))
-    .then(() => addModuleLibrary(librarySettings.value))
-    .catch((error) => console.error('Failed to load the module library:', error))
-    .finally(() => {
-      markLibraryReady()
-      // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
-      document.documentElement.dataset.libraryReady = 'true'
-    })
+  void startLibrary(() => registerBuiltInLibrary({ loadCellMLData, libraryStore })).finally(() => {
+    // Marks the page once the first library has loaded, which the end-to-end tests wait on.
+    document.documentElement.dataset.libraryReady = 'true'
+  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })

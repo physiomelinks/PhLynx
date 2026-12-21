@@ -189,7 +189,7 @@ export const SETTING_SECTIONS = [
     title: 'Module library',
     intro:
       'Where Available Modules comes from: any GitHub repository laid out like physiome-modules. Restore defaults ' +
-      'goes back to physiome-modules. A change loads the new library at once; modules already loaded stay until ' +
+      'goes back to physiome-modules. A change loads the new library when Settings closes; modules already loaded stay until ' +
       'PhLynx is reloaded.',
     settings: [
       {

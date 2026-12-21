@@ -53,6 +53,12 @@ describe('librarySourceUrls', () => {
   it('refuses a source that is none of these', () => {
     expect(() => librarySourceUrls('not a repo', 'main')).toThrow(/not a GitHub repository/)
   })
+
+  it("says how to give a GitHub repository when the address is one of its pages, such as a branch's", () => {
+    for (const source of ['https://github.com/owner/repo/tree/dev', 'https://github.com/owner']) {
+      expect(() => librarySourceUrls(source, 'main')).toThrow(/owner\/repo.*Branch, tag or commit/)
+    }
+  })
 })
 
 describe('listLibraryFiles', () => {
