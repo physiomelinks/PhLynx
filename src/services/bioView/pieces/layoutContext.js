@@ -91,7 +91,7 @@ export function createLayoutContext(pieces, { nodes = [], widthOf = () => 0 } = 
   const isFree = (piece) => piece.kind === 'compartment' && !isDocked(piece) && !isEnclosed(piece)
 
   // What stands in each compartment, or on the canvas (''), by its own frame or in a row: membranes, free
-  // compartments and process zones. Images stand apart, on the canvas by their frames (see layoutOnce).
+  // compartments and flux zones. Images stand apart, on the canvas by their frames (see layoutOnce).
   const standing = new Map()
   const stand = (parent, piece) => standing.set(parent ?? '', [...(standing.get(parent ?? '') ?? []), piece])
   for (const piece of pieces) {

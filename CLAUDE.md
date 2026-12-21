@@ -22,11 +22,11 @@ The list lives in the organisation's settings; check it with:
 
     gh api graphql -f query='{ organization(login: "physiomelinks") { issueTypes(first: 20) { nodes { name description } } } }'
 
-Find an issue that already covers the change:
+Search the issues first, open and closed, so the change doesn't get a duplicate:
 
-    gh issue list -R physiomelinks/PhLynx --search "<words>" --state open
+    gh issue list -R physiomelinks/PhLynx --search "<words>" --state all
 
-Or open one, with its type:
+If none covers it, open one with its type:
 
     gh issue create -R physiomelinks/PhLynx --type Feature --title "<what changes>" --body "<why, and what done means>"
 
@@ -50,6 +50,24 @@ the issue when the PR merges. PRs go from the fork hsorby/phlynx to physiomelink
 Check the link before asking for review:
 
     gh pr view <PR> -R physiomelinks/PhLynx --json closingIssuesReferences -q '.closingIssuesReferences[].number'
+
+## Code and text
+
+Give each function a concise JSDoc: what it does, its inputs (`@param`) and its output (`@returns`).
+
+    /**
+     * The zones that lie in a compartment.
+     *
+     * @param {Object[]} pieces - The physiology pieces.
+     * @param {string} compartment - The compartment's id.
+     * @returns {Object[]} Its zones.
+     */
+    const zonesIn = (pieces, compartment) =>
+      pieces.filter((piece) => piece.kind === 'zone' && piece.compartment === compartment)
+
+Avoid unnecessary comments: we favour conciseness, in the code and in issues and PRs. A comment never restates
+the code; it says what the code can't, such as why. Issue and PR text is short and to the point: what changes, why,
+and how it was tested.
 
 ## Tests
 

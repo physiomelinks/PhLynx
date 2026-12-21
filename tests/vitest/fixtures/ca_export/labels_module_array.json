@@ -1,0 +1,5 @@
+[
+ {"name": "heart", "module_type": "arterial_simple", "module_subtype": "vp_heart", "inp_instances": [], "out_instances": ["aorta", "vein"]},
+ {"name": "aorta", "module_type": "arterial_simple", "module_subtype": "vp_aorta", "inp_instances": ["heart", "vein"], "out_instances": []},
+ {"name": "vein", "module_type": "arterial_simple", "module_subtype": "vp_vein", "inp_instances": ["heart"], "out_instances": ["aorta"]}
+]

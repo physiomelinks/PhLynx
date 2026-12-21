@@ -59,12 +59,9 @@ export function placesOf(node, context) {
   return places
 }
 
-// A compartment's space kind across a drawn edge: its side-car's, else unknown, as one module may be a cell's inside
-// in one instance and the space outside cells in another.
-const spaceKindOf = (node, context) => {
-  const component = context?.sidecarFor?.(node?.data?.mathRef)?.component
-  return component?.kind === 'compartment' ? (component.spaceKind ?? null) : undefined
-}
+// Whether a node is a compartment, whose kind of space only its placement says: one module may be a cell's inside in
+// one instance and the space outside cells in another.
+const isCompartment = (node, context) => context?.sidecarFor?.(node?.data?.mathRef)?.component?.kind === 'compartment'
 
 // A node's own places across a drawn edge, as its side-car alone says: a compartment owns 'self' (a cell's inside, or
 // one of unknown kind, also its membrane), a membrane 'self', a membrane protein or a process nothing. `seen` gives the
@@ -77,14 +74,8 @@ function edgeOwnPlaces(node, context) {
   const place = (suffix, kind, as, seen) => ({ key: `${key}${suffix}`, label, kind, as, seen })
   const membrane = () => place('#membrane', 'membrane', [ownPlaceLocation(GO.plasmaMembrane)], [GO.plasmaMembrane])
   switch (component?.kind) {
-    case 'compartment': {
-      const space = spaceKindOf(node, context)
-      if (space === null) {
-        return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion, CONTAINER]), membrane()]
-      }
-      if (space === GO.cytoplasm) return [place('', 'cytosol', ['self'], [GO.cytoplasm, CONTAINER]), membrane()]
-      return [place('', 'region', ['self'], [space, CONTAINER])]
-    }
+    case 'compartment':
+      return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion, CONTAINER]), membrane()]
     case 'membrane':
       return [place('', 'membrane', ['self'], [GO.plasmaMembrane])]
     case 'transporter':
@@ -112,7 +103,7 @@ function edgePlaces(node, partner, context) {
 /**
  * The context two nodes couple in: the given one where the location source places both, else one where the edge
  * between them stands for their adjacency. There each node's places come from its own side-car (a compartment's
- * space kind, a membrane's or a protein's plasma membrane) and its partner's, so a side-car's relative locations
+ * inside, a membrane's or a protein's plasma membrane) and its partner's, so a side-car's relative locations
  * resolve to the partner across the edge and to nothing else in the workspace.
  *
  * @param {Object} nodeA
@@ -371,9 +362,9 @@ export function annotatedCouplingsBetween(sourceNode, targetNode, nodes, context
 }
 
 /**
- * The matcher's matches between two nodes across a drawn edge, in an edgeContext. Next to a compartment of unknown
- * space kind, a quantity that pairs more than once could be either side of a membrane: then nothing is matched, and
- * the edge keeps the couplings it has until the user picks in the edge dialog or sets the compartment's kind.
+ * The matcher's matches between two nodes across a drawn edge, in an edgeContext. Next to a compartment, whose
+ * kind of space only placement says, a quantity that pairs more than once could be either side of a membrane: then
+ * nothing is matched, and the edge keeps the couplings it has until the user places it or picks in the edge dialog.
  *
  * @param {Object} nodeA
  * @param {Object} nodeB
@@ -382,7 +373,7 @@ export function annotatedCouplingsBetween(sourceNode, targetNode, nodes, context
  */
 export function edgeMatches(nodeA, nodeB, context) {
   const matches = annotatedMatches([nodeA, nodeB], context)
-  if (spaceKindOf(nodeA, context) !== null && spaceKindOf(nodeB, context) !== null) return matches
+  if (!isCompartment(nodeA, context) && !isCompartment(nodeB, context)) return matches
   const ends = matches.flatMap((match) =>
     match.couplings.flatMap((coupling) => [`s\0${coupling.source.variable}`, `t\0${coupling.target.variable}`])
   )
