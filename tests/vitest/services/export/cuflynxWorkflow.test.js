@@ -26,6 +26,11 @@ const studyExtras = (manifest = MANIFEST) => [
   extra(`${KIR_FOLDER}parameterisations/default/default_parameters.json`, '{}'),
 ]
 
+/** A CellML 2.0 module of one component whose variable `v` has the units given. */
+const mathOf = (name, units) => `<model name="${name}"><component name="${name}"><variable name="v" units="${units}"/></component></model>`
+const KIR_MATH = mathOf('kir', 'pL')
+const KATP_MATH = mathOf('katp', 'pL')
+
 /** The CA export of a model with that Kir, its math edited, and a new Katp. */
 const caExport = () => ({
   fileName: 'workflow',
@@ -40,8 +45,8 @@ const caExport = () => ({
     ['Katp_SS:Katp', new Map([['katp', '{"katp": 1}']])],
   ]),
   cellmlFiles: new Map([
-    ['kir_modules.cellml', '<model name="kir"/>'],
-    ['model_modules.cellml', '<model name="katp"/>'],
+    ['kir_modules.cellml', KIR_MATH],
+    ['model_modules.cellml', KATP_MATH],
     ['workflow_units.cellml', '<model name="units"><units name="pL"><unit units="litre" prefix="pico"/></units></model>'],
   ]),
 })
@@ -71,7 +76,7 @@ describe('workflowFiles', () => {
     expect(JSON.parse(files.get(KIR_CONFIG).text)).toEqual([
       { ...kirEntry, general_ports: [{ port_type: 'v' }], component_file: 'i_K1_v01_modules.cellml' },
     ])
-    expect(files.get(`${KIR_FOLDER}i_K1_v01_modules.cellml`).text).toBe('<model name="kir"/>')
+    expect(files.get(`${KIR_FOLDER}i_K1_v01_modules.cellml`).text).toBe(KIR_MATH)
   })
 
   it("writes the sets a version's instances use into its parameterisations, over the ones it had", () => {
@@ -85,7 +90,7 @@ describe('workflowFiles', () => {
     expect(JSON.parse(files.get(`${folder}Katp_SS_Katp_modules_config.json`).text)).toEqual([
       { module_type: 'Katp_SS', module_subtype: 'Katp', component_file: 'Katp_SS_Katp_modules.cellml', default_parameterisation: 'katp' },
     ])
-    expect(files.get(`${folder}Katp_SS_Katp_modules.cellml`).text).toBe('<model name="katp"/>')
+    expect(files.get(`${folder}Katp_SS_Katp_modules.cellml`).text).toBe(KATP_MATH)
     expect(files.get(`${folder}Katp_SS_Katp_units.cellml`).text).toBe(caExport().cellmlFiles.get('workflow_units.cellml'))
     expect(files.get(`${folder}parameterisations/katp/katp_parameters.json`).text).toBe('{"katp": 1}')
   })
@@ -103,28 +108,112 @@ describe('workflowFiles', () => {
   describe("a rewritten units file's earlier definitions", () => {
     const PL = '<units name="pL"><unit units="litre" prefix="pico"/></units>'
     const PICO_PER_S = '<units name="pL_per_s"><unit units="litre" prefix="pico"/><unit units="second" exponent="-1"/></units>'
+    const UNITS = `${KIR_FOLDER}i_K1_v01_units.cellml`
     const exported = () => {
       const exportOf = caExport()
+      exportOf.cellmlFiles.set('kir_modules.cellml', mathOf('kir', 'pL_per_s'))
       exportOf.cellmlFiles.set('workflow_units.cellml', `<model name="units">${PL}${PICO_PER_S}</model>`)
       return exportOf
     }
     const written = (earlier) => {
-      const extras = [...studyExtras(), extra(`${KIR_FOLDER}i_K1_v01_units.cellml`, `<model name="units">${earlier}</model>`)]
-      return byLocation(workflowFiles(extras, exported())).get(`${KIR_FOLDER}i_K1_v01_units.cellml`).text
+      const extras = [...studyExtras(), extra(UNITS, `<model name="units">${earlier}</model>`)]
+      return byLocation(workflowFiles(extras, exported())).get(UNITS)?.text
     }
 
-    it('keeps the spelling of a name that is the same unit', () => {
-      const earlier = '<units name="pL_per_s"><unit units="pL"/><unit units="second" exponent="-1"/></units>'
-      expect(written(earlier)).toBe(`<model name="units">${PL}${earlier}</model>`)
+    it('leaves a file that defines each unit its module uses as the same unit', () => {
+      expect(written(`${PL}<units name="pL_per_s"><unit units="pL"/><unit units="second" exponent="-1"/></units>`)).toBeUndefined()
     })
 
     it("writes the export's definition of a name that is another unit, or refers to units it doesn't define", () => {
-      expect(written('<units name="pL_per_s"><unit units="nL"/><unit units="second" exponent="-1"/></units>')).toBe(
-        `<model name="units">${PL}${PICO_PER_S}</model>`
+      const other = '<units name="other"><unit units="second"/></units>'
+      expect(written(`${other}<units name="pL_per_s"><unit units="nL"/><unit units="second" exponent="-1"/></units>`)).toBe(
+        `<model name="units">${other}${PICO_PER_S}</model>\n`
       )
       expect(written('<units name="pL_per_s"><unit units="litre" prefix="nano"/><unit units="second" exponent="-1"/></units>')).toBe(
-        `<model name="units">${PL}${PICO_PER_S}</model>`
+        `<model name="units">${PICO_PER_S}</model>\n`
       )
+    })
+
+    it('adds the units its module uses that it lacks, leaving the rest', () => {
+      const earlier = '\n  <units name="other">\n    <unit units="second"/>\n  </units>\n'
+      expect(written(earlier)).toBe(`<model name="units">${earlier}  ${PICO_PER_S}\n</model>\n`)
+    })
+  })
+
+  it('writes into a units file only the units its module uses, and those they are defined in terms of', () => {
+    const exportOf = caExport()
+    const units = '<units name="pL"><unit units="litre" prefix="pico"/></units><units name="mM"><unit units="mole" prefix="milli"/></units>'
+    exportOf.cellmlFiles.set('workflow_units.cellml', `<model name="units">${units}</model>`)
+    const files = byLocation(workflowFiles(studyExtras(), exportOf))
+    expect(files.get('workflow/modules/Katp_SS/versions/Katp/Katp_SS_Katp_units.cellml').text).toBe(
+      '<model name="units"><units name="pL"><unit units="litre" prefix="pico"/></units></model>'
+    )
+  })
+
+  describe('files only the way they are written would change', () => {
+    const KIR_11 = `<?xml version='1.0'?>
+<model xmlns="http://www.cellml.org/cellml/1.1#" xmlns:cellml="http://www.cellml.org/cellml/1.1#" name="kir">
+    <component name="kir">
+        <variable name="v" units="pL" public_interface="in" />
+        <variable name="w" units="pL" public_interface="out" />
+        <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><eq/><ci>w</ci><apply><times/><cn cellml:units="dimensionless">2.0</cn><ci>v</ci></apply></apply>
+        </math>
+    </component>
+</model>
+`
+    const KIR_20 = (factor) => `<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.cellml.org/cellml/2.0#" xmlns:cellml="http://www.cellml.org/cellml/2.0#" name="modules">
+  <component name="kir">
+    <variable name="v" units="pL" interface="public" id="b1"/>
+    <variable name="w" units="pL" interface="public"/>
+    <math xmlns="http://www.w3.org/1998/Math/MathML"><apply><eq/><ci>w</ci><apply><times/><cn cellml:units="dimensionless">${factor}</cn><ci>v</ci></apply></apply></math>
+  </component>
+</model>
+`
+    const filesWith = (keptFiles, edit = () => {}) => {
+      const exportOf = caExport()
+      exportOf.cellmlFiles.set('kir_modules.cellml', KIR_20('2'))
+      edit(exportOf)
+      const extras = [...studyExtras().filter(({ location }) => !keptFiles.some(([at]) => at === location)), ...keptFiles.map(([at, text]) => extra(at, text))]
+      return byLocation(workflowFiles(extras, exportOf))
+    }
+    const KIR_MODULE = `${KIR_FOLDER}i_K1_v01_modules.cellml`
+
+    it('leaves a module whose math is the same, however it is written', () => {
+      expect(filesWith([[KIR_MODULE, KIR_11]]).has(KIR_MODULE)).toBe(false)
+    })
+
+    it('writes a module whose math changed', () => {
+      const files = filesWith([[KIR_MODULE, KIR_11]], (exportOf) => exportOf.cellmlFiles.set('kir_modules.cellml', KIR_20('3')))
+      expect(files.get(KIR_MODULE).text).toBe(KIR_20('3'))
+    })
+
+    it('leaves a config whose entries are the same, and keeps its indent when they change', () => {
+      const entry = { ...kirEntry, general_ports: [{ port_type: 'v' }] }
+      const asWritten = `${JSON.stringify([entry], null, 4)}\n`
+      expect(filesWith([[KIR_CONFIG, asWritten]]).has(KIR_CONFIG)).toBe(false)
+      const changed = filesWith([[KIR_CONFIG, `${JSON.stringify([kirEntry], null, 4)}\n`]])
+      expect(changed.get(KIR_CONFIG).text).toBe(asWritten)
+    })
+
+    describe('a parameter set', () => {
+      const SET = `${KIR_FOLDER}parameterisations/default/default_parameters.json`
+      const before =
+        '{\n "schema_version": 1,\n "g": {"value": 2.0, "units": "pS", "data_reference": "paper", "origin": "inherited"},\n "h": {"value": 1, "units": "dim", "data_reference": "", "reason": "guess"}\n}\n'
+      const exporting = (text) => (exportOf) => exportOf.versionSets.set('i_K1:v01', new Map([['default', text]]))
+
+      it('is left when its values are the same, though the export drops its other fields', () => {
+        const same = '{\n "schema_version": 1,\n "h": {"value": 1, "units": "dim", "data_reference": ""},\n "g": {"value": 2, "units": "pS", "data_reference": "paper"}\n}\n'
+        expect(filesWith([[SET, before]], exporting(same)).has(SET)).toBe(false)
+      })
+
+      it('keeps the other fields of each value that is unchanged, and drops those of one that changed', () => {
+        const changed = '{\n "schema_version": 1,\n "g": {"value": 2, "units": "pS", "data_reference": "paper"},\n "h": {"value": 5, "units": "dim", "data_reference": ""}\n}\n'
+        expect(filesWith([[SET, before]], exporting(changed)).get(SET).text).toBe(
+          '{\n "schema_version": 1,\n "g": {"value": 2, "units": "pS", "data_reference": "paper", "origin": "inherited"},\n "h": {"value": 5, "units": "dim", "data_reference": ""}\n}\n'
+        )
+      })
     })
   })
 
