@@ -8,12 +8,6 @@ import { locationSource } from './locationSources.js'
 export const ANNOTATION_NODE_KEYS = ['annotationOverlay']
 
 /**
- * Node data fields kept when a node is rebuilt from a snapshot: the annotation fields, and bioView, the
- * node's place and look in the physiological view (see services/bioView/roles.js).
- */
-export const PRESERVED_NODE_KEYS = [...ANNOTATION_NODE_KEYS, 'bioView']
-
-/**
  * The names of a node's variable rows: the variables its math has, which are all a side-car may give ports or
  * couplings to. Undefined for a node without rows, which is left unchecked.
  *
@@ -46,18 +40,4 @@ export function nodeDataForCopy(data) {
   for (const key of locationSource().nodeKeys ?? []) if (key !== 'bioView') delete rest[key]
   const kept = Object.fromEntries(Object.entries(bioView ?? {}).filter(([key]) => key === 'skin'))
   return Object.keys(kept).length ? { ...rest, bioView: kept } : rest
-}
-
-/**
- * Copies the preserved fields of one node's data onto another's, e.g. when a node is rebuilt from a snapshot: those
- * of PRESERVED_NODE_KEYS and the location source's node keys.
- *
- * @param {Object} data - The node data to fill.
- * @param {Object} from - The node data to copy them from.
- * @returns {Object} data, with the fields from has.
- */
-export function withAnnotationData(data, from) {
-  const keys = new Set([...PRESERVED_NODE_KEYS, ...(locationSource().nodeKeys ?? [])])
-  for (const key of keys) if (from?.[key] !== undefined) data[key] = from[key]
-  return data
 }
