@@ -100,6 +100,34 @@ describe('workflowFiles', () => {
     expect(files.has(glc)).toBe(false)
   })
 
+  describe("a rewritten units file's earlier definitions", () => {
+    const PL = '<units name="pL"><unit units="litre" prefix="pico"/></units>'
+    const PICO_PER_S = '<units name="pL_per_s"><unit units="litre" prefix="pico"/><unit units="second" exponent="-1"/></units>'
+    const exported = () => {
+      const exportOf = caExport()
+      exportOf.cellmlFiles.set('workflow_units.cellml', `<model name="units">${PL}${PICO_PER_S}</model>`)
+      return exportOf
+    }
+    const written = (earlier) => {
+      const extras = [...studyExtras(), extra(`${KIR_FOLDER}i_K1_v01_units.cellml`, `<model name="units">${earlier}</model>`)]
+      return byLocation(workflowFiles(extras, exported())).get(`${KIR_FOLDER}i_K1_v01_units.cellml`).text
+    }
+
+    it('keeps the spelling of a name that is the same unit', () => {
+      const earlier = '<units name="pL_per_s"><unit units="pL"/><unit units="second" exponent="-1"/></units>'
+      expect(written(earlier)).toBe(`<model name="units">${PL}${earlier}</model>`)
+    })
+
+    it("writes the export's definition of a name that is another unit, or refers to units it doesn't define", () => {
+      expect(written('<units name="pL_per_s"><unit units="nL"/><unit units="second" exponent="-1"/></units>')).toBe(
+        `<model name="units">${PL}${PICO_PER_S}</model>`
+      )
+      expect(written('<units name="pL_per_s"><unit units="litre" prefix="nano"/><unit units="second" exponent="-1"/></units>')).toBe(
+        `<model name="units">${PL}${PICO_PER_S}</model>`
+      )
+    })
+  })
+
   it('writes the target where the manifest’s system names it too, when the archive holds it', () => {
     const manifest = { ...MANIFEST, system: { module_array: 'sent_module_array.json', parameters: 'sent_parameters.json' } }
     const files = byLocation(workflowFiles([...studyExtras(manifest), extra('sent_parameters.json', '{}')], caExport()))
