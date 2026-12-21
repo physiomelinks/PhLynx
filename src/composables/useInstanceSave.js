@@ -9,11 +9,7 @@ import { renameSidecar } from '../services/annotations/sidecarEdit'
 import { analyzeMathXml } from '../services/math/analyzeMath'
 import { carryRenames } from '../services/math/carryRenames'
 import {
-  configuredTypes,
-  fillBlankValues,
-  getPortVariables,
   keepDefaults,
-  reconcileRows,
   renamePortVariables,
   renameRows,
   renameValues,
@@ -22,8 +18,8 @@ import { instanceConfigSource } from '../services/configOwnership'
 import { spreadConfig } from '../services/configSpread'
 import { separateParameters } from '../services/math/separateParameters'
 import { rescaleRows } from '../services/math/unitRescale'
+import { rowsFromMath } from '../services/math/rowsFromMath'
 import { fillPlacementCouplings } from '../services/bioView/links'
-import { getModuleFormat } from '../services/moduleFormats'
 import { FLOW_IDS, PROTECTED_MATH_REFS } from '../utils/constants'
 import { carryDrivesState } from '../utils/edges'
 import { isAnnotatedPort } from '../utils/portIdentity'
@@ -107,24 +103,14 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
   }
 
   /**
-   * Rebuilds a node's rows from its math, keeping their values. A row the math newly needs starts
-   * blank: the math's defaults only seed new instances. Locked math (e.g. generated from a diagram)
-   * can't be edited to fill them, so its blank rows take the math's defaults.
+   * Rebuilds a node's rows from its math, keeping their values (see rowsFromMath).
    *
    * @param {Object} node
    * @param {string} mathRef - The math the node now uses.
    */
   function updateVariablesFromMath(node, mathRef) {
-    const analysis = libraryStore.getMathAnalysis(mathRef)
-    if (!analysis) return
-    const isLocked = getModuleFormat(libraryStore.getMathFormat(mathRef)).isMathLocked
-    const defaults = isLocked ? libraryStore.getMathDefaults(mathRef) : new Map()
-    const rows = reconcileRows(analysis, node.data.variables ?? [], {
-      portVariables: getPortVariables(node.data.ports),
-      defaults,
-      configTypes: configuredTypes(libraryStore.availableModules.get(node.data.moduleRef)),
-    })
-    node.data.variables = isLocked ? fillBlankValues(rows, defaults) : rows
+    const rows = rowsFromMath(libraryStore, node.data, mathRef)
+    if (rows) node.data.variables = rows
   }
 
   /**

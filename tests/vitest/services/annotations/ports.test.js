@@ -110,6 +110,16 @@ describe('reconcileAnnotatedPorts', () => {
     })
   })
 
+  it('drops a flow’s from once its entry has none', () => {
+    const flow = { property: 'OPB:00592', location: 'GO:0005737' }
+    const port = sidecarPort('j', { ...flow, role: 'contributor', from: 'GO:0005576' })
+    const { ports, changed } = reconcileAnnotatedPorts([port], { variables: [entry('j', { ...flow, from: null })] }, {
+      mathRef: MATH_REF,
+    })
+    expect(changed).toHaveLength(1)
+    expect(ports[0].annotation).not.toHaveProperty('from')
+  })
+
   it('keeps a port’s multiport type while its role stays the same', () => {
     const port = { ...sidecarPort('x'), multiportType: 'None' }
     const sidecar = { variables: [entry('x', { species: ['CHEBI:29103'] })] }

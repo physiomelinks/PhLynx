@@ -16,20 +16,6 @@
             @update:model-value="setKind"
           />
         </span>
-        <span v-if="kindValue === 'compartment'" class="annotation-tab__group">
-          <span class="annotation-tab__label">Space</span>
-          <SelectButton
-            :model-value="spaceKindValue"
-            :options="SPACE_KIND_OPTIONS"
-            option-label="label"
-            option-value="value"
-            :allow-empty="false"
-            size="small"
-            aria-label="Space kind"
-            data-test="space-kind"
-            @update:model-value="setSpaceKind"
-          />
-        </span>
         <span v-if="isTransporter || isProcess" class="annotation-tab__group">
           <span class="annotation-tab__label">{{ isProcess ? 'Process' : 'Protein' }}</span>
           <AutoComplete
@@ -178,11 +164,7 @@
           </span>
         </label>
         <Message v-if="!isPlaced" severity="secondary" size="small" variant="simple" data-test="unplaced-hint">
-          Not placed in the physiology view, its annotated ports couple with the instances it is connected to{{
-            kindValue === 'compartment' && spaceKindValue === 'none'
-              ? '. Set its kind of space, so a membrane protein connected to it knows which side it is'
-              : ''
-          }}.
+          Not placed in the physiology view, its annotated ports couple with the instances it is connected to.
         </Message>
       </div>
 
@@ -361,21 +343,7 @@
               </AutoComplete>
             </td>
             <td class="annotation-row__whose">
-              <AutoComplete
-                v-if="isSearchingPlace(row, 'location')"
-                v-bind="placeSearchProps(row, 'location')"
-                @keydown.esc.stop="placeSearch = null"
-              >
-                <template #option="{ option }">
-                  <div class="annotation-place-option">
-                    <span>{{ option.label }}</span>
-                    <small>{{ option.curie }}</small>
-                  </div>
-                </template>
-                <template #empty>{{ placeNotice }}</template>
-              </AutoComplete>
               <Select
-                v-else
                 :model-value="row.entry?.location ?? null"
                 :options="row.locationOptions"
                 :title="optionLabel(row.locationOptions, row.entry?.location)"
@@ -399,21 +367,8 @@
               </Select>
             </td>
             <td class="annotation-row__from">
-              <AutoComplete
-                v-if="isSearchingPlace(row, 'from')"
-                v-bind="placeSearchProps(row, 'from')"
-                @keydown.esc.stop="placeSearch = null"
-              >
-                <template #option="{ option }">
-                  <div class="annotation-place-option">
-                    <span>{{ option.label }}</span>
-                    <small>{{ option.curie }}</small>
-                  </div>
-                </template>
-                <template #empty>{{ placeNotice }}</template>
-              </AutoComplete>
               <Select
-                v-else-if="row.isFlow"
+                v-if="row.isFlow"
                 :model-value="row.entry.from ?? null"
                 :options="row.fromOptions"
                 :title="optionLabel(row.fromOptions, row.entry.from)"
@@ -488,12 +443,10 @@ import {
   draftEditOptions,
   getDraftEntry,
   getDraftKind,
-  getDraftSpaceKind,
   importDraftSidecar,
   isAnnotatedEntry,
   setDraftEntry,
   setDraftKind,
-  setDraftSpaceKind,
 } from '../../services/annotations/draft'
 import {
   GO,
@@ -507,7 +460,6 @@ import {
   isProcessKindTerm,
   isProcessTerm,
   CONTAINER,
-  isTubeEnd,
   takesSpecies,
   TUBE_END,
 } from '../../services/annotations/iris'
@@ -524,7 +476,6 @@ import {
   createDebouncedSearch,
   isAbortError,
   lookupTerm,
-  searchCellularComponents,
   searchChebi,
 } from '../../services/ontology/ols'
 import { ensureCachedLabelSource, isObsoleteTerm } from '../../services/ontology/termCache'
@@ -571,8 +522,6 @@ const props = defineProps({
   findSpeciesTerms: { type: Function, default: null },
   // Searches ChEBI online for typed text, as (query, { signal }) => Promise<{ curie, label, isObsolete }[]>.
   searchRemoteSpecies: { type: Function, default: searchChebi },
-  // Searches GO's cellular components for a place that is none of the usual ones, as ols.searchCellularComponents.
-  searchPlaces: { type: Function, default: searchCellularComponents },
   // Looks up a ChEBI or GO term's label online, as (curie) => Promise<{ label, isObsolete }|null>; null when unknown.
   lookupOntologyTerm: { type: Function, default: lookupTerm },
   // Searches reviewed UniProt entries for typed text, as (query, { signal }) => Promise<{ accession, label }[]>.
@@ -606,13 +555,6 @@ const KIND_OPTIONS = [
   { value: 'transporter', label: 'Transporter' },
   { value: 'process', label: 'Process' },
   { value: 'none', label: 'None' },
-]
-
-// What space a compartment is, the user's choice: never inferred, and no role depends on it.
-const SPACE_KIND_OPTIONS = [
-  { value: 'none', label: 'None' },
-  { value: GO.cytoplasm, label: 'Cytoplasm' },
-  { value: GO.extracellularRegion, label: 'Extracellular' },
 ]
 
 const FILTER_OPTIONS = [
@@ -679,32 +621,26 @@ const LOCATION_OPTIONS = {
     { value: PLACE.self, label: 'This compartment' },
     { value: PLACE.ownMembrane, label: 'Its membrane' },
   ],
+  // A membrane's and a transporter's sides are relative: where it is placed, or an ApiCoord, says what they are.
   membrane: [
     { value: PLACE.self, label: 'This membrane' },
-    { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-    { value: PLACE.extracellular, label: 'Extracellular' },
+    { value: PLACE.cytoplasm, label: 'Inside' },
+    { value: PLACE.extracellular, label: 'Outside' },
   ],
   transporter: [
-    { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-    { value: PLACE.extracellular, label: 'Extracellular' },
-    { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
+    { value: PLACE.cytoplasm, label: 'Inside' },
+    { value: PLACE.extracellular, label: 'Outside' },
+    { value: PLACE.plasmaMembrane, label: 'Its membrane' },
   ],
   none: [
     { value: PLACE.self, label: 'This compartment' },
     { value: PLACE.ownMembrane, label: 'Its membrane' },
-    { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-    { value: PLACE.extracellular, label: 'Extracellular' },
-    { value: PLACE.plasmaMembrane, label: 'Plasma membrane' },
     ...END_OPTIONS,
   ],
 }
 
-// A process's quantities are in the compartment it lies in, whatever that is, or, if it says so, a named one.
-LOCATION_OPTIONS.process = [
-  { value: CONTAINER, label: 'Its compartment' },
-  { value: PLACE.cytoplasm, label: 'Cytoplasm' },
-  { value: PLACE.extracellular, label: 'Extracellular' },
-]
+// A process's quantities are in the compartment it lies in, whatever that is: where it is placed says which.
+LOCATION_OPTIONS.process = [{ value: CONTAINER, label: 'Its compartment' }]
 
 // What the module's own place is called, by its kind.
 const SELF_NAMES = {
@@ -715,14 +651,10 @@ const SELF_NAMES = {
   none: 'this module',
 }
 
-/** The choice, last in a place's list, that opens the search for any other GO cellular component. */
-const OTHER_PLACE = '__other-place__'
-const OTHER_PLACE_OPTION = { value: OTHER_PLACE, label: 'Another place…' }
-
-// The sides a flow may come from; the place it flows into is left out.
-const FROM_OPTIONS = [
-  { value: GO.cytoplasm, label: 'Cytoplasm' },
-  { value: GO.extracellularRegion, label: 'Extracellular' },
+// The sides a membrane's or a transporter's flow may come from; the side it flows into is left out.
+const FROM_SIDES = [
+  { value: GO.cytoplasm, label: 'Inside' },
+  { value: GO.extracellularRegion, label: 'Outside' },
 ]
 
 const LOOKUP_TEXT = { searching: 'Searching online…', unavailable: 'Online lookup unavailable' }
@@ -796,17 +728,6 @@ function setKind(value) {
   const draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
   // The places suggested for the old kind follow the new one.
   emit('update:draft', suggested.value.size ? fillSuggestions(draft, { replace: true }) : draft)
-}
-
-const spaceKindValue = computed(() => getDraftSpaceKind(props.draft, base.value) ?? 'none')
-
-/**
- * Sets the compartment's space kind.
- *
- * @param {string} value - A GO cellular component, or 'none'.
- */
-function setSpaceKind(value) {
-  emit('update:draft', setDraftSpaceKind(props.draft, base.value, value === 'none' ? null : value))
 }
 
 // The label of the protein or process a transporter is named by, when one is known.
@@ -1246,85 +1167,8 @@ function setSpecies(row, items) {
   editRow(row, { species: [...new Set(curies.filter(Boolean))] })
 }
 
-// ── Places beyond the usual ones ────────────────────────────────────────────
-/** The cell searching for a place: { row, field }, field 'location' or 'from'. */
-const placeSearch = ref(null)
-const placeQuery = ref('')
-const placeSuggestions = ref([])
-const placeNotice = ref('Type to search GO cellular components.')
-const remotePlaceSearch = createDebouncedSearch((query, options) => props.searchPlaces(query, options))
-let latestPlaceQuery = null
-
-const isSearchingPlace = (row, field) => placeSearch.value?.row === row.name && placeSearch.value.field === field
-
-function openPlaceSearch(row, field) {
-  placeSearch.value = { row: row.name, field }
-  placeQuery.value = ''
-  placeSuggestions.value = []
-  placeNotice.value = 'Type to search GO cellular components.'
-}
-
-/** Lists the GO cellular components matching typed text, from the ontology service. */
-async function findPlaces(query) {
-  latestPlaceQuery = query
-  const text = String(query ?? '').trim()
-  if (text.length < MIN_REMOTE_QUERY_LENGTH) {
-    placeSuggestions.value = []
-    placeNotice.value = 'Type to search GO cellular components.'
-    return
-  }
-  placeNotice.value = LOOKUP_TEXT.searching
-  try {
-    const results = await remotePlaceSearch(text)
-    if (latestPlaceQuery !== query) return
-    placeSuggestions.value = (results ?? []).filter((item) => !item.isObsolete)
-    placeNotice.value = placeSuggestions.value.length ? '' : `No cellular component matches “${text}”.`
-  } catch (error) {
-    if (isAbortError(error) || latestPlaceQuery !== query) return
-    placeSuggestions.value = []
-    placeNotice.value = LOOKUP_TEXT.unavailable
-  }
-}
-
-/** Sets a row's place, or the place its flow comes from, to the cellular component picked. */
-function choosePlace(row, field, item) {
-  placeSearch.value = null
-  if (!item?.curie) return
-  if (field === 'from') setFrom(row, item.curie)
-  else setLocation(row, item.curie)
-}
-
-/** Closes the search as its field is left, once a pick made with the pointer has landed. */
-const closePlaceSearch = () => setTimeout(() => (placeSearch.value = null), 150)
-
-/**
- * The place-search box that replaces a row's Whose or From cell while it is searched.
- *
- * @param {{ name: string }} row
- * @param {'location'|'from'} field
- * @returns {Object} Its props and listeners.
- */
-const placeSearchProps = (row, field) => ({
-  modelValue: placeQuery.value,
-  suggestions: placeSuggestions.value,
-  optionLabel: 'label',
-  fluid: true,
-  size: 'small',
-  autofocus: true,
-  delay: 250,
-  placeholder: 'Search GO places…',
-  'aria-label': `Search for the place ${field === 'location' ? 'of' : 'before'} ${row.name}`,
-  'data-test': 'place-search',
-  'onUpdate:modelValue': (value) => (placeQuery.value = typeof value === 'string' ? value : ''),
-  onComplete: (event) => findPlaces(event.query),
-  onOptionSelect: (event) => choosePlace(row, field, event.value),
-  onBlur: closePlaceSearch,
-})
-
-const setLocation = (row, location) =>
-  location === OTHER_PLACE ? openPlaceSearch(row, 'location') : editRow(row, withOtherSide(row, { location: location ?? null }))
-const setFrom = (row, from) =>
-  from === OTHER_PLACE ? openPlaceSearch(row, 'from') : editRow(row, withOtherSide(row, { from: from ?? null }))
+const setLocation = (row, location) => editRow(row, withOtherSide(row, { location: location ?? null }))
+const setFrom = (row, from) => editRow(row, withOtherSide(row, { from: from ?? null }))
 
 // The other side of the membrane a transporter sits in.
 const OTHER_SIDE = { [GO.cytoplasm]: GO.extracellularRegion, [GO.extracellularRegion]: GO.cytoplasm }
@@ -1362,12 +1206,11 @@ const speciesItemsOf = (row) => (row.entry?.species ?? []).map((curie) => ({ cur
  */
 function locationOptionsOf(entry) {
   const location = entry?.location
-  if (!location || kindLocations.value.some(({ value }) => value === location)) return [...kindLocations.value, OTHER_PLACE_OPTION]
-  // One of the usual places that this kind of module doesn't usually have is flagged; a place searched for is not.
-  const isUsualElsewhere = isSelfLocation(location) || GO_LOCATIONS.has(location) || isTubeEnd(location)
-  const note = kindValue.value === 'none' || !isUsualElsewhere ? '' : ` (not usual for a ${kindValue.value})`
+  if (!location || kindLocations.value.some(({ value }) => value === location)) return kindLocations.value
+  // A place the kind doesn't offer, kept from a saved entry, is flagged.
+  const note = ` (not usual for ${kindValue.value === 'none' ? 'this module' : `a ${kindValue.value}`})`
   const name = capitalise(placeName(location))
-  return [...kindLocations.value, { value: location, label: `${name}${note}`, name, isUnusual: Boolean(note) }, OTHER_PLACE_OPTION]
+  return [...kindLocations.value, { value: location, label: `${name}${note}`, name, isUnusual: true }]
 }
 
 /**
@@ -1389,10 +1232,11 @@ const unusualLocationOf = (row, value) =>
 function fromOptionsOf(entry) {
   const { location, from } = entry
   if (!location || isSelfLocation(location)) return []
-  const usual = withSideNames([...FROM_OPTIONS, ...endOptions.value].filter(({ value }) => value !== location))
-  // The place it has, if it is one that was searched for.
+  const sides = kindValue.value === 'transporter' || kindValue.value === 'membrane' ? FROM_SIDES : []
+  const usual = withSideNames([...sides, ...endOptions.value].filter(({ value }) => value !== location))
+  // The place it has, if the tab no longer offers it.
   const own = from && !usual.some(({ value }) => value === from) ? [{ value: from, label: capitalise(placeName(from)) }] : []
-  return [...usual, ...own, OTHER_PLACE_OPTION]
+  return [...usual, ...own]
 }
 
 // ── Selection and bulk edits ────────────────────────────────────────────────
@@ -1543,7 +1387,6 @@ async function resolvePastedSpecies(curie, query) {
 onBeforeUnmount(() => {
   remoteSpeciesSearch.cancel()
   remoteProteinSearch.cancel()
-  remotePlaceSearch.cancel()
 })
 
 // ── Import and export ───────────────────────────────────────────────────────

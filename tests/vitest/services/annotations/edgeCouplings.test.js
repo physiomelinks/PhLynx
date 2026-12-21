@@ -113,24 +113,6 @@ describe('driveEdgesByAnnotations', () => {
     expect(edges[0]).toBe(edge)
   })
 
-  it('couples an edge at an unplaced node across the edge, once the pool says it is a cell’s inside', () => {
-    const { porterIn, cell, edge } = annotatedPair()
-    const unplaced = { ...cell, data: { ...cell.data, bioView: undefined } }
-    const nodes = [porterIn, unplaced]
-    const inside = (sidecar) =>
-      sidecar?.component?.kind === 'compartment'
-        ? { ...sidecar, component: { ...sidecar.component, spaceKind: 'GO:0005737' } }
-        : sidecar
-    const sidecarFor = (mathRef) => inside(toy.sidecarFor(mathRef))
-    const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces: [] } })
-    const { edges, changed } = driveEdgesByAnnotations({ nodes, edges: [edge], context })
-    // The matcher's couplings, its c_A_i -> c_A in place of the label one.
-    expect(edges[0].data.couplings).not.toContainEqual(manualCoupling('c_A_i', 'c_A'))
-    expect(variablesOf(edges[0].data.couplings)).toEqual(['area -> area', 'c_A_i -> c_A', 'v_A_i -> v_A'])
-    expect(edges[0].data).not.toHaveProperty('manualCouplings')
-    expect(changed).toEqual([expect.objectContaining({ edgeId: 'e1', kind: 'added' })])
-  })
-
   it('keeps the stored couplings of an edge at an unplaced pool of unknown kind, as its pairings are ambiguous', () => {
     const { porterIn, cell, edge } = annotatedPair()
     const unplaced = { ...cell, data: { ...cell.data, bioView: undefined } }
