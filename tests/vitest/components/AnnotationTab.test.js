@@ -251,10 +251,12 @@ describe('AnnotationTab', () => {
       expect(whose.attributes('title')).toBe(place.label)
       expect(cell('J', 'what').attributes('title')).toBeUndefined()
       // A place the kind doesn't offer shows as its name and a warning; the note stays in the title and for readers.
-      expect(whose.attributes('title')).toBe('Cytoplasm (not usual for a compartment)')
-      expect(whose.find('[aria-hidden="true"]').text()).toBe('Cytoplasm')
-      expect(whose.find('.annotation-row__unusual').exists()).toBe(true)
-      expect(whose.find('.annotation-row__sr-only').text()).toBe('Cytoplasm (not usual for a compartment)')
+      await edit('x', 'whose', 'GO:0005576')
+      const unusual = cell('x', 'whose')
+      expect(unusual.attributes('title')).toBe('Extracellular region (not usual for a compartment)')
+      expect(unusual.find('[aria-hidden="true"]').text()).toBe('Extracellular region')
+      expect(unusual.find('.annotation-row__unusual').exists()).toBe(true)
+      expect(unusual.find('.annotation-row__sr-only').text()).toBe('Extracellular region (not usual for a compartment)')
     })
   })
 
@@ -544,9 +546,10 @@ describe('AnnotationTab', () => {
       expect(places('J')).toEqual([
         ['self', 'This compartment'],
         ['self+GO:0005886', 'Its membrane'],
+        ['GO:0005737', 'Its host'],
       ])
-      // x is in the cytoplasm, which a compartment doesn't offer.
-      expect(places('x').at(-1)).toEqual(['GO:0005737', 'Cytoplasm (not usual for a compartment)'])
+      await edit('x', 'whose', 'GO:0005576')
+      expect(places('x').at(-1)).toEqual(['GO:0005576', 'Extracellular region (not usual for a compartment)'])
 
       const kind = wrapper.findComponent('[data-test="module-kind"]')
       await kind.vm.$emit('update:modelValue', 'membrane')

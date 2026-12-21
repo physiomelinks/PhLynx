@@ -12,6 +12,7 @@ import { locateAll } from './locate.js'
 import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
 import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
 import { multiportTypeFor, portFor, portVariable } from './ports.js'
+import { joinWithAnd } from '../../utils/text.js'
 
 const COMPLEMENTARY_ROLES = { owner: 'reader', reader: 'owner', aggregator: 'contributor', contributor: 'aggregator' }
 // The side-car locations a copied annotation may take, most specific to the instance first.
@@ -129,17 +130,30 @@ const locateAt = (node, location, context) =>
   location ? (context?.source?.locate ?? locateAll)(placesOf(node, context), location) : []
 
 /**
- * What the spaces either side of a placed node's membrane are, named after the places there.
+ * A place's name: the instances bound to its site, else its own label.
+ *
+ * @param {Object} place - A located place, with its key 'site:<site ref>' and label.
+ * @param {Object} context - From buildCouplingContext.
+ * @returns {string|undefined}
+ */
+function placeNameOf(place, context) {
+  const bound = (context?.nodes ?? []).filter((node) => `site:${node.data?.bioView?.site}` === place.key)
+  return bound.length ? bound.map((node) => node.data?.name ?? node.id).join(' / ') : place.label
+}
+
+/**
+ * What the spaces either side of a placed node's membrane are, named after the instances there, else the places.
  *
  * @param {Object} node
  * @param {Object} context - From buildCouplingContext.
- * @returns {Object<string, string>} The places' labels by location, for the cytoplasm and extracellular sides, and a
- *   tube's ends, that resolve; empty for a node not placed.
+ * @returns {Object<string, string>} The names by location, for the cytoplasm and extracellular sides, and a tube's
+ *   ends, that resolve; empty for a node not placed.
  */
 export function sideNamesOf(node, context) {
   const names = {}
   for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream, CONTAINER]) {
-    const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
+    const found = locateAt(node, side, context).filter((place) => !place.unresolved)
+    const labels = [...new Set(found.map((place) => placeNameOf(place, context)).filter(Boolean))]
     if (labels.length) names[side] = labels.join(' / ')
   }
   return names
@@ -432,12 +446,13 @@ const INNER_ROLES = new Set(['reader', 'contributor'])
 
 /**
  * A node's annotated variables that pair with more than one counterpart, so couple to none (see
- * couplingsFromMatches), each with the names of the nodes it could couple to.
+ * couplingsFromMatches), each with what it could couple to: a node's name, or with its variables where more than one
+ * of a node's could ("microdomain's c_K and c_K_host").
  *
  * @param {Array<Object>} nodes - Every workspace node.
  * @param {Object} node - The node whose variables are asked about.
  * @param {Object} context - From buildCouplingContext.
- * @returns {Map<string, Array<string>>} Candidate node names by variable; empty when the node isn't located.
+ * @returns {Map<string, Array<string>>} The candidates by variable, in node order; empty when the node isn't located.
  */
 export function ambiguousVariables(nodes, node, context) {
   const ambiguous = new Map()
@@ -449,16 +464,23 @@ export function ambiguousVariables(nodes, node, context) {
       const [own, other] =
         coupling.source.instance === node.id ? [coupling.source, coupling.target] : [coupling.target, coupling.source]
       if (own.instance !== node.id || !INNER_ROLES.has(own.role)) continue
-      if (!ambiguous.has(own.variable)) ambiguous.set(own.variable, new Set())
-      ambiguous.get(own.variable).add(other.instance)
+      if (!ambiguous.has(own.variable)) ambiguous.set(own.variable, new Map())
+      const byInstance = ambiguous.get(own.variable)
+      if (!byInstance.has(other.instance)) byInstance.set(other.instance, new Set())
+      byInstance.get(other.instance).add(other.variable)
     }
   }
-  // Named in the workspace's node order.
   const order = nodes.map((other) => other.id)
+  const candidate = (id, variables) => {
+    const name = nameOf.get(id) ?? id
+    return variables.size > 1 ? `${name}’s ${joinWithAnd([...variables])}` : name
+  }
   return new Map(
-    [...ambiguous].map(([variable, ids]) => [
+    [...ambiguous].map(([variable, byInstance]) => [
       variable,
-      [...ids].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((id) => nameOf.get(id) ?? id),
+      [...byInstance]
+        .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+        .map(([id, variables]) => candidate(id, variables)),
     ])
   )
 }
