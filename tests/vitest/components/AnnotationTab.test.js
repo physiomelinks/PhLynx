@@ -171,6 +171,24 @@ describe('AnnotationTab', () => {
       expect(entryOf('J')).toMatchObject({ property: 'OPB:00592', location: 'self' })
     })
 
+    it('reports the rows cleared, and forgets them on asking for suggestions', async () => {
+      await mountTab({ unitDefinitions })
+      await wrapper.setProps({ active: true })
+      await wrapper.find('[data-test="clear-suggestions"]').trigger('click')
+      expect(wrapper.emitted('decline-suggestions')).toEqual([[['J'], false]])
+
+      await wrapper.find('[data-test="suggest"]').trigger('click')
+      expect(wrapper.emitted('forget-declined')).toHaveLength(1)
+    })
+
+    it('does not suggest a row the user cleared before', async () => {
+      await mountTab({ unitDefinitions, declined: { names: new Set(['J']), kind: false } })
+      await wrapper.setProps({ active: true })
+      expect(entryOf('J')).toBeUndefined()
+      expect(wrapper.find('[data-test="suggestions"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="suggest"]').exists()).toBe(true)
+    })
+
     it('suggests the module kind when it has none, and moves suggested places with a new kind', async () => {
       const kindless = SIDECAR.replace(/^m:decay [^\n]*\n/m, '').replace(/^local:entity_self [^\n]*\n/m, '')
       const rows = [...ROWS, { name: 'W', units: 'pL', type: 'constant' }]

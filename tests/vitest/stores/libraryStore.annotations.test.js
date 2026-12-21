@@ -157,3 +157,36 @@ describe('libraryStore module annotations', () => {
     expect(library.getModuleAnnotations(MATH_REF)).toBeNull()
   })
 })
+
+describe('libraryStore declined suggestions', () => {
+  let library
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    library = useLibraryStore()
+    library.addMath(MATH_REF, MATH)
+  })
+
+  it('adds to what a math declined, and forgets it on asking', () => {
+    library.declineSuggestions(MATH_REF, ['v', 'q'])
+    library.declineSuggestions(MATH_REF, ['q'], true)
+    expect(library.getDeclinedSuggestions(MATH_REF)).toEqual({ names: new Set(['q', 'v']), kind: true })
+
+    library.forgetDeclinedSuggestions(MATH_REF)
+    expect(library.getDeclinedSuggestions(MATH_REF)).toEqual({ names: new Set(), kind: false })
+  })
+
+  it('round trips through getState and loadState, and goes with its math', () => {
+    expect(library.getState()).not.toHaveProperty('declinedSuggestions')
+    library.declineSuggestions(MATH_REF, ['v'])
+    const state = JSON.parse(JSON.stringify(library.getState()))
+
+    setActivePinia(createPinia())
+    const reloaded = useLibraryStore()
+    reloaded.loadState(state)
+    expect(reloaded.getDeclinedSuggestions(MATH_REF).names).toEqual(new Set(['v']))
+
+    reloaded.removeMath(MATH_REF)
+    expect(reloaded.getDeclinedSuggestions(MATH_REF).names.size).toBe(0)
+  })
+})
