@@ -368,7 +368,7 @@
             </td>
             <td class="annotation-row__from">
               <Select
-                v-else-if="row.isFlow && !isProcess"
+                v-if="row.isFlow && !isProcess"
                 :model-value="row.entry.from ?? null"
                 :options="row.fromOptions"
                 :title="optionLabel(row.fromOptions, row.entry.from)"
