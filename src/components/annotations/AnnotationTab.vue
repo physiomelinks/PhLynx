@@ -617,9 +617,11 @@ const END_OPTIONS = [
 
 // The places each module kind offers; without a kind, all of them.
 const LOCATION_OPTIONS = {
+  // A microdomain's host, the compartment it opens into, is cytoplasm to it (see pieces/placement.js).
   compartment: [
     { value: PLACE.self, label: 'This compartment' },
     { value: PLACE.ownMembrane, label: 'Its membrane' },
+    { value: PLACE.cytoplasm, label: 'Its host' },
   ],
   // A membrane's and a transporter's sides are relative: where it is placed, or an ApiCoord, says what they are.
   membrane: [

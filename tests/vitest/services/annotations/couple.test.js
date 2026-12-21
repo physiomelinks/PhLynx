@@ -12,7 +12,10 @@ import {
   placesOf,
   portsForCouplings,
   quantityOfPort,
+  sideNamesOf,
 } from '../../../../src/services/annotations/couple.js'
+import { GO } from '../../../../src/services/annotations/iris.js'
+import { validatePieces } from '../../../../src/services/bioView/pieces/model.js'
 import { PLACEMENT_SOURCE } from '../../../../src/services/annotations/locationSources.js'
 import { getBuiltInPieceTemplate } from '../../../../src/services/bioView/pieces/builtInTemplates.js'
 import { matchCouplings } from '../../../../src/services/annotations/match.js'
@@ -497,5 +500,78 @@ describe('a process in a zone of a compartment', () => {
     const nodes = [cell, process]
     const context = buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: TOY_TEMPLATES })
     expect(pairs(process, cell, nodes, context).sort()).toEqual(['c_A -> c_A', 'v_A -> v_A'])
+  })
+})
+
+describe('a membrane protein on a microdomain’s stretch of membrane', () => {
+  // A cell whose bottom membrane meets a microdomain inside along its right half, with a protein there.
+  const { pieces, errors } = validatePieces([
+    { id: 'cell', kind: 'compartment', label: 'Compartment 1' },
+    {
+      id: 'membrane',
+      kind: 'membrane',
+      label: 'Membrane',
+      encloses: ['cell'],
+      sides: { bottom: [{ id: 'basal', label: 'Basal', to: 0.5 }, { id: 'micro', label: 'Micro' }] },
+    },
+    {
+      id: 'micro',
+      kind: 'compartment',
+      label: 'Compartment 2',
+      parent: 'cell',
+      docks: [{ on: 'membrane', side: 'bottom', face: 'inside', from: 0.5, to: 1 }],
+      depth: 40,
+    },
+  ])
+  const placed = (id, mathRef, site) => ({
+    id,
+    position: { x: 0, y: 0 },
+    data: { name: id, mathRef, ports: [], bioView: { site: `pieces/${site}` } },
+  })
+
+  /** The nodes and a context, the microdomain's c_A_host annotated at its host or, with atSelf, at itself. */
+  const setUp = async ({ atSelf = false } = {}) => {
+    const ttl = readToy('microdomain.ttl').replace(/(local:Na_host[^.]*isPartOf) go:0005737/, (_, head) =>
+      atSelf ? `${head} local:entity_self` : `${head} go:0005737`
+    )
+    const micro = await parseSidecar(ttl, {
+      mathRef: 'microdomain.cellml:microdomain',
+      cellml: readToy('microdomain.cellml'),
+    })
+    const sidecarFor = (mathRef) => (mathRef === micro.mathRef ? micro : toy.sidecarFor(mathRef))
+    const nodes = [
+      placed('enterocyte', 'pool.cellml:pool', 'cell'),
+      placed('microdomain', micro.mathRef, 'micro'),
+      placed('Katp', 'porter.cellml:porter', 'membrane.micro'),
+    ]
+    return { nodes, context: buildCouplingContext({ sidecarFor, nodes, source: PLACEMENT_SOURCE, data: { pieces } }) }
+  }
+  const pairs = (a, b, nodes, context) =>
+    annotatedCouplingsBetween(a, b, nodes, context).couplings.map(
+      ({ sourcePort, targetPort }) => `${sourcePort.variables[0]} -> ${targetPort.variables[0]}`
+    )
+
+  it('validates', () => expect(errors).toEqual([]))
+
+  it('couples the protein’s inside to the microdomain, and the microdomain’s host quantity to the cell', async () => {
+    const { nodes, context } = await setUp()
+    const [cell, micro, protein] = nodes
+    expect(pairs(micro, protein, nodes, context)).toEqual(['c_A -> c_A_i'])
+    expect(pairs(cell, micro, nodes, context)).toEqual(['c_A -> c_A_host'])
+    expect(ambiguousVariables(nodes, protein, context).size).toBe(0)
+  })
+
+  it('names the variables when more than one of a node’s could couple', async () => {
+    const { nodes, context } = await setUp({ atSelf: true })
+    const [, micro, protein] = nodes
+    expect(pairs(micro, protein, nodes, context)).toEqual([])
+    expect(ambiguousVariables(nodes, protein, context).get('c_A_i')).toEqual(['microdomain’s c_A and c_A_host'])
+  })
+
+  it('names the sides after the instances there', async () => {
+    const { nodes, context } = await setUp()
+    const [, micro, protein] = nodes
+    expect(sideNamesOf(protein, context)[GO.cytoplasm]).toBe('microdomain')
+    expect(sideNamesOf(micro, context)[GO.cytoplasm]).toBe('enterocyte')
   })
 })
