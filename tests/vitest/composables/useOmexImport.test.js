@@ -199,7 +199,7 @@ describe('useOmexImport', () => {
     libraryStore.addConfigFile = vi.fn(() => order.push('config'))
     libraryStore.availableModules = new Map()
     loaders.loadFlowSnapshot.mockImplementation(async () => order.push('snapshot'))
-    const config = [{ module_type: 'pump', module_subtype: 'v1', component_file: 'pump.cellml' }]
+    const config = [{ module_type: 'pump', module_subtype: 'v1', component_file: 'pump.cellml', component_type: 'pump' }]
     const archive = await archiveOf({
       'model.cellml': '<model/>',
       'flow-snapshot.json': JSON.stringify({ nodeData: [], edges: [] }),
