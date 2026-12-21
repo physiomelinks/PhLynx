@@ -376,14 +376,10 @@ ADD_FEATURES_PROTOCOL = (
 DIAGRAM_SVG = ".celldl-pane .celldl-host #svg-container > svg"
 # The library group imported and new diagrams go in, User_Modules.celldl.
 CELLDL_GROUP = "User Modules (CellDL)"
-# The enzyme cycle S + E <=> C -> P + E: its reaction r1 (ID-00000006) has kappa 10. bg2cellml declares Faraday's
-# constant F, which no equation uses.
+# The enzyme cycle S + E <=> C -> P + E, and its product P's store.
 ENZYME = os.path.join(RESOURCE_PATH, "celldl", "enzyme.celldl")
 ENZYME_MODULE = "enzyme"
-REACTION_R1 = "ID-00000006"
-# Its reaction r2, and its product P's store and 0-junction.
-REACTION_R2 = "ID-00000011"
-PRODUCT, PRODUCT_JUNCTION = "ID-00000014", "ID-00000013"
+PRODUCT = "ID-00000014"
 # A + 2 B + ATP <=> C and C + ATP <=> D, drawn in the editor's Reactions panel: composite reaction nodes bonded
 # straight to stores, a bondCount of 2, and a copy of the ATP chemostat beside each reaction.
 REACTIONS_PANEL = os.path.join(RESOURCE_PATH, "celldl", "reactions_panel.celldl")
@@ -438,7 +434,7 @@ def set_element_field(dialog, element_id, label, value):
 BIO = ".bio-flow"
 BIO_NODE = f"{BIO} .vue-flow__node"
 LIBRARY_CARD = ".mlc__card--draggable"
-# The view's nodes that are diagram instances: not a piece with no module on it, a process zone or a grip.
+# The view's nodes that are diagram instances: not a piece with no module on it, a flux zone or a grip.
 PLACED = f'{BIO_NODE}:not([data-id^="pc:"]):not([data-id^="grip:"])'
 
 # Drag a library card onto the screen point the way the browser would: dragstart on the card, then dragover and
@@ -513,7 +509,7 @@ def add_template(page, name, at=(450, 200)):
 
 
 def inside_of(page, path, margin=40):
-    """A screen point on a cell's or compartment's own inside, clear of what is drawn in it (its process zones, the
+    """A screen point on a cell's or compartment's own inside, clear of what is drawn in it (its flux zones, the
     compartments in it), of its name and of its edges: where a drop goes to its inside."""
     node_id = piece(page, path).get_attribute("data-id")
     point = page.evaluate(

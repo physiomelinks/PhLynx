@@ -4,14 +4,14 @@
  * from. A draft never changes; each edit returns a new one, without edits that match the sidecar.
  */
 
-import { canonicalCurie, hasPrefix, isFlowProperty } from './iris.js'
+import { canonicalCurie, hasPrefix, isFlowProperty, isProcessKindTerm } from './iris.js'
 import { isTransporterTerm } from './sidecar.js'
 import { buildVariableSubject } from './sidecarEdit.js'
 
 /**
  * Creates an empty draft.
  *
- * @returns {{ imported: undefined, componentKind: undefined, transporter: undefined, spaceKind: undefined,
+ * @returns {{ imported: undefined, componentKind: undefined, transporter: undefined,
  *   variables: Map<string, Object|null> }}
  */
 export function createAnnotationDraft() {
@@ -19,7 +19,6 @@ export function createAnnotationDraft() {
     imported: undefined,
     componentKind: undefined,
     transporter: undefined,
-    spaceKind: undefined,
     variables: new Map(),
   }
 }
@@ -53,8 +52,8 @@ export function draftBaseSidecar(draft, sidecar) {
  * @returns {boolean}
  */
 export function hasDraftEdits(draft) {
-  const { imported, componentKind, spaceKind, variables } = draft
-  return imported !== undefined || componentKind !== undefined || spaceKind !== undefined || variables.size > 0
+  const { imported, componentKind, variables } = draft
+  return imported !== undefined || componentKind !== undefined || variables.size > 0
 }
 
 /**
@@ -136,8 +135,9 @@ export function setDraftEntry(draft, sidecar, variable, entry) {
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
- * @returns {{ componentKind: string|null, transporter: string|null }} transporter: a transporter's uniprot CURIE or
- *   process term (see isTransporterTerm), else null.
+ * @returns {{ componentKind: string|null, transporter: string|null }} transporter: the term the module is named by: a
+ *   transporter's uniprot CURIE or process term (see isTransporterTerm), a process's GO biological process, else its
+ *   SBO process term (see isProcessKindTerm); null for any other kind.
  */
 export function getDraftKind(draft, sidecar) {
   if (draft.componentKind !== undefined) {
@@ -146,6 +146,10 @@ export function getDraftKind(draft, sidecar) {
   const componentKind = sidecar?.component?.kind ?? null
   // Its protein before a process term, as componentKind reads them.
   const is = sidecar?.component?.is ?? []
+  if (componentKind === 'process') {
+    const goProcess = (sidecar.component.isVersionOf ?? []).find((curie) => hasPrefix(curie, 'GO'))
+    return { componentKind, transporter: goProcess ?? is.find(isProcessKindTerm) ?? null }
+  }
   const transporter = is.find((curie) => hasPrefix(curie, 'uniprot')) ?? is.find(isTransporterTerm) ?? null
   return { componentKind, transporter: componentKind === 'transporter' ? transporter : null }
 }
@@ -162,13 +166,12 @@ export function draftEditOptions(draft, variables = draft.variables) {
   const { componentKind, transporter } = getDraftKind(draft, null)
   return {
     ...(draft.componentKind !== undefined ? { componentKind, transporter: transporter ?? undefined } : {}),
-    spaceKind: draft.spaceKind,
     variables,
   }
 }
 
 /**
- * Sets the module's kind and, for a transporter, the term it is named by.
+ * Sets the module's kind and, for a transporter or a process, the term it is named by.
  *
  * @param {Object} draft
  * @param {Object|null|undefined} sidecar
@@ -180,9 +183,9 @@ export function draftEditOptions(draft, variables = draft.variables) {
  */
 export function setDraftKind(draft, sidecar, componentKind, transporter) {
   const saved = getDraftKind(createAnnotationDraft(), sidecar)
-  const isTransporter = componentKind === 'transporter'
+  const isNamed = componentKind === 'transporter' || componentKind === 'process'
   // Null only clears a term the sidecar has.
-  const term = isTransporter && (transporter || saved.transporter) ? transporter : undefined
+  const term = isNamed && (transporter || saved.transporter) ? transporter : undefined
   if (saved.componentKind === componentKind && (term === undefined || term === saved.transporter)) {
     return { ...draft, componentKind: undefined, transporter: undefined }
   }
@@ -197,30 +200,6 @@ export function setDraftKind(draft, sidecar, componentKind, transporter) {
  * @returns {boolean}
  */
 export const isTransporterCleared = (draft) => draft.componentKind === 'transporter' && draft.transporter === null
-
-/**
- * Gets a compartment's space kind as the draft leaves it: the GO cellular component the user chose, or null.
- *
- * @param {Object} draft
- * @param {Object|null|undefined} sidecar
- * @returns {string|null}
- */
-export function getDraftSpaceKind(draft, sidecar) {
-  return draft.spaceKind !== undefined ? draft.spaceKind : (sidecar?.component?.spaceKind ?? null)
-}
-
-/**
- * Sets a compartment's space kind, or clears it with null.
- *
- * @param {Object} draft
- * @param {Object|null|undefined} sidecar
- * @param {string|null} spaceKind - A GO cellular component.
- * @returns {Object} The new draft.
- */
-export function setDraftSpaceKind(draft, sidecar, spaceKind) {
-  const saved = sidecar?.component?.spaceKind ?? null
-  return { ...draft, spaceKind: spaceKind === saved ? undefined : spaceKind }
-}
 
 /**
  * Applies a draft to a parsed sidecar, so its ports and chips show the edits before they are saved. A newly
@@ -250,11 +229,10 @@ export function applyAnnotationDraft(sidecar, draft, mathRef, { ids = new Map() 
     const subject = buildVariableSubject(mathRef, id ?? `new:${variable}`, base.file ?? undefined)
     variables.push({ variable, id, subject, entity: null, ...withFrom(edit) })
   }
-  const spaceKind = componentKind === 'compartment' ? getDraftSpaceKind(draft, base) : null
   const component = base.component
-    ? { ...base.component, kind: componentKind, spaceKind }
+    ? { ...base.component, kind: componentKind }
     : componentKind
-      ? { kind: componentKind, is: [], spaceKind }
+      ? { kind: componentKind, is: [] }
       : null
   return { ...base, component, variables }
 }
@@ -285,8 +263,8 @@ export function renameDraftVariables(draft, renames, names) {
  * @returns {Object}
  */
 export function signDraft(draft) {
-  const { imported, componentKind, transporter, spaceKind } = draft
-  return { imported: imported?.text, componentKind, transporter, spaceKind, variables: [...draft.variables] }
+  const { imported, componentKind, transporter } = draft
+  return { imported: imported?.text, componentKind, transporter, variables: [...draft.variables] }
 }
 
 /**

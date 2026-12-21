@@ -168,9 +168,35 @@ export function createCachedLabelSource() {
   return {
     labelFor(curie) {
       void labelRevision.value
-      return getCachedTerm(curie)?.label
+      const label = getCachedTerm(curie)?.label
+      if (!label) askFor(curie)
+      return label
     },
   }
+}
+
+/** Looks a term up where its ontology is online, remembering its label (as ols.lookupTerm); none until set. */
+let lookupMissing = null
+/** The terms asked for this session, each once, so one that can't be found isn't asked for again. */
+const asked = new Set()
+
+/** Asks for a label the cache lacks, after the read that missed it, so the label shows once it is found. */
+function askFor(curie) {
+  if (!lookupMissing || asked.has(curie)) return
+  asked.add(curie)
+  const lookup = lookupMissing
+  queueMicrotask(() => lookup(curie).catch(() => {}))
+}
+
+/**
+ * Has each label the cache is asked for and lacks looked up, once a session, so a term read from a side-car shows
+ * its name rather than its CURIE once it is found. The cache, not a table in PhLynx, keeps what is found.
+ *
+ * @param {(curie: string) => Promise<*>} lookup - As ols.lookupTerm, which asks only for ChEBI and GO terms.
+ */
+export function lookUpMissingLabels(lookup) {
+  lookupMissing = lookup
+  ensureCachedLabelSource()
 }
 
 let isRegistered = false
@@ -188,4 +214,6 @@ export function resetTermCache() {
   saveTimer = null
   searches.clear()
   labels = null
+  asked.clear()
+  lookupMissing = null
 }

@@ -1,5 +1,6 @@
 import { nextTick } from 'vue'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { forEachDiagnostic } from '@codemirror/lint'
 import { EditorView } from '@codemirror/view'
 import { CellMLTextParser } from 'cellml-text-editor'
 
@@ -65,6 +66,20 @@ const changes = () => (wrapper.emitted('change') ?? []).map(([change]) => change
 const isEditable = () => wrapper.find('.cm-content').attributes('contenteditable') === 'true'
 
 describe('CellMLTextEditor', () => {
+  it("marks the lines of equations whose units the check finds don't balance", async () => {
+    const checkUnits = vi.fn().mockResolvedValue([{ equation: 0, messages: ["y = x*x: 'y' is in 'metre' while 'x*x' is in 'metre^2'."] }])
+    await mountEditor(modelWith('<apply><times/><ci>x</ci><ci>x</ci></apply>'), { checkUnits })
+    await vi.waitFor(() => expect(wrapper.find('.units-note').exists()).toBe(true))
+
+    expect(checkUnits).toHaveBeenCalledWith(changes()[0].xml)
+    const view = EditorView.findFromDOM(wrapper.find('.cm-editor').element)
+    const marked = []
+    forEachDiagnostic(view.state, (diagnostic, from, to) => marked.push([diagnostic.severity, view.state.sliceDoc(from, to), diagnostic.message]))
+    expect(marked).toEqual([['warning', view.state.doc.line(1).text, "y = x*x: 'y' is in 'metre' while 'x*x' is in 'metre^2'."]])
+    expect(wrapper.find('.units-note').text()).toContain("'x*x' is in 'metre^2'")
+    expect(wrapper.vm.getErrors()).toEqual([])
+  })
+
   it('edits math the text can hold', async () => {
     await mountEditor(modelWith('<apply><root/><ci>x</ci></apply>'))
     expect(isEditable()).toBe(true)

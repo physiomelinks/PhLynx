@@ -1,6 +1,6 @@
 import { findVoiNames, isEmpty } from './variables.js'
 import { analyzeMathXml } from '../services/math/analyzeMath.js'
-import { isSetAsConstant as isConstantValue, resolveBoundaryValues, storeOptions } from '../services/export/boundaryValues.js'
+import { isSetAsConstant as isConstantValue, resolveBoundaryValues, unsetMessage, storeOptions } from '../services/export/boundaryValues.js'
 import { dropDrivenStates } from '../services/math/dropDrivenStates.js'
 import { couplingConflicts, multiplyFactor, variableTypes } from './multiport.js'
 import { couplingUnitConflicts } from './couplingUnits.js'
@@ -739,6 +739,8 @@ export function generateFlattenedModel(
     if (boundaryValues.conflicts.length) {
       throw new Error(`Conflicting boundary values: ${boundaryValues.conflicts.join('; ')}.`)
     }
+    // As in circulatory_autogen, a configured variable nothing computes or connects stops the model.
+    if (boundaryValues.unset.length) throw new Error(unsetMessage(boundaryValues.unset))
     // libCellML would reject a variable set more than once, or accept it as a DAE and drop an equation.
     if (boundaryValues.overdetermined.length) {
       throw new Error(boundaryValues.overdetermined.map(({ message }) => message).join(' '))

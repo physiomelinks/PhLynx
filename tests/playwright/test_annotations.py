@@ -316,6 +316,35 @@ class TestAnnotationCoupling(unittest.TestCase):
         expect(page.locator(".bio-species-token--focused")).to_have_count(0)
         expect(dimmed).to_have_count(0)
 
+    def test_a_state_zone_couples_its_module_to_the_proteins_its_cell_meets(self):
+        page = self.page
+        open_toys_on_template(page, "Epithelial cell")
+        place_toys(page)
+        # A state zone in the cell, from the Build tab, below the cell's flux zone.
+        page.locator("[data-testid=library-tab-build]").click()
+        page.locator("[data-testid=bio-palette-piece][data-piece=stateZone]").click()
+        cell = piece(page, "cell").bounding_box()
+        page.mouse.click(cell["x"] + cell["width"] / 2, cell["y"] + cell["height"] * 0.7)
+        zone = page.locator("[data-testid=bio-state-zone]")
+        expect(zone).to_have_count(1)
+        page.locator("[data-testid=library-tab-modules]").click()
+        # A pool dropped in it: joined to both porters, each running from the porter into it, as each porter's inside
+        # is the cell the zone is in. Its state is the cell's, so each porter's inside concentration couples to it.
+        drop_placed(page, "pool", centre(zone.bounding_box()))
+        import_files(page, "Module Annotations", [toy("pool.ttl"), toy("porter.ttl")])
+        flow = read_flow(page)
+        names = toy_names(flow)
+        store = next(n["name"] for n in flow["nodes"] if (n["site"] or "").startswith("pieces/zone"))
+        into = {
+            names[e["source"]]: {(c["source"], c["target"]) for c in e["couplings"]}
+            for e in flow["edges"]
+            if e["target"] == store and names[e["source"]]
+        }
+        self.assertEqual(sorted(into), ["porter_in", "porter_out"])
+        for porter, couplings in into.items():
+            self.assertIn(("c_A_i", "c_A"), couplings, porter)
+        self.assertEqual([e for e in flow["edges"] if e["source"] == store and names[e["target"]]], [])
+
     def test_a_held_reservoir_shows_as_a_dependence_of_its_protein(self):
         page = self.page
         open_toys_on_template(page, "Epithelial cell")
@@ -399,10 +428,9 @@ class TestAnnotationCoupling(unittest.TestCase):
             return found
 
         expected = {
-            # The T-tubule's porter: the space outside the cell beyond it, the cleft within, and its cell's membrane.
+            # The T-tubule's porter: the space outside the cell beyond it and the cleft within.
             "extracellular:c_A - t-tubule:c_A_o",
             "cleft:c_A - t-tubule:c_A_i",
-            "myocyte:area - t-tubule:area",
             # The junctional SR's: the cleft outside it, the SR's lumen within.
             "cleft:c_A - sr-membrane.junctional:c_A_o",
             "sr-membrane.junctional:c_A_i - sr:c_A",
@@ -411,6 +439,9 @@ class TestAnnotationCoupling(unittest.TestCase):
             "sr-membrane.network:c_A_i - sr:c_A",
         }
         self.assertTrue(expected <= couplings(), expected - couplings())
+        # The cleft lies between it and the cytosol, so it takes nothing from the myocyte: its membrane's area and
+        # potential are a membrane module's to give.
+        self.assertFalse({c for c in couplings() if "myocyte:" in c and "t-tubule:" in c})
 
     def test_a_junction_couples_the_two_spaces_of_a_cell_it_lies_between(self):
         page = self.page
@@ -568,7 +599,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         open_toys_on_template(page, "Epithelial cell")
         place_toys(page)
         place_cell_pool(page)
-        # A porter dropped in the cell's process zone is a process, coupled to the cell's pool.
+        # A porter dropped in the cell's flux zone is a process, coupled to the cell's pool.
         before = set(page.locator(PLACED).evaluate_all("(els) => els.map((el) => el.dataset.id)"))
         zone = page.locator(f'{BIO_NODE}[data-id="pc:metabolism"]').bounding_box()
         # On its hint: an empty zone takes a drop anywhere in it.

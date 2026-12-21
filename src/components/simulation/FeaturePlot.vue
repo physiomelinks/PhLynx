@@ -269,19 +269,6 @@ watch(
   () => props.height,
   (height) => chart.plot?.setSize({ width: chart.plot.width, height })
 )
-
-defineExpose({
-  /**
-   * Gets the chart as drawn, with the colours of its series, for an image of it.
-   *
-   * @returns {{title: string, canvas: HTMLCanvasElement, legend: Array<{label: string, colour: string}>}|null}
-   */
-  snapshot() {
-    if (!chart.plot) return null
-    const title = props.unit ? `${props.title} (${props.unit})` : props.title
-    return { title, canvas: chart.plot.ctx.canvas, legend: keyed.value.map((item) => ({ label: item.label, colour: colourOf(item) })) }
-  },
-})
 </script>
 
 <style scoped>
