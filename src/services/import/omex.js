@@ -1,7 +1,7 @@
 import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { classifyJsonEntry } from './omexClassifiers'
-import { folderOf, studyModelLocation } from './omexStudy'
+import { folderOf, studyModelLocation, studyWorkflowFolder } from './omexStudy'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
@@ -258,8 +258,11 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
   const sedmlFile = foundFiles.sedml && archive.file(foundFiles.sedml)
   const modelSources = sedmlFile ? readSedmlModelSources(await sedmlFile.async('string'), foundFiles.sedml) : []
   // A CUFLynx study names its model in its manifest.
+  let workflowFolder = ''
   if (foundFiles.study) {
-    modelSources.push(studyModelLocation(JSON.parse(await archive.file(foundFiles.study).async('string')), foundFiles.study))
+    const study = JSON.parse(await archive.file(foundFiles.study).async('string'))
+    modelSources.push(studyModelLocation(study, foundFiles.study))
+    workflowFolder = studyWorkflowFolder(study, foundFiles.study)
   }
   const cellmlLocation = validateCellmlEntries(foundFiles.cellmls, modelSources)
   // An older export's flattened copy and the modules the model imports components from carry the model's math, not
@@ -267,7 +270,11 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
   const moduleLocations = readComponentImports(await archive.file(cellmlLocation).async('string'), cellmlLocation)
 
   const moduleFolders = new Set(foundFiles.moduleConfigs.map(folderOf))
-  const isStudyModuleCellml = (location) => !!foundFiles.study && moduleFolders.has(folderOf(location))
+  // The CellML a study's modules and workflow use, such as the workflow's own target model, goes back with them.
+  const isStudyCellml = (location) =>
+    location !== cellmlLocation &&
+    !!foundFiles.study &&
+    (moduleFolders.has(folderOf(location)) || (!!workflowFolder && location.startsWith(workflowFolder)))
 
   updateProgress('Importing OMEX file... (100/100)')
 
@@ -283,10 +290,10 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
     otherCellmls: foundFiles.cellmls
       .map(({ location }) => location)
       .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location))
-      .filter((location) => !isStudyModuleCellml(location)),
+      .filter((location) => !isStudyCellml(location)),
     extras: [
       ...foundFiles.extras,
-      ...foundFiles.cellmls.filter(({ location }) => isStudyModuleCellml(location)).map(({ location }) => ({ location, format: COMBINE_FORMATS.cellml })),
+      ...foundFiles.cellmls.filter(({ location }) => isStudyCellml(location)).map(({ location }) => ({ location, format: COMBINE_FORMATS.cellml })),
     ],
     annotations: foundFiles.annotations,
     formats,

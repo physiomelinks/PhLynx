@@ -77,4 +77,35 @@ describe('the CUFLynx exchange', () => {
     expect(snapshot.nodeData.map((node) => node.data.name)).toEqual(report.canvas_nodes)
     expect(snapshot.edges).toHaveLength(report.canvas_edges)
   })
+
+  it('opens a study whose workflow targets a plain CellML model, and sends the workflow back whole', async () => {
+    const zip = await JSZip.loadAsync(await fixtureBuffer())
+    const studyLocation = '3compartment_flat_cuflynx_study.json'
+    const study = JSON.parse(await zip.file(studyLocation).async('string'))
+    const model = await zip.file('3compartment_flat.cellml').async('string')
+    const sent = {
+      [studyLocation]: JSON.stringify({ ...study, workflow: 'workflow/calibration_workflow.json' }),
+      'workflow/calibration_workflow.json': JSON.stringify({
+        schema_version: 1,
+        target: { cellml_model_path: 'inputs/_target/3compartment_flat.cellml' },
+      }),
+      'workflow/inputs/_target/3compartment_flat.cellml': model,
+    }
+    for (const [location, text] of Object.entries(sent)) zip.file(location, text)
+    const entries =
+      '<content location="./workflow/calibration_workflow.json" format="application/json"/>' +
+      '<content location="./workflow/inputs/_target/3compartment_flat.cellml" format="http://identifiers.org/combine.specifications/cellml"/>'
+    const manifest = await zip.file('manifest.xml').async('string')
+    zip.file('manifest.xml', manifest.replace('</omexManifest>', `${entries}</omexManifest>`))
+
+    const { blob, report } = await roundTripOmex(await zip.generateAsync({ type: 'arraybuffer' }))
+
+    expect(report.cellml).toBe('3compartment_flat.cellml')
+    expect(report.canvas_nodes.length).toBeGreaterThan(1)
+    expect(report.canvas_edges).toBeGreaterThan(0)
+    const returned = await JSZip.loadAsync(await blob.arrayBuffer())
+    for (const [location, text] of Object.entries(sent)) {
+      expect(await returned.file(location)?.async('string'), location).toBe(text)
+    }
+  })
 })
