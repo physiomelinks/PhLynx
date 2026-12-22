@@ -114,7 +114,7 @@ export function useConnect({
     const addedPorts = annotated?.addedPorts ?? new Map()
     // With the annotated ports this edge adds, which hide a node's manual ones.
     const endOf = (node) => ({ id: node.id, ports: [...(node.data?.ports ?? []), ...(addedPorts.get(node.id) ?? [])] })
-    const couplings = linkCouplings(endOf(source), endOf(target), joined)
+    const couplings = linkCouplings(endOf(source), endOf(target), joined, (id) => findNode(id)?.data?.ports)
     if (annotated) couplings.push(...annotated.couplings)
     return { couplings, addedPorts }
   }

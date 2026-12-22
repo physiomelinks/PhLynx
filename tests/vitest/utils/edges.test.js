@@ -4,12 +4,12 @@ import { BUILT_IN_EDGE_APPEARANCE } from '../../../src/utils/constants.js'
 import { isMultiport } from '../../../src/utils/multiport.js'
 import {
   carryDrivesState,
-  checkAndClaimCouplings,
   comparableCouplings,
   edgeEndIds,
-  edgeOrdinals,
+  heldPorts,
   incidentEdgeIds,
   isSingleConnection,
+  precedingInputs,
   previewCouplings,
   pruneAppearance,
   resolveEdgeAppearance,
@@ -47,15 +47,32 @@ describe('previewCouplings', () => {
     expect([...previewCouplings('a', [], nodes, edges).keys()]).toEqual(['ab'])
   })
 
-  it("picks each edge's slot by its position among the edges sharing its source and its target", () => {
-    const hubPorts = [port('v', 'exit_ports', ['q0']), port('v', 'exit_ports', ['q1'])]
+  it('gives each edge out of a node the first slot no earlier edge took, as CA does (#702)', () => {
+    // S's out_instances are "C A B": C shares only ctrl, so A takes s0 and B s1.
+    const hubPorts = [port('v', 'exit_ports', ['s0']), port('v', 'exit_ports', ['s1']), port('ctrl', 'exit_ports', ['c'])]
     const leafPorts = [port('v', 'entrance_ports', ['q'])]
-    const nodes = [node('hub', hubPorts), node('l0', leafPorts), node('l1', leafPorts)]
-    const edges = [edge('e0', 'hub', 'l0'), edge('e1', 'hub', 'l1')]
+    const nodes = [node('S', hubPorts), node('C', [port('ctrl', 'entrance_ports', ['c'])]), node('A', leafPorts), node('B', leafPorts)]
+    const edges = [edge('SC', 'S', 'C'), edge('SA', 'S', 'A'), edge('SB', 'S', 'B')]
 
-    const couplings = previewCouplings('hub', hubPorts, nodes, edges)
-    expect(couplings.get('e0')).toEqual(resolvePortCouplings(hubPorts, leafPorts, 0, 0))
-    expect(couplings.get('e1')[0].sourcePort.variables).toEqual(['q1'])
+    const couplings = previewCouplings('S', hubPorts, nodes, edges)
+    expect(couplings.get('SC').map((c) => c.sourcePort.variables[0])).toEqual(['c'])
+    expect(couplings.get('SA').map((c) => c.sourcePort.variables[0])).toEqual(['s0'])
+    expect(couplings.get('SB').map((c) => c.sourcePort.variables[0])).toEqual(['s1'])
+  })
+
+  it('lets a single-connection general port take one edge in and one out, as CA does (#701)', () => {
+    // W -> X -> Y through X's one general vessel_port.
+    const nodes = [
+      node('W', [port('v', 'exit_ports', ['w'])]),
+      node('X', [port('v', 'general_ports', ['x'])]),
+      node('Y', [port('v', 'entrance_ports', ['y'])]),
+    ]
+    const [w, x, y] = nodes.map((n) => n.data.ports[0])
+    const edges = [edge('WX', 'W', 'X', [{ sourcePort: w, targetPort: x }]), edge('XY', 'X', 'Y')]
+
+    const couplings = previewCouplings('X', nodes[1].data.ports, nodes, edges)
+    expect(couplings.get('WX')).toEqual([{ sourcePort: w, targetPort: x }])
+    expect(couplings.get('XY')).toEqual([{ sourcePort: x, targetPort: y }])
   })
 
   it("re-pairs a Sum with every multiport slot of its label when a node's save recomputes the edge", () => {
@@ -80,10 +97,54 @@ describe('resolvePortCouplings', () => {
     expect(pairs(resolvePortCouplings(pump, [sum]))).toEqual([['v_K', 'v_tot'], ['v_Na', 'v_tot']])
   })
 
-  it('pairs a single-connection slot once, picking it by the edge index', () => {
+  it('pairs a single-connection slot once: the first free one', () => {
     const single = [port('v_tot', 'general_ports', ['a']), port('v_tot', 'general_ports', ['b'])]
-    expect(pairs(resolvePortCouplings([sum], single, 0, 1))).toEqual([['v_tot', 'b']])
-    expect(pairs(resolvePortCouplings(single, pump, 0, 0))).toEqual([['a', 'v_K']])
+    expect(pairs(resolvePortCouplings([sum], single))).toEqual([['v_tot', 'a']])
+    expect(pairs(resolvePortCouplings([sum], single, { held: new Set([single[0]]) }))).toEqual([['v_tot', 'b']])
+    expect(pairs(resolvePortCouplings(single, pump))).toEqual([['a', 'v_K']])
+  })
+
+  it('couples a label once, to the entrance port before a general one of the label (#703)', () => {
+    const target = [port('v', 'general_ports', ['v_g']), port('v', 'entrance_ports', ['v_in'])]
+    expect(pairs(resolvePortCouplings([port('v', 'exit_ports', ['v_out'])], target))).toEqual([['v_out', 'v_in']])
+    // With the entrance port held by another edge, the general one takes it.
+    const held = new Set([target[1]])
+    expect(pairs(resolvePortCouplings([port('v', 'exit_ports', ['v_out'])], target, { held }))).toEqual([['v_out', 'v_g']])
+  })
+
+  it('takes a source exit port before a general one of the label', () => {
+    const source = [port('v', 'general_ports', ['g']), port('v', 'exit_ports', ['e'])]
+    expect(pairs(resolvePortCouplings(source, [port('v', 'entrance_ports', ['in'])]))).toEqual([['e', 'in']])
+  })
+
+  it('never couples into an exit port, nor out of an entrance port (#703)', () => {
+    expect(resolvePortCouplings([port('gas', 'general_ports', ['c'])], [port('gas', 'exit_ports', ['c_b'])])).toEqual([])
+    expect(resolvePortCouplings([port('p', 'entrance_ports', ['x'])], [port('p', 'general_ports', ['y'])])).toEqual([])
+  })
+
+  it("gives a target's entrance slots of a label to its inputs in order, as CA does (#702)", () => {
+    // A heart with three entrance vessel_ports; its second input with a vessel_port takes the second.
+    const heart = ['ivc', 'svc', 'pvn'].map((v) => port('v', 'entrance_ports', [v]))
+    const vessel = [port('v', 'exit_ports', ['q'])]
+    const controller = [port('ctrl', 'exit_ports', ['c'])]
+    const entered = (options) => pairs(resolvePortCouplings(vessel, heart, options))
+    expect(entered({ precedingInputs: [vessel, controller] })).toEqual([['q', 'svc']])
+    expect(entered({ precedingInputs: [vessel, vessel, vessel] })).toEqual([['q', 'ivc']])
+    // Once its slot is taken, the first free one.
+    expect(entered({ precedingInputs: [vessel], held: new Set([heart[1]]) })).toEqual([['q', 'ivc']])
+    // One single entrance port of the label: taken by the first input, whatever the order.
+    const single = [port('v', 'entrance_ports', ['in']), { ...port('v', 'general_ports', ['g']), multiportType: 'True' }]
+    expect(pairs(resolvePortCouplings(vessel, single, { precedingInputs: [vessel] }))).toEqual([['q', 'in']])
+  })
+
+  it('couples no further labels once a coupling ends at an only_one_port target port (#1059)', () => {
+    // diffusion_volume: M -> N couples NS only; M -> E then couples EW, M's NS being taken.
+    const m = [port('NS', 'exit_ports', ['ns']), port('EW', 'exit_ports', ['ew'])]
+    const n = [{ ...port('NS', 'entrance_ports', ['ns_n']), onlyOnePort: true }, { ...port('EW', 'entrance_ports', ['ew_n']), onlyOnePort: true }]
+    expect(pairs(resolvePortCouplings(m, n))).toEqual([['ns', 'ns_n']])
+    expect(pairs(resolvePortCouplings(m, n, { held: new Set([m[0]]) }))).toEqual([['ew', 'ew_n']])
+    // Without the flag, both labels couple.
+    expect(pairs(resolvePortCouplings(m, n.map(({ onlyOnePort, ...rest }) => rest)))).toHaveLength(2)
   })
 
   it('never pairs ports with different numbers of variables, ports without variables or without a label', () => {
@@ -99,15 +160,15 @@ describe('choosing single-connection slots', () => {
   const leafPorts = [port('v', 'entrance_ports', ['q'])]
   const coupled = (id, target, slot) => ({ ...edge(id, 'hub', target), data: { couplings: [{ sourcePort: hubPorts[slot], targetPort: leafPorts[0] }] } })
 
-  it('keeps the slot the edge stores over its ordinal one', () => {
+  it('keeps the slot the edge stores over the first free one', () => {
     const stored = [{ sourcePort: { ...hubPorts[1] }, targetPort: leafPorts[0] }]
-    expect(resolvePortCouplings(hubPorts, leafPorts, 0, 0, { stored })[0].sourcePort).toBe(hubPorts[1])
+    expect(resolvePortCouplings(hubPorts, leafPorts, { stored })[0].sourcePort).toBe(hubPorts[1])
   })
 
   it('passes by a slot another edge holds', () => {
     const held = new Set([hubPorts[0]])
-    expect(resolvePortCouplings(hubPorts, leafPorts, 0, 0, { held })[0].sourcePort).toBe(hubPorts[1])
-    expect(resolvePortCouplings(hubPorts, leafPorts, 0, 0, { held: new Set(hubPorts) })).toEqual([])
+    expect(resolvePortCouplings(hubPorts, leafPorts, { held })[0].sourcePort).toBe(hubPorts[1])
+    expect(resolvePortCouplings(hubPorts, leafPorts, { held: new Set(hubPorts) })).toEqual([])
   })
 
   it("keeps two edges' swapped slots when a save recomputes them", () => {
@@ -125,10 +186,12 @@ describe('choosing single-connection slots', () => {
   })
 })
 
-describe('edgeOrdinals', () => {
-  it("gives an edge's position among the edges sharing its source and its target", () => {
+describe('precedingInputs', () => {
+  it("gives the ports of the target's inputs before an edge, in edge order; all of them for a new edge", () => {
     const edges = [edge('a', 'hub', 'x'), edge('b', 'y', 'leaf'), edge('c', 'hub', 'leaf')]
-    expect(edgeOrdinals(edges[2], edges)).toEqual({ sourceIndex: 1, targetIndex: 1 })
+    const portsOf = (id) => [port(id, 'exit_ports', ['q'])]
+    expect(precedingInputs('leaf', edges, portsOf, 'c')).toEqual([portsOf('y')])
+    expect(precedingInputs('leaf', edges, portsOf)).toEqual([portsOf('y'), portsOf('hub')])
   })
 })
 
@@ -229,14 +292,11 @@ describe('annotated ports', () => {
     ])
   })
 
-  it('claim single connections by identity, naming the port by its variables', () => {
-    const used = new Set()
-    checkAndClaimCouplings('s', 'c', [{ sourcePort: sodium, targetPort: owner }], used)
-    const free = checkAndClaimCouplings('s', 'd', [{ sourcePort: glucose, targetPort: owner }], new Set(used))
-    expect(free.valid).toBe(true)
-    const clash = checkAndClaimCouplings('s', 'd', [{ sourcePort: sodium, targetPort: owner }], new Set(used))
-    expect(clash.valid).toBe(false)
-    expect(clash.conflicts[0]).toContain('"v_Na_i" (general_ports) on "s"')
+  it('are held by identity, and only in the role they have on the edge', () => {
+    const edges = [edge('e', 's', 'c', [{ sourcePort: { ...sodium }, targetPort: owner }])]
+    expect(heldPorts('s', [sodium, glucose], edges, null, 'source')).toEqual(new Set([sodium]))
+    expect(heldPorts('s', [sodium, glucose], edges, null, 'target')).toEqual(new Set())
+    expect(heldPorts('s', [sodium, glucose], edges, 'e', 'source')).toEqual(new Set())
   })
 })
 

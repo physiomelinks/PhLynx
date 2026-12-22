@@ -20,7 +20,7 @@ import { isSame } from '../utils/misc'
 /**
  * The edge dialog's local ports and couplings.
  *
- * @param {Object} props - sourceNode, targetNode, activeEdge, subgraph and ordinals.
+ * @param {Object} props - sourceNode, targetNode, activeEdge, subgraph and precedingInputs.
  * @param {Function} askSwapIntent
  * @param {Object} [options]
  * @param {() => Object|undefined} [options.getContext] - The annotation context (see useCouplingContext); without
@@ -101,6 +101,10 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
     }))
   }
 
+  /**
+   * Records the ports sibling edges couple in the role they have on the active edge: the source node's as a source,
+   * the target node's as a target. A general port may also take one edge in the other role, as in CA.
+   */
   function indexSiblingPorts() {
     portUsage.clear()
     const activeEdgeId = props.activeEdge?.id
@@ -113,16 +117,8 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
           const sp = findPort(localSrcPorts.value, sourcePort)
           if (sp) portUsage.set(sp._uid, { edgeId })
         }
-        if (edge.target === props.sourceNode.id) {
-          const sp = findPort(localSrcPorts.value, targetPort)
-          if (sp) portUsage.set(sp._uid, { edgeId })
-        }
         if (edge.target === props.targetNode.id) {
           const tp = findPort(localTgtPorts.value, targetPort)
-          if (tp) portUsage.set(tp._uid, { edgeId })
-        }
-        if (edge.source === props.targetNode.id) {
-          const tp = findPort(localTgtPorts.value, sourcePort)
           if (tp) portUsage.set(tp._uid, { edgeId })
         }
       }
@@ -169,16 +165,16 @@ export function useEdgeCouplings(props, askSwapIntent, { getContext = () => unde
    * couplings.
    */
   function deriveCouplings() {
-    const { sourceIndex = 0, targetIndex = 0 } = props.ordinals ?? {}
     const stored = localCouplings.value
       .map(({ srcUid, tgtUid }) => ({ sourcePort: portByUid(srcUid), targetPort: portByUid(tgtUid) }))
       .filter(({ sourcePort, targetPort }) => sourcePort && targetPort)
     const held = new Set(
       [...localSrcPorts.value, ...localTgtPorts.value].filter((port) => takenElsewhereUids.value.has(port._uid))
     )
-    const resolved = resolvePortCouplings(localSrcPorts.value, localTgtPorts.value, sourceIndex, targetIndex, {
+    const resolved = resolvePortCouplings(localSrcPorts.value, localTgtPorts.value, {
       stored,
       held,
+      precedingInputs: props.precedingInputs ?? [],
     })
     const kept = stored.filter(({ sourcePort, targetPort }) => canKeep(sourcePort, targetPort))
     const annotated = kept.filter(isAnnotatedCoupling)
