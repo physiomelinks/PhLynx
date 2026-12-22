@@ -6,6 +6,8 @@ const PORTS = [8787, 8788, 8789, 8790, 8791]
 /** How long the server holds a request open while no model is waiting, in seconds. */
 const HOLD_SECONDS = 25
 const HEALTH_TIMEOUT_MS = 5000
+/** Names this window to the server, so another PhLynx window can't take a model this one is asking about. */
+const WINDOW_ID = Math.random().toString(36).slice(2)
 
 /**
  * Whether the browser lets this page reach the computer it runs on.
@@ -88,7 +90,7 @@ export async function fetchArchive(base, id) {
  * @returns {Promise<boolean>} False when the model isn't this window's: another took it, or a later one replaced it.
  */
 export async function reportState(base, id, state, detail = '') {
-  const url = `${base}/api/review/phlynx/state?${new URLSearchParams({ id, state })}`
+  const url = `${base}/api/review/phlynx/state?${new URLSearchParams({ id, state, window: WINDOW_ID })}`
   const response = await fetch(url, { method: 'POST', body: detail })
   if (response.status === 409) return false
   await checked(response)

@@ -103,6 +103,15 @@ describe('useFollowCuflynx', () => {
     expect(load).not.toHaveBeenCalled()
   })
 
+  it('names its window the same way in every report', async () => {
+    const { calls, states } = fakeServer({ models: [MODEL] })
+    start()
+    await vi.waitFor(() => expect(states).toHaveLength(2))
+    const names = calls.filter((c) => c.includes('/state?')).map((c) => new URL(c).searchParams.get('window'))
+    expect(names[0]).toMatch(/^\w+$/)
+    expect(names[1]).toBe(names[0])
+  })
+
   it('waits for an open dialog to close', async () => {
     const { states } = fakeServer({ models: [MODEL] })
     start()
