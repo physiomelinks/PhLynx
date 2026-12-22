@@ -14,6 +14,8 @@ import {
   pruneAppearance,
   resolveEdgeAppearance,
   resolvePortCouplings,
+  singleConnectionConflicts,
+  slotOrderedEdges,
   withEdgeAppearance,
 } from '../../../src/utils/edges.js'
 import { loadToyNodes } from '../helpers/toy/toyNodes.js'
@@ -183,6 +185,48 @@ describe('choosing single-connection slots', () => {
     const nodes = [node('hub', hubPorts), node('l0', leafPorts), node('l1', leafPorts)]
     const edges = [edge('e0', 'hub', 'l0'), coupled('e1', 'l1', 0)]
     expect(previewCouplings('hub', hubPorts, nodes, edges).get('e0')[0].sourcePort).toBe(hubPorts[1])
+  })
+})
+
+describe('single-connection checks', () => {
+  const hubPorts = [port('v', 'exit_ports', ['q0']), port('v', 'exit_ports', ['q1'])]
+  const leafPorts = [port('v', 'entrance_ports', ['q'])]
+  const passPorts = [port('v', 'general_ports', ['g'])]
+  const coupling = (sourcePort, targetPort) => ({ sourcePort, targetPort })
+
+  it('lists the labels that find no free slot, by side', () => {
+    const full = []
+    expect(resolvePortCouplings(hubPorts, leafPorts, { held: new Set(hubPorts), full })).toEqual([])
+    expect(full).toEqual([{ label: 'v', side: 'source' }])
+    full.length = 0
+    resolvePortCouplings(hubPorts, leafPorts, { held: new Set(leafPorts), full })
+    expect(full).toEqual([{ label: 'v', side: 'target' }])
+  })
+
+  it('names a single port two edges couple in the same role', () => {
+    const nodes = [node('hub', hubPorts), node('l0', leafPorts), node('l1', leafPorts)]
+    const edges = [edge('e0', 'hub', 'l0', [coupling(hubPorts[0], leafPorts[0])]), edge('e1', 'hub', 'l1', [coupling(hubPorts[0], leafPorts[0])])]
+    expect(singleConnectionConflicts(nodes, edges)).toEqual([
+      'module hub has a single port v, connected to multiple ports (l0, l1). ' +
+        'Should it have a multiport:True entry in the module_config.json file?',
+    ])
+    edges[1].data.couplings = [coupling(hubPorts[1], leafPorts[0])]
+    expect(singleConnectionConflicts(nodes, edges)).toEqual([])
+  })
+
+  it('lets a general port take one edge in and one out', () => {
+    const nodes = [node('hub', hubPorts), node('pass', passPorts), node('leaf', leafPorts)]
+    const edges = [edge('in', 'hub', 'pass', [coupling(hubPorts[0], passPorts[0])]), edge('out', 'pass', 'leaf', [coupling(passPorts[0], leafPorts[0])])]
+    expect(singleConnectionConflicts(nodes, edges)).toEqual([])
+  })
+
+  it("orders a node's edges by the first of its slots they couple, uncoupled ones last", () => {
+    const edges = [
+      edge('none', 'hub', 'x'),
+      edge('second', 'hub', 'l1', [coupling(hubPorts[1], leafPorts[0])]),
+      edge('first', 'hub', 'l0', [coupling(hubPorts[0], leafPorts[0])]),
+    ]
+    expect(slotOrderedEdges(edges, hubPorts, 'source').map((e) => e.id)).toEqual(['first', 'second', 'none'])
   })
 })
 

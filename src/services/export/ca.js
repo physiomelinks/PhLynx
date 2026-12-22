@@ -12,6 +12,8 @@ import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy, setEntriesFromVariables } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
+import { connectionLabel, nodeNamesById } from '../../utils/nodes'
+import { singleConnectionConflicts, slotOrderedEdges } from '../../utils/edges'
 import { deriveCaPorts } from './caPorts'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
@@ -93,7 +95,8 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
 }
 
 /**
- * Names the instances an instance's edges come from and go to.
+ * Names the instances an instance's edges come from and go to, listed so CA gives each connection the slots its
+ * couplings use (see slotOrderedEdges).
  *
  * @param {Object} node
  * @param {Array} edges
@@ -101,21 +104,11 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
  * @returns {{ inp_instances: string[], out_instances: string[] }}
  */
 function connectedInstances(node, edges, nodeNameMap) {
-  const inp_instances = []
-  const out_instances = []
-
-  // Identify incoming and outgoing connections
-  for (const edge of edges) {
-    if (edge.target === node.id) {
-      const sourceNodeName = nodeNameMap.get(edge.source)
-      if (sourceNodeName) inp_instances.push(sourceNodeName)
-    }
-    if (edge.source === node.id) {
-      const targetNodeName = nodeNameMap.get(edge.target)
-      if (targetNodeName) out_instances.push(targetNodeName)
-    }
-  }
-  return { inp_instances, out_instances }
+  const ends = (role, other) =>
+    slotOrderedEdges(edges.filter((edge) => edge[role] === node.id), node.data.ports ?? [], role)
+      .map((edge) => nodeNameMap.get(edge[other]))
+      .filter(Boolean)
+  return { inp_instances: ends('target', 'source'), out_instances: ends('source', 'target') }
 }
 
 /**
@@ -302,6 +295,19 @@ function nodeParameters(node, paramRef, getParameterSet) {
 }
 
 /**
+ * The edges that pass a test, as 'source → target' names.
+ *
+ * @param {Array} nodes
+ * @param {Array} edges
+ * @param {(edge: Object) => boolean} keep
+ * @returns {string[]}
+ */
+function namedEdges(nodes, edges, keep) {
+  const names = nodeNamesById(nodes)
+  return edges.filter(keep).map((edge) => connectionLabel(edge, names))
+}
+
+/**
  * Lists the variables both a label port and an annotation coupling use, each of which the CA export writes in one of
  * the two ports, as the user chooses.
  *
@@ -340,6 +346,13 @@ export function findCaExportBlocker(nodes, edges, libraryStore, { portChoices } 
       : 'Export CellML instead.'
     return `CA pairs ports by port_type, so the export can't write these couplings as PhLynx makes them: ${problems.join('; ')}. ${instead}`
   }
+  // CA pairs an uncoupled edge's ports itself, or stops when they share no label.
+  const uncoupled = namedEdges(nodes, edges, (edge) => !edge.data?.couplings?.length)
+  if (uncoupled.length) {
+    return `Connections that couple no ports: ${listNamed(uncoupled)}. Pair their ports in the connection dialog or remove them.`
+  }
+  const reused = singleConnectionConflicts(nodes, edges)
+  if (reused.length) return reused.join(' ')
   // CA leaves a configured variable nothing sets undefined, so the model wouldn't build.
   const { unset } = resolveBoundaryValues(nodes, edges, libraryStore.getMathAnalysis, storeOptions(libraryStore))
   if (unset.length) return unsetMessage(unset)

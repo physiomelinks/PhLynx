@@ -143,6 +143,13 @@ export function deriveCaPorts(nodes, edges, { choices = new Map() } = {}) {
     }
   }
 
+  // CA gives connections the slots of a label in port order, which the module array is written for (slotOrderedEdges).
+  for (const [id, list] of labelPorts) {
+    const own = nodeById.get(id).data?.ports ?? []
+    const position = (port) => (own.includes(port) ? own.indexOf(port) : own.length)
+    list.sort((a, b) => position(a) - position(b))
+  }
+
   const problems = []
   const members = groupMembers(ends, groups)
   for (const keys of members) {

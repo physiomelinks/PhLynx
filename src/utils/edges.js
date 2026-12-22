@@ -131,9 +131,15 @@ export function isSingleConnection(port) {
  *   they have on this edge (see edgeHeldPorts).
  * @param {Array<Array>} [options.precedingInputs] - The ports of each of the target's inputs listed before the
  *   source, in its inp_instances order (see precedingInputs).
+ * @param {Array<{label: string, side: 'source'|'target'}>} [options.full] - Gets each label both nodes have that
+ *   couples nothing because a side has no free slot of it.
  * @returns {Array<{ sourcePort: Object, targetPort: Object }>}
  */
-export function resolvePortCouplings(sourcePorts, targetPorts, { stored = [], held = new Set(), precedingInputs = [] } = {}) {
+export function resolvePortCouplings(
+  sourcePorts,
+  targetPorts,
+  { stored = [], held = new Set(), precedingInputs = [], full = null } = {}
+) {
   const couplings = []
   const targetGroups = groupByLabel(targetPorts, TARGET_KINDS)
   for (const [label, sourceSlots] of groupByLabel(sourcePorts, SOURCE_KINDS)) {
@@ -142,7 +148,10 @@ export function resolvePortCouplings(sourcePorts, targetPorts, { stored = [], he
     const facing = precedingInputs.filter((ports) => groupByLabel(ports, SOURCE_KINDS).has(label)).length
     const sourcePort = pickSlot(sourceSlots, stored.map((c) => c.sourcePort), held)
     const targetPort = pickSlot(targetSlots, stored.map((c) => c.targetPort), held, orderedSlot(targetSlots, facing))
-    if (!sourcePort || !targetPort) continue
+    if (!sourcePort || !targetPort) {
+      full?.push({ label, side: sourcePort ? 'target' : 'source' })
+      continue
+    }
     const pairs = isSingleConnection(sourcePort) || isSingleConnection(targetPort)
       ? [{ sourcePort, targetPort }]
       : multiportPairs(sameKindMultiports(sourceSlots, sourcePort), sameKindMultiports(targetSlots, targetPort))
@@ -251,6 +260,70 @@ export function edgeHeldPorts(sourceId, sourcePorts, targetId, targetPorts, edge
     ...heldPorts(sourceId, sourcePorts, edges, edgeId, 'source'),
     ...heldPorts(targetId, targetPorts, edges, edgeId, 'target'),
   ])
+}
+
+/**
+ * The single-connection ports that more than one edge couples in the same role, which circulatory_autogen (CA)
+ * refuses: an edge drawn by hand, or a coupling chosen in the edge dialog, can reuse one. A general port may still
+ * be the target of one edge and the source of another (see heldPorts). Annotated ports couple by annotation, which
+ * this leaves to the matcher.
+ *
+ * @param {Array} nodes - Workspace nodes.
+ * @param {Array} edges - Workspace edges.
+ * @returns {string[]} One message per port, in CA's words, naming the instances it connects to.
+ */
+export function singleConnectionConflicts(nodes, edges) {
+  const names = new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
+  const conflicts = []
+  for (const node of nodes) {
+    const ports = node.data?.ports ?? []
+    for (const role of ['source', 'target']) {
+      const users = new Map()
+      for (const edge of edges) {
+        if (edge[role] !== node.id) continue
+        for (const coupling of edge.data?.couplings ?? []) {
+          const port = matchPort(ports, role === 'source' ? coupling.sourcePort : coupling.targetPort)
+          if (!port || isAnnotatedPort(port) || !isSingleConnection(port)) continue
+          const other = names.get(role === 'source' ? edge.target : edge.source)
+          users.set(port, new Set([...(users.get(port) ?? []), other]))
+        }
+      }
+      for (const [port, others] of users) {
+        if (others.size < 2) continue
+        conflicts.push(
+          `module ${names.get(node.id)} has a single port ${port.label}, connected to multiple ports ` +
+            `(${[...others].join(', ')}). Should it have a multiport:True entry in the module_config.json file?`
+        )
+      }
+    }
+  }
+  return conflicts
+}
+
+/**
+ * Orders the edges at one end of a node as circulatory_autogen (CA) needs them listed to give each the slot its
+ * couplings use: by the first of the node's slots they couple, in CA's order (exit then general ports for a source,
+ * entrance then general for a target). CA gives a source's outputs, and a target's inputs facing several single
+ * entrance ports, the slots of a label in list order. An edge coupling none of the node's ports keeps its place
+ * after them.
+ *
+ * @param {Array} edges - Edges with `role` at the node, in canvas order.
+ * @param {Array} ports - The node's ports.
+ * @param {'source'|'target'} role - The node's end of the edges.
+ * @returns {Array} A sorted copy.
+ */
+export function slotOrderedEdges(edges, ports, role) {
+  const slots = (role === 'source' ? SOURCE_KINDS : TARGET_KINDS).flatMap((kind) =>
+    ports.filter((port) => port.portType === kind)
+  )
+  const rank = (edge) =>
+    Math.min(
+      ...(edge.data?.couplings ?? []).map((coupling) => {
+        const index = slots.indexOf(matchPort(slots, role === 'source' ? coupling.sourcePort : coupling.targetPort))
+        return index === -1 ? Infinity : index
+      })
+    )
+  return edges.map((edge) => ({ edge, rank: rank(edge) })).sort((a, b) => a.rank - b.rank).map(({ edge }) => edge)
 }
 
 /** The number of variables a port pairs. */
