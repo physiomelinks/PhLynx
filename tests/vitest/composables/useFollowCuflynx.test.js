@@ -42,6 +42,8 @@ function fakeServer({ models = [], health = { app: 'CUFLynx', review: 1 }, claim
 const allowAccess = (state) =>
   vi.stubGlobal('navigator', { permissions: { query: vi.fn(async () => ({ state: typeof state === 'function' ? state() : state })) } })
 
+const servePageFrom = (hostname) => vi.stubGlobal('location', { hostname })
+
 describe('useFollowCuflynx', () => {
   let scope
   let state
@@ -67,6 +69,7 @@ describe('useFollowCuflynx', () => {
     vi.clearAllMocks()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     allowAccess('granted')
+    servePageFrom('phlynx.com')
     load = vi.fn(async () => {})
     confirm = vi.fn(async () => true)
   })
@@ -198,4 +201,27 @@ describe('useFollowCuflynx', () => {
     state.on = true
     await vi.waitFor(() => expect(states.at(-1)?.[1]).toBe('loaded'))
   })
+
+  it.each(['localhost', 'phlynx.localhost', '127.0.0.1', '[::1]'])(
+    'follows after a refresh from %s, where the browser never asks',
+    async (hostname) => {
+      servePageFrom(hostname)
+      allowAccess('prompt')
+      const { states } = fakeServer({ models: [MODEL] })
+      start()
+      await vi.waitFor(() => expect(states.at(-1)?.[1]).toBe('loaded'))
+    }
+  )
+
+  it.each(['staging.phlynx.com', 'localhost.example.com', '127.example.com'])(
+    'requests nothing after a refresh from %s while the browser has yet to ask',
+    async (hostname) => {
+      servePageFrom(hostname)
+      allowAccess('prompt')
+      const { calls } = fakeServer({ models: [MODEL] })
+      start()
+      await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'PhLynx can’t reach CUFLynx' })))
+      expect(calls).toEqual([])
+    }
+  )
 })

@@ -9,12 +9,17 @@ const HEALTH_TIMEOUT_MS = 5000
 /** Names this window to the server, so another PhLynx window can't take a model this one is asking about. */
 const WINDOW_ID = Math.random().toString(36).slice(2)
 
+/** Hostnames of a page served from this computer. */
+const LOCAL_PAGE = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/
+
 /**
- * Whether the browser lets this page reach the computer it runs on.
+ * Whether the browser lets this page reach the computer it runs on. A page served from this computer needs no
+ * permission, and the browser reports 'prompt' there for good.
  *
  * @returns {Promise<'granted'|'denied'|'prompt'|null>} Null in a browser that has no such permission.
  */
 export async function localAccess() {
+  if (LOCAL_PAGE.test(location.hostname)) return 'granted'
   try {
     return (await navigator.permissions.query({ name: 'loopback-network' })).state
   } catch {
