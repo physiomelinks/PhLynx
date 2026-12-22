@@ -66,3 +66,12 @@ export function nextPaint() {
 export function nextTask() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
+
+/**
+ * Whether the page is in a hidden tab, where the browser runs no animation frames or ResizeObservers.
+ *
+ * @returns {boolean} False without a page, as in the CUFLynx exchange.
+ */
+export function isPageHidden() {
+  return globalThis.document?.hidden ?? false
+}

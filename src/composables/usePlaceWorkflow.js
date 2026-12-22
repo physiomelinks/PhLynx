@@ -1,9 +1,11 @@
+import { nextTick } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import { notify } from '../utils/notify'
 import { leftOutConnectionsNotice } from '../services/import/buildWorkflow'
 import { useWorkspaceAppearanceStore } from '../stores/workspaceAppearanceStore'
 import { useWorkflowLayout } from './useWorkflowLayout'
 import { FLOW_IDS } from '../utils/constants'
+import { isPageHidden } from '../utils/layout'
 
 /**
  * Puts a graph built by `buildWorkflowGraph` on the canvas: adds its nodes, lays them out, connects its edges and
@@ -15,7 +17,7 @@ import { FLOW_IDS } from '../utils/constants'
  * @param {string} [flowId=FLOW_IDS.MAIN]
  */
 export function usePlaceWorkflow({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
-  const { addNodes } = useVueFlow(flowId)
+  const { addNodes, updateNodeInternals } = useVueFlow(flowId)
   const appearanceStore = useWorkspaceAppearanceStore()
   const { prepareLayout } = useWorkflowLayout({ fitViewParams }, flowId)
 
@@ -36,6 +38,11 @@ export function usePlaceWorkflow({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN)
       nodeIds,
     )
     addNodes(result.pendingInstances)
+    if (isPageHidden()) {
+      // vue-flow measures nodes with a ResizeObserver, which doesn't run in a hidden tab.
+      await nextTick()
+      updateNodeInternals(result.pendingInstances.map((node) => node.id))
+    }
     await layoutPromise
 
     const leftOut = leftOutConnectionsNotice(result.warnings)
