@@ -221,6 +221,18 @@ describe('resolveBoundaryValues', () => {
     expect(namesFor(ignored, 'b')).toEqual(['p'])
   })
 
+  it('leaves out a hidden label Sum port on a variable an annotated port carries', () => {
+    // The label port the side-car hides says Sum, the annotated port on the same variable shares it with b.
+    const annotated = { label: '', variables: ['s'], multiportType: 'True', annotation: { subject: 'm#a.s', source: { kind: 'sidecar' } } }
+    const nodes = [
+      node('a', [row('s', 'boundary_condition')], [port(['s'], 'Sum'), annotated]),
+      node('b', [row('p', 'boundary_condition', '5')]),
+    ]
+    const { supplied, emptySums } = resolveBoundaryValues(nodes, [edge('a', 'b', annotated, port(['p']))])
+    expect(emptySums.size).toBe(0)
+    expect(namesFor(supplied, 'b')).toEqual(['p'])
+  })
+
   it('leaves a computed Sum variable nothing is connected to to its own math', () => {
     const nodes = [node('a', [row('total', 'variable')], [port(['total'], 'Sum')])]
     const { emptySums, ignored } = resolveBoundaryValues(nodes, [])

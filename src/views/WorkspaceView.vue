@@ -403,7 +403,6 @@
             <span>Drop .cellml or .omex files to load</span>
           </div>
           <Toast
-            v-if="!isUrlLoading"
             position="top-right"
             :style="{ top: `${TOAST_TOP}px`, right: `${contextPanelCover + 25}px` }"
           >
@@ -1004,7 +1003,12 @@ onConnectEnd(() => {
   revertPendingGhostIfUnused()
 })
 
-const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({ mousePosition, allNodeNames })
+const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({
+  mousePosition,
+  allNodeNames,
+  choose,
+  recordEdit,
+})
 
 const onPaneClick = () => {
   if (searchQuery.value) {

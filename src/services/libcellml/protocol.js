@@ -41,17 +41,31 @@ export function deserialiseError({ name, message, props = {} }) {
 }
 
 /**
+ * Whether an error is libCellML crashing, a WebAssembly trap such as "memory access out of bounds": its memory may
+ * then be corrupt (cellml/libcellml#1511), so the instance isn't used again. An operation that catches a crash itself
+ * rethrows it with `trapped` set.
+ *
+ * @param {*} error
+ * @returns {boolean}
+ */
+export function isTrap(error) {
+  return error?.trapped === true || (typeof WebAssembly !== 'undefined' && error instanceof WebAssembly.RuntimeError)
+}
+
+/**
  * Answers a request, as the worker does.
  *
  * @param {{ id: number, op: string, args?: Array }} request
  * @param {() => Promise<Object>} loadLibCellML - Gives the libCellML instance.
+ * @param {() => void} [onTrap] - Called when the operation crashed libCellML (see isTrap), to drop the instance.
  * @returns {Promise<{ id: number, result: * }|{ id: number, error: Object }>}
  */
-export async function handleRequest(request, loadLibCellML) {
+export async function handleRequest(request, loadLibCellML, onTrap) {
   const { id, op, args = [] } = request ?? {}
   try {
     return { id, result: await runOperation(await loadLibCellML(), op, args) }
   } catch (error) {
+    if (isTrap(error)) onTrap?.()
     return { id, error: serialiseError(error) }
   }
 }

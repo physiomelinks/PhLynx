@@ -118,7 +118,8 @@
         "key": "myocyte",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -132,7 +133,8 @@
         "key": "myocyte",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -389,7 +391,8 @@
         "key": "pre",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -475,7 +478,8 @@
         "key": "post",
         "kind": "cytosol",
         "as": [
-          "GO:0005737"
+          "GO:0005737",
+          "container"
         ]
       }
     ],
@@ -1145,14 +1149,16 @@
         "key": "outer-segment",
         "kind": "region",
         "as": [
-          "GO:0001750"
+          "GO:0001750",
+          "end:upstream"
         ]
       },
       {
         "key": "inner-segment",
         "kind": "region",
         "as": [
-          "GO:0001917"
+          "GO:0001917",
+          "end:downstream"
         ]
       }
     ],

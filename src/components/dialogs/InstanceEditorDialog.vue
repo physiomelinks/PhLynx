@@ -111,6 +111,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @update:component-name="onEditorComponentName"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
@@ -126,6 +127,7 @@
             :variable-definitions="editorDefinitions"
             :keep-variables="keptVariables"
             :readonly="isMathLocked"
+            :check-units="checkEquationUnits"
             @change="handleEditorChange"
             @variable-click="plotClickedVariable"
             @save="handleSave"
@@ -313,12 +315,16 @@
                 :workspace-terms="workspaceSpecies"
                 :unit-definitions="store.unitDefinitions"
                 :port-status="annotationPortStatus"
+                :ambiguous="ambiguousAnnotations"
                 :is-placed="isNodePlaced"
                 :active="activeTab === 'annotations'"
                 :workspace-sidecars="workspaceSidecars"
                 :side-names="sideNames"
                 :held-constant="heldConstant"
+                :declined="store.getDeclinedSuggestions(mathRef)"
                 @update:held-constant="setHeldConstant"
+                @decline-suggestions="(names, kind) => store.declineSuggestions(mathRef, names, kind)"
+                @forget-declined="store.forgetDeclinedSuggestions(mathRef)"
               />
             </TabPanel>
           </TabPanels>
@@ -429,6 +435,8 @@ import CelldlParametersTab from '../celldl/CelldlParametersTab.vue'
 import ResizeWarningOverlay from '../ResizeWarningOverlay.vue'
 
 import { useLibraryStore } from '../../stores/libraryStore'
+import { summariseImbalance } from '../../services/math/checkMath'
+import { locateImbalancesInBackground } from '../../services/math/mathCheckClient'
 import { useDefaultParametersStore } from '../../stores/defaultParametersStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { useIssueFilter } from '../../composables/useIssueFilter'
@@ -453,7 +461,7 @@ import { useDiagramSave } from '../../composables/useDiagramSave'
 
 import { annotationKinds } from '../../services/math/variableKinds'
 import { variableIdsOf } from '../../services/math/variableIds'
-import { sideNamesOf } from '../../services/annotations/couple'
+import { ambiguousVariables, sideNamesOf } from '../../services/annotations/couple'
 import { isSidecarPort, reconcileAnnotatedPorts } from '../../services/annotations/ports'
 import { aggregatorVariables, asBoundaryConditions, holdAtZero } from '../../services/annotations/heldConstant'
 import {
@@ -556,6 +564,20 @@ function suggestUnitsFor(typed) {
     create ? { ...item, onPick: () => store.addGeneratedUnits(create) } : item
   )
 }
+
+/**
+ * Checks the units of a math editor's math with the library's units, for the editor to mark the equations that
+ * don't balance (see the editors' checkUnits). A new function when the library's units change, so the editor
+ * checks again.
+ */
+const checkEquationUnits = computed(() => {
+  const definitions = store.unitDefinitions
+  return async (xml) =>
+    (await locateImbalancesInBackground(xml, definitions)).map(({ equation, imbalances }) => ({
+      equation,
+      messages: imbalances.map(summariseImbalance),
+    }))
+})
 
 // ── State ────────────────────────────────────────────────────────────────────
 const loading = ref(false)
@@ -1424,6 +1446,10 @@ const portConnections = (port) => connectionsByPort.get(toRaw(port)) ?? []
 const { ensureContext, context: couplingContext, quantityOf, isPlaced } = useCouplingContext(nodes)
 const isNodePlaced = computed(() => isPlaced(instanceNode.value))
 const sideNames = computed(() => sideNamesOf(instanceNode.value, couplingContext.value))
+// Annotated variables that could couple at more than one place, so couple at none.
+const ambiguousAnnotations = computed(() =>
+  couplingContext.value ? ambiguousVariables(nodes.value ?? [], instanceNode.value, couplingContext.value) : new Map()
+)
 
 /** An annotated port's quantity, for its chips' detail. */
 const portQuantity = (port) => quantityOf(port, instanceNode.value ?? { id: props.id, data: { mathRef: props.mathRef } })

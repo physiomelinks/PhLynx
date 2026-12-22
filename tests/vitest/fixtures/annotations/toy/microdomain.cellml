@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.cellml.org/cellml/2.0#" name="ToyMicrodomain">
+  <component name="microdomain">
+    <variable name="t" units="second" interface="public"/>
+    <variable id="vmdca" name="c_A" units="mM" initial_value="1" interface="public"/>
+    <variable id="vmdcah" name="c_A_host" units="mM" interface="public"/>
+  </component>
+</model>
