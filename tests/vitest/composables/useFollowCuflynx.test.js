@@ -122,6 +122,48 @@ describe('useFollowCuflynx', () => {
     await vi.waitFor(() => expect(states.map(([, s]) => s)).toEqual(['asking', 'loading', 'loaded']))
   })
 
+  it('drops a model waiting for a dialog once the setting is off', async () => {
+    const { states } = fakeServer({ models: [MODEL] })
+    start()
+    state.dialog = true
+    await vi.waitFor(() => expect(notify.info).toHaveBeenCalled())
+    state.on = false
+    await vi.waitFor(() => expect(states.map(([, s]) => s)).toEqual(['asking', 'refused']))
+    state.dialog = false
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(states).toHaveLength(2)
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('drops a model accepted after the setting went off', async () => {
+    const { states } = fakeServer({ models: [MODEL] })
+    let answer
+    confirm.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    start()
+    state.unsaved = true
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled())
+    state.on = false
+    await nextTick()
+    answer(true)
+    await vi.waitFor(() => expect(states.map(([, s]) => s)).toEqual(['asking', 'refused']))
+    expect(load).not.toHaveBeenCalled()
+  })
+
+  it('drops a model whose archive arrives after the setting went off', async () => {
+    const { states } = fakeServer({ models: [MODEL] })
+    const answer = fetch.getMockImplementation()
+    fetch.mockImplementation(async (address, options) => {
+      if (address.includes('/archive')) {
+        state.on = false
+        await nextTick()
+      }
+      return answer(address, options)
+    })
+    start()
+    await vi.waitFor(() => expect(states.map(([, s]) => s)).toEqual(['loading', 'refused']))
+    expect(load).not.toHaveBeenCalled()
+  })
+
   it('leaves a model another window took', async () => {
     const { states } = fakeServer({ models: [MODEL], claims: { loading: 409 } })
     start()

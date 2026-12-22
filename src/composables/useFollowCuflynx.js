@@ -56,25 +56,30 @@ export function useFollowCuflynx({ enabled, isDialogOpen, hasUnsavedChanges, con
     lastNotice = kind
   }
 
-  /** Resolves once no dialog is open. */
-  function dialogsClosed(title) {
-    if (!isDialogOpen()) return Promise.resolve()
+  /** Resolves once no dialog is open, or at once when aborted. */
+  function dialogsClosed(title, signal) {
+    if (signal.aborted || !isDialogOpen()) return Promise.resolve()
     notify.info({ title: 'A model from CUFLynx is waiting', message: `Close the dialog to load ${title}.`, duration: 6000 })
     return new Promise((resolve) => {
-      const stop = watch(isDialogOpen, (open) => {
-        if (open) return
-        stop()
+      const finish = () => {
+        unwatch()
+        signal.removeEventListener('abort', finish)
         resolve()
+      }
+      const unwatch = watch(isDialogOpen, (open) => {
+        if (!open) finish()
       })
+      signal.addEventListener('abort', finish)
     })
   }
 
-  /** Loads a model unless the user keeps their unsaved changes, telling the server each step. */
-  async function take(base, { id, title, filename }) {
+  /** Loads a model unless the user keeps their unsaved changes or stops following, telling the server each step. */
+  async function take(base, { id, title, filename }, signal) {
     if (isDialogOpen() || hasUnsavedChanges()) {
       if (!(await reportState(base, id, 'asking'))) return
-      await dialogsClosed(title)
+      await dialogsClosed(title, signal)
       const accepted =
+        signal.aborted ||
         !hasUnsavedChanges() ||
         (await confirm({
           header: 'Load the model from CUFLynx?',
@@ -84,7 +89,7 @@ export function useFollowCuflynx({ enabled, isDialogOpen, hasUnsavedChanges, con
           rejectLabel: 'Keep my workspace',
           isRejectDefault: true,
         }))
-      if (!accepted) {
+      if (!accepted || signal.aborted) {
         await reportState(base, id, 'refused')
         return
       }
@@ -95,7 +100,12 @@ export function useFollowCuflynx({ enabled, isDialogOpen, hasUnsavedChanges, con
     }
     followLoadingMessage.value = `Loading ${title}...`
     try {
-      await load(await fetchArchive(base, id), filename)
+      const archive = await fetchArchive(base, id)
+      if (signal.aborted) {
+        await reportState(base, id, 'refused')
+        return
+      }
+      await load(archive, filename)
     } catch (error) {
       notify.error({ title: `Failed to load ${title}`, message: error.message })
       await reportState(base, id, 'failed', error.message)
@@ -116,7 +126,7 @@ export function useFollowCuflynx({ enabled, isDialogOpen, hasUnsavedChanges, con
       if (signal.aborted) return
       if (model && !handled.has(model.id)) {
         handled.add(model.id)
-        await take(base, model)
+        await take(base, model, signal)
       } else if (Date.now() - asked < HELD_MS) {
         await pause(RETRY_MS, signal)
       }
