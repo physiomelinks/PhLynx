@@ -25,7 +25,7 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { buildOpenCorUrl, createOmexDataFragment } from '../services/compress'
 import { generateOmexArchive } from '../services/export/omex'
 import { buildCaExport, findCaExportBlocker, findCaPortConflicts, generateExportZip } from '../services/export/ca'
-import { findWorkflow, workflowFiles } from '../services/export/cuflynxWorkflow'
+import { findModuleArrayWorkflow, workflowFiles } from '../services/export/cuflynxWorkflow'
 import { zipModularModel } from '../services/export/modularCellml'
 import { buildModularModelInBackground } from '../services/libcellml/modelBuilding'
 import { resolvePlotConfig } from '../services/simulation/plotSelections'
@@ -256,11 +256,11 @@ export function useImportExportSend({
    *
    * @param {string} finalName
    * @returns {Promise<Blob>}
-   * @throws {Error} When the archive carries a workflow and the model can't be exported to CA.
+   * @throws {Error} When the archive carries a workflow on a module array and the model can't be exported to CA.
    */
   const generateCuflynxArchiveAction = async (finalName) => {
     const extras = omexStore.preservedExtras
-    if (!findWorkflow(extras)) return generateOmexArchiveAction(finalName)
+    if (!findModuleArrayWorkflow(extras)) return generateOmexArchiveAction(finalName)
     let caExport
     try {
       caExport = await buildCaExport(CUFLYNX_CA_NAME, nodes.value, edges.value, libraryStore, {

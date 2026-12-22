@@ -60,6 +60,19 @@ export function findWorkflow(extras) {
 }
 
 /**
+ * The workflow an export brings up to date with the model: one whose target is a module array and its parameters. One
+ * that targets a plain CellML model goes back as it came.
+ *
+ * @param {Array<Object>} extras - The archive's kept files.
+ * @returns {ReturnType<typeof findWorkflow>}
+ */
+export function findModuleArrayWorkflow(extras) {
+  const found = findWorkflow(extras)
+  const target = found?.workflow.target
+  return typeof target?.module_array === 'string' && typeof target?.parameters === 'string' ? found : null
+}
+
+/**
  * The module configs the workflow's module libraries hold, by `<type>:<subtype>`.
  *
  * @param {Array<Object>} extras
@@ -142,9 +155,9 @@ function withLibraryUnits(text, kept, rewritten) {
  *   target isn't a module array and its parameters.
  */
 export function workflowFiles(extras, { fileName, module_config, instance_array, parametersText, versionSets, cellmlFiles }) {
-  const found = findWorkflow(extras)
-  const target = found?.workflow.target
-  if (typeof target?.module_array !== 'string' || typeof target?.parameters !== 'string') return []
+  const found = findModuleArrayWorkflow(extras)
+  if (!found) return []
+  const target = found.workflow.target
 
   const files = new Map()
   const keptText = new Map(extras.map((extra) => [extra.location, extra.payload]))

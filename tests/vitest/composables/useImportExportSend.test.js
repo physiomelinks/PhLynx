@@ -46,6 +46,7 @@ const { buildModularModelInBackground: buildModularModel } = await import('../..
 const { notify } = await import('../../../src/utils/notify')
 const { getFileHandle } = await import('../../../src/utils/save')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
+const { useOmexStore } = await import('../../../src/stores/omexStore.js')
 const { useSimulationSettingsStore } = await import('../../../src/stores/simulationSettingsStore.js')
 const { EXPORT_KEYS } = await import('../../../src/utils/constants.js')
 
@@ -365,6 +366,33 @@ describe('useImportExportSend selection exports', () => {
     expect(addInfo.moduleFiles).toBe(files)
     expect(addInfo.annotationFiles).toBe(sidecars)
     expect(buildModularModel.mock.calls.at(-1)[4]).toEqual({ mainFileName: addInfo.cellmlFileName })
+  })
+
+  describe('to CUFLynx, with the workflow an imported study carries', () => {
+    /** Exports a model CA can't take, as it has a module named `global`, from a study whose workflow has the target. */
+    async function exportStudy(target) {
+      nodes.value[0].data.name = 'global'
+      const file = (location, content) => ({ location, format: 'application/json', payload: new TextEncoder().encode(JSON.stringify(content)) })
+      useOmexStore().setArchive({
+        cellmlFileName: 'flat.cellml',
+        extras: [
+          file('flat_cuflynx_study.json', { study_name: 'flat', model: 'flat.cellml', workflow: 'workflow/w.json' }),
+          file('workflow/w.json', { target }),
+        ],
+      })
+      const { exportMenuItems, currentExportMode } = setup()
+      await menuItem(exportMenuItems, 'CUFLynx').command()
+      return currentExportMode.value.action('model')
+    }
+
+    it('leaves a workflow on a plain CellML model as it came, without exporting the model to CA', async () => {
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' })
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+    })
+
+    it('stops when a workflow on a module array can’t be brought up to date', async () => {
+      await expect(exportStudy({ module_array: 'array.json', parameters: 'parameters.json' })).rejects.toThrow('rename: global')
+    })
   })
 
   it('exports the CellML as a zip of the modular model', async () => {
