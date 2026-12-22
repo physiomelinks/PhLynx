@@ -257,6 +257,7 @@ Opened with **Settings** (cog icon). Pick a section from the list on the left; i
 | CellDL diagrams | **Bond arrowheads** (Classic or Bond graph); **Scrolling in CellDL diagrams** (Automatic, Pan or Zoom); **New CellDL modules: unit system** (Cellular or SI); see [Settings](../guides/drawing-celldl-modules.md#settings) |
 | Image export | **Image format** (PNG or SVG); **Include warning symbols** |
 | Appearance | **Accent colour** (Copper, Logo brown or Emerald) |
+| CUFLynx | **Follow CUFLynx**: load the models that the CUFLynx open on this computer sends to PhLynx. Off by default; the browser may ask to let PhLynx reach this device |
 | Toolbar | Tick or untick each toolbar button to show or hide it. **Add handles**, **Macro builder** and **Send to** are hidden until ticked; **Settings** is always shown |
 
 A change applies as soon as you make it, and is remembered in this browser.

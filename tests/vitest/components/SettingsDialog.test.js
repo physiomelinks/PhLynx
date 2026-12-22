@@ -78,7 +78,7 @@ describe('SettingsDialog', () => {
     await rail.trigger('keydown', { key: 'ArrowDown' })
     expect(selected()).toBe('Toolbar')
     await rail.trigger('keydown', { key: 'ArrowUp' })
-    expect(selected()).toBe('Workspace')
+    expect(selected()).toBe('CUFLynx')
     await rail.trigger('keydown', { key: 'Home' })
     expect(selected()).toBe('Units')
   })

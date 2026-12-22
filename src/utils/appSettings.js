@@ -205,6 +205,20 @@ export const SETTING_SECTIONS = [
     ],
   },
   {
+    title: 'CUFLynx',
+    settings: [
+      {
+        key: 'followCuflynx',
+        type: 'toggle',
+        label: 'Follow CUFLynx',
+        description:
+          'Load the models that the CUFLynx open on this computer sends to PhLynx, replacing the workspace. PhLynx ' +
+          'asks first when there are unsaved changes. The browser may ask to let PhLynx reach this device.',
+        default: false,
+      },
+    ],
+  },
+  {
     title: 'Toolbar',
     layout: 'checklist',
     intro: 'The buttons the workspace toolbar shows. Settings is always shown, so hidden buttons can come back.',
