@@ -12,6 +12,7 @@ import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
 import { setAsUsedBy, setEntriesFromVariables } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
+import { assertSchema } from '../../utils/schemas'
 import { deriveCaPorts } from './caPorts'
 
 // The variable types the model's parameters file gives values for. CA needs one for every boundary condition, and
@@ -24,6 +25,7 @@ const MODULES_DIR = 'modules'
 // The folder, beside the module config that names them, the parameter sets the instances use are written to, each as
 // `<ref>/<ref>_parameters.json`: where a config's default_parameterisation and a record's parameterisation are found.
 const PARAMETERISATIONS_DIR = `${MODULES_DIR}/parameterisations`
+const parameterisationPath = (ref) => `${PARAMETERISATIONS_DIR}/${ref}/${parametersFileName(ref)}`
 // Joins the levels of a nested instance's path in CA's vessel names (heart/lv is heart__lv), so CA refuses an
 // instance name with a level that contains it or begins or ends with '_'.
 const CA_LEVEL_SEPARATOR = '__'
@@ -43,6 +45,7 @@ const CA_LEVEL_SEPARATOR = '__'
  * @param {Map<string, 'annotation'|'label'>} [options.portChoices] - The port each variable both a label port and an
  *   annotation coupling use is written in (see findCaPortConflicts); the annotation port for any not given.
  * @returns {Promise<Blob>} A promise that resolves with the zip file blob.
+ * @throws {Error} When the workspace can't go to CA, or a parameters file doesn't follow physiome_schemas.
  */
 export async function generateExportZip(fileName, nodes, edges, libraryStore, obsData = null, options = {}) {
   const built = await buildCaExport(fileName, nodes, edges, libraryStore, options)
@@ -64,7 +67,8 @@ export async function generateExportZip(fileName, nodes, edges, libraryStore, ob
  *   parameterFiles: Map<string, {mathRef: string, text: string}>, versionSets: Map<string, Map<string, string>>,
  *   cellmlFiles: Map<string, string>}>} `versionSets` holds the sets each config's instances use, by
  *   `<type>:<subtype>` and then set ref.
- * @throws {Error} With findCaExportBlocker's reason, when there is one.
+ * @throws {Error} With findCaExportBlocker's reason, when there is one, or when a parameters file or set doesn't follow
+ *   physiome_schemas.
  */
 export async function buildCaExport(fileName, nodes, edges, libraryStore, { getParameterSet, portChoices, forWorkflow = false } = {}) {
   const blocker = findCaExportBlocker(nodes, edges, libraryStore, { portChoices })
@@ -88,6 +92,12 @@ export async function buildCaExport(fileName, nodes, edges, libraryStore, { getP
   warnCellmlChanges(renamedComponents, missingUnits)
 
   const parametersText = modelParametersText(libraryStore, instanceParameters, module_config)
+  // CA refuses a parameters file physiome_schemas refuses, so the export does too, naming what to fix.
+  assertSchema('parameters', JSON.parse(parametersText), parametersFileName(fileName))
+  const setTexts = forWorkflow
+    ? [...versionSets].flatMap(([version, sets]) => [...sets].map(([ref, text]) => [`${version}'s ${parametersFileName(ref)}`, text]))
+    : [...parameterFiles].map(([ref, { text }]) => [parameterisationPath(ref), text])
+  for (const [label, text] of setTexts) assertSchema('parameters', JSON.parse(text), label)
 
   return { module_config, instance_array, parametersText, parameterFiles, versionSets, cellmlFiles }
 }
@@ -253,7 +263,7 @@ async function zipExport(fileName, { module_config, instance_array, parametersTe
   zip.file(`${fileName}_module_array.json`, moduleArrayJson(instance_array))
   zip.file(parametersFileName(fileName), parametersText)
   if (obsData != null) zip.file(`${fileName}_obs_data.json`, obsData)
-  for (const [ref, { text }] of parameterFiles) zip.file(`${PARAMETERISATIONS_DIR}/${ref}/${parametersFileName(ref)}`, text)
+  for (const [ref, { text }] of parameterFiles) zip.file(parameterisationPath(ref), text)
   for (const [name, text] of cellmlFiles) zip.file(`${MODULES_DIR}/${name}`, text)
 
   const zipBlob = await zip.generateAsync({ type: 'blob', ...ZIP_SMALLEST })
