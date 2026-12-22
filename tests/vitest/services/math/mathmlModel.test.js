@@ -8,7 +8,7 @@ import { areModelsEquivalent } from '../../../../src/utils/cellml'
 import { extractComponentsFromCellmlString } from '../../../../src/utils/cellml/components'
 import { ensureLibCellmlReady } from '../../helpers/libcellml-bootstrap.js'
 
-const MODULES_DIR = path.resolve(__dirname, '../../../../src/assets/modules')
+const MODULES_DIR = path.resolve(__dirname, '../../../../tests/resources/library_repo/modules')
 
 /** Every component in the bundled module libraries, as the app stores it: CellML 2.0, one per model. */
 function libraryComponents() {

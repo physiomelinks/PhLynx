@@ -9,13 +9,13 @@ try:
     from .config import HEADLESS_MODE
     from .fixtures import (
         BIO, BIO_NODE, LIBRARY_CARD, DRAG_OVER_AND_DROP_JS, add_template, centre, drop_named, inside_of, open_app,
-        open_toys_on_template, piece, show_physiology, undo_with_button, use_default_timeouts, wait_until_still,
+        open_toys_on_template, piece, show_physiology, undo_with_button, use_test_defaults, wait_until_still,
     )
 except ImportError:
     from config import HEADLESS_MODE
     from fixtures import (
         BIO, BIO_NODE, LIBRARY_CARD, DRAG_OVER_AND_DROP_JS, add_template, centre, drop_named, inside_of, open_app,
-        open_toys_on_template, piece, show_physiology, undo_with_button, use_default_timeouts, wait_until_still,
+        open_toys_on_template, piece, show_physiology, undo_with_button, use_test_defaults, wait_until_still,
     )
 
 
@@ -120,7 +120,7 @@ class TestBioTemplates(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

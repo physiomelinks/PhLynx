@@ -60,6 +60,8 @@ You can also drop `.cellml` or `.omex` files onto the canvas ([Opening files](./
 
 Modules are grouped by source file. **Search Library…** filters them; drag a card onto the canvas to place an instance.
 
+The modules come from a module library repository, [physiome-modules](https://github.com/physiomelinks/physiome-modules) unless you choose another in [Settings ▸ Module library](#settings). PhLynx loads it each time it starts, at the branch's latest commit, and says so when it can't be reached: you then have PhLynx's own **New Module** template and anything you import. A saved workspace keeps the modules it uses, so it opens whether or not the library can be reached.
+
 * Each card has a module picker, a config picker when there are several, **Preview configuration** (eye icon) and **Remove module** (cross icon).
 * **Hide module library** (tornado icon, top left) closes the panel, and the same button, now **Show module library** (hamburger icon), opens it again. Drag the panel's edge to resize it.
 
@@ -257,6 +259,7 @@ Opened with **Settings** (cog icon). Pick a section from the list on the left; i
 | CellDL diagrams | **Bond arrowheads** (Classic or Bond graph); **Scrolling in CellDL diagrams** (Automatic, Pan or Zoom); **New CellDL modules: unit system** (Cellular or SI); see [Settings](../guides/drawing-celldl-modules.md#settings) |
 | Image export | **Image format** (PNG or SVG); **Include warning symbols** |
 | Appearance | **Accent colour** (Copper, Logo brown or Emerald) |
+| Module library | **Repository** (a GitHub `owner/repo`, or the address of a server holding its files), **Branch, tag or commit**, and **Manifest** (the file listing its modules; leave it empty to load every `*_modules.cellml`, `*_modules_config.json` and `*_units.cellml` in a GitHub repository). A change loads the new library at once; modules already loaded stay until PhLynx is reloaded. **Restore defaults** goes back to physiome-modules |
 | Toolbar | Tick or untick each toolbar button to show or hide it. **Add handles**, **Macro builder** and **Send to** are hidden until ticked; **Settings** is always shown |
 
 A change applies as soon as you make it, and is remembered in this browser.

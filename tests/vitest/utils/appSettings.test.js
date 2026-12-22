@@ -21,7 +21,7 @@ describe('app settings registry', () => {
 
   it('gives every setting a known type and a valid default', () => {
     for (const setting of SETTINGS) {
-      expect(['select', 'toggle'], setting.key).toContain(setting.type)
+      expect(['select', 'toggle', 'text'], setting.key).toContain(setting.type)
       expect(isValidAppSetting(setting.key, setting.default), setting.key).toBe(true)
     }
   })
@@ -43,6 +43,7 @@ describe('app settings registry', () => {
       'CellDL diagrams',
       'Image export',
       'Appearance',
+      'Module library',
       'Workspace',
       'Toolbar',
     ])
@@ -88,6 +89,25 @@ describe('app settings registry', () => {
     expect(isValidAppSetting('imageExportFormat', 'jpeg')).toBe(false)
     expect(isValidAppSetting('imageExportWarnings', true)).toBe(true)
     expect(isValidAppSetting('imageExportWarnings', 'yes')).toBe(false)
+  })
+})
+
+describe('module library settings', () => {
+  it('defaults to physiome-modules main, read through its index manifest', () => {
+    expect(sectionKeys('Module library')).toEqual(['librarySource', 'libraryRef', 'libraryManifest'])
+    const defaults = defaultAppSettings()
+    expect([defaults.librarySource, defaults.libraryRef, defaults.libraryManifest]).toEqual([
+      'physiomelinks/physiome-modules',
+      'main',
+      'manifests/index.json',
+    ])
+  })
+
+  it('accepts any string up to 500 characters, empty included, as a text setting', () => {
+    expect(isValidAppSetting('libraryManifest', '')).toBe(true)
+    expect(isValidAppSetting('librarySource', 'owner/repo')).toBe(true)
+    expect(isValidAppSetting('librarySource', 'x'.repeat(501))).toBe(false)
+    expect(isValidAppSetting('libraryRef', 3)).toBe(false)
   })
 })
 

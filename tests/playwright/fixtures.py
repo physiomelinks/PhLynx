@@ -15,7 +15,7 @@ except ImportError:
     from config import BASE_URL, RESOURCE_PATH
 
 
-# How long the app may take to mount and load its built-in library. Long, since a CI runner shares its CPUs
+# How long the app may take to mount and load its libraries. Long, since a CI runner shares its CPUs
 # between several tests at once; every wait for the app to be ready uses it.
 APP_READY_TIMEOUT = 60000
 # The default for every other wait. Playwright's own 5 s is too short under the same load.
@@ -144,14 +144,32 @@ FLATTEN_WORKSPACE_JS = """
 # ---------- opening the app and waiting for it -----------
 
 
-def use_default_timeouts(page_or_context):
-    """Gives a page or context's waits and actions the suite's default timeout."""
+# The module library the app loads by default, served from tests/resources/library_repo instead of the network.
+LIBRARY_REPO_PATH = os.path.join(RESOURCE_PATH, "library_repo")
+LIBRARY_CDN = re.compile(r"^https://cdn\.jsdelivr\.net/gh/physiomelinks/physiome-modules@[^/]+/(.+)$")
+LIBRARY_COMMITS = "https://api.github.com/repos/physiomelinks/physiome-modules/commits/**"
+
+
+def serve_library(route):
+    """Answers a request for a file of the default module library from the test library repository."""
+    path = os.path.join(LIBRARY_REPO_PATH, LIBRARY_CDN.match(route.request.url).group(1))
+    if os.path.isfile(path):
+        route.fulfill(path=path, headers={"Access-Control-Allow-Origin": "*"})
+    else:
+        route.fulfill(status=404, headers={"Access-Control-Allow-Origin": "*"})
+
+
+def use_test_defaults(page_or_context):
+    """Gives a page or context the suite's default timeouts, and the test library in place of physiome-modules."""
     page_or_context.set_default_timeout(DEFAULT_TIMEOUT)
     page_or_context.set_default_navigation_timeout(APP_READY_TIMEOUT)
+    page_or_context.route(LIBRARY_CDN, serve_library)
+    # Without the commit, the app fetches the library at the branch, which the route above serves.
+    page_or_context.route(LIBRARY_COMMITS, lambda route: route.fulfill(status=404))
 
 
 def wait_for_library(page, isolated=False):
-    """Waits until the built-in library has loaded, after which loads and drops go ahead at once. Isolated, it first
+    """Waits until the built-in and module libraries have loaded, after which loads and drops go ahead at once. Isolated, it first
     waits for the page to be cross-origin isolated, as the simulator needs: the isolation service worker reloads it."""
     if isolated:
         page.wait_for_function("window.crossOriginIsolated === true", timeout=APP_READY_TIMEOUT)
@@ -159,7 +177,7 @@ def wait_for_library(page, isolated=False):
 
 
 def open_app(page, isolated=False):
-    """Opens an empty workspace and waits for the built-in library. An isolated page is reloaded by the isolation
+    """Opens an empty workspace and waits for its libraries. An isolated page is reloaded by the isolation
     service worker as it loads, so its first load isn't waited for."""
     page.goto(BASE_URL, wait_until="commit" if isolated else "load")
     wait_for_library(page, isolated)
@@ -172,7 +190,7 @@ def isolated_page(browser, **context_options):
     context = browser.new_context(**context_options)
     context.add_init_script(OPT_IN_TO_ISOLATION)
     context.add_init_script(TRACK_APP_MODULES)
-    use_default_timeouts(context)
+    use_test_defaults(context)
     return context.new_page()
 
 
