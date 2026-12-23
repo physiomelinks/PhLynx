@@ -4,6 +4,7 @@ import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useWorkspaceStores } from './useWorkspaceStores'
 import { useFlowHistoryStore } from '../stores/historyStore'
 import { useSessionMetadataStore } from '../stores/sessionMetadataStore'
+import { useModuleCatalogueStore } from '../stores/moduleCatalogueStore'
 import {
   applyDriven,
   driveEdgesByAnnotations,
@@ -54,6 +55,7 @@ export function useWorkspaceSaveLoad({
   const stores = useWorkspaceStores()
   const { trackEvent } = useGA4()
   const historyStore = useFlowHistoryStore()
+  const moduleCatalogue = useModuleCatalogueStore()
   const { ensureContext } = useCouplingContext()
   const { clearWorkspace } = useClearWorkspace()
 
@@ -101,7 +103,9 @@ export function useWorkspaceSaveLoad({
 
   /** The workspace, as a save writes it. */
   function buildSaveState() {
-    return buildWorkspaceFile({ flow: toObject(), ...stores.fileSources() })
+    const flow = toObject()
+    const modulePins = moduleCatalogue.pinsFor(flow.nodes.map((node) => node.data?.moduleRef).filter(Boolean))
+    return buildWorkspaceFile({ flow, ...stores.fileSources(), modulePins })
   }
 
   /**
@@ -199,6 +203,8 @@ export function useWorkspaceSaveLoad({
 
       // Restore Pinia store state.
       const { piecesDropped } = stores.load(migratedState)
+      // The catalogue modules it pins, fetched at their commits if the file lacks them.
+      await moduleCatalogue.restorePins(migratedState.modulePins)
       // After the templates, which place the nodes.
       const driven = await driveLoadedEdges()
       await fillOwedModules?.()

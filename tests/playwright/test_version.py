@@ -5,10 +5,10 @@ from playwright.sync_api import sync_playwright, expect
 
 try:
     from .config import HEADLESS_MODE
-    from .fixtures import open_app, use_default_timeouts
+    from .fixtures import open_app, use_test_defaults
 except ImportError:
     from config import HEADLESS_MODE
-    from fixtures import open_app, use_default_timeouts
+    from fixtures import open_app, use_test_defaults
 
 
 class TestVersionInformation(unittest.TestCase):
@@ -17,7 +17,7 @@ class TestVersionInformation(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context()
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

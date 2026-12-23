@@ -18,7 +18,7 @@ try:
         BIO, BIO_NODE, PLACED, POOL_FILES, READ_FLOW, TOY_MATHS, added_modules, centre, drop_named, drop_placed,
         import_files, import_sidecar, inside_of, mock_ontology_services, open_app, open_toy_editor,
         open_toys_on_template, piece, place_module, place_toys, placed_ids, read_flow, save_editor, show_physiology,
-        toy, toy_names, undo_with_button, use_default_timeouts, wait_until_still,
+        toy, toy_names, undo_with_button, use_test_defaults, wait_until_still,
     )
 except ImportError:
     from config import HEADLESS_MODE
@@ -26,7 +26,7 @@ except ImportError:
         BIO, BIO_NODE, PLACED, POOL_FILES, READ_FLOW, TOY_MATHS, added_modules, centre, drop_named, drop_placed,
         import_files, import_sidecar, inside_of, mock_ontology_services, open_app, open_toy_editor,
         open_toys_on_template, piece, place_module, place_toys, placed_ids, read_flow, save_editor, show_physiology,
-        toy, toy_names, undo_with_button, use_default_timeouts, wait_until_still,
+        toy, toy_names, undo_with_button, use_test_defaults, wait_until_still,
     )
 
 
@@ -146,7 +146,7 @@ class TestAnnotationsTab(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
         self.ols_requests = []
         mock_ontology_services(self.page, self.ols_requests)
@@ -270,7 +270,7 @@ class TestAnnotationCoupling(unittest.TestCase):
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=HEADLESS_MODE)
         self.context = self.browser.new_context(viewport={"width": 1600, "height": 1000})
-        use_default_timeouts(self.context)
+        use_test_defaults(self.context)
         self.page = self.context.new_page()
 
     def tearDown(self):

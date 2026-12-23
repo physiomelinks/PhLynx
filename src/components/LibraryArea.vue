@@ -25,7 +25,7 @@
           <button
             class="mlc__group-header"
             :class="{ 'is-open': activeCollapseNames.includes(collection.componentFile) }"
-            @click="toggleGroup(collection.componentFile)"
+            @click="toggleGroup(collection)"
           >
             <i class="pi pi-chevron-right mlc__group-chevron" />
             <span class="mlc__group-name" :title="collection.componentFile">
@@ -54,9 +54,30 @@
           <transition name="slide">
             <!-- v-if, not v-show: a large library mounted every card of every collapsed group. -->
             <div v-if="activeCollapseNames.includes(collection.componentFile)" class="mlc__group-body">
+              <template v-for="card in collection.cards" :key="card.cardKey">
+              <!-- A catalogue card until one of its versions is in the library. -->
               <div
-                v-for="card in collection.cards"
-                :key="card.cardKey"
+                v-if="!card.modules.length"
+                class="mlc__card mlc__card--pending"
+                :data-module-type="card.componentName"
+              >
+                <div class="mlc__card-inner">
+                  <div class="mlc__card-body">
+                    <div class="mlc__card-header">
+                      <span class="mlc__card-name">{{ card.label }}</span>
+                      <div class="mlc__card-actions">
+                        <Tag severity="info" rounded class="mlc__badge" :value="plural(card.versions?.length, 'module')" />
+                      </div>
+                    </div>
+                    <span class="mlc__row-label">
+                      <i v-if="isFetching(card)" class="pi pi-spinner pi-spin" aria-hidden="true" />
+                      {{ isFetching(card) ? 'Fetching…' : "Not fetched: open the group again to retry" }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <div
+                v-else
                 class="mlc__card"
                 :class="{
                   'mlc__card--selectable': selectable,
@@ -116,7 +137,7 @@
                       <Select
                         :modelValue="moduleIndex(card)"
                         @update:modelValue="(val) => selectedModuleIndex[card.cardKey] = val"
-                        :options="card.modules.map((m, idx) => ({ label: moduleRefLabel(m.moduleRef, { withNamespace: false }), value: idx }))"
+                        :options="card.modules.map((m, idx) => ({ label: m.versionLabel ?? moduleRefLabel(m.moduleRef, { withNamespace: false }), value: idx }))"
                         optionLabel="label"
                         optionValue="value"
                         size="small"
@@ -164,6 +185,7 @@
                   </div>
                 </div>
               </div>
+              </template>
             </div>
           </transition>
         </div>
@@ -192,6 +214,8 @@ import Button from 'primevue/button'
 import Select from 'primevue/select'
 
 import { useLibraryStore } from '../stores/libraryStore'
+import { useModuleCatalogueStore } from '../stores/moduleCatalogueStore'
+import { catalogueGroups, unclaimedGroups } from '../services/library/catalogueTree'
 import { useFlowHistoryStore } from '../stores/historyStore.js'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import {
@@ -215,6 +239,7 @@ const props = defineProps({
 const emit = defineEmits(['select'])
 
 const store = useLibraryStore()
+const catalogue = useModuleCatalogueStore()
 const history = useFlowHistoryStore()
 const defaultParameters = useDefaultParametersStore()
 
@@ -264,11 +289,17 @@ watch(filterText, (text) => {
 
 onUnmounted(() => clearTimeout(filterTimeout))
 
+// The catalogue's groups by category, then the library's others (PhLynx's own, imports, extra libraries) by file.
+const libraryGroups = computed(() => [
+  ...catalogueGroups(catalogue.modules, (moduleRef) => store.availableModules.get(moduleRef)),
+  ...unclaimedGroups(store.libraryGroups, catalogue.byRef),
+])
+
 const filteredCollections = computed(() => {
   const q = appliedFilterText.value.toLowerCase().trim()
-  if (!q) return store.libraryGroups
+  if (!q) return libraryGroups.value
 
-  return store.libraryGroups
+  return libraryGroups.value
     .map((group) => ({
       ...group,
       cards: group.cards.filter(
@@ -281,6 +312,7 @@ const filteredCollections = computed(() => {
 
 function cardMatches(card, q) {
   if (card.label.toLowerCase().includes(q)) return true
+  if (card.versions?.some(({ version, title }) => `${version} ${title}`.toLowerCase().includes(q))) return true
   return card.modules.some(
     (module) =>
       (module.moduleSubtype ?? '').toLowerCase().includes(q) || module.moduleRef.toLowerCase().includes(q)
@@ -298,11 +330,16 @@ function onNamespaceClick(event, namespace) {
 
 // ─── Accordion ───────────────────────────────────────────────────────────────
 
-function toggleGroup(componentFile) {
+/** Opens or closes a group; opening a catalogue group fetches its modules not yet in the library. */
+function toggleGroup({ componentFile, catalogue: modules }) {
   const idx = activeCollapseNames.value.indexOf(componentFile)
-  if (idx === -1) activeCollapseNames.value.push(componentFile)
-  else activeCollapseNames.value.splice(idx, 1)
+  if (idx === -1) {
+    activeCollapseNames.value.push(componentFile)
+    if (modules) void catalogue.loadModules(modules)
+  } else activeCollapseNames.value.splice(idx, 1)
 }
+
+const isFetching = (card) => card.versions?.some(({ id }) => catalogue.loading.has(id))
 
 // ─── Config helpers ───────────────────────────────────────────────────────────
 

@@ -236,6 +236,7 @@ import Tag from 'primevue/tag'
 import FileLabel from '../FileLabel.vue'
 
 import { useLibraryStore } from '../../stores/libraryStore'
+import { useModuleCatalogueStore } from '../../stores/moduleCatalogueStore'
 import { useGA4 } from '../../composables/useGA4'
 import { useFolderImport } from '../../composables/useFolderImport'
 import { notify } from '../../utils/notify'
@@ -280,6 +281,7 @@ const emit = defineEmits(['update:modelValue', 'confirm'])
 const { trackEvent } = useGA4()
 const { choose, prompt } = useConfirmDialog()
 const libraryStore = useLibraryStore()
+const moduleCatalogue = useModuleCatalogueStore()
 
 // --- State Management ---
 const formState = reactive({})
@@ -1015,6 +1017,9 @@ async function runImportBatch(entries, { preferredKey, isSelection = false }) {
   skipped.unshift(...duplicates)
   failed.forEach(({ name, reason }) => notAdded.set(name, reason))
   parsed.forEach(({ file }) => notAdded.delete(file.name))
+  // The catalogue's modules an instance array names are fetched first, so it finds them in the library.
+  const rows = parsed.filter(({ key }) => key === IMPORT_KEYS.INSTANCE_ARRAY).flatMap(({ data }) => (Array.isArray(data) ? data : []))
+  if (rows.length) await moduleCatalogue.loadModulesFor(rows)
 
   const placed = commitParsedFiles(parsed, skipped)
   await settleInstanceArrayNamespace()

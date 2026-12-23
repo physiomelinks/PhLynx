@@ -1,5 +1,6 @@
 import { useVueFlow } from '@vue-flow/core'
 import { useLibraryStore } from '../stores/libraryStore'
+import { useModuleCatalogueStore } from '../stores/moduleCatalogueStore'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { extractGlobalConstants } from '../utils/variables'
 import { FLOW_IDS } from '../utils/constants'
@@ -17,6 +18,7 @@ import { usePlaceWorkflow } from './usePlaceWorkflow'
 export function useLoadFromInstanceArray({ fitViewParams } = {}, flowId = FLOW_IDS.MAIN) {
   const { nodes } = useVueFlow(flowId)
   const store = useLibraryStore()
+  const moduleCatalogue = useModuleCatalogueStore()
   const defaultParameters = useDefaultParametersStore()
   const { trackEvent } = useGA4()
   const { clearWorkspace } = useClearWorkspace(flowId)
@@ -34,6 +36,7 @@ export function useLoadFromInstanceArray({ fitViewParams } = {}, flowId = FLOW_I
   const loadFromInstanceArray = async (instanceArray, progressCallback = null, { preferredNamespace = null } = {}) => {
     try {
       await clearWorkspace({ recordHistory: false })
+      await moduleCatalogue.loadModulesFor(instanceArray.instances)
 
       if (progressCallback) {
         progressCallback(0, instanceArray.instances.length, 'Building graph...')

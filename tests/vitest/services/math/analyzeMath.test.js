@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { analyzeModel } from 'cellml-text-editor'
 import { analyzeMathBatch, analyzeMathXml } from '../../../../src/services/math/analyzeMath'
 
-const MODULES_DIR = path.resolve(__dirname, '../../../../src/assets/modules')
+const MODULES_DIR = path.resolve(__dirname, '../../../../tests/resources/library_repo/modules')
 
 /** Every component in the bundled module libraries, each wrapped as its own single-component model. */
 function libraryComponents() {

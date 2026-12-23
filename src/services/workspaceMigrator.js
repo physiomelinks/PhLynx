@@ -395,6 +395,9 @@ function convertStore(oldStore, globalConstantNames, newAvailableModules) {
  * - Any version: a port may have `multiportList: true`, set when its module config wrote multi_port as a list:
  *   the editors keep its multiportType a list (see utils/multiport.js). Ports without it collapse to a
  *   whole-port value where every variable agrees, so files without it need no migration.
+ * - Any version: the file may have `modulePins`, `{moduleRef, id, github, commit, files}` for each module of the
+ *   module catalogue its instances use (see moduleCatalogueStore's pinsFor), left out when there are none. A file
+ *   without them loads its library as saved, so it needs no migration.
  */
 const LEGACY_VERSION = 'legacy'
 

@@ -21,7 +21,7 @@ describe('app settings registry', () => {
 
   it('gives every setting a known type and a valid default', () => {
     for (const setting of SETTINGS) {
-      expect(['select', 'toggle'], setting.key).toContain(setting.type)
+      expect(['select', 'toggle', 'text'], setting.key).toContain(setting.type)
       expect(isValidAppSetting(setting.key, setting.default), setting.key).toBe(true)
     }
   })
@@ -43,6 +43,7 @@ describe('app settings registry', () => {
       'CellDL diagrams',
       'Image export',
       'Appearance',
+      'Module library',
       'Workspace',
       'Toolbar',
     ])
@@ -91,10 +92,33 @@ describe('app settings registry', () => {
   })
 })
 
+describe('module library settings', () => {
+  it("defaults to the registry's catalogue and its default profile, with no extra repository", () => {
+    expect(sectionKeys('Module library')).toEqual(['catalogueUrl', 'librarySource', 'libraryRef', 'libraryManifest'])
+    const defaults = defaultAppSettings()
+    expect([defaults.catalogueUrl, defaults.libraryProfile]).toEqual([
+      'https://physiomelinks.github.io/module-registry/catalogue.json',
+      'default',
+    ])
+    expect([defaults.librarySource, defaults.libraryRef, defaults.libraryManifest]).toEqual([
+      '',
+      'main',
+      'manifests/index.json',
+    ])
+  })
+
+  it('accepts any string up to 500 characters, empty included, as a text setting', () => {
+    expect(isValidAppSetting('libraryManifest', '')).toBe(true)
+    expect(isValidAppSetting('librarySource', 'owner/repo')).toBe(true)
+    expect(isValidAppSetting('librarySource', 'x'.repeat(501))).toBe(false)
+    expect(isValidAppSetting('libraryRef', 3)).toBe(false)
+  })
+})
+
 describe('settings remembered from a switch in their own view', () => {
-  it('keeps species mode, location shading and the minimap out of the dialog', () => {
+  it('keeps species mode, location shading, the minimap and the module profile out of the dialog', () => {
     const remembered = REMEMBERED_SETTINGS.map((setting) => setting.key)
-    expect(remembered).toEqual(['speciesOverlay', 'celldlLocationShading', 'showMiniMap'])
+    expect(remembered).toEqual(['speciesOverlay', 'celldlLocationShading', 'showMiniMap', 'libraryProfile'])
     const listed = LISTED.map((setting) => setting.key)
     for (const key of remembered) expect(listed, key).not.toContain(key)
   })

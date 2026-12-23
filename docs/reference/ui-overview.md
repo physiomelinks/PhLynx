@@ -58,7 +58,9 @@ You can also drop `.cellml` or `.omex` files onto the canvas ([Opening files](./
 
 ## Available Modules {#module-library}
 
-Modules are grouped by source file. **Search Library…** filters them; drag a card onto the canvas to place an instance.
+The modules of the module catalogue are grouped by category (such as **vessels / compartments**), with a card for each module type and its versions in the card's **Config** picker. PhLynx's own modules and anything you import are grouped by source file below them. **Search Library…** filters them; drag a card onto the canvas to place an instance.
+
+The modules come from the [module catalogue](https://github.com/physiomelinks/module-registry), which lists the modules of registered repositories such as [physiome-modules](https://github.com/physiomelinks/physiome-modules), each at a fixed commit. PhLynx reads the catalogue when it starts and fetches a module's files only when they are needed: when you open its group, or when a workspace or an imported instance array uses it. A copy of the catalogue is kept in your browser: when the catalogue can't be reached, PhLynx says so and lists the copy, and with no copy it reads physiome-modules itself. A saved workspace keeps the modules it uses, and the commit each came from, so it opens with the same modules whatever the catalogue lists later; PhLynx says when the catalogue lists newer commits.
 
 * Each card has a module picker, a config picker when there are several, **Preview configuration** (eye icon) and **Remove module** (cross icon).
 * **Hide module library** (tornado icon, top left) closes the panel, and the same button, now **Show module library** (hamburger icon), opens it again. Drag the panel's edge to resize it.
@@ -257,6 +259,7 @@ Opened with **Settings** (cog icon). Pick a section from the list on the left; i
 | CellDL diagrams | **Bond arrowheads** (Classic or Bond graph); **Scrolling in CellDL diagrams** (Automatic, Pan or Zoom); **New CellDL modules: unit system** (Cellular or SI); see [Settings](../guides/drawing-celldl-modules.md#settings) |
 | Image export | **Image format** (PNG or SVG); **Include warning symbols** |
 | Appearance | **Accent colour** (Copper, Logo brown or Emerald) |
+| Module library | **Module catalogue** (its address), and an **Extra repository** to load beside it: a GitHub `owner/repo` or the address of a server holding its files, with its **Branch, tag or commit** and **Manifest** (the file listing its modules; leave it empty to load every `*_modules.cellml`, `*_modules_config.json` and `*_units.cellml` in a GitHub repository). A change loads when Settings closes; modules already loaded stay until PhLynx is reloaded. **Restore defaults** goes back to the module registry's catalogue and no extra repository |
 | Toolbar | Tick or untick each toolbar button to show or hide it. **Add handles**, **Macro builder** and **Send to** are hidden until ticked; **Settings** is always shown |
 
 A change applies as soon as you make it, and is remembered in this browser.

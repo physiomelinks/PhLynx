@@ -21,6 +21,8 @@ import { notify } from '../utils/notify'
  * @param {Object} [sources.bioSkins] - skinLibraryStore.
  * @param {Object} [sources.nodeTheme] - nodeThemeStore.
  * @param {Object} [sources.appearance] - workspaceAppearanceStore; its block is left out while it is the default.
+ * @param {Object[]} [sources.modulePins] - The catalogue modules the instances use, at their commits; left out when
+ *   there are none.
  * @returns {Object} The workspace, at PHLYNX_PROJECT_VERSION.
  */
 export function buildWorkspaceFile({
@@ -34,6 +36,7 @@ export function buildWorkspaceFile({
   bioSkins,
   nodeTheme,
   appearance,
+  modulePins = [],
 }) {
   return {
     id: PHLYNX_PROJECT_IDENTIFIER,
@@ -46,6 +49,7 @@ export function buildWorkspaceFile({
     parameters: parameters.getState(),
     ...buildViewState(flow?.nodes, { bioPieces, bioSkins, nodeTheme }),
     ...(appearance && !appearance.isDefault ? { appearance: appearance.getState() } : {}),
+    ...(modulePins.length ? { modulePins } : {}),
   }
 }
 

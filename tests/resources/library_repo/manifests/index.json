@@ -1,0 +1,33 @@
+{
+  "collections": {
+    "modules": [
+      { "name": "BG", "file": "BG_modules.cellml", "path": "modules/BG_modules.cellml" },
+      { "name": "heart", "file": "heart_modules.cellml", "path": "modules/heart_modules.cellml" },
+      {
+        "name": "microvasculature_network",
+        "file": "microvasculature_network_modules.cellml",
+        "path": "modules/microvasculature_network_modules.cellml"
+      },
+      {
+        "name": "vessel_properties",
+        "file": "vessel_properties_modules.cellml",
+        "path": "modules/vessel_properties_modules.cellml"
+      }
+    ],
+    "configs": [
+      { "name": "BG", "file": "BG.json", "path": "modules/BG.json" },
+      { "name": "heart", "file": "heart.json", "path": "modules/heart.json" },
+      {
+        "name": "microvasculature_network",
+        "file": "microvasculature_network.json",
+        "path": "modules/microvasculature_network.json"
+      },
+      {
+        "name": "vessel_properties",
+        "file": "vessel_properties_modules_config.json",
+        "path": "modules/vessel_properties_modules_config.json"
+      }
+    ],
+    "units": []
+  }
+}

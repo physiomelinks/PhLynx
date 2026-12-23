@@ -1,3 +1,8 @@
+import { DEFAULT_CATALOGUE_PROFILE, DEFAULT_CATALOGUE_URL } from '../services/library/catalogue'
+import { DEFAULT_LIBRARY_MANIFEST, DEFAULT_LIBRARY_REF } from '../services/library/moduleLibrary'
+
+const MAX_TEXT_SETTING_LENGTH = 500
+
 /**
  * A toolbar button's show/hide setting. The Settings button itself is always shown, so hidden buttons can come back.
  *
@@ -12,7 +17,8 @@ function toolbarToggle(key, label, description, shown) {
 
 /**
  * The settings, by section, in the order the dialog lists its sections. Each `select` setting offers `options`, each
- * with an optional `hint` shown beneath its label; a `toggle` setting is on or off. A section may open with an `intro`,
+ * with an optional `hint` shown beneath its label; a `toggle` setting is on or off; a `text` setting is a line of
+ * text, applied when the field is left or Enter is pressed, with an optional `placeholder`. A section may open with an `intro`,
  * and one whose `layout` is 'checklist' shows its toggles as a compact list of checkboxes.
  */
 export const SETTING_SECTIONS = [
@@ -181,6 +187,53 @@ export const SETTING_SECTIONS = [
     ],
   },
   {
+    title: 'Module library',
+    intro:
+      'Where Available Modules comes from: the module catalogue, and any GitHub repository laid out like ' +
+      'physiome-modules beside it. A change loads when Settings closes; modules already loaded stay until PhLynx is ' +
+      'reloaded.',
+    settings: [
+      {
+        key: 'catalogueUrl',
+        type: 'text',
+        label: 'Module catalogue',
+        description:
+          'The address of the catalogue that lists the modules of the registered repositories, each at a fixed ' +
+          'commit. A copy is kept in this browser for when it cannot be reached.',
+        placeholder: DEFAULT_CATALOGUE_URL,
+        default: DEFAULT_CATALOGUE_URL,
+      },
+      {
+        key: 'librarySource',
+        type: 'text',
+        label: 'Extra repository',
+        description:
+          'A module library to add beside the catalogue: a GitHub repository as owner/repo or its github.com ' +
+          "address, or the address of a server holding the repository's files. Leave it empty for none.",
+        placeholder: 'None',
+        default: '',
+      },
+      {
+        key: 'libraryRef',
+        type: 'text',
+        label: 'Branch, tag or commit',
+        description: 'The version of the extra repository to load. A branch loads at its latest commit.',
+        placeholder: DEFAULT_LIBRARY_REF,
+        default: DEFAULT_LIBRARY_REF,
+      },
+      {
+        key: 'libraryManifest',
+        type: 'text',
+        label: 'Manifest',
+        description:
+          "The path of the extra repository's manifest, which lists its modules, configs and units. Leave it empty to " +
+          'load every *_modules.cellml, *_modules_config.json and *_units.cellml file in a GitHub repository.',
+        placeholder: 'Every module file',
+        default: DEFAULT_LIBRARY_MANIFEST,
+      },
+    ],
+  },
+  {
     title: 'Workspace',
     settings: [
       {
@@ -255,7 +308,8 @@ export const SETTING_SECTIONS = [
 ]
 
 /**
- * Settings the dialog does not list: each is a switch in the view it changes, remembered as it was last left.
+ * Settings the dialog does not list: each is a switch in the view it changes, remembered as it was last left, or a
+ * choice with no control yet.
  */
 export const REMEMBERED_SETTINGS = [
   // The physiological view's Show species button, and Species Mode on its right-click menu.
@@ -264,6 +318,8 @@ export const REMEMBERED_SETTINGS = [
   { key: 'celldlLocationShading', type: 'toggle', label: 'Location shading', default: true },
   // The button on the corner of a view's minimap, and the map button that brings the minimap back.
   { key: 'showMiniMap', type: 'toggle', label: 'Minimap', default: true },
+  // The catalogue profile Available Modules lists.
+  { key: 'libraryProfile', type: 'text', label: 'Module profile', default: DEFAULT_CATALOGUE_PROFILE },
 ]
 
 /** Each setting's definition, by key. */
@@ -291,6 +347,8 @@ export function isValidAppSetting(key, value) {
       return setting.options.some((option) => option.value === value)
     case 'toggle':
       return typeof value === 'boolean'
+    case 'text':
+      return typeof value === 'string' && value.length <= MAX_TEXT_SETTING_LENGTH
     default:
       return false
   }

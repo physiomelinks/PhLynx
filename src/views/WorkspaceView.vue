@@ -634,8 +634,11 @@ import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArra
 import { useFlowSnapshot } from '../composables/useFlowSnapshot'
 import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
+import { createLibraryGate, useModuleLibrary } from '../composables/useModuleLibrary'
 import { createUrlLoaders } from '../services/urlLoaders'
 import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
+import { DEFAULT_LIBRARY_SOURCE, loadModuleLibrary } from '../services/library/moduleLibrary'
+import { useModuleCatalogueStore } from '../stores/moduleCatalogueStore'
 import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
 import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
@@ -879,10 +882,8 @@ const helperLineHorizontal = ref(null)
 const helperLineVertical = ref(null)
 const alignment = ref('edge')
 
-// Settles once registerBuiltInLibrary finishes or fails. Workspace and OMEX loads wait on it, so a loaded
-// library always lands after the built-in one, whatever the timing.
-let markBuiltInLibraryReady
-const builtInLibraryReady = new Promise((resolve) => (markBuiltInLibraryReady = resolve))
+// Settles once the library loads asked for so far have finished (see useModuleLibrary below).
+const libraryReady = createLibraryGate()
 const instanceEditorDefaultTab = ref('parameters')
 const instanceEditorDialogVisible = dialogFlag()
 const saveDialogVisible = dialogFlag()
@@ -1126,7 +1127,7 @@ const {
 })
 
 const { processImportedOmexArchive } = useOmexImport({
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
   loaders: { loadCellMLData, loadParametersData, loadFlowSnapshot, loadFromCellML, loadFromInstanceArray },
   diagram: {
@@ -1152,7 +1153,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
   processImportedOmexArchive,
   onDragOverModule,
   onDropModule,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   planImport: (files) =>
     planNamespaceImport(
       files.map(({ key }) => key),
@@ -1170,7 +1171,7 @@ const { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dr
 
 const { onImportConfirm } = useImportRunner({
   importMode: currentImportMode,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
   loaders: { loadParametersData, loadParameterRows, loadConfigData, notifyParametersReport, processImportedOmexArchive },
   files: { loadFromInstanceArray, loadCellMLFiles, loadCelldlFiles, importSidecars },
   parameters: { retryCsvAsModule, importParameterFiles, holdLinkReports },
@@ -1578,7 +1579,7 @@ async function handleLoadWorkspace(event) {
   if (!file) return
 
   const apply = async (state) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'json' })
   }
   if (await loadWorkspaceFile(file, apply)) {
@@ -1590,7 +1591,7 @@ const urlLoaders = createUrlLoaders({
   applyWorkspaceState,
   importOmexFile,
   processImportedOmexArchive,
-  libraryReady: builtInLibraryReady,
+  libraryReady,
 })
 
 const { load: loadFromUrl, isLoading: isUrlLoading } = useLoadFromUrl()
@@ -1650,18 +1651,41 @@ const handleKeyDown = (event) => {
   runShortcuts(event, shortcuts)
 }
 
+/** The module library settings, as one value, so restoring them all loads the library once. */
+const librarySettings = computed(() => ({
+  catalogue: { url: appSettings.catalogueUrl, profile: appSettings.libraryProfile },
+  extra: { source: appSettings.librarySource, ref: appSettings.libraryRef, manifest: appSettings.libraryManifest },
+}))
+const moduleCatalogue = useModuleCatalogueStore()
+moduleCatalogue.connect({ libraryStore, loadCellMLData })
+
+/**
+ * Shows the catalogue's modules, fetching none until they are needed, and adds the extra library when one is set.
+ * With no catalogue, not even a kept copy, physiome-modules is read the way an extra library is.
+ */
+async function loadLibraries({ catalogue, extra }) {
+  const shown = await moduleCatalogue.load(catalogue)
+  if (extra.source) await loadModuleLibrary(extra, { loadCellMLData, libraryStore })
+  else if (!shown) await loadModuleLibrary({ ...extra, source: DEFAULT_LIBRARY_SOURCE }, { loadCellMLData, libraryStore })
+}
+
+// A changed setting adds the new library once Settings closes; modules already loaded stay, as a workspace may use
+// them. Workspace, OMEX and link loads wait on libraryReady, so each lands after the library loads asked for before it
+// (or after 20 s, whichever is sooner).
+const { start: startLibrary } = useModuleLibrary({
+  ready: libraryReady,
+  settings: () => librarySettings.value,
+  load: loadLibraries,
+  held: () => settingsDialogVisible.value,
+})
+
 onMounted(async () => {
   setWorkspaceMounted(true)
 
-  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
-    .catch((error) => {
-      console.error('Failed to initialize libCellML resources in background:', error)
-    })
-    .finally(() => {
-      markBuiltInLibraryReady()
-      // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
-      document.documentElement.dataset.libraryReady = 'true'
-    })
+  void startLibrary(() => registerBuiltInLibrary({ loadCellMLData, libraryStore })).finally(() => {
+    // Marks the page once the first library has loaded, which the end-to-end tests wait on.
+    document.documentElement.dataset.libraryReady = 'true'
+  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })
@@ -1697,7 +1721,7 @@ const recovery = useWorkspaceRecovery({
     nodeCount: nodes.value.length,
   }),
   applyState: async (state, draft) => {
-    await builtInLibraryReady
+    await libraryReady
     await applyWorkspaceState(state, { source: 'recovery' })
     // Saved nowhere yet, and its undo history stayed with the tab it came from.
     historyStore.clear()
