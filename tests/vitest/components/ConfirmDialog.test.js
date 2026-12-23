@@ -138,3 +138,33 @@ describe('ConfirmDialog prompt', () => {
     expect(await answer).toBe('b')
   })
 })
+
+describe('ConfirmDialog pickEach', () => {
+  const rows = () => [
+    { key: 'a', label: 'cell.c_Na', choices: [{ label: 'c_Na (annotation)', value: 'annotation' }, { label: 'conc (label)', value: 'label' }], value: 'annotation' },
+    { key: 'b', label: 'cell.V', choices: [{ label: 'V (annotation)', value: 'annotation' }, { label: 'vol (label)', value: 'label' }], value: 'annotation' },
+  ]
+  const actionButton = (label) => [...document.body.querySelectorAll('.confirm-actions button')].find((b) => b.textContent.trim() === label)
+
+  it('shows a choice per row, each starting at its own value, and gives the choices made', async () => {
+    mountDialog()
+    const answer = dialogs.pickEach({ header: 'h', message: 'm', acceptLabel: 'Export', rows: rows() })
+    await flushPromises()
+    const shown = [...document.body.querySelectorAll('.confirm-row')]
+    expect(shown.map((row) => row.querySelector('.confirm-row-label').textContent)).toEqual(['cell.c_Na', 'cell.V'])
+    const options = (row) => [...row.querySelectorAll('.p-togglebutton')]
+    expect(options(shown[0]).map((option) => option.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    options(shown[1])[1].click()
+    await flushPromises()
+    actionButton('Export').click()
+    expect(await answer).toEqual(new Map([['a', 'annotation'], ['b', 'label']]))
+  })
+
+  it('gives null when cancelled', async () => {
+    mountDialog()
+    const answer = dialogs.pickEach({ header: 'h', message: 'm', rows: rows() })
+    await flushPromises()
+    actionButton('Cancel').click()
+    expect(await answer).toBeNull()
+  })
+})

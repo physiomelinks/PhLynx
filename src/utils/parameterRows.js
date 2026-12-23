@@ -57,6 +57,10 @@ const CONNECTION_TITLES = {
 }
 
 const CONNECTION_ICONS = {
+  unset: () => ({
+    icon: 'pi-exclamation-triangle',
+    title: 'Nothing sets it: connect a module that computes or supplies it, or make it a boundary condition',
+  }),
   shares: (list) => ({ icon: 'pi-link', title: `Shared with ${list}` }),
   connected: (list) => ({ icon: 'pi-link', title: list ? `From ${list}` : 'Set by a connection' }),
   bcOnly: (list) => ({
@@ -134,8 +138,9 @@ const COMPUTED_KINDS = new Set(['voi', 'state', 'computed_constant', 'algebraic'
 const PARAMETER_ONLY_TYPE_OPTIONS = PARAMETER_TYPE_OPTIONS.filter((option) => option.value !== 'variable')
 
 /**
- * Checks whether a row's type can't be changed: the math computes it or the text initialises it.
- * After reconcile, only computed rows are `variable`.
+ * Checks whether a row's type can't be changed: the math computes it or the text initialises it. A `variable` row
+ * the math doesn't compute is `variable` only because a module config says so, and can be changed. Without an
+ * analysis, every `variable` row is taken to be computed.
  *
  * @param {Object} row
  * @param {Map<string, string>|null} [variableKinds] - Each variable's kind, when the math has been analysed.
@@ -145,18 +150,18 @@ export function isTypeFixed(row, variableKinds = null) {
   return (
     row.stateRole === 'state' ||
     !!row.textInit ||
-    row.type === 'variable' ||
+    (row.type === 'variable' && !variableKinds) ||
     COMPUTED_KINDS.has(variableKinds?.get(row.name))
   )
 }
 
 /**
- * Lists the types a row can take.
+ * Lists the types a row can take. A `variable` row that can be changed keeps `variable` among them, so its type shows.
  *
  * @param {Object} row
  * @param {Map<string, string>|null} [variableKinds]
  * @returns {Array} Options from PARAMETER_TYPE_OPTIONS.
  */
 export function typeOptionsFor(row, variableKinds = null) {
-  return isTypeFixed(row, variableKinds) ? PARAMETER_TYPE_OPTIONS : PARAMETER_ONLY_TYPE_OPTIONS
+  return isTypeFixed(row, variableKinds) || row.type === 'variable' ? PARAMETER_TYPE_OPTIONS : PARAMETER_ONLY_TYPE_OPTIONS
 }

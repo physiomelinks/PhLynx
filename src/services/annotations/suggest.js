@@ -363,14 +363,14 @@ export function suggestAnnotations({
 function pickProperty(byUnits, byName) {
   if (byName === OPB.chargeFlowRate && byUnits.some(isMolarFlow)) return OPB.chargeFlowRate
   if (byName && byUnits.includes(byName)) return byName
-  const offered = byUnits.filter((property) => property !== OPB.amountDensityFlowRate)
-  return offered.length === 1 ? offered[0] : null
+  return byUnits.length === 1 ? byUnits[0] : null
 }
 
 const NOUNS = {
   [OPB.concentration]: 'a concentration',
   [OPB.amount]: 'an amount',
   [OPB.molarFlowRate]: 'a molar flow',
+  [OPB.amountDensityFlowRate]: 'a concentration flow',
   [OPB.chargeFlowRate]: 'a current',
   [OPB.electricalPotential]: 'a potential',
   [OPB.fluidVolume]: 'a volume',

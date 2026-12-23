@@ -383,7 +383,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(piece(page, "compartment")).to_be_visible()
         self.expect_in_diagram(2)
 
-        # A process zone, empty, goes at once.
+        # A flux zone, empty, goes at once.
         page.locator("[data-testid=library-tab-build]").click()
         self.drop_piece("zone", centre(piece(page, "compartment").bounding_box()))
         zone = page.locator(f"{BIO} .vue-flow__node-bioZone")
@@ -737,7 +737,7 @@ class TestBioTemplates(unittest.TestCase):
         fold = self.drop_fold(cell, 0.6)
         outer = cell.bounding_box()
 
-        # A process zone dropped in the cell stays in its row at the top, but stops short of the fold, on the wider
+        # A flux zone dropped in the cell stays in its row at the top, but stops short of the fold, on the wider
         # side of it, rather than running across it and out of the cell.
         self.drop_piece("zone", (outer["x"] + outer["width"] * 0.2, outer["y"] + outer["height"] * 0.7))
         zone = page.locator(f"{BIO} .vue-flow__node-bioZone")
@@ -1053,7 +1053,7 @@ class TestBioTemplates(unittest.TestCase):
         self.assertNotEqual(idle.evaluate("(el) => getComputedStyle(el).stroke"), green)
 
     def cell_inside(self):
-        """A screen point on the epithelial cell's inside, clear of its slots, its process zone and its name."""
+        """A screen point on the epithelial cell's inside, clear of its slots, its flux zone and its name."""
         return inside_of(self.page, "cell")
 
     def apical_prompts(self, y):
@@ -1673,7 +1673,7 @@ class TestBioTemplates(unittest.TestCase):
         self.assertGreater(organelle()["x"], right_of(cell()))
 
     def add_zone(self):
-        """Click the palette's process zone, then the cell's lower half: a zone in the cell. Back on the modules."""
+        """Click the palette's flux zone, then the cell's lower half: a zone in the cell. Back on the modules."""
         page = self.page
         page.locator("[data-testid=library-tab-build]").click()
         palette_piece(page, "zone").click()
@@ -1685,7 +1685,7 @@ class TestBioTemplates(unittest.TestCase):
         page.locator("[data-testid=library-tab-modules]").click()
 
     def zone_corner(self):
-        """A point in the process zone, by its corner, clear of the cell's hint in the middle."""
+        """A point in the flux zone, by its corner, clear of the cell's hint in the middle."""
         box = piece(self.page, "zone").bounding_box()
         return (box["x"] + 30, box["y"] + 30)
 
@@ -1693,7 +1693,7 @@ class TestBioTemplates(unittest.TestCase):
         page = self.page
         self.open_physiology_with_template("Cell")
 
-        # A compartment against the cell's top side, and a process zone inside it.
+        # A compartment against the cell's top side, and a flux zone inside it.
         page.locator("[data-testid=library-tab-build]").click()
         box = piece(page, "cell").bounding_box()
         self.drop_piece("compartment", (box["x"] + box["width"] / 2, box["y"] - 12))
@@ -1804,7 +1804,7 @@ class TestBioTemplates(unittest.TestCase):
         moved = cell.bounding_box()
         self.assertAlmostEqual(centre(protein.bounding_box())[0] - at[0], moved["x"] - box["x"], delta=3)
 
-        # A card dragged into the cell's process zone: a process inside it, drawn as its symbol, as one step.
+        # A card dragged into the cell's flux zone: a process inside it, drawn as its symbol, as one step.
         self.add_zone()
         box = cell.bounding_box()
         drop_named(page, "pool", (box["x"] + box["width"] + 200, box["y"] + 40))
@@ -2029,7 +2029,7 @@ class TestBioTemplates(unittest.TestCase):
         expect(page.locator(f'{BIO_NODE}[data-id="{module}"]')).to_have_count(0)
         expect(page.locator(f'{BIO_NODE}:has([data-site="pieces/paracellular"])')).to_have_count(0)
 
-        # The cell's process zone, with nothing on it: gone at once.
+        # The cell's flux zone, with nothing on it: gone at once.
         self.piece_menu("cell", "Remove", "Metabolism")
         expect(page.locator(f'{BIO_NODE}:has([data-site="pieces/metabolism"])')).to_have_count(0)
 

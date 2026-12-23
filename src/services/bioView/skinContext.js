@@ -87,7 +87,7 @@ const membraneTarget = (topology, membrane) =>
  *
  * @param {Object} topology - From topologyOf, over the pieces the piece is one of.
  * @param {string} id - The piece's.
- * @returns {{family: string, target: string, terms: string[]}|null} Null for a fold, a process zone or no such piece.
+ * @returns {{family: string, target: string, terms: string[]}|null} Null for a fold, a flux zone or no such piece.
  */
 export function contextOfPiece(topology, id) {
   const piece = topology.piece(id)

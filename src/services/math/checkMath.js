@@ -82,6 +82,17 @@ export function summariseImbalance(description) {
 }
 
 /**
+ * The terms an imbalance says are in the wrong units, as summariseImbalance or libCellML quotes them: for
+ * "'dx/dt' is in 'metre' while 'k*x' is in 'second'.", 'dx/dt' and 'k*x'; the units they're in are left out.
+ *
+ * @param {string} description
+ * @returns {string[]}
+ */
+export function imbalanceTerms(description) {
+  return Array.from(description.matchAll(/'([^']+)'(?= is | in ')/g), ([, term]) => term)
+}
+
+/**
  * Shortens a validity error from checkModel: the component is always the math's own, so isn't named.
  *
  * @param {string} description

@@ -49,7 +49,7 @@ const { default: AnnotationChips } = await import('../../../src/components/Annot
 const { default: PortVariableSelect } = await import('../../../src/components/PortVariableSelect.vue')
 const { default: InstancePortsTab } = await import('../../../src/components/InstancePortsTab.vue')
 const { findSidecarPortChanges } = await import('../../../src/services/annotations/reconcileNodes.js')
-const { setDraftEntry, setDraftKind, setDraftSpaceKind } = await import('../../../src/services/annotations/draft.js')
+const { setDraftEntry, setDraftKind } = await import('../../../src/services/annotations/draft.js')
 const { parseSidecar } = await import('../../../src/services/annotations/sidecar.js')
 const { stripIds, variableIdsOf } = await import('../../../src/services/math/variableIds.js')
 const { notify } = await import('../../../src/utils/notify.js')
@@ -1496,6 +1496,22 @@ describe('InstanceEditorDialog connection status', () => {
     await flushPromises()
     expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'own', from: [] })
     expect(wrapper.vm.issueChips.map((chip) => chip.key)).not.toContain('unconnected')
+  })
+
+  it('flags a configured variable its own math only reads once nothing connected sets it', async () => {
+    const configured = variables.map((row) => (row.name === 'k' ? { ...row, type: 'variable' } : row))
+    useLibraryStore().addModule({ moduleRef: 'decay:config', mathRef: MATH_REF, ports: [kPort], variables: configured })
+    flowNodes.value[1].data = { ...flowNodes.value[1].data, mathRef: MATH_REF, moduleRef: 'decay:config', variables: configured }
+    mountDialog({ variables: configured, initialPorts: [kPort] })
+    const editor = await open()
+    await report(editor, 'init', XML)
+
+    expect(wrapper.vm.parameterRows.find((row) => row.name === 'k').type).toBe('variable')
+    expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'connected', from: ['Src.k_src'] })
+
+    await deletePort(0)
+    await flushPromises()
+    expect(wrapper.vm.connectionStatus.get('k')).toEqual({ state: 'unset', from: [] })
   })
 
   it('says which connection supplies a value export ignores', async () => {
@@ -3137,26 +3153,13 @@ m:vdecayx01 bqbiol:isVersionOf opb:00340 ; bqbiol:isPropertyOf [ bqbiol:is chebi
     await flushPromises()
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ header: 'Import annotations' }))
     expect(wrapper.vm.hasUnsavedEdits).toBe(true)
-    await editDraft(tab, (draft) => setDraftSpaceKind(draft, tab.props('draft').imported.sidecar, 'GO:0005737'))
+    await editDraft(tab, (draft) => setDraftEntry(draft, tab.props('draft').imported.sidecar, 'k', K_ENTRY))
 
     await clickButton('Save')
     const [save] = wrapper.emitted('confirm')[0]
     const saved = await parseSidecar(save.annotations.text, { mathRef: MATH_REF, cellml: save.math ?? X_IDS_XML })
     expect(saved.variables.find((entry) => entry.variable === 'x').property).toBe('OPB:00425')
-    expect(saved.component.spaceKind).toBe('GO:0005737')
-  })
-
-  it('saves a compartment’s space kind on local:entity_self, and reads it back', async () => {
-    const tab = await openTab()
-    await editDraft(tab, (draft, sidecar) => setDraftSpaceKind(draft, sidecar, 'GO:0005737'))
-    expect(wrapper.vm.hasUnsavedEdits).toBe(true)
-    await clickButton('Save')
-    const [save] = wrapper.emitted('confirm')[0]
-    expect(save.annotations.text).toContain(
-      'local:entity_self bqbiol:is sbo:0000290 ;\n    bqbiol:isVersionOf go:0005737 .'
-    )
-    const saved = await parseSidecar(save.annotations.text, { mathRef: MATH_REF, cellml: save.math ?? X_IDS_XML })
-    expect(saved.component.spaceKind).toBe('GO:0005737')
+    expect(saved.variables.find((entry) => entry.variable === 'k')).toMatchObject(K_ENTRY)
   })
 
   it('annotates a variable renamed after its annotation was drafted under its new name', async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { addZone, dockCompartment } from '../../../../../src/services/bioView/pieces/edits.js'
 import { validatePieces } from '../../../../../src/services/bioView/pieces/model.js'
 import { parseSpanPath, spanPath, topologyOf } from '../../../../../src/services/bioView/pieces/topology.js'
 import { template, valid } from '../../../helpers/pieces.js'
@@ -33,16 +34,16 @@ const table = (raw) => {
 
 // Each table is a built-in template's siteNeighbours.
 describe('neighbours of the built-in templates’ sites', () => {
-  it('joins a cardiomyocyte’s fold to the cleft inside it and the SR’s sides to the cleft and cytosol', () => {
+  it('joins a cardiomyocyte’s fold to the cleft inside it, the cleft to the cytosol, and the SR’s sides to the cleft and cytosol', () => {
     expect(table(CARDIOMYOCYTE)).toEqual({
       myocyte: [
         'cytosol',
+        'cleft within',
         'mitochondria process',
         'myofilaments process',
         'sarcolemma membrane',
         'sarcolemma.surface protein',
         'sr-membrane.network protein',
-        't-tubule embedded',
       ],
       sarcolemma: ['membrane', 'myocyte inside', 'sarcolemma.surface protein', 't-tubule protein'],
       'sarcolemma.surface': [
@@ -55,7 +56,6 @@ describe('neighbours of the built-in templates’ sites', () => {
         'membraneProtein',
         'cleft inside',
         'extracellular outside',
-        'myocyte membrane',
         'sarcolemma membrane',
       ],
       myofilaments: ['cytosolic', 'myocyte inside'],
@@ -65,7 +65,7 @@ describe('neighbours of the built-in templates’ sites', () => {
       'sr-membrane.junctional': ['membraneProtein', 'cleft outside', 'sr inside', 'sr-membrane membrane'],
       'sr-membrane.network': ['membraneProtein', 'myocyte outside', 'sr inside', 'sr-membrane membrane'],
       extracellular: ['region', 'sarcolemma.surface protein', 't-tubule protein'],
-      cleft: ['region', 'sr-membrane.junctional protein', 't-tubule protein'],
+      cleft: ['region', 'myocyte around', 'sr-membrane.junctional protein', 't-tubule protein'],
     })
   })
 
@@ -206,6 +206,126 @@ describe('neighbours of the built-in templates’ sites', () => {
       'a-membrane.lateral-right protein',
     ])
   })
+})
+
+describe('microdomains', () => {
+  it('joins a microdomain to the inside it lies open to, and an organelle’s lumen to nothing across its membrane', () => {
+    const { pieces, id } = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const t = topologyOf(valid(pieces))
+    expect(t.microdomainHostOf(id)).toBe('myocyte')
+    expect(t.neighbours(id)).toContainEqual({
+      path: 'myocyte',
+      relation: 'around',
+      context: { kind: 'compartment', membrane: 'sarcolemma' },
+    })
+    expect(t.neighbours('myocyte')).toContainEqual(expect.objectContaining({ path: id, relation: 'within' }))
+    expect(t.microdomainHostOf('sr')).toBeNull()
+    expect(t.microdomainHostOf('myocyte')).toBeNull()
+    expect(t.microdomainHostOf('extracellular')).toBeNull()
+  })
+
+  it('joins a stretch of membrane against a microdomain to the microdomain inside, not the cytosol past it', () => {
+    const { pieces, id } = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const t = topologyOf(valid(pieces))
+    const span = t.spansOf('sarcolemma').find((each) => t.insideOf(each.path) === id)
+    expect(span).toBeDefined()
+    expect(
+      t
+        .neighbours(span.path)
+        .map((n) => `${n.path} ${n.relation}`)
+        .sort(),
+    ).toEqual([`${id} inside`, 'sarcolemma membrane'])
+  })
+})
+
+describe('state zones', () => {
+  /** The topology with a zone added in a compartment, and the zone's id. */
+  const withZone = (pieces, compartment, holds) => {
+    const added = addZone(valid(pieces), compartment, holds)
+    return { t: topologyOf(valid(added.pieces)), id: added.id }
+  }
+  /** Every stretch of membrane and fold, by its path. */
+  const wallsOf = (t) => t.sites.filter((site) => site.role === 'membraneProtein').map((site) => site.path)
+  const named = (t, id) =>
+    t
+      .neighbours(id)
+      .map((n) => `${n.path} ${n.relation}`)
+      .sort()
+
+  it('joins a state zone to the proteins its compartment meets, inside and out; a flux zone to its compartment alone', () => {
+    const { t, id } = withZone(CARDIOMYOCYTE, 'myocyte', 'state')
+    const inner = wallsOf(t).filter((path) => t.insideOf(path) === 'myocyte')
+    const outer = wallsOf(t).filter((path) => t.outsideOf(path).includes('myocyte'))
+    // The sarcolemma's own stretches, not the T-tubule's walls, which meet the cleft; and the SR's that face the cytosol.
+    expect(inner).toContain('sarcolemma.surface')
+    expect(inner).not.toContain('t-tubule')
+    expect(outer.length).toBeGreaterThan(0)
+    expect(named(t, id)).toEqual(
+      [...inner.map((path) => `${path} protein`), ...outer.map((path) => `${path} outerProtein`), 'myocyte inside'].sort(),
+    )
+    // From each protein's side, the zone lies where its compartment does.
+    for (const path of inner)
+      expect(t.neighbours(path)).toContainEqual({
+        path: id,
+        relation: 'inside',
+        context: { kind: 'zone', membrane: path.startsWith('sr-membrane') ? 'sr-membrane' : 'sarcolemma' },
+      })
+    for (const path of outer) expect(t.neighbours(path)).toContainEqual(expect.objectContaining({ path: id, relation: 'outside' }))
+
+    const flux = withZone(CARDIOMYOCYTE, 'myocyte', 'flux')
+    expect(named(flux.t, flux.id)).toEqual(['myocyte inside'])
+  })
+
+  it('joins a state zone in the fluid outside a cell to the outer faces of the cell’s membrane', () => {
+    const { t, id } = withZone(CARDIOMYOCYTE, 'extracellular', 'state')
+    const outer = wallsOf(t).filter((path) => t.outsideOf(path).includes('extracellular'))
+    expect(outer).toContain('sarcolemma.surface')
+    expect(named(t, id)).toEqual([...outer.map((path) => `${path} outerProtein`), 'extracellular inside'].sort())
+  })
+
+  it('joins a state zone in a microdomain to the stretch it is docked to, which the bulk’s state zone does not meet', () => {
+    const docked = dockCompartment(valid(CARDIOMYOCYTE), {
+      membrane: 'sarcolemma',
+      side: 'bottom',
+      face: 'inside',
+      from: 0.2,
+      to: 0.4,
+    })
+    const inMicrodomain = addZone(valid(docked.pieces), docked.id, 'state')
+    const both = addZone(valid(inMicrodomain.pieces), 'myocyte', 'state')
+    const t = topologyOf(valid(both.pieces))
+    const span = t.spansOf('sarcolemma').find((each) => t.insideOf(each.path) === docked.id).path
+    expect(named(t, inMicrodomain.id)).toEqual([`${docked.id} inside`, `${span} protein`])
+    expect(named(t, both.id)).not.toContain(`${span} protein`)
+    expect(named(t, both.id)).toContain('sarcolemma.surface protein')
+  })
+
+  it.each([['rod', ROD], ['neuron', template('neuron')]])(
+    'never joins a %s’s tubes, which hold process modules too, to the proteins of what they join',
+    (_, pieces) => {
+      const t = topology(pieces)
+      const tubes = valid(pieces).filter((piece) => piece.kind === 'tube')
+      expect(tubes.length).toBeGreaterThan(0)
+      for (const tube of tubes) {
+        expect(t.sites.find((site) => site.path === tube.id).role).toBe('cytosolic')
+        const relations = t.neighbours(tube.id).map((n) => n.relation)
+        expect(relations).not.toContain('protein')
+        expect(relations).not.toContain('outerProtein')
+      }
+    },
+  )
 })
 
 describe('neighbour context', () => {
@@ -428,6 +548,12 @@ describe('junctionNeighbours and junctionGroupOf', () => {
     const t = topology(pieces)
     expect(t.junctionGroupOf('a')).toEqual([])
     expect(t.junctionNeighbours('ab')).toEqual([])
+  })
+
+  it('runs a tube from each cell at its ends and its membrane, as an axon carries the potential on', () => {
+    expect(table(pieces).cd).toEqual(['cytosolic', 'c upstream', 'cm upstream', 'd downstream', 'dm downstream'])
+    expect(table(pieces).cm).toContain('cd downstream')
+    expect(table(pieces).dm).toContain('cd upstream')
   })
 })
 

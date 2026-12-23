@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 200">
+  <title>Body tissues</title>
+  <!-- The tissues of the body a loop reaches: cells packed in interstitial fluid, crossed by a capillary bed. One colour,
+       as blood may enter from either side. Faint, so the species drawn over it stay readable. -->
+  <g fill="#f6d5c8" stroke="#d9a590" stroke-width="1.2" opacity="0.55">
+    <path d="M18 22 L44 16 L60 30 L54 52 L28 56 L14 40 Z"/>
+    <path d="M72 14 L100 12 L112 32 L96 48 L70 44 L64 26 Z"/>
+    <path d="M126 20 L152 14 L166 34 L152 52 L128 48 L120 32 Z"/>
+    <path d="M182 12 L210 18 L216 40 L196 52 L176 42 L174 24 Z"/>
+    <path d="M228 22 L258 18 L268 40 L252 56 L230 50 L222 36 Z"/>
+    <path d="M22 132 L48 126 L62 146 L50 168 L24 170 L12 150 Z"/>
+    <path d="M78 146 L104 140 L118 160 L102 180 L76 176 L68 160 Z"/>
+    <path d="M132 136 L160 132 L172 152 L158 172 L132 168 L124 150 Z"/>
+    <path d="M186 146 L212 140 L224 160 L210 180 L184 176 L176 160 Z"/>
+    <path d="M232 128 L262 126 L270 148 L254 166 L230 160 L224 142 Z"/>
+  </g>
+  <g fill="none" stroke-linecap="round" opacity="0.6">
+    <!-- The vessels feeding and draining the bed -->
+    <path d="M0 100 C30 100 50 98 70 92 C90 86 104 74 124 70" stroke="#c0567a" stroke-width="5"/>
+    <path d="M70 92 C92 100 106 114 126 120" stroke="#c0567a" stroke-width="3.5"/>
+    <!-- The capillaries between -->
+    <path d="M124 70 C150 66 170 76 186 90 M126 120 C150 126 170 116 186 106 M124 70 C140 90 150 104 126 120 M150 70 C160 90 160 110 152 124" stroke="#c0567a" stroke-width="2"/>
+    <!-- And the other side of the bed -->
+    <path d="M186 90 C204 100 214 100 236 100 C252 100 266 100 280 100 M186 106 C200 102 210 100 220 100" stroke="#c0567a" stroke-width="5"/>
+  </g>
+</svg>

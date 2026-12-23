@@ -3,11 +3,13 @@
  * flow snapshot, which replaces the diagram.
  */
 
-import { withAnnotationData } from '../services/annotations/nodeData'
 import { buildInstance } from '../services/import/buildWorkflow'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
 import { getSnapshotMathSource } from '../services/flowSnapshotMath'
 import { separateNodeParameters } from '../services/workspaceMigrator'
+import { useBioPiecesStore } from '../stores/bioPiecesStore'
+import { useNodeThemeStore } from '../stores/nodeThemeStore'
+import { useSkinLibraryStore } from '../stores/skinLibraryStore'
 import { NUM_GHOST_HANDLES_LEFT_RIGHT, NUM_GHOST_HANDLES_TOP_BOT } from '../utils/constants'
 import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
 import { notify } from '../utils/notify'
@@ -236,15 +238,28 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         })
       }
       return { ok: added > 0, count: added }
-    } catch {
+    } catch (err) {
       if (shouldNotify) {
         notify.error({
           title: 'Loading Configuration Error',
-          message: `Failed to load configurations from ${filename}.`,
+          message: `Failed to load configurations from ${filename}: ${err.message}`,
         })
       }
       return { ok: false, count: 0 }
     }
+  }
+
+  /**
+   * Draws a loaded snapshot as it was saved: its physiology pieces, skins and node colour theme, each where the
+   * snapshot carries it (see buildViewState). After the workspace is cleared, which resets them.
+   *
+   * @param {Object} flowSnapshot
+   * @returns {string[]} Why the snapshot's pieces were dropped; empty when they were kept, or there were none.
+   */
+  function loadViewState(flowSnapshot) {
+    if (flowSnapshot.bioSkins) useSkinLibraryStore().loadState(flowSnapshot.bioSkins)
+    if (flowSnapshot.nodeTheme) useNodeThemeStore().loadState(flowSnapshot.nodeTheme)
+    return flowSnapshot.bioPieces ? useBioPiecesStore().loadState(flowSnapshot.bioPieces) : []
   }
 
   async function loadFlowSnapshot(fileName, flowSnapshot, parameterData = {}, { notify: shouldNotify = true } = {}) {
@@ -258,10 +273,15 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
 
     const snapshotMathLibrary =
       flowSnapshot.mathLibrary && typeof flowSnapshot.mathLibrary === 'object' ? flowSnapshot.mathLibrary : {}
+    // The sidecars of the nodes' math, as the workspace had them.
+    const snapshotAnnotations =
+      flowSnapshot.annotations && typeof flowSnapshot.annotations === 'object' ? flowSnapshot.annotations : {}
+    for (const [mathRef, text] of Object.entries(snapshotAnnotations)) libraryStore.setModuleAnnotations(mathRef, text)
 
     let nodeNameToIdMap = new Map()
     const globalValues = new Map()
     const skippedParameters = []
+    const piecesDropped = []
     // Convert nodeData to nodes format expected by the workspace.
     const snapshotNodes = flowSnapshot.nodeData.map((snapshotNode) => {
       let node = snapshotNode
@@ -322,13 +342,15 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         ])
 
         const instance = buildInstance(node.id, node.data.name, node.type, node.data, allHandles, node.position)
-        // Its placement and reservoir state, which buildInstance doesn't know about.
-        withAnnotationData(instance.data, node.data)
+        // What buildInstance doesn't know about, such as its placement, colour category and size.
+        instance.data = { ...node.data, ...instance.data }
+        if (node.style) instance.style = node.style
         return instance
       })
 
       addNodes(newNodes)
       addEdges(flowSnapshot.edges)
+      piecesDropped.push(...loadViewState(flowSnapshot))
       const currentLastSaveName = sessionMetadataStore.lastSaveName
       sessionMetadataStore.setLastSaveName(stripExtension(fileName))
       historyStore.addCommand({
@@ -352,6 +374,12 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     }
     if (skippedParameters.length) {
       notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skippedParameters) })
+    }
+    if (piecesDropped.length) {
+      notify.warning({
+        title: 'Physiology pieces not loaded',
+        message: `The snapshot's physiology pieces are not valid, so none were loaded. ${piecesDropped[0]}`,
+      })
     }
 
     // globalValues: global constant values taken out of older math, for the caller to seed.

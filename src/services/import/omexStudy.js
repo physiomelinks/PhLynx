@@ -48,18 +48,19 @@ function studyParametersLocation(archive, study, studyLocation, warnings) {
 
 /**
  * Reads a study: its module array, the model's parameters (the manifest's, else the workflow target's), and each module folder's config, CellML and
- * parameterisations, keyed in the study's namespace.
+ * parameterisations, keyed in the study's namespace. A study that names no workflow has no module array: it is its
+ * model alone, so null.
  *
  * @param {import('jszip')} archive
  * @param {string} studyLocation
  * @param {string[]} configLocations - The archive's module configs.
  * @returns {Promise<{namespace: string, instances: Object[], parameters: Object|null, parametersName: string|null,
  *   modules: Array<{configKey: string, entries: Object[], cellmls: Array<{key: string, text: string}>,
- *   parameterSets: Array<{location: string, file: Object}>}>, warnings: string[]}>}
+ *   parameterSets: Array<{location: string, file: Object}>}>, warnings: string[]}|null>}
  */
 export async function readArchiveStudy(archive, studyLocation, configLocations) {
   const study = JSON.parse(await readText(archive, studyLocation))
-  if (!study.workflow) throw new Error(`${studyLocation} names no workflow, so its module array can't be found.`)
+  if (!study.workflow) return null
   const workflowLocation = resolveFrom(studyLocation, study.workflow)
   const target = JSON.parse(await readText(archive, workflowLocation)).target ?? {}
   if (!target.module_array) throw new Error(`${workflowLocation} names no target module array.`)
