@@ -116,9 +116,10 @@ describe('useImportExportSend selection exports', () => {
   /**
    * Sets up the composable over the test's workspace.
    *
+   * @param {boolean} [modelChanged] - Whether the model has changed since its archive was opened.
    * @returns {ReturnType<typeof useImportExportSend>}
    */
-  function setup() {
+  function setup(modelChanged = false) {
     return useImportExportSend({
       nodes,
       edges,
@@ -126,7 +127,7 @@ describe('useImportExportSend selection exports', () => {
       exportDialogVisible: ref(false),
       currentImportConfig: ref(null),
       onExportConfirm,
-      hasModelChanged: ref(false),
+      hasModelChanged: ref(modelChanged),
       snapshotFlowState,
       selectedNodeIds,
     })
@@ -370,7 +371,7 @@ describe('useImportExportSend selection exports', () => {
 
   describe('to CUFLynx, with the workflow an imported study carries', () => {
     /** Exports a model CA can't take, as it has a module named `global`, from a study whose workflow has the target. */
-    async function exportStudy(target) {
+    async function exportStudy(target, modelChanged) {
       nodes.value[0].data.name = 'global'
       const file = (location, content) => ({ location, format: 'application/json', payload: new TextEncoder().encode(JSON.stringify(content)) })
       useOmexStore().setArchive({
@@ -380,17 +381,33 @@ describe('useImportExportSend selection exports', () => {
           file('workflow/w.json', { target }),
         ],
       })
-      const { exportMenuItems, currentExportMode } = setup()
+      const { exportMenuItems, currentExportMode } = setup(modelChanged)
       await menuItem(exportMenuItems, 'CUFLynx').command()
       return currentExportMode.value.action('model')
     }
 
-    it('leaves a workflow on a plain CellML model as it came, without exporting the model to CA', async () => {
+    it('leaves a workflow that targets a plain CellML model as it came when the model is unchanged', async () => {
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' })
       expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
     })
 
-    it('stops when a workflow on a module array can’t be brought up to date', async () => {
+    it("writes a changed model, flattened, over the workflow's copy, without exporting it to CA", async () => {
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' }, true)
+      const [{ flat }, , , { extraFiles }] = generateOmexArchive.mock.calls.at(-1)
+      expect(flat).toBeTruthy()
+      expect(extraFiles).toEqual([
+        { location: 'workflow/inputs/_target/flat.cellml', format: 'http://identifiers.org/combine.specifications/cellml', text: flat },
+      ])
+      expect(notify.warning).not.toHaveBeenCalled()
+    })
+
+    it("leaves the workflow's copy, with a warning, when a parameters file goes with it", async () => {
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'values.json' }, true)
+      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('values.json') }))
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+    })
+
+    it('stops when a workflow that targets a module array can’t be brought up to date', async () => {
       await expect(exportStudy({ module_array: 'array.json', parameters: 'parameters.json' })).rejects.toThrow('rename: global')
     })
   })

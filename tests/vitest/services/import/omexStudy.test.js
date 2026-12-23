@@ -172,4 +172,112 @@ describe('CUFLynx study archives', () => {
       expect(manifest, location).toMatch(new RegExp(`location="(\\./)?${location.replace(/[.]/g, '\\.')}"`))
     }
   })
+
+  it("takes the parameters CA's default file holds when the target names none", async () => {
+    const zip = await studyArchive({
+      extra: {
+        'workflow/calibration_workflow.json': ['application/json', { target: { module_array: 'inputs/_target/cell_module_array.json' } }],
+        'workflow/inputs/_target/cell_parameters.json': ['application/json', { schema_version: 1, a: { k: { value: 5, units: 'per_s' } } }],
+      },
+    })
+    const study = await readArchiveStudy(zip, 'target_cuflynx_study.json', [])
+    expect(study.parametersName).toBe('workflow/inputs/_target/cell_parameters.json')
+
+    zip.remove('workflow/inputs/_target/cell_parameters.json')
+    expect((await readArchiveStudy(zip, 'target_cuflynx_study.json', [])).parameters).toBeNull()
+  })
+
+  it.each([
+    ['a plain CellML model', { cellml_model_path: 'inputs/_target/flat.cellml' }],
+    ['a Python model', { external_model_path: 'model.py' }],
+  ])('has no module array when the workflow targets %s', async (_, target) => {
+    const zip = await studyArchive({ extra: { 'workflow/calibration_workflow.json': ['application/json', { target }] } })
+    expect(await readArchiveStudy(zip, 'target_cuflynx_study.json', [])).toBeNull()
+  })
+
+  it.each([[{ cellml_model: 'flat.cellml' }], [undefined]])('refuses a workflow whose target is %j', async (target) => {
+    const zip = await studyArchive({ extra: { 'workflow/calibration_workflow.json': ['application/json', { target }] } })
+    await expect(readArchiveStudy(zip, 'target_cuflynx_study.json', [])).rejects.toThrow(
+      'workflow/calibration_workflow.json names no target module array.'
+    )
+  })
+
+  it('says which workflow the archive lacks', async () => {
+    const zip = await studyArchive({ extra: { 'target_cuflynx_study.json': ['application/json', { study_name: 'target', model: 'target.cellml', workflow: 'gone.json' }] } })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    await expect(readArchiveStudy(zip, result.files.study, [])).rejects.toThrow("The study names gone.json, which the archive doesn't hold.")
+  })
+
+  it("registers a units file at the module library's root, which no module's folder holds", async () => {
+    const zip = await studyArchive({ extra: { 'workflow/modules/units.cellml': [CELLML, MODEL] } })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    expect(result.otherCellmls).toEqual(['workflow/modules/units.cellml'])
+  })
+
+  describe('whose workflow targets a plain CellML model', () => {
+    const importing = (...imports) =>
+      `<model xmlns="http://www.cellml.org/cellml/2.0#" xmlns:xlink="http://www.w3.org/1999/xlink" name="m">${imports
+        .map(([href, kind]) => `<import xlink:href="${href}"><${kind} name="x" ${kind}_ref="x"/></import>`)
+        .join('')}</model>`
+
+    /** What importOmexFile makes of a study's CellML files: its model, its units files and those it keeps as extras. */
+    async function sort({ model = 'flat.cellml', workflow, target, cellmls }) {
+      const zip = new JSZip()
+      const files = {
+        'flat_cuflynx_study.json': ['application/json', JSON.stringify({ study_name: 'flat', model, workflow })],
+        [workflow]: ['application/json', JSON.stringify({ target: { cellml_model_path: target } })],
+        ...Object.fromEntries(Object.entries(cellmls).map(([location, text]) => [location, [CELLML, text]])),
+      }
+      for (const [location, [, text]] of Object.entries(files)) zip.file(location, text)
+      const entries = Object.entries(files).map(([location, [format]]) => `<content location="./${location}" format="${format}"/>`)
+      zip.file('manifest.xml', `<omexManifest xmlns="http://identifiers.org/combine.specifications/omex-manifest">${entries.join('')}</omexManifest>`)
+      const { files: found, otherCellmls, extras } = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+      return {
+        model: found.cellml,
+        units: otherCellmls.sort(),
+        kept: extras.filter(({ format }) => format === CELLML).map(({ location }) => location).sort(),
+      }
+    }
+
+    it.each([['at the top level', ''], ['in a folder', 'workflow/'], ['in a nested folder', 'a/b/']])(
+      "keeps the workflow's copy of the model, the workflow %s",
+      async (_, folder) => {
+        const target = `${folder}inputs/_target/flat.cellml`
+        expect(
+          await sort({ workflow: `${folder}w.json`, target: 'inputs/_target/flat.cellml', cellmls: { 'flat.cellml': MODEL, [target]: MODEL, 'units/units.cellml': MODEL } })
+        ).toEqual({ model: 'flat.cellml', units: ['units/units.cellml'], kept: [target] })
+      }
+    )
+
+    it("keeps the files the workflow's copy imports, also through others", async () => {
+      const at = 'workflow/inputs/_target/'
+      expect(
+        await sort({
+          workflow: 'workflow/w.json',
+          target: 'inputs/_target/flat.cellml',
+          cellmls: {
+            'flat.cellml': MODEL,
+            [`${at}flat.cellml`]: importing(['modules/pump.cellml', 'component'], ['gone.cellml', 'component']),
+            [`${at}modules/pump.cellml`]: importing(['../units.cellml', 'units'], ['../flat.cellml', 'units']),
+            [`${at}units.cellml`]: MODEL,
+          },
+        })
+      ).toEqual({ model: 'flat.cellml', units: [], kept: [`${at}flat.cellml`, `${at}modules/pump.cellml`, `${at}units.cellml`] })
+    })
+
+    it("registers the units, and keeps no module, of a model inside the workflow's folder that is itself the target", async () => {
+      expect(
+        await sort({
+          model: 'workflow/flat.cellml',
+          workflow: 'workflow/w.json',
+          target: 'flat.cellml',
+          cellmls: {
+            'workflow/flat.cellml': importing(['pump.cellml', 'component'], ['units.cellml', 'units']),
+            'workflow/pump.cellml': MODEL,
+            'workflow/units.cellml': MODEL,
+          },
+        })
+      ).toEqual({ model: 'workflow/flat.cellml', units: ['workflow/units.cellml'], kept: [] })
+    })
+  })
 })

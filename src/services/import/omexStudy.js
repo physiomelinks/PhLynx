@@ -27,14 +27,41 @@ const resolveFrom = (location, path) => normalisePath(folderOf(location) + path)
 export const studyModelLocation = (study, studyLocation) => resolveFrom(studyLocation, study.model)
 
 /**
- * The archive folder of the workflow a study manifest names, with its trailing '/'.
+ * Whether a workflow's target is a module array, rather than a plain model file or a library module.
  *
+ * @param {{module_array?: string}} [target]
+ * @returns {boolean}
+ */
+export const isModuleArrayTarget = (target) => typeof target?.module_array === 'string'
+
+/**
+ * The parameters file of a module array target, as CA finds it.
+ *
+ * @param {{module_array: string, parameters?: string}} target
+ * @returns {string} The one it names, else `<prefix>_parameters.json` beside its array, relative to the workflow.
+ */
+export const targetParametersPath = ({ module_array, parameters }) =>
+  parameters ?? `${module_array.replace(/_(module|vessel)_array\.(csv|json)$|\.[^./]+$/, '')}_parameters.json`
+
+/**
+ * The archive location of the plain CellML model a study's workflow targets.
+ *
+ * @param {import('jszip')} archive
  * @param {{workflow?: string}} study - The parsed manifest.
  * @param {string} studyLocation
- * @returns {string} '' without a workflow, or with one at the top.
+ * @returns {Promise<string|null>} Null when it targets none, or the workflow can't be read, which readArchiveStudy
+ *   reports.
  */
-export const studyWorkflowFolder = (study, studyLocation) =>
-  study.workflow ? folderOf(resolveFrom(studyLocation, study.workflow)) : ''
+export async function studyTargetCellml(archive, study, studyLocation) {
+  if (!study.workflow) return null
+  const workflowLocation = resolveFrom(studyLocation, study.workflow)
+  try {
+    const path = JSON.parse(await readText(archive, workflowLocation)).target?.cellml_model_path
+    return path ? resolveFrom(workflowLocation, path) : null
+  } catch {
+    return null
+  }
+}
 
 async function readText(archive, location) {
   const file = archive.file(location)
@@ -57,9 +84,9 @@ function studyParametersLocation(archive, study, studyLocation, warnings) {
 }
 
 /**
- * Reads a study: its module array, the model's parameters (the manifest's, else the workflow target's), and each module folder's config, CellML and
- * parameterisations, keyed in the study's namespace. A study that names no workflow, or one whose target is a plain
- * CellML model, has no module array: it is its model alone, so null.
+ * Reads a study: its module array, the model's parameters (the manifest's, else the workflow target's), and each module
+ * folder's config, CellML and parameterisations, keyed in the study's namespace. A study that names no workflow, or
+ * one whose target is a plain model file, has no module array: it is its model alone, so null.
  *
  * @param {import('jszip')} archive
  * @param {string} studyLocation
@@ -67,18 +94,22 @@ function studyParametersLocation(archive, study, studyLocation, warnings) {
  * @returns {Promise<{namespace: string, instances: Object[], parameters: Object|null, parametersName: string|null,
  *   modules: Array<{configKey: string, entries: Object[], cellmls: Array<{key: string, text: string}>,
  *   parameterSets: Array<{location: string, file: Object}>}>, warnings: string[]}|null>}
+ * @throws {Error} When the archive lacks a file the study names, or the workflow's target is none of these.
  */
 export async function readArchiveStudy(archive, studyLocation, configLocations) {
   const study = JSON.parse(await readText(archive, studyLocation))
   if (!study.workflow) return null
   const workflowLocation = resolveFrom(studyLocation, study.workflow)
   const target = JSON.parse(await readText(archive, workflowLocation)).target ?? {}
-  if (!target.module_array) return null
+  if (target.cellml_model_path || target.external_model_path) return null
+  if (!isModuleArrayTarget(target)) throw new Error(`${workflowLocation} names no target module array.`)
 
   const instances = moduleArrayRows(JSON.parse(await readText(archive, resolveFrom(workflowLocation, target.module_array))))
   const warnings = []
-  const parametersLocation = studyParametersLocation(archive, study, studyLocation, warnings) ??
-    (target.parameters ? resolveFrom(workflowLocation, target.parameters) : null)
+  const targetParameters = resolveFrom(workflowLocation, targetParametersPath(target))
+  const parametersLocation =
+    studyParametersLocation(archive, study, studyLocation, warnings) ??
+    (target.parameters || archive.file(targetParameters) ? targetParameters : null)
   const parameters = parametersLocation
     ? await parseParametersJson(await readText(archive, parametersLocation), parametersLocation)
     : null

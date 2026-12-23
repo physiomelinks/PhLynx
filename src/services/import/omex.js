@@ -1,7 +1,8 @@
 import JSZip from 'jszip'
 import { processCellMLDataInBackground } from '../libcellml/cellmlImport'
 import { classifyJsonEntry } from './omexClassifiers'
-import { folderOf, studyModelLocation, studyWorkflowFolder } from './omexStudy'
+import { resolveHref } from './cellmlImports'
+import { folderOf, studyModelLocation, studyTargetCellml } from './omexStudy'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
@@ -100,6 +101,31 @@ export function readComponentImports(cellmlText, cellmlLocation) {
       .filter(Boolean)
       .map((href) => folder + (href.startsWith('./') ? href.slice(2) : href)),
   )
+}
+
+/**
+ * A CellML file and the files it imports, directly or through others.
+ *
+ * @param {JSZip} archive
+ * @param {string} location
+ * @returns {Promise<Set<string>>} The archive locations of those it holds.
+ */
+async function cellmlWithImports(archive, location) {
+  const found = new Set()
+  const queue = [location]
+  while (queue.length) {
+    const next = queue.pop()
+    const file = !found.has(next) && archive.file(next)
+    if (!file) continue
+    found.add(next)
+    const document = parseXml(await file.async('string'))
+    for (const element of document?.getElementsByTagName('*') ?? []) {
+      if (element.localName !== 'import') continue
+      const { path } = resolveHref(next, element.getAttribute('xlink:href') ?? element.getAttributeNS(XLINK_NS, 'href') ?? '')
+      if (path) queue.push(path)
+    }
+  }
+  return found
 }
 
 /**
@@ -258,11 +284,11 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
   const sedmlFile = foundFiles.sedml && archive.file(foundFiles.sedml)
   const modelSources = sedmlFile ? readSedmlModelSources(await sedmlFile.async('string'), foundFiles.sedml) : []
   // A CUFLynx study names its model in its manifest.
-  let workflowFolder = ''
+  let targetLocation = null
   if (foundFiles.study) {
     const study = JSON.parse(await archive.file(foundFiles.study).async('string'))
     modelSources.push(studyModelLocation(study, foundFiles.study))
-    workflowFolder = studyWorkflowFolder(study, foundFiles.study)
+    targetLocation = await studyTargetCellml(archive, study, foundFiles.study)
   }
   const cellmlLocation = validateCellmlEntries(foundFiles.cellmls, modelSources)
   // An older export's flattened copy and the modules the model imports components from carry the model's math, not
@@ -270,11 +296,15 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
   const moduleLocations = readComponentImports(await archive.file(cellmlLocation).async('string'), cellmlLocation)
 
   const moduleFolders = new Set(foundFiles.moduleConfigs.map(folderOf))
-  // The CellML a study's modules and workflow use, such as the workflow's own target model, goes back with them.
-  const isStudyCellml = (location) =>
+  // The workflow's own copy of the model. A workflow that targets the study's model has none: export writes that model
+  // and the modules and units it imports.
+  const targetCellmls =
+    targetLocation && targetLocation !== cellmlLocation ? await cellmlWithImports(archive, targetLocation) : new Set()
+  // The CellML that goes back with the study's modules and workflow. Never its model, which export writes, and which can
+  // sit in a module's folder or be imported by the workflow's copy.
+  const isStudyExtraCellml = (location) =>
     location !== cellmlLocation &&
-    !!foundFiles.study &&
-    (moduleFolders.has(folderOf(location)) || (!!workflowFolder && location.startsWith(workflowFolder)))
+    ((!!foundFiles.study && moduleFolders.has(folderOf(location))) || targetCellmls.has(location))
 
   updateProgress('Importing OMEX file... (100/100)')
 
@@ -290,10 +320,10 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
     otherCellmls: foundFiles.cellmls
       .map(({ location }) => location)
       .filter((location) => location !== cellmlLocation && !location.startsWith(`${FLATTENED_FOLDER}/`) && !moduleLocations.has(location))
-      .filter((location) => !isStudyCellml(location)),
+      .filter((location) => !isStudyExtraCellml(location)),
     extras: [
       ...foundFiles.extras,
-      ...foundFiles.cellmls.filter(({ location }) => isStudyCellml(location)).map(({ location }) => ({ location, format: COMBINE_FORMATS.cellml })),
+      ...foundFiles.cellmls.filter(({ location }) => isStudyExtraCellml(location)).map(({ location }) => ({ location, format: COMBINE_FORMATS.cellml })),
     ],
     annotations: foundFiles.annotations,
     formats,
