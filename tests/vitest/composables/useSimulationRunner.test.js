@@ -12,7 +12,7 @@ vi.mock('@vue-flow/core', async (importOriginal) => {
     useVueFlow: () => ({ nodes, getSelectedNodes: computed(() => selected.value.map((id) => ({ id }))) }),
   }
 })
-const run = vi.hoisted(() => vi.fn())
+const run = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../../../src/composables/useSimulation', async () => {
   const { fakeSimulation } = await import('../helpers/simulationMocks.js')
   return { useSimulation: () => fakeSimulation({ run }) }
@@ -129,6 +129,15 @@ describe('useSimulationRunner', () => {
     runner.store.status = 'done'
     runner.store.results = { voi: { values: [0], unit: 'ms' } }
     expect(runner.statusLine.value.text).toContain(' from -10 ms, plotted from 0 ms')
+  })
+
+  it('says the simulator is loading while a run waits for it, then that it runs', () => {
+    const runner = setUpRunner({ instanceId: 'b' })
+    simulator.status = 'loading'
+    runner.store.startRun(null)
+    expect(runner.statusLine.value.text).toBe('Loading the simulator…')
+    simulator.status = 'ready'
+    expect(runner.statusLine.value.text).toBe('Running…')
   })
 
   it('runs the whole model from an instance editor, or its instance on its own when switched to it', () => {
