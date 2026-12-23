@@ -9,7 +9,7 @@
     <!-- A conduit's module is its vessel, along its tube's whole way -->
     <BioConduit v-if="data.joint === 'conduit'" :points="data.points" :tone="data.tone" :selected="selected" />
     <BioJointSymbol v-else :kind="data.joint" :skin="data.jointSkin" :width="data.width" :height="data.height" :tone="data.tone" :vertical="!!data.vertical" :reverse="!!data.reverse" :selected="selected" />
-    <span :class="['bio-name-tag', 'bio-joint__name', { 'bio-joint__name--beside': data.beside }]"><BioPieceName :id="id" :name="data.name" /></span>
+    <span :class="['bio-name-tag', 'bio-joint__name', { 'bio-joint__name--beside': data.beside, 'bio-joint__name--above': data.nameAbove }]"><BioPieceName :id="id" :name="data.name" /></span>
   </div>
 </template>
 
@@ -43,6 +43,12 @@ defineProps({
   top: 50%;
   left: calc(50% + 40px);
   transform: translateY(-50%);
+}
+
+/* Above a joint running up out of a microdomain, on its cell's side, clear of the microdomain's name */
+.bio-joint__name.bio-joint__name--above {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 .bio-joint--broken .bio-joint__name {
