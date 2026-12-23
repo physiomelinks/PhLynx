@@ -3,7 +3,7 @@
  */
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
-import { instanceConfigSource, newConfigRef } from './configOwnership'
+import { instanceConfigSource, isOwnConfigRef } from './configOwnership'
 
 /**
  * Gets a module's rows for a node's: their names and kinds, with the module's own values where it has the row.
@@ -48,13 +48,12 @@ export function toModulePorts(ports) {
  * @returns {Object}
  */
 export function moduleOfInstance(nodeId, { name, moduleRef, mathRef, ports, variables }) {
-  const isOwn = moduleRef === newConfigRef(moduleRef, name, () => false)
   return {
     moduleRef,
     mathRef,
     ports: toModulePorts(ports),
     variables: toModuleRows(variables ?? []),
     isRebuilt: true,
-    ...(isOwn && { source: instanceConfigSource(nodeId) }),
+    ...(isOwnConfigRef(moduleRef, name) && { source: instanceConfigSource(nodeId) }),
   }
 }

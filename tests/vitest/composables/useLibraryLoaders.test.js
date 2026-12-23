@@ -239,17 +239,22 @@ describe('useLibraryLoaders', () => {
         position: { x: 0, y: 0 },
         data: { name: id, mathRef, moduleRef, variables: [], ports: [], handles: [] },
       })
-      const snapshot = { nodeData: [node('p1'), node('p2')], edges: [], rebuiltModules: [moduleRef] }
+      const snapshot = { nodeData: [node('p2'), node('p1')], edges: [], rebuiltModules: [moduleRef] }
       await setUp({ library }).loadFlowSnapshot('a.omex', snapshot, {}, { notify: false, studyNamespace: 'study' })
       return { library, entry }
     }
 
-    it.each(['pump:p1', 'pump:v2:study'])('still marks %s as rebuilt after an export', async (moduleRef) => {
+    it.each([
+      ['pump:p1', false],
+      ['pump:v2:study', true],
+    ])('still marks %s as rebuilt after an export (warns: %s)', async (moduleRef, warns) => {
       const { library, entry } = await reopen(moduleRef)
       expect(library.availableModules.get(moduleRef)).toMatchObject({ isRebuilt: true })
-      expect(notify.warning).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining(`1 module, rebuilt from the instances: ${moduleRef}.`) }),
-      )
+      if (warns) {
+        expect(notify.warning).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining(`1 module, rebuilt from the instances: ${moduleRef}.`) }),
+        )
+      } else expect(notify.warning).not.toHaveBeenCalled()
       const namespace = moduleRef.split(':')[2] ?? null
       library.addMath('pump.cellml:pump', mathOf('original'))
       expect(library.addConfigFile('c.json', [{ ...entry, licence: 'CC0-1.0' }], { namespace })).toBe(1)

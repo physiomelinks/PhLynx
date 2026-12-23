@@ -5,6 +5,7 @@
 
 import { buildInstance } from '../services/import/buildWorkflow'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
+import { isOwnConfigRef } from '../services/configOwnership'
 import { getSnapshotMathSource } from '../services/flowSnapshotMath'
 import { moduleOfInstance } from '../services/instanceModule'
 import { separateNodeParameters } from '../services/workspaceMigrator'
@@ -345,6 +346,10 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     const globalValues = new Map()
     const skippedParameters = []
     const rebuiltModules = []
+    // An instance's own config, warned about when first rebuilt: there may be no original to import.
+    const isOwnRebuiltBefore = (moduleRef) =>
+      flowSnapshot.rebuiltModules?.includes(moduleRef) &&
+      flowSnapshot.nodeData.some(({ data }) => isOwnConfigRef(moduleRef, data.name))
     const piecesDropped = []
     // Convert nodeData to nodes format expected by the workspace.
     const snapshotNodes = flowSnapshot.nodeData.map((snapshotNode) => {
@@ -391,7 +396,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         delete node.data.mathHash
       }
       const rebuilt = restoreModule(node, studyNamespace, flowSnapshot.rebuiltModules)
-      if (rebuilt) rebuiltModules.push(rebuilt)
+      if (rebuilt && !isOwnRebuiltBefore(rebuilt)) rebuiltModules.push(rebuilt)
       return node
     })
 

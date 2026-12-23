@@ -56,6 +56,15 @@ export function newConfigRef(moduleRef, name, isTaken) {
 }
 
 /**
+ * Whether a config's ref is the one "Create new config" first gives an instance.
+ *
+ * @param {string} moduleRef
+ * @param {string} name - The instance's name.
+ * @returns {boolean}
+ */
+export const isOwnConfigRef = (moduleRef, name) => moduleRef === newConfigRef(moduleRef, name, () => false)
+
+/**
  * Gives a module as pasted into a workspace that lacks it: the instance that made it isn't there, so it's no one's.
  *
  * @param {Object} module
