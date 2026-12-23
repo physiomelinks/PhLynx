@@ -173,6 +173,21 @@ describe('CUFLynx study archives', () => {
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
   })
 
+  it("keeps the derivations' CellML beside each copy of the study's files, not registering it as units", async () => {
+    const extra = {}
+    for (const folder of ['', 'workflow/inputs/_target/']) {
+      const derivations = [{ name: 'k_b', inputs: {}, outputs: { k: 'b/k' }, cellml: 'derivations/double.cellml' }]
+      extra[`${folder}cell_derivations.json`] = ['application/json', { derivations }]
+      extra[`${folder}derivations/double.cellml`] = [CELLML, MODEL]
+    }
+    const zip = await studyArchive({ extra })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+
+    const kept = (await readPreservedEntries(zip, result)).map(({ location }) => location)
+    expect(kept).toEqual(expect.arrayContaining(['derivations/double.cellml', 'workflow/inputs/_target/derivations/double.cellml']))
+    expect(result.otherCellmls).toEqual([])
+  })
+
   it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
     const zip = await studyArchive()
     const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))

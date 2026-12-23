@@ -288,9 +288,13 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
       // Update variables with parameter data if available.
       if (parameterData[node.data.name]) {
         const paramVars = parameterData[node.data.name]
-        const result = applyParameterValues(node.data.variables, (name) =>
-          paramVars.find((p) => p.name.trimEnd() === name),
-        )
+        const result = applyParameterValues(node.data.variables, (name) => {
+          const param = paramVars.find((p) => p.name.trimEnd() === name)
+          // The parameters come from CellML, which doesn't say what a derivation set; the row does.
+          const row = node.data.variables.find((variable) => variable.name.trim() === name)
+          if (!param || !row.derivation || Number(param.value) !== Number(row.value)) return param
+          return { ...param, extra: { origin: 'derived', derivation: row.derivation } }
+        })
         node.data.variables = result.variables
         skippedParameters.push(...result.skipped.map((name) => ({ nodeName: node.data.name, name })))
       }

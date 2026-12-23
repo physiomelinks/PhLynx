@@ -10,6 +10,7 @@ import { resolveBoundaryValues, storeOptions, unitOptions, unsetMessage } from '
 import { configuredTypes, findConfigTypeClashes } from '../math/reconcileRows'
 import { buildCaCellmlFiles, listNamed } from './caCellml'
 import { modelParametersJson, parametersFileName, parametersJson } from '../../utils/parameters/write'
+import { globalParameterName } from '../../utils/parameters/applyValues'
 import { derivationsFiles } from '../../utils/parameters/derivations'
 import { setAsUsedBy, setEntriesFromVariables } from '../../utils/parameters/instanceSet'
 import { uniqueName } from '../../utils/identifiers'
@@ -85,7 +86,15 @@ export async function buildCaExport(
   if (blocker) throw new Error(blocker)
 
   const { ports } = deriveCaPorts(nodes, edges, { choices: portChoices })
-  const kept = exportedDerivations(derivations, new Set(nodes.map((node) => node.data.name)), hasObsData)
+  const globals = nodes
+    .flatMap((node) => node.data.variables ?? [])
+    .filter(({ name, type }) => type === 'global_constant' && libraryStore.globalVariables.has(name))
+  const kept = exportedDerivations(derivations, {
+    instances: new Set(nodes.map((node) => node.data.name)),
+    globals: new Set(globals.map(({ name }) => name)),
+    hasObsData,
+  })
+  warnDerivationsLeftOut(derivations, kept)
   const { configsByRef, instance_array, instanceParameters, parameterFiles } = collectInstances(nodes, edges, libraryStore, getParameterSet, ports, {
     derivationNames: new Set(kept.map(({ name }) => name)),
     forWorkflow,
@@ -112,22 +121,39 @@ export async function buildCaExport(
 }
 
 /**
- * The derivations the export can carry: those whose outputs and parameter inputs name exported instances, and whose
- * data inputs (`data_item`, `input_item`) have the obs data to come from.
+ * The derivations the export can carry: those whose outputs name exported instances, whose parameter inputs name them
+ * or exported global constants (`G` or `global/G`), and whose data inputs (`data_item`, `input_item`) have the obs
+ * data to come from.
  *
  * @param {Map<string, import('../../utils/parameters/derivations').Derivation>} derivations
- * @param {Set<string>} instanceNames
- * @param {boolean} hasObsData
+ * @param {{instances: Set<string>, globals: Set<string>, hasObsData: boolean}} exported - The names of the exported
+ *   instances and global constants, and whether obs data goes with them.
  * @returns {import('../../utils/parameters/derivations').Derivation[]}
  */
-export function exportedDerivations(derivations, instanceNames, hasObsData) {
-  const hasInstance = (path) => typeof path === 'string' && instanceNames.has(path.slice(0, path.lastIndexOf('/')))
+export function exportedDerivations(derivations, { instances, globals, hasObsData }) {
+  const hasInstance = (path) => typeof path === 'string' && instances.has(path.slice(0, path.lastIndexOf('/')))
+  const hasParameter = (path) => hasInstance(path) || (typeof path === 'string' && globals.has(globalParameterName(path)))
   return [...derivations.values()].filter(({ entry }) => {
     const inputs = Object.values(entry.inputs ?? {})
     return (
       Object.values(entry.outputs).every(hasInstance) &&
-      inputs.every((input) => (input.parameter === undefined ? hasObsData : hasInstance(input.parameter)))
+      inputs.every((input) => (input.parameter === undefined ? hasObsData : hasParameter(input.parameter)))
     )
+  })
+}
+
+/**
+ * Warns of the derivations the export leaves out.
+ *
+ * @param {Map<string, import('../../utils/parameters/derivations').Derivation>} derivations
+ * @param {import('../../utils/parameters/derivations').Derivation[]} kept
+ */
+function warnDerivationsLeftOut(derivations, kept) {
+  const leftOut = [...derivations.values()].filter((derivation) => !kept.includes(derivation)).map(({ name }) => name)
+  if (!leftOut.length) return
+  notify.warning({
+    title: 'Derivations Left Out',
+    message: `The export lacks an instance, global constant or obs data that ${listNamed(leftOut)} ${leftOut.length === 1 ? 'uses' : 'use'}, so the parameters ${leftOut.length === 1 ? 'it sets' : 'they set'} are exported as plain values.`,
   })
 }
 

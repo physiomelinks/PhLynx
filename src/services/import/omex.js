@@ -6,6 +6,7 @@ import { folderOf, studyModelLocation, studyWorkflowCellml } from './omexStudy'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
 import { cellmlFileNameProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
+import { isDerivationsFileName } from '../../utils/parameters/derivations'
 import { parseXml } from '../../utils/xmlDom'
 
 // Where exports made before libOpenCOR resolved imports kept a flattened copy of the modular model, which their SED-ML
@@ -127,6 +128,26 @@ async function readCellmlWithImports(archive, location, except) {
     }
   }
   return found
+}
+
+/**
+ * The CellML files an archive's derivations files name.
+ *
+ * @param {JSZip} archive
+ * @param {string[]} locations - The archive's files.
+ * @returns {Promise<string[]>} Their archive locations. None for a file that can't be read, which the study's import
+ *   reports.
+ */
+async function derivationCellmls(archive, locations) {
+  const files = await Promise.all(
+    locations.filter(isDerivationsFileName).map(async (location) => {
+      const { derivations } = (await readJsonEntry(archive.file(location))) ?? {}
+      return (Array.isArray(derivations) ? derivations : [])
+        .filter((entry) => typeof entry?.cellml === 'string')
+        .map((entry) => resolveHref(location, entry.cellml).path)
+    }),
+  )
+  return files.flat().filter(Boolean)
 }
 
 /**
@@ -303,11 +324,12 @@ export const importOmexFile = async (payload, updateProgress = () => {}) => {
   // also registered.
   const isInLibrary = (location) =>
     location !== cellmlLocation && workflowCellml.libraryFolders.some((folder) => location.startsWith(folder))
-  // The workflow's own copy of the model and the files it imports. Empty when the workflow targets the study's model,
-  // which export writes with the modules and units it imports.
-  const targetCellmlLocations = workflowCellml.model
-    ? await readCellmlWithImports(archive, workflowCellml.model, cellmlLocation)
-    : new Set()
+  // The workflow's own copy of the model (none when it targets the study's model, which export writes with the modules
+  // and units it imports), the derivations' CellML, and the files these import.
+  const targetCellmlLocations = new Set()
+  for (const location of [workflowCellml.model, ...(await derivationCellmls(archive, Object.keys(formats)))].filter(Boolean)) {
+    for (const found of await readCellmlWithImports(archive, location, cellmlLocation)) targetCellmlLocations.add(found)
+  }
   // A file both import is registered for the model and also kept, as export writes units under units/, where the copy
   // may not look.
   const modelCellmlLocations = targetCellmlLocations.size ? await readCellmlWithImports(archive, cellmlLocation) : new Set()
