@@ -6,6 +6,7 @@
 import { buildInstance } from '../services/import/buildWorkflow'
 import { processCellMLDataInBackground } from '../services/libcellml/cellmlImport'
 import { getSnapshotMathSource } from '../services/flowSnapshotMath'
+import { moduleOfInstance } from '../services/instanceModule'
 import { separateNodeParameters } from '../services/workspaceMigrator'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useNodeThemeStore } from '../stores/nodeThemeStore'
@@ -266,17 +267,21 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
   }
 
   /**
-   * Adds the module config an instance made for itself, which its study's library holds in the study's namespace, back
-   * under the ref the instance has, on the instance's math.
+   * Adds the module an instance is on when the library lacks it, on the instance's math: from its study's library, which
+   * holds it in the study's namespace, else built from the instance.
    *
-   * @param {Object} data - The snapshot node's data.
-   * @param {string} studyNamespace
+   * @param {Object} node - The snapshot node.
+   * @param {string} [studyNamespace]
    */
-  function restoreOwnConfig({ moduleRef, mathRef }, studyNamespace) {
-    if (!moduleRef || libraryStore.availableModules.has(moduleRef)) return
+  function restoreModule({ id, data }, studyNamespace) {
+    const { moduleRef, mathRef } = data
+    if (!moduleRef || !libraryStore.availableMath.has(mathRef) || libraryStore.availableModules.has(moduleRef)) return
     const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
-    const module = libraryStore.availableModules.get(moduleRefOf(moduleType, moduleSubtype, studyNamespace))
-    if (module) libraryStore.addModule({ ...detachReactivity(module), moduleRef, mathRef })
+    const studyModule =
+      studyNamespace && libraryStore.availableModules.get(moduleRefOf(moduleType, moduleSubtype, studyNamespace))
+    libraryStore.addModule(
+      studyModule ? { ...detachReactivity(studyModule), moduleRef, mathRef } : moduleOfInstance(id, data),
+    )
   }
 
   /**
@@ -361,7 +366,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         }
         delete node.data.mathHash
       }
-      if (studyNamespace) restoreOwnConfig(node.data, studyNamespace)
+      restoreModule(node, studyNamespace)
       return node
     })
 
