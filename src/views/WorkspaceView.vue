@@ -393,9 +393,9 @@
           @dragleave="onFileDragLeave"
         >
           <Transition name="fade">
-            <div v-if="isUrlLoading || dropLoadingMessage" class="flow-loading-overlay">
+            <div v-if="isUrlLoading || dropLoadingMessage || followLoadingMessage" class="flow-loading-overlay">
               <i class="pi pi-spin pi-spinner loading-icon" />
-              <span>{{ isUrlLoading ? 'Populating Workspace...' : dropLoadingMessage }}</span>
+              <span>{{ isUrlLoading ? 'Populating Workspace...' : dropLoadingMessage || followLoadingMessage }}</span>
             </div>
           </Transition>
           <div v-if="isFileDragOver && !dropLoadingMessage" class="file-drop-overlay">
@@ -639,6 +639,7 @@ import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
 import { incomingFromCellml, planNamespaceImport } from '../services/import/namespaceImport'
 import { useGA4 } from '../composables/useGA4'
 import { useConfirmDialog } from '../composables/useConfirmDialog'
+import { useFollowCuflynx } from '../composables/useFollowCuflynx'
 import { registerWorkspaceSaver, useUnsavedChanges } from '../composables/useUnsavedChanges'
 import { installUnloadGuard } from '../utils/unloadGuard'
 import { useImportExportSend } from '../composables/useImportExportSend'
@@ -1681,6 +1682,19 @@ const removeUnloadGuard = installUnloadGuard(() => hasUnsavedChanges.value)
 const unregisterSaver = registerWorkspaceSaver({
   save: handleSaveWorkspace,
   hasContent: () => hasWorkspaceContent.value,
+})
+
+const { followLoadingMessage } = useFollowCuflynx({
+  enabled: () => appSettings.followCuflynx,
+  isDialogOpen: () => dialogVisible.value,
+  hasUnsavedChanges: () => hasUnsavedChanges.value,
+  confirm,
+  load: async (archive, fileName) => {
+    await builtInLibraryReady
+    await processImportedOmexArchive(archive, await importOmexFile(archive), fileName)
+    // The model is CUFLynx's, unchanged, so the next one replaces it without asking.
+    historyStore.markSaved()
+  },
 })
 
 // Keeps a recovery draft of unsaved work, and offers back on the empty canvas the drafts of tabs closed without saving.

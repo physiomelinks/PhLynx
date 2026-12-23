@@ -44,6 +44,7 @@ describe('app settings registry', () => {
       'Image export',
       'Appearance',
       'Workspace',
+      'CUFLynx',
       'Toolbar',
     ])
   })

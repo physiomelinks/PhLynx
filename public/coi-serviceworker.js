@@ -28,6 +28,13 @@ if (typeof window === 'undefined') {
             return;
         }
 
+        // PhLynx: requests to a server on this computer (CUFLynx's) are left to the page, since the browser asks the
+        // user for access only for a request the page makes itself.
+        const url = new URL(r.url);
+        if (url.hostname === "127.0.0.1" && url.origin !== self.location.origin) {
+            return;
+        }
+
         const request = (coepCredentialless && r.mode === "no-cors")
             ? new Request(r, {
                 credentials: "omit",

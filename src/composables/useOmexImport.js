@@ -18,6 +18,7 @@ import { loadParametersFromCellMLInBackground } from '../services/libcellml/mode
 import { putSlider, slidableTest } from '../services/simulation/parameterSliders'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
 import { DEFAULT_CELLML_FILE_NAME } from '../utils/constants'
+import { isPageHidden } from '../utils/layout'
 import { cyrb53 } from '../utils/misc'
 import { cellmlFileNameProblem } from '../utils/namespaces'
 import { notify } from '../utils/notify'
@@ -192,7 +193,9 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     recomputeMissingCouplings()
 
     await nextTick()
-    await fitView(fitViewParams.value)
+    const viewFitted = fitView(fitViewParams.value)
+    // An animation only ends in a tab that shows; a hidden one fits its view once it does.
+    if (!isPageHidden()) await viewFitted
 
     const paramsForIdExtra = findParamsForIdExtra(preservedExtras)
     if (paramsForIdExtra) {

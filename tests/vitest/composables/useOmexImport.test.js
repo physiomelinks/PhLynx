@@ -158,6 +158,17 @@ describe('useOmexImport', () => {
     expect(driven).toBe('1 connection also couples through annotation ports.')
   })
 
+  it('finishes in a hidden tab, where fitting the view never ends', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+    const { processImportedOmexArchive, omexStore, diagram } = setUp()
+    diagram.fitView.mockReturnValue(new Promise(() => {}))
+    const files = { 'model.cellml': '<model/>', 'flow.json': JSON.stringify({ nodeData: [], edges: [] }) }
+    const result = { files: { cellml: 'model.cellml', flowSnapshot: 'flow.json' } }
+    await processImportedOmexArchive(await archiveOf(files), result, 'a.omex')
+    expect(omexStore.setArchive).toHaveBeenCalledOnce()
+    hidden.mockRestore()
+  })
+
   it('builds the workspace from its CellML alone without a flow snapshot, restoring its ports', async () => {
     const { processImportedOmexArchive, loaders, diagram } = setUp()
     mocks.prepareCellmlImport.mockResolvedValue('<prepared/>')
