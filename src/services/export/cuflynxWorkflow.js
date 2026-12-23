@@ -6,7 +6,7 @@
  */
 import { findStudyManifest } from './studyManifest'
 import { moduleArrayJson } from './ca'
-import { folderOf, isModuleArrayTarget, targetParametersPath } from '../import/omexStudy'
+import { folderOf, isModuleArrayTarget, libraryFoldersOf, targetParametersPath } from '../import/omexStudy'
 import { normalisePath } from '../import/cellmlImports'
 import { parametersFileName } from '../../utils/parameters/write'
 import { COMBINE_FORMATS } from '../../utils/constants'
@@ -16,8 +16,6 @@ import { configText, isSameModule, moduleUnitsText, parameterSetText } from './k
 
 const JSON_FORMAT = 'application/json'
 const CONFIG_SUFFIXES = ['_modules_config.json', '_module_config.json']
-// CA's default module library, relative to the workflow, when the workflow names none.
-const DEFAULT_LIBRARY = 'modules'
 
 // One <units> definition, by name.
 const UNITS_BLOCK = /<units\s+name="([^"]+)"[^>]*?(?:\/>|>[\s\S]*?<\/units>)/g
@@ -188,11 +186,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     if (keptText.has(location)) write(location, text)
   }
 
-  const dirs = found.workflow.module_library_dirs ?? DEFAULT_LIBRARY
-  const libraryFolders = (Array.isArray(dirs) ? dirs : [dirs])
-    .map((dir) => resolveFrom(found.folder, dir))
-    .filter((folder) => folder !== null)
-    .map((folder) => (folder ? `${folder}/` : ''))
+  const libraryFolders = libraryFoldersOf(found.workflow, found.folder)
   const versions = libraryVersions(extras, libraryFolders)
   // Each units file written, by location, to the math it serves.
   const unitsLocations = new Map()
