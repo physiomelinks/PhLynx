@@ -10,6 +10,29 @@ import { listWithMore } from '../text'
 const MAX_NAMED_SKIPPED = 3
 
 /**
+ * A value as compared: a number by value, a blank as itself.
+ *
+ * @param {*} value
+ * @returns {*}
+ */
+export const comparableValue = (value) =>
+  value !== null && value !== '' && Number.isFinite(Number(value)) ? String(Number(value)) : value
+
+/**
+ * The data reference of a loaded value. A value read from CellML has none: it keeps the current one while the value
+ * is the same.
+ *
+ * @param {{value?: string, data_reference?: string}} loaded
+ * @param {{value?: string, data_reference?: string}} [current] - What the loaded value replaces.
+ * @returns {string}
+ */
+export function loadedDataReference(loaded, current) {
+  if (loaded.data_reference != null) return loaded.data_reference.trim()
+  const text = (value) => comparableValue(String(value ?? '').trim())
+  return text(loaded.value) === text(current?.value) ? (current?.data_reference ?? '') : ''
+}
+
+/**
  * Applies values to a node's rows, keeping each row's type.
  *
  * @param {Array} variables - The node's rows.
@@ -28,7 +51,7 @@ export function applyParameterValues(variables, valueFor) {
       return variable
     }
     updated++
-    return { ...variable, value: match.value?.trim() ?? '', data_reference: match.data_reference?.trim() ?? '' }
+    return { ...variable, value: match.value?.trim() ?? '', data_reference: loadedDataReference(match, variable) }
   })
   return { variables: rows, updated, skipped }
 }

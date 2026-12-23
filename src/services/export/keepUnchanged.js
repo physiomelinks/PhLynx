@@ -8,6 +8,7 @@ import { childElements, parseXml } from "../../utils/xmlDom";
 import { closeUnits, extractUnitDefinitions } from "../../utils/units";
 import { STANDARD_UNITS } from "../../utils/constants";
 import { isIdentityFactor, unitsFactor } from "../math/unitRescale";
+import { comparableValue } from "../../utils/parameters/applyValues";
 import { parseParametersText } from "../../utils/parameters/parse";
 import { parametersJson } from "../../utils/parameters/write";
 
@@ -188,12 +189,6 @@ const reindented = (block, from, to) =>
       i && line.startsWith(from) ? `${to}${line.slice(from.length)}` : line,
     )
     .join("\n");
-
-/** A value as compared: a number by value, a blank as null. */
-const comparableValue = (value) =>
-  value !== null && value !== "" && Number.isFinite(Number(value))
-    ? String(Number(value))
-    : value;
 
 /**
  * Whether two entries hold the same value in the same units.

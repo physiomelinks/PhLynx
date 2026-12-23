@@ -15,6 +15,7 @@ import { prepareCellmlImport } from '../services/import/prepareCellml'
 import { extractSimDataFromSedml } from '../services/import/sedml'
 import { extractSimDataFromSimulationJson } from '../services/import/simulation'
 import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
+import { loadedDataReference } from '../utils/parameters/applyValues'
 import { putSlider, slidableTest } from '../services/simulation/parameterSliders'
 import { findParamsForIdExtra, parseParamsForId, resolveParamsForIdRows } from '../services/simulation/paramsForId'
 import { DEFAULT_CELLML_FILE_NAME } from '../utils/constants'
@@ -105,8 +106,10 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         })
         nodeNameToIdMap = loaded?.nodeNameToIdMap
 
+        const savedGlobals = new Map(flowSnapshot.globalParameters)
         for (const p of parameters.globalParameters) {
-          libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
+          const reference = loadedDataReference(p, savedGlobals.get(p.name))
+          libraryStore.assignGlobalConstant(p.name, p.value, p.units, reference)
         }
         // After the CellML globals, and without overwriting, so a global the CellML doesn't set keeps
         // its value from older math.

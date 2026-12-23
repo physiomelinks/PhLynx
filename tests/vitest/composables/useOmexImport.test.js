@@ -95,6 +95,34 @@ describe('useOmexImport', () => {
     expect(omexStore.setArchive).not.toHaveBeenCalled()
   })
 
+  it("keeps the data references of its flow snapshot's globals, which the CellML has none of", async () => {
+    const { processImportedOmexArchive, libraryStore } = setUp()
+    mocks.parameters.mockResolvedValue({
+      parameters: {},
+      globalParameters: [
+        { name: 'R', value: '8.31', units: 'J' },
+        { name: 'T', value: '310', units: 'K' },
+      ],
+    })
+    const globalParameters = [
+      ['R', { value: '8.31', units: 'J', data_reference: 'Smith2020' }],
+      ['T', { value: '300', units: 'K', data_reference: 'Lee2021' }],
+    ]
+    const files = {
+      'model.cellml': '<model/>',
+      'flow.json': JSON.stringify({ nodeData: [], edges: [], globalParameters }),
+    }
+    await processImportedOmexArchive(
+      await archiveOf(files),
+      { fileType: 'omex', files: { cellml: 'model.cellml', flowSnapshot: 'flow.json' }, extras: [] },
+      'a.omex',
+    )
+    expect(libraryStore.assignGlobalConstant.mock.calls.slice(0, 2)).toEqual([
+      ['R', '8.31', 'J', 'Smith2020'],
+      ['T', '310', 'K', ''],
+    ])
+  })
+
   it('builds the workspace from its flow snapshot, with its simulation settings, keeping its other files', async () => {
     const { processImportedOmexArchive, libraryStore, simulationSettingsStore, omexStore, loaders, diagram } = setUp()
     mocks.parameters.mockResolvedValue({
