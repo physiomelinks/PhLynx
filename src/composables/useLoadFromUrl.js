@@ -27,7 +27,7 @@ export function useLoadFromUrl() {
       // Only clear the hash once loaded, so a failed link can be retried.
       window.history.replaceState(null, '', window.location.pathname)
     } catch (e) {
-      onError?.(`Failed to load from link: ${e.message}`)
+      onError?.(e.message)
     } finally {
       isLoading.value = false
     }
