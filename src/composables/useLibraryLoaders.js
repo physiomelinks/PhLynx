@@ -281,7 +281,8 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
   /**
    * Adds the module an instance is on when the library lacks it, on the instance's math: from its study's library, which
    * holds it in the study's namespace, else built from the instance. A study's also replaces one built earlier. One the
-   * snapshot lists as rebuilt is marked so again, unless the study's config has the metadata a rebuilt one lacks.
+   * snapshot lists as rebuilt is marked so again, and so is the study's copy, unless the study's config has the
+   * metadata a rebuilt one lacks.
    *
    * @param {Object} node - The snapshot node.
    * @param {string} [studyNamespace]
@@ -298,10 +299,10 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     const isRebuiltBefore = studyModule && rebuiltRefs.includes(moduleRef) && !hasConfigMetadata(studyModule)
     if (stored && !stored.isRebuilt && !(isRebuiltBefore && stored === studyModule)) return undefined
     if (isRebuiltBefore) {
-      if (stored?.isRebuilt) return undefined
-      if (stored) stored.isRebuilt = true
-      else libraryStore.addModule({ ...detachReactivity(studyModule), moduleRef, mathRef, isRebuilt: true })
-      return moduleRef
+      const isMarked = stored?.isRebuilt
+      studyModule.isRebuilt = true
+      if (!stored) libraryStore.addModule({ ...detachReactivity(studyModule), moduleRef, mathRef })
+      return isMarked ? undefined : moduleRef
     }
     if (studyModule) libraryStore.replaceModule({ ...detachReactivity(studyModule), moduleRef, mathRef })
     else if (!stored) libraryStore.addModule(moduleOfInstance(id, data))
