@@ -370,15 +370,18 @@ export const useLibraryStore = defineStore('library', () => {
    * math's.
    *
    * @param {Object} module
+   * @param {Object} [options]
+   * @param {boolean} [options.takeMathValues=true] - Give its blank rows its math's values (see fillModuleValues); false
+   *   for a config an instance made, whose values are the instance's set.
    * @returns {boolean} Whether the module was stored.
    */
-  function addModule(module) {
+  function addModule(module, { takeMathValues = true } = {}) {
     // Recomputed every time, since a module put back by undo may carry a stale flag.
     markStub(module)
 
     const existing = availableModules.value.get(module.moduleRef)
     if (!existing) {
-      fillModuleValues(module)
+      if (takeMathValues) fillModuleValues(module)
       availableModules.value.set(module.moduleRef, module)
     }
 
@@ -487,9 +490,9 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
-   * Gives a module's blank parameter values the values found in its math, so the module holds them as its own. Run
-   * as modules and math come into the library: an instance takes only its module's values, and a value left blank is
-   * reported missing. A saved workspace's modules already hold them (see workspaceMigrator, 1.4.0).
+   * Gives a module's blank parameter values the values found in its math, which the parameter store then moves into
+   * the set the module points to (see defaultParametersStore.takeConfigValues). Run as modules and math come into the
+   * library: an instance takes only its set's values, and a value left blank is reported missing.
    *
    * @param {Object} module
    */
@@ -716,7 +719,7 @@ export const useLibraryStore = defineStore('library', () => {
    * @param {string} mathRef
    * @param {Object} [options]
    * @param {Array} [options.ports] - The module's ports, else none.
-   * @param {Array} [options.variables] - The module's rows, else the math's variables.
+   * @param {Array} [options.variables] - The module's rows, else the math's variables, which take the math's values.
    * @param {Object} [options.source] - What made the module, such as the instance it is its own config of (see
    *   configOwnership).
    * @returns {string|null} The module's ref, or null for protected math.
@@ -730,7 +733,7 @@ export const useLibraryStore = defineStore('library', () => {
       : buildModule(moduleRef, mathRef, availableMath.value.get(mathRef), getMathDefaults(mathRef))
     if (ports) module.ports = ports
     if (source) module.source = source
-    addModule(module)
+    addModule(module, { takeMathValues: !variables })
     return moduleRef
   }
 

@@ -24,6 +24,7 @@ import { FLOW_IDS, PROTECTED_MATH_REFS } from '../utils/constants'
 import { carryDrivesState } from '../utils/edges'
 import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
+import { withoutValues } from '../utils/parameters/configValues'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
 import { useCouplingContext } from '../services/annotations/couplingContext'
 import { useNodeDataHistory } from './useNodeDataHistory'
@@ -53,24 +54,13 @@ function isSameMathEntry(entry, otherEntry) {
 }
 
 /**
- * Gets a module's rows for a node's: their names and kinds, with the module's own values where it has the row.
+ * Gets a module's rows for a node's: their names and kinds, without values, which the node's parameter set holds.
  *
  * @param {Array} rows - The node's rows.
- * @param {Array} [moduleRows=rows] - The module's current rows, for their values.
  * @returns {Array}
  */
-function toModuleRows(rows, moduleRows = rows) {
-  const previous = new Map(moduleRows.map((row) => [row.name, row]))
-  return detachReactivity(
-    rows.map(({ name, units, access, type }) => ({
-      name,
-      value: previous.get(name)?.value ?? null,
-      units,
-      access,
-      type,
-      data_reference: previous.get(name)?.data_reference ?? null,
-    }))
-  )
+function toModuleRows(rows) {
+  return detachReactivity(rows.map(({ name, units, access, type }) => ({ name, value: null, units, access, type, data_reference: null })))
 }
 
 /**
@@ -230,7 +220,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     const stayer = isMathChanged && nodes.value.find((other) => other.id !== id && other.data?.moduleRef === moduleRef && other.data.mathRef === mathRef)
     const stayerConfig = stayer && {
       ports: detachReactivity(stayer.data.ports),
-      variables: toModuleRows(stayer.data.variables, module?.variables ?? []),
+      variables: toModuleRows(stayer.data.variables),
     }
     if (config.action === 'new') {
       if ((config.follow || stayer) && module) libraryStore.replaceModule({ ...detachReactivity(module), mathRef, ...stayerConfig })
@@ -245,7 +235,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
         source: instanceConfigSource(id),
         ...defaultSet,
       }
-      libraryStore.addModule(detachReactivity(newModule))
+      libraryStore.addModule(detachReactivity(newModule), { takeMathValues: false })
       updateNodeData(id, { moduleRef: config.moduleRef })
       return []
     }
@@ -259,7 +249,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
       ...detachReactivity(module),
       mathRef,
       ports: toModulePorts(ports),
-      variables: toModuleRows(variables, module.variables ?? []),
+      variables: toModuleRows(variables),
     })
     const others = nodes.value.filter((other) => other.id !== id && other.data?.moduleRef === moduleRef)
     others.forEach((other) => applyConfigTo(other, node.data))
@@ -319,7 +309,7 @@ export function useInstanceSave(flowId = FLOW_IDS.MAIN) {
     const moduleSource =
       save.config?.action === 'new' && previousModule
         ? { ports: renamePortVariables(previousModule.ports, renames), variables: renameRows(previousModule.variables ?? [], renames) }
-        : { ports: toModulePorts(ports), variables }
+        : { ports: toModulePorts(ports), variables: withoutValues(variables) }
     // The node's own config unless it moves to a new one, leaving this module to the siblings switching with it.
     const ownership = save.config?.action === 'new' ? {} : { source: instanceConfigSource(id) }
     const moduleRef = isNewModule ? libraryStore.createModuleForMath(mathRef, { ...detachReactivity(moduleSource), ...ownership }) : null
