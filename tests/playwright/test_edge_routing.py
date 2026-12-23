@@ -135,8 +135,8 @@ class TestEdgeRouting(unittest.TestCase):
         page.mouse.up()
         page.wait_for_function(f"({CROSSINGS})() > 0")
 
-        page.mouse.click(1300, 250)
-        page.mouse.click(1300, 250, button="right")
+        page.mouse.click(400, 250)
+        page.mouse.click(400, 250, button="right")
         page.locator(".context-menu__item", has_text="Route Edges Around Modules").click()
         page.wait_for_function(f"({CROSSINGS})() === 0")
 
