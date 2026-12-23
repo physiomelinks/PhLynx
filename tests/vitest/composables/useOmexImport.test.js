@@ -29,6 +29,7 @@ vi.mock('../../../src/utils/notify', () => ({
   notify: { success: vi.fn(), info: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }))
 
+import { processCellMLDataInBackground } from '../../../src/services/libcellml/cellmlImport'
 import { useOmexImport } from '../../../src/composables/useOmexImport.js'
 import { notify } from '../../../src/utils/notify'
 
@@ -229,6 +230,47 @@ describe('useOmexImport', () => {
     expect(libraryStore.addConfigFile).toHaveBeenCalledWith(expect.any(String), config, { namespace: 's', replace: true })
     expect(order).toEqual(['config', 'snapshot'])
     expect(loaders.loadFlowSnapshot.mock.lastCall[3]).toEqual({ notify: false, studyNamespace: 's' })
+  })
+
+  it('names the first few of the files it left out, and counts the rest', async () => {
+    const { processImportedOmexArchive, libraryStore, loaders } = setUp()
+    libraryStore.addConfigFile = vi.fn()
+    libraryStore.availableModules = new Map()
+    loaders.loadCellMLData.mockResolvedValue({ ok: false })
+    processCellMLDataInBackground.mockResolvedValue({ type: 'error' })
+    const numbers = [1, 2, 3, 4, 5, 6, 7]
+    const units = numbers.map((n) => `units/u${n}.cellml`)
+    const config = numbers.map((n) => ({ module_type: `m${n}`, module_subtype: 'v1', component_file: `m${n}.cellml` }))
+    const archive = await archiveOf({
+      'model.cellml': '<model/>',
+      'flow-snapshot.json': JSON.stringify({ nodeData: [], edges: [] }),
+      's_cuflynx_study.json': JSON.stringify({ study_name: 's', model: 'model.cellml', workflow: 'workflow/w.json' }),
+      'workflow/w.json': JSON.stringify({ target: { module_array: 'array.json' } }),
+      'workflow/array.json': JSON.stringify([]),
+      'workflow/modules/m/m_modules_config.json': JSON.stringify(config),
+      ...Object.fromEntries(numbers.map((n) => [`workflow/modules/m/m${n}.cellml`, '<cut'])),
+      ...Object.fromEntries(units.map((location) => [location, '<cut'])),
+    })
+    await processImportedOmexArchive(
+      archive,
+      {
+        otherCellmls: units,
+        files: {
+          cellml: 'model.cellml',
+          flowSnapshot: 'flow-snapshot.json',
+          study: 's_cuflynx_study.json',
+          moduleConfigs: ['workflow/modules/m/m_modules_config.json'],
+        },
+      },
+      'a.omex',
+    )
+
+    for (const title of ['Units Files Left Out', 'Module Files Left Out']) {
+      const lines = notify.warning.mock.calls.find(([notice]) => notice.title === title)[0].message.split('\n')
+      expect(lines).toHaveLength(4)
+      expect(lines[0]).toContain("1.cellml isn't valid CellML.")
+      expect(lines.at(-1)).toBe('…and 4 more')
+    }
   })
 
   it('fails when the CellML has no modules to place', async () => {

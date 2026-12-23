@@ -21,6 +21,21 @@ import { DEFAULT_CELLML_FILE_NAME } from '../utils/constants'
 import { cyrb53 } from '../utils/misc'
 import { cellmlFileNameProblem } from '../utils/namespaces'
 import { notify } from '../utils/notify'
+import { listWithMore } from '../utils/text'
+
+// A toast doesn't scroll, and a study's long paths wrap over several lines: two notices of three fit the window.
+const MAX_LISTED = 3
+
+/**
+ * Warns of the archive's files that were left out, if any.
+ *
+ * @param {string} title
+ * @param {string[]} problems - Why each file was left out.
+ */
+function warnLeftOut(title, problems) {
+  if (!problems.length) return
+  notify.warning({ title, message: listWithMore(problems, MAX_LISTED, { separator: '\n', more: '\n…and ' }) })
+}
 
 /**
  * The OMEX archive import.
@@ -79,7 +94,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const cellmlContent = await cellmlFile.async('string')
     // Before the workspace loads, so its units resolve from the archive's own units files.
     const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
-    if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
+    warnLeftOut('Units Files Left Out', refused)
     let nodeNameToIdMap = new Map()
     // A study without a module array is its model alone, built from the CellML below.
     const study = result.files?.study ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs) : null
@@ -91,7 +106,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         libraryStore,
         defaultParameters: defaultParametersStore,
       })
-      if (leftOut.length) notify.warning({ title: 'Module Files Left Out', message: leftOut.join('\n') })
+      warnLeftOut('Module Files Left Out', leftOut)
     }
     if (result.files?.flowSnapshot) {
       // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
