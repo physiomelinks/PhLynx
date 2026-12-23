@@ -2,7 +2,11 @@ import { useVueFlow } from '@vue-flow/core'
 
 import { collectSnapshotMath } from '../services/flowSnapshotMath'
 import { scopeFlowObject } from '../services/simulation/scopedModel'
+import { buildViewState } from '../services/workspaceFile'
+import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useLibraryStore } from '../stores/libraryStore'
+import { useNodeThemeStore } from '../stores/nodeThemeStore'
+import { useSkinLibraryStore } from '../stores/skinLibraryStore'
 import { FLOW_IDS, PHLYNX_PROJECT_VERSION } from '../utils/constants'
 import { resolvePortCouplings } from '../utils/edges'
 
@@ -15,6 +19,7 @@ import { resolvePortCouplings } from '../utils/edges'
 export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
   const { nodes, edges, toObject } = useVueFlow(flowId)
   const libraryStore = useLibraryStore()
+  const viewStores = { bioPieces: useBioPiecesStore(), bioSkins: useSkinLibraryStore(), nodeTheme: useNodeThemeStore() }
 
   /**
    * Recomputes port-label couplings for edges that have none — e.g. files saved
@@ -65,8 +70,9 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
   }
 
   /**
-   * Snapshots the flow (nodes, edges, math and global parameters) as JSON, for OMEX archives and for
-   * detecting changes since one was imported.
+   * Snapshots the flow (nodes, edges, math, its sidecars and global parameters) as JSON, for OMEX archives and for
+   * detecting changes since one was imported. The whole flow's snapshot also draws it as it was: its physiology pieces,
+   * skins and node colour theme (see buildViewState).
    *
    * @param {string[]|null} [nodeIds] - Only these nodes and the edges between them, or every node.
    * @returns {string} The snapshot JSON.
@@ -84,10 +90,12 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
         },
         position: node.position,
         dimensions: node.dimensions,
+        // A resized node's size.
+        ...(node.style ? { style: node.style } : {}),
         type: node.type,
       }
     })
-    const { mathLibrary, mathSources } = collectSnapshotMath(nodeData, libraryStore)
+    const { mathLibrary, mathSources, annotations } = collectSnapshotMath(nodeData, libraryStore)
 
     return JSON.stringify({
       id: 'phlynx-flow-snapshot',
@@ -97,7 +105,9 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
       mathLibrary,
       // Only with math generated from a source, so a CellML-only snapshot reads as before.
       ...(Object.keys(mathSources).length ? { mathSources } : {}),
+      ...(Object.keys(annotations).length ? { annotations } : {}),
       globalParameters: Array.from(libraryStore.globalVariables.entries()),
+      ...(nodeIds ? {} : buildViewState(nodeData, viewStores)),
     })
   }
 

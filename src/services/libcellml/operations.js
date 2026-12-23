@@ -3,7 +3,7 @@
  * then its arguments, which must be plain data, as must its result: they cross to and from the worker by
  * postMessage. The client (libcellmlClient.js) runs the same functions on the main thread when it can't use the worker.
  */
-import { checkModel } from '../math/checkModel'
+import { checkModel, locateImbalances } from '../math/checkModel'
 import { prepareSavedMath } from '../math/variableIds'
 import { buildModularModel } from '../export/modularCellml'
 import { flattenImportedUnits } from '../import/cellmlImports'
@@ -99,6 +99,7 @@ function mapVariables(libcellml, cellml, nodes, [voiName, ...variableNames]) {
 // Operations on utils/cellml and the services below use the instance initLibCellML bound, so drop the argument.
 export const operations = {
   checkModel,
+  locateImbalances,
   flattenModel,
   buildModularModel: buildModular,
   processCellMLData: processCellml,

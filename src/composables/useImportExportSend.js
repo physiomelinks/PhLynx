@@ -24,7 +24,8 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 
 import { buildOpenCorUrl, createOmexDataFragment } from '../services/compress'
 import { generateOmexArchive } from '../services/export/omex'
-import { findCaExportBlocker, generateExportZip } from '../services/export/ca'
+import { buildCaExport, findCaExportBlocker, findCaPortConflicts, generateExportZip } from '../services/export/ca'
+import { findWorkflow, workflowFiles } from '../services/export/cuflynxWorkflow'
 import { zipModularModel } from '../services/export/modularCellml'
 import { buildModularModelInBackground } from '../services/libcellml/modelBuilding'
 import { resolvePlotConfig } from '../services/simulation/plotSelections'
@@ -35,6 +36,9 @@ import { extractVoiAndParametersFromModelInBackground } from '../services/libcel
 import { getFileHandle } from '../utils/save'
 import { getImportConfig } from '../utils/import'
 import { getModuleFormat } from '../services/moduleFormats'
+
+// The name the CA export behind a CUFLynx archive's workflow is built under; only its units file carries it.
+const CUFLYNX_CA_NAME = 'workflow'
 
 /**
  * The mode a split button runs: the option chosen last, or the first while none is. An option is enabled unless it
@@ -68,7 +72,7 @@ export function useImportExportSend({
   const omexStore = useOmexStore()
   const protocolStore = useProtocolStore()
   const defaultParametersStore = useDefaultParametersStore()
-  const { confirm } = useConfirmDialog()
+  const { confirm, pickEach } = useConfirmDialog()
 
   const currentImportKey = ref(IMPORT_KEYS.INSTANCE_ARRAY)
   const currentExportKey = ref(EXPORT_KEYS.CELLML)
@@ -145,14 +149,47 @@ export function useImportExportSend({
     })
   }
 
+  // The port each variable both a label port and an annotation coupling use is written in, as chosen for the CA
+  // export under way.
+  let caPortChoices = new Map()
+
   /**
-   * Checks the workspace can be exported to CA before asking where to save it.
+   * Asks which port each variable both a label port and an annotation coupling use is written in, the annotation
+   * port first.
    *
-   * @returns {boolean} Whether to export.
+   * @returns {Promise<Map<string, string>|null>} The choices, or null when cancelled.
    */
-  const confirmCaExport = () => {
-    const blocker = findCaExportBlocker(nodes.value, edges.value, libraryStore)
+  const chooseCaPorts = async () => {
+    const conflicts = findCaPortConflicts(nodes.value, edges.value)
+    if (!conflicts.length) return new Map()
+    return pickEach({
+      header: 'Export to Circulatory Autogen',
+      message: 'CA writes a variable in one port. Choose the port for each variable in both a label port and an annotation port.',
+      severity: 'warning',
+      acceptLabel: 'Export',
+      rows: conflicts.map(({ key, instance, variable, labelPort, annotationPort }) => ({
+        key,
+        label: `${instance}.${variable}`,
+        choices: [
+          { label: `${annotationPort} (annotation)`, value: 'annotation' },
+          { label: `${labelPort} (label)`, value: 'label' },
+        ],
+        value: 'annotation',
+      })),
+    })
+  }
+
+  /**
+   * Checks the workspace can be exported to CA, with the ports chosen for it, before asking where to save it.
+   *
+   * @returns {Promise<boolean>} Whether to export.
+   */
+  const confirmCaExport = async () => {
+    const choices = await chooseCaPorts()
+    if (!choices) return false
+    const blocker = findCaExportBlocker(nodes.value, edges.value, libraryStore, { portChoices: choices })
     if (blocker) notify.error({ title: 'Export failed', message: blocker })
+    caPortChoices = choices
     return !blocker
   }
 
@@ -181,9 +218,10 @@ export function useImportExportSend({
    *
    * @param {string} finalName
    * @param {ReturnType<typeof resolveScope>|null} [scope]
+   * @param {Array<{location: string, format: string, text: string}>} [extraFiles] - See generateOmexArchive.
    * @returns {Promise<Blob>}
    */
-  const generateOmexArchiveAction = async (finalName, scope = null) => {
+  const generateOmexArchiveAction = async (finalName, scope = null, extraFiles = []) => {
     const cellmlFileName = omexStore.cellmlFileName
     const modular = await buildModular(scope, { mainFileName: cellmlFileName })
     const inScope = (selection) => !scope || scope.nodeIds.includes(selection.nodeId)
@@ -207,8 +245,32 @@ export function useImportExportSend({
         moduleFiles: modular.files,
         unitsFiles: libraryStore.availableUnits,
         annotationFiles: modular.sidecars,
+        extraFiles,
       }
     )
+  }
+
+  /**
+   * Builds the CUFLynx archive: the OMEX archive, with the workflow an imported study carries brought up to date with
+   * the model (see workflowFiles), so the workflow's steps run the model as it is now.
+   *
+   * @param {string} finalName
+   * @returns {Promise<Blob>}
+   * @throws {Error} When the archive carries a workflow and the model can't be exported to CA.
+   */
+  const generateCuflynxArchiveAction = async (finalName) => {
+    const extras = omexStore.preservedExtras
+    if (!findWorkflow(extras)) return generateOmexArchiveAction(finalName)
+    let caExport
+    try {
+      caExport = await buildCaExport(CUFLYNX_CA_NAME, nodes.value, edges.value, libraryStore, {
+        getParameterSet: defaultParametersStore.getSet,
+        forWorkflow: true,
+      })
+    } catch (error) {
+      throw new Error(`The study's workflow can't be brought up to date with the model: ${error.message}`)
+    }
+    return generateOmexArchiveAction(finalName, null, workflowFiles(extras, { fileName: CUFLYNX_CA_NAME, ...caExport }))
   }
 
   const hasSelection = computed(() => (selectedNodeIds.value?.length ?? 0) > 0)
@@ -248,6 +310,7 @@ export function useImportExportSend({
       action: (finalName) =>
         generateExportZip(finalName, nodes.value, edges.value, libraryStore, protocolStore.source?.entry.payload ?? null, {
           getParameterSet: defaultParametersStore.getSet,
+          portChoices: caPortChoices,
         }),
       successMessage: () => 'Circulatory Autogen export zip generated.',
     },
@@ -284,7 +347,7 @@ export function useImportExportSend({
       suffix: '.omex',
       fileTypes: OMEX_FILE_TYPES,
       message: 'Generating OMEX archive for CUFLynx.',
-      action: generateOmexArchiveAction,
+      action: generateCuflynxArchiveAction,
       successMessage: () => 'CUFLynx export OMEX generated.',
       // A link that opens the archive in CUFLynx (`cuflynx://api?import=omex#<data URI>`) waits until CUFLynx can
       // register the protocol handler.

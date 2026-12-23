@@ -3,7 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const confirm = vi.fn(async () => true)
-vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm }) }))
+const pickEach = vi.fn(async () => new Map())
+vi.mock('../../../src/composables/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirm, pickEach }) }))
 vi.mock('../../../src/utils/notify', () => ({ notify: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warn: vi.fn(), warning: vi.fn() } }))
 vi.mock('../../../src/utils/save', () => ({ getFileHandle: vi.fn(async () => ({ success: true, handle: {}, cleanName: 'model' })) }))
 vi.mock('../../../src/services/compress', async (importActual) => ({
@@ -24,9 +25,13 @@ vi.mock('../../../src/services/libcellml/modelBuilding', () => ({
 }))
 const { getModuleFormat } = vi.hoisted(() => ({ getModuleFormat: vi.fn() }))
 const caExportBlocker = vi.hoisted(() => vi.fn(() => null))
+const caPortConflicts = vi.hoisted(() => vi.fn(() => []))
+const caExportZip = vi.hoisted(() => vi.fn(async () => new Blob(['zip'])))
 vi.mock('../../../src/services/export/ca', async (importActual) => ({
   ...(await importActual()),
   findCaExportBlocker: caExportBlocker,
+  findCaPortConflicts: caPortConflicts,
+  generateExportZip: caExportZip,
 }))
 vi.mock('../../../src/services/moduleFormats', async (importActual) => {
   const actual = await importActual()
@@ -151,7 +156,7 @@ describe('useImportExportSend selection exports', () => {
 
     await menuItem(exportMenuItems, 'Circulatory Autogen').command()
 
-    expect(caExportBlocker).toHaveBeenCalledWith(nodes.value, edges.value, expect.anything())
+    expect(caExportBlocker).toHaveBeenCalledWith(nodes.value, edges.value, expect.anything(), { portChoices: new Map() })
     expect(notify.error).toHaveBeenCalledTimes(1)
     expect(notify.error).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('b.x') }))
     expect(getFileHandle).not.toHaveBeenCalled()
@@ -163,9 +168,55 @@ describe('useImportExportSend selection exports', () => {
 
     await menuItem(exportMenuItems, 'Circulatory Autogen').command()
 
+    expect(pickEach).not.toHaveBeenCalled()
     expect(notify.error).not.toHaveBeenCalled()
     expect(getFileHandle).toHaveBeenCalled()
     expect(onExportConfirm).toHaveBeenCalled()
+  })
+
+  describe('a variable in both a label port and an annotation port', () => {
+    const conflict = { key: 'k', nodeId: 'b', instance: 'b', variable: 'v', labelPort: 'flow', annotationPort: 'v_Na', choice: 'annotation' }
+
+    it('asks which port to write it in, the annotation port first, and exports with the choice', async () => {
+      caPortConflicts.mockReturnValueOnce([conflict])
+      const choices = new Map([['k', 'label']])
+      pickEach.mockResolvedValueOnce(choices)
+      const { exportMenuItems, currentExportMode } = setup()
+
+      await menuItem(exportMenuItems, 'Circulatory Autogen').command()
+
+      expect(pickEach).toHaveBeenCalledWith(
+        expect.objectContaining({
+          acceptLabel: 'Export',
+          rows: [
+            {
+              key: 'k',
+              label: 'b.v',
+              choices: [
+                { label: 'v_Na (annotation)', value: 'annotation' },
+                { label: 'flow (label)', value: 'label' },
+              ],
+              value: 'annotation',
+            },
+          ],
+        })
+      )
+      expect(caExportBlocker).toHaveBeenCalledWith(nodes.value, edges.value, expect.anything(), { portChoices: choices })
+      expect(onExportConfirm).toHaveBeenCalled()
+      await currentExportMode.value.action('model')
+      expect(caExportZip).toHaveBeenCalledWith('model', nodes.value, edges.value, expect.anything(), null, expect.objectContaining({ portChoices: choices }))
+    })
+
+    it('stops the export when the choice is cancelled', async () => {
+      caPortConflicts.mockReturnValueOnce([conflict])
+      pickEach.mockResolvedValueOnce(null)
+      const { exportMenuItems } = setup()
+
+      await menuItem(exportMenuItems, 'Circulatory Autogen').command()
+
+      expect(caExportBlocker).not.toHaveBeenCalled()
+      expect(getFileHandle).not.toHaveBeenCalled()
+    })
   })
 
   it('exports a selection that builds cleanly without asking', async () => {

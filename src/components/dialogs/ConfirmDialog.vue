@@ -42,6 +42,22 @@
               </small>
             </div>
 
+            <!-- pickEach's rows, a choice for each. -->
+            <ul v-if="message.rows?.length" class="confirm-rows">
+              <li v-for="row in message.rows" :key="row.key" class="confirm-row">
+                <span class="confirm-row-label">{{ row.label }}</span>
+                <SelectButton
+                  v-model="row.value"
+                  :options="row.choices"
+                  option-label="label"
+                  option-value="value"
+                  :allow-empty="false"
+                  size="small"
+                  :aria-label="row.label"
+                />
+              </li>
+            </ul>
+
             <!-- A choice's "remember this" box: what the caller does with it is its own -->
             <label v-if="message.remember" class="confirm-remember">
               <Checkbox v-model="message.remember.checked" binary data-testid="confirm-remember" />
@@ -116,6 +132,7 @@ import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
 
 // The icon colours read from PrimeVue's own theme tokens (with sensible fallbacks) rather than hardcoded Tailwind
 // palette classes, so they track whatever preset/colors the app is actually themed with, and update automatically
@@ -153,6 +170,33 @@ const getButtonSeverity = (severity?: string) => stylesOf(severity).button
   font-size: 0.875rem;
   color: var(--p-text-color);
   cursor: pointer;
+}
+
+.confirm-rows {
+  max-height: 14rem;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  font-size: 0.875rem;
+}
+
+.confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.confirm-row + .confirm-row {
+  margin-top: 6px;
+}
+
+.confirm-row-label {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  color: var(--p-text-color);
 }
 
 .confirm-input-field {

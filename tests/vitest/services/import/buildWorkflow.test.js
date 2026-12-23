@@ -52,6 +52,13 @@ describe('buildWorkflowGraph parameter sets', () => {
     expect(pendingInstances[0].data).not.toHaveProperty('parameterisation')
     expect(pendingInstances[0].data.variables[0].value).toBe('1')
   })
+
+  it("keeps a record's other keys on its instance only", () => {
+    const recordExtras = { description: 'The gut lumen' }
+    const { pendingInstances } = buildWorkflowGraph([{ ...instance('a'), recordExtras }, instance('b')], modules, () => null, [])
+    expect(pendingInstances[0].data.recordExtras).toEqual(recordExtras)
+    expect(pendingInstances[1].data).not.toHaveProperty('recordExtras')
+  })
 })
 
 describe('buildWorkflowGraph missing modules', () => {
