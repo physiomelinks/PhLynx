@@ -208,10 +208,24 @@ describe('CUFLynx study archives', () => {
     await expect(readArchiveStudy(zip, result.files.study, [])).rejects.toThrow("The study names gone.json, which the archive doesn't hold.")
   })
 
-  it("registers a units file at the module library's root, which no module's folder holds", async () => {
-    const zip = await studyArchive({ extra: { 'workflow/modules/units.cellml': [CELLML, MODEL] } })
-    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
-    expect(result.otherCellmls).toEqual(['workflow/modules/units.cellml'])
+  it.each([
+    ["the default library's root", undefined, 'workflow/modules/units.cellml'],
+    ['a library folder without a module config', ['modules', './more/1/'], 'workflow/more/1/pump/pump_units.cellml'],
+    ['a library outside the workflow folder', '../library', 'library/units.cellml'],
+  ])('registers, and also keeps, a units file in %s', async (_, module_library_dirs, location) => {
+    const target = { module_array: 'inputs/_target/cell_module_array.json' }
+    const zip = await studyArchive({
+      extra: {
+        'workflow/calibration_workflow.json': ['application/json', { module_library_dirs, target }],
+        [location]: [CELLML, MODEL],
+        'units/units.cellml': [CELLML, MODEL],
+      },
+    })
+    const { otherCellmls, extras } = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    expect(otherCellmls.sort()).toEqual([location, 'units/units.cellml'].sort())
+    const kept = extras.map((extra) => extra.location)
+    expect(kept).toContain(location)
+    expect(kept).not.toContain('units/units.cellml')
   })
 
   describe('whose workflow targets a plain CellML model', () => {
