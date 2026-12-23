@@ -650,6 +650,26 @@ describe('generateExportZip', () => {
         expect(parameters.a.E).toEqual({ value: 4, units: 'J_per_m3', data_reference: 'phlynx' })
         expect(parameters.derivation_gone).toBeUndefined()
         expect(files['heart_derivations.json']).toBeUndefined()
+        expect(notified.warning).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Derivations Left Out', message: expect.stringContaining('gone') })
+        )
+      })
+
+      it.each(['T', 'global/T'])('keeps a derivation that reads the global constant %s, unless the export lacks it', async (parameter) => {
+        const node = nodeWith('a', [
+          { name: 'E', type: 'constant', units: 'J_per_m3', value: '4', derivation: 'warm' },
+          { name: 'T', type: 'global_constant', units: 'kelvin' },
+        ])
+        const derivations = new Map([['warm', derivation('warm', 'a/E', { T: { parameter } })]])
+        const build = async () => JSON.parse((await exportFiles([node], { derivations }))['heart_parameters.json'])
+        expect((await build()).a.E).not.toHaveProperty('origin')
+
+        library.assignGlobalConstant('T', '310', 'kelvin')
+        notified.warning.mockClear()
+        const parameters = await build()
+        expect(parameters.a.E).toMatchObject({ value: 4, origin: 'derived', derivation: 'warm' })
+        expect(parameters.global.T.value).toBe(310)
+        expect(notified.warning).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Derivations Left Out' }))
       })
 
       it("marks a derived row in a CUFLynx workflow's parameters too, one reading obs data only with it", async () => {

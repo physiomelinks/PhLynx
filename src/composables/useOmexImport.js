@@ -101,6 +101,10 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         const parameters = await loadParametersFromCellMLInBackground(cellmlContent)
         const loaded = await loadFlowSnapshot(fileName, flowSnapshot, parameters.parameters, { notify: false })
         nodeNameToIdMap = loaded?.nodeNameToIdMap
+        if (study) {
+          defaultParametersStore.addDerivations(study.derivations)
+          defaultParametersStore.addDerivationParameters(study.parameters?.derivations ?? new Map())
+        }
 
         for (const p of parameters.globalParameters) {
           libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)

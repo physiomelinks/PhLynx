@@ -173,6 +173,21 @@ describe('CUFLynx study archives', () => {
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
   })
 
+  it("keeps the derivations' CellML beside each copy of the study's files, not registering it as units", async () => {
+    const extra = {}
+    for (const folder of ['', 'workflow/inputs/_target/']) {
+      const derivations = [{ name: 'k_b', inputs: {}, outputs: { k: 'b/k' }, cellml: 'derivations/double.cellml' }]
+      extra[`${folder}cell_derivations.json`] = ['application/json', { derivations }]
+      extra[`${folder}derivations/double.cellml`] = [CELLML, MODEL]
+    }
+    const zip = await studyArchive({ extra })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+
+    const kept = (await readPreservedEntries(zip, result)).map(({ location }) => location)
+    expect(kept).toEqual(expect.arrayContaining(['derivations/double.cellml', 'workflow/inputs/_target/derivations/double.cellml']))
+    expect(result.otherCellmls).toEqual([])
+  })
+
   it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
     const zip = await studyArchive()
     const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
@@ -229,10 +244,24 @@ describe('CUFLynx study archives', () => {
     await expect(readArchiveStudy(zip, result.files.study, [])).rejects.toThrow("The study names gone.json, which the archive doesn't hold.")
   })
 
-  it("registers a units file at the module library's root, which no module's folder holds", async () => {
-    const zip = await studyArchive({ extra: { 'workflow/modules/units.cellml': [CELLML, MODEL] } })
-    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
-    expect(result.otherCellmls).toEqual(['workflow/modules/units.cellml'])
+  it.each([
+    ["the default library's root", undefined, 'workflow/modules/units.cellml'],
+    ['a library folder without a module config', ['modules', './more/1/'], 'workflow/more/1/pump/pump_units.cellml'],
+    ['a library outside the workflow folder', '../library', 'library/units.cellml'],
+  ])('registers, and also keeps, a units file in %s', async (_, module_library_dirs, location) => {
+    const target = { module_array: 'inputs/_target/cell_module_array.json' }
+    const zip = await studyArchive({
+      extra: {
+        'workflow/calibration_workflow.json': ['application/json', { module_library_dirs, target }],
+        [location]: [CELLML, MODEL],
+        'units/units.cellml': [CELLML, MODEL],
+      },
+    })
+    const { otherCellmls, extras } = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    expect(otherCellmls.sort()).toEqual([location, 'units/units.cellml'].sort())
+    const kept = extras.map((extra) => extra.location)
+    expect(kept).toContain(location)
+    expect(kept).not.toContain('units/units.cellml')
   })
 
   describe('whose workflow targets a plain CellML model', () => {
