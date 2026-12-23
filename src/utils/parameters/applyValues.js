@@ -20,16 +20,17 @@ export const comparableValue = (value) =>
 
 /**
  * The data reference of a loaded value. A value read from CellML has none: it keeps the current one while the value
- * is the same.
+ * and its units are the same.
  *
- * @param {{value?: string, data_reference?: string}} loaded
- * @param {{value?: string, data_reference?: string}} [current] - What the loaded value replaces.
+ * @param {{value?: string, units?: string, data_reference?: string}} loaded
+ * @param {{value?: string, units?: string, data_reference?: string}} [current] - What the loaded value replaces.
  * @returns {string}
  */
 export function loadedDataReference(loaded, current) {
   if (loaded.data_reference != null) return loaded.data_reference.trim()
   const text = (value) => comparableValue(String(value ?? '').trim())
-  return text(loaded.value) === text(current?.value) ? (current?.data_reference ?? '') : ''
+  const isSame = text(loaded.value) === text(current?.value) && text(loaded.units) === text(current?.units)
+  return isSame ? (current?.data_reference ?? '') : ''
 }
 
 /**

@@ -102,11 +102,13 @@ describe('useOmexImport', () => {
       globalParameters: [
         { name: 'R', value: '8.31', units: 'J' },
         { name: 'T', value: '310', units: 'K' },
+        { name: 'P', value: '1', units: 'kPa' },
       ],
     })
     const globalParameters = [
       ['R', { value: '8.31', units: 'J', data_reference: 'Smith2020' }],
       ['T', { value: '300', units: 'K', data_reference: 'Lee2021' }],
+      ['P', { value: '1', units: 'mmHg', data_reference: 'Kim2022' }],
     ]
     const files = {
       'model.cellml': '<model/>',
@@ -117,9 +119,10 @@ describe('useOmexImport', () => {
       { fileType: 'omex', files: { cellml: 'model.cellml', flowSnapshot: 'flow.json' }, extras: [] },
       'a.omex',
     )
-    expect(libraryStore.assignGlobalConstant.mock.calls.slice(0, 2)).toEqual([
+    expect(libraryStore.assignGlobalConstant.mock.calls.slice(0, 3)).toEqual([
       ['R', '8.31', 'J', 'Smith2020'],
       ['T', '310', 'K', ''],
+      ['P', '1', 'kPa', ''],
     ])
   })
 

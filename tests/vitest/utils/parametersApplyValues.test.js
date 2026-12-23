@@ -277,12 +277,13 @@ describe('applyParameterValues', () => {
   })
 
   it.each([
-    ['keeps the reference of an unchanged value that comes with none', { value: '1.50' }, 'Smith2020'],
-    ['drops the reference of a changed value that comes with none', { value: '2' }, ''],
+    ['keeps the reference of an unchanged value that comes with none', { value: '1.50', units: 'm3' }, 'Smith2020'],
+    ['drops the reference of a changed value that comes with none', { value: '2', units: 'm3' }, ''],
+    ['drops the reference of the same number in other units', { value: '1.5', units: 'litre' }, ''],
     ["takes the loaded value's own reference", { value: '1.5', data_reference: ' Lee2021 ' }, 'Lee2021'],
     ['takes a blank reference that is given', { value: '1.5', data_reference: '' }, ''],
   ])('%s', (_, loaded, expected) => {
-    const current = { ...row('E', 'constant'), value: '1.5', data_reference: 'Smith2020' }
+    const current = { ...row('E', 'constant'), value: '1.5', units: 'm3', data_reference: 'Smith2020' }
     expect(applyParameterValues([current], () => loaded).variables[0].data_reference).toBe(expected)
   })
 })
