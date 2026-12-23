@@ -192,6 +192,23 @@ describe('useLibraryLoaders', () => {
     expect(notify.success).toHaveBeenCalledOnce()
   })
 
+  it('keeps a snapshot’s value when the loaded one is in other units, and says so', async () => {
+    const { loadFlowSnapshot, diagram } = setUp()
+    const data = { name: 'stim', mathRef: 'm', variables: [variable('T'), variable('A')], ports: [], handles: [] }
+    const snapshot = { nodeData: [{ id: 'n1', type: 'instance', position: { x: 0, y: 0 }, data }], edges: [] }
+    const rows = [
+      { name: 'T', units: 'mm', value: '5' },
+      { name: 'A', units: 'm', value: '6' },
+    ]
+    await loadFlowSnapshot('model.json', snapshot, { stim: rows }, { notify: false })
+    const [[[added]]] = diagram.addNodes.mock.calls
+    expect(added.data.variables.map(({ value }) => value)).toEqual(['1', '6'])
+    expect(notify.warning).toHaveBeenCalledWith({
+      title: 'Some Parameters Not Applied',
+      message: "1 value wasn't applied, as its units differ from its variable's: stim.T (mm, not m).",
+    })
+  })
+
   it('loads a flow snapshot without saying so when asked to be quiet, as an OMEX import does', async () => {
     const { loadFlowSnapshot, diagram } = setUp()
     const snapshot = {
