@@ -828,7 +828,8 @@ export function useBioNodes(
     const byId = nodesById.value
     // A compartment's tokens in the order the user dragged them into.
     const orderOf = (id) => byId.get(id)?.data?.bioView?.speciesOrder
-    return { network, tokens: placeSpeciesTokens(network, layout.value, { labelOf: labelOf.value, orderOf }) }
+    const tokens = placeSpeciesTokens(network, layout.value, { labelOf: labelOf.value, orderOf, facesOf, arrowsOf })
+    return { network, tokens }
   })
 
   /**
@@ -841,7 +842,8 @@ export function useBioNodes(
   function speciesOrderPreview(nodeId, order) {
     if (!speciesTokens.value) return []
     const orderOf = (id) => (id === nodeId ? order : nodesById.value.get(id)?.data?.bioView?.speciesOrder)
-    return placeSpeciesTokens(speciesTokens.value.network, layout.value, { labelOf: labelOf.value, orderOf, only: nodeId })
+    const options = { labelOf: labelOf.value, orderOf, only: nodeId, facesOf, arrowsOf }
+    return placeSpeciesTokens(speciesTokens.value.network, layout.value, options)
   }
   // The flow each path and exchange follows in the latest run, and whether it going in is the path going 'out'.
   const speciesFlows = computed(() => {
