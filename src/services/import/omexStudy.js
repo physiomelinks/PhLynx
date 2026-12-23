@@ -180,7 +180,11 @@ export async function registerStudyLibrary(study, { loadCellml, libraryStore, de
     for (const { key, text } of module.cellmls) await loadCellml(text, key)
   }
   for (const module of study.modules) {
-    libraryStore.addConfigFile(module.configKey, module.entries, { namespace: study.namespace, replace: true })
+    libraryStore.addConfigFile(module.configKey, module.entries, {
+      namespace: study.namespace,
+      replace: true,
+      replaceRebuilt: false,
+    })
     for (const entry of module.entries) {
       const config = libraryStore.availableModules.get(moduleRefOf(entry.module_type, entry.module_subtype, study.namespace))
       if (!config) continue

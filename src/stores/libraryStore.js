@@ -206,9 +206,15 @@ export const useLibraryStore = defineStore('library', () => {
    * @param {string|null} [options.namespace] - The namespace to load into; by default the file key's.
    * @param {boolean} [options.replace] - Replace modules already under the same refs, as when the user
    *   chose to overwrite a namespace's clashes; otherwise the loaded ones stay.
-   * @returns {number} How many modules were added or replaced.
+   * @param {boolean} [options.replaceRebuilt] - Also replace the rebuilt modules an entry is the real config of under
+   *   a ref in another namespace. Not for a study's own configs, which may be rebuilt ones themselves.
+   * @returns {number} How many entries were added or replaced a module.
    */
-  function addConfigFile(filename, configs, { namespace = namespaceOfFileKey(filename), replace = false } = {}) {
+  function addConfigFile(
+    filename,
+    configs,
+    { namespace = namespaceOfFileKey(filename), replace = false, replaceRebuilt = true } = {},
+  ) {
     let totalAdded = 0
 
     if (!configs || !Array.isArray(configs)) {
@@ -229,13 +235,13 @@ export const useLibraryStore = defineStore('library', () => {
         return
       }
       fillModuleValues(module)
+      const rebuiltRefs = replaceRebuilt ? rebuiltElsewhere(module) : []
+      rebuiltRefs.forEach((moduleRef) => replaceModule({ ...detachReactivity(module), moduleRef }))
       const stored = availableModules.value.get(module.moduleRef)
-      if (stored && (replace || stored.isRebuilt)) {
-        replaceModule(module)
-        totalAdded++
-      } else if (addModule(module)) {
-        totalAdded++
-      }
+      let isAdded = true
+      if (stored && (replace || stored.isRebuilt)) replaceModule(module)
+      else isAdded = addModule(module)
+      if (isAdded || rebuiltRefs.length) totalAdded++
     })
     if (refused.length) {
       notify.warning({
@@ -244,6 +250,24 @@ export const useLibraryStore = defineStore('library', () => {
       })
     }
     return totalAdded
+  }
+
+  /**
+   * The rebuilt modules a module is the original of under another ref: of its type and subtype, on its math. A module
+   * without a namespace can be on math that only a study's namespace holds, where its config is then loaded.
+   *
+   * @param {Object} module
+   * @returns {string[]} Their refs.
+   */
+  function rebuiltElsewhere({ moduleRef, mathRef }) {
+    const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
+    return [...availableModules.value.values()]
+      .filter((other) => other.isRebuilt && other.mathRef === mathRef && other.moduleRef !== moduleRef)
+      .map((other) => other.moduleRef)
+      .filter((ref) => {
+        const parsed = parseModuleRef(ref)
+        return parsed.moduleType === moduleType && parsed.moduleSubtype === moduleSubtype
+      })
   }
 
   /** Keys of every CellML file with math or units in the library. */

@@ -208,6 +208,50 @@ describe('useLibraryLoaders', () => {
       expect(library.addConfigFile('c.json', [config], { namespace: 'study' })).toBe(0)
     })
 
+    const realConfig = {
+      module_type: 'pump',
+      module_subtype: 'p1',
+      component_file: 'pump.cellml',
+      component_type: 'pump',
+      variables_and_units: [['V', 'm', 'access', 'constant']],
+      licence: 'CC0-1.0',
+    }
+
+    it('gives way to its real config in the study’s namespace, which holds its math', async () => {
+      const library = await loadEdited({ hasConfig: false })
+      library.addModule({ moduleRef: 'pump:v1', mathRef, ports: [], variables: [], isRebuilt: true })
+      library.addMath('pump.cellml:pump', mathOf('original'))
+      library.addModule({ moduleRef: 'pump:p1:other', mathRef: 'pump.cellml:pump', ports: [], variables: [], isRebuilt: true })
+      expect(library.addConfigFile('c.json', [realConfig], { namespace: 'study' })).toBe(1)
+      for (const moduleRef of ['pump:p1', 'pump:p1:study']) {
+        const module = library.availableModules.get(moduleRef)
+        expect(module).toMatchObject({ moduleRef, mathRef, configExtras: { licence: 'CC0-1.0' } })
+        expect(module).not.toHaveProperty('isRebuilt')
+      }
+      for (const moduleRef of ['pump:v1', 'pump:p1:other']) {
+        expect(library.availableModules.get(moduleRef)).toMatchObject({ isRebuilt: true })
+      }
+      expect(library.addConfigFile('c.json', [realConfig], { namespace: 'study' })).toBe(0)
+    })
+
+    it('gives way to its real config after an export, with the study’s copy of it', async () => {
+      const { library } = await reopen('pump:p1')
+      const configs = [{ ...realConfig, variables_and_units: [['V', 'm', 'access', 'variable']] }]
+      expect(await library.findClashes({ configFiles: [{ key: 'study/c.json', configs }] })).toEqual([])
+      expect(library.addConfigFile('c.json', configs, { namespace: 'study' })).toBe(1)
+      for (const moduleRef of ['pump:p1', 'pump:p1:study']) {
+        const module = library.availableModules.get(moduleRef)
+        expect(module.configExtras).toMatchObject({ licence: 'CC0-1.0' })
+        expect(module).not.toHaveProperty('isRebuilt')
+      }
+    })
+
+    it('stays rebuilt when a study’s own configs load', async () => {
+      const library = await loadEdited({ hasConfig: false })
+      library.addConfigFile('c.json', [realConfig], { namespace: 'study', replace: true, replaceRebuilt: false })
+      expect(library.availableModules.get('pump:p1')).toMatchObject({ isRebuilt: true })
+    })
+
     it('gives way to the module of a study opened later', async () => {
       const library = await loadEdited({ hasConfig: false })
       const study = { moduleRef: 'pump:p1:study', mathRef, ports: [], variables: [], defaultParameterisation: 'default' }
