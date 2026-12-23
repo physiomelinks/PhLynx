@@ -1,5 +1,7 @@
 import fcose from 'cytoscape-fcose'
 
+import { separateRects } from './separate'
+
 // Cytoscape loads in the background; the fCoSE extension is registered with it once, when it arrives.
 const cytoscapePromise = import('cytoscape').then(({ default: cytoscape }) => {
   cytoscape.use(fcose)
@@ -34,7 +36,7 @@ const FCOSE_OPTIONS = {
 }
 
 /**
- * Lays nodes out with fCoSE and writes the new top-left positions back onto them.
+ * Lays nodes out with fCoSE, moves any that overlap apart, and writes the new top-left positions back onto them.
  *
  * @param {Array} nodes - Array of node objects to reposition
  * @param {Array} edges - Array of edge objects
@@ -93,20 +95,19 @@ export async function runFcoseLayout(nodes, edges, { fromCurrent = false } = {})
 
   cy.layout({ ...FCOSE_OPTIONS, randomize: !fromCurrent }).run()
 
-  nodes.forEach((node) => {
+  // Center -> Top-Left conversion.
+  const rects = nodes.map((node) => {
     const cyNode = cy.getElementById(node.id)
-    if (!cyNode) return
-
     const { x, y } = cyNode.position()
-    const w = cyNode.data('width')
-    const h = cyNode.data('height')
+    const width = cyNode.data('width')
+    const height = cyNode.data('height')
+    return { x: x - width / 2, y: y - height / 2, width, height }
+  })
+  // fCoSE balances forces, which doesn't keep wide nodes off each other.
+  separateRects(rects)
 
-    // Center -> Top-Left conversion.
-    node.position = {
-      x: x - w / 2,
-      y: y - h / 2,
-    }
-
+  nodes.forEach((node, i) => {
+    node.position = { x: rects[i].x, y: rects[i].y }
     node.style = { ...node.style, opacity: 1 }
   })
 }

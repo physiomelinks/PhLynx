@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => {
           run() {
             // Stand each node at a known centre so the write-back can be checked.
             let i = 0
-            for (const element of elements.values()) element.moveTo({ x: 1000 + i++ * 10, y: 500 })
+            for (const element of elements.values()) element.moveTo({ x: 1000 + i++ * 1000, y: 500 })
           },
         }
       },
@@ -66,7 +66,7 @@ describe('fCoSE layout', () => {
     expect(fake.state.layouts[0]).toMatchObject({ name: 'fcose', randomize: true, quality: 'proof', numIter: 2500 })
     expect(fake.state.seeded).toEqual([])
     expect(nodes[0].position).toEqual({ x: 950, y: 480 })
-    expect(nodes[1].position).toEqual({ x: 910, y: 450 })
+    expect(nodes[1].position).toEqual({ x: 1900, y: 450 })
     expect(nodes[0].style).toEqual({ color: 'red', opacity: 1 })
     expect(nodes[1].style).toEqual({ opacity: 1 })
   })
