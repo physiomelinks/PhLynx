@@ -96,6 +96,8 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
       }
     })
     const { mathLibrary, mathSources, annotations } = collectSnapshotMath(nodeData, libraryStore)
+    const moduleRefs = [...new Set(nodeData.map(({ data }) => data.moduleRef))]
+    const rebuiltModules = moduleRefs.filter((moduleRef) => libraryStore.availableModules.get(moduleRef)?.isRebuilt)
 
     return JSON.stringify({
       id: 'phlynx-flow-snapshot',
@@ -106,6 +108,8 @@ export function useFlowSnapshot(flowId = FLOW_IDS.MAIN) {
       // Only with math generated from a source, so a CellML-only snapshot reads as before.
       ...(Object.keys(mathSources).length ? { mathSources } : {}),
       ...(Object.keys(annotations).length ? { annotations } : {}),
+      // A module config doesn't say it was rebuilt from an instance (see moduleOfInstance).
+      ...(rebuiltModules.length ? { rebuiltModules } : {}),
       globalParameters: Array.from(libraryStore.globalVariables.entries()),
       ...(nodeIds ? {} : buildViewState(nodeData, viewStores)),
     })

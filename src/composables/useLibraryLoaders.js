@@ -31,6 +31,14 @@ import { listWithMore, plural } from '../utils/text'
 const MAX_NAMED_MODULES = 3
 
 /**
+ * Whether a module's config has keys a rebuilt module's export lacks, such as its citations and licence.
+ *
+ * @param {Object} module
+ * @returns {boolean}
+ */
+const hasConfigMetadata = ({ configExtras = {} }) => Object.keys(configExtras).some((key) => key !== 'module_format')
+
+/**
  * The library loaders.
  *
  * @param {Object} options
@@ -271,19 +279,29 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
 
   /**
    * Adds the module an instance is on when the library lacks it, on the instance's math: from its study's library, which
-   * holds it in the study's namespace, else built from the instance. A study's also replaces one built earlier.
+   * holds it in the study's namespace, else built from the instance. A study's also replaces one built earlier. One the
+   * snapshot lists as rebuilt is marked so again, unless the study's config has the metadata a rebuilt one lacks.
    *
    * @param {Object} node - The snapshot node.
    * @param {string} [studyNamespace]
-   * @returns {string|undefined} The module's ref, if it was built.
+   * @param {string[]} [rebuiltRefs] - The modules rebuilt before the snapshot was saved.
+   * @returns {string|undefined} The module's ref, if it was built, now or before.
    */
-  function restoreModule({ id, data }, studyNamespace) {
+  function restoreModule({ id, data }, studyNamespace, rebuiltRefs = []) {
     const { moduleRef, mathRef } = data
     const stored = libraryStore.availableModules.get(moduleRef)
-    if (!moduleRef || !libraryStore.availableMath.has(mathRef) || (stored && !stored.isRebuilt)) return undefined
+    if (!moduleRef || !libraryStore.availableMath.has(mathRef)) return undefined
     const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
     const studyModule =
       studyNamespace && libraryStore.availableModules.get(moduleRefOf(moduleType, moduleSubtype, studyNamespace))
+    const isRebuiltBefore = studyModule && rebuiltRefs.includes(moduleRef) && !hasConfigMetadata(studyModule)
+    if (stored && !stored.isRebuilt && !(isRebuiltBefore && stored === studyModule)) return undefined
+    if (isRebuiltBefore) {
+      if (stored?.isRebuilt) return undefined
+      if (stored) stored.isRebuilt = true
+      else libraryStore.addModule({ ...detachReactivity(studyModule), moduleRef, mathRef, isRebuilt: true })
+      return moduleRef
+    }
     if (studyModule) libraryStore.replaceModule({ ...detachReactivity(studyModule), moduleRef, mathRef })
     else if (!stored) libraryStore.addModule(moduleOfInstance(id, data))
     return studyModule || stored ? undefined : moduleRef
@@ -372,7 +390,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         }
         delete node.data.mathHash
       }
-      const rebuilt = restoreModule(node, studyNamespace)
+      const rebuilt = restoreModule(node, studyNamespace, flowSnapshot.rebuiltModules)
       if (rebuilt) rebuiltModules.push(rebuilt)
       return node
     })
@@ -429,7 +447,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
       const names = listWithMore(rebuiltModules, MAX_NAMED_MODULES)
       notify.warning({
         title: 'Modules Rebuilt',
-        message: `The library and this file lack ${plural(rebuiltModules.length, 'module')}, rebuilt from the instances: ${names}. Citations, licence and default parameter set are missing. Import the module config to restore them.`,
+        message: `The library and this file lack the original config of ${plural(rebuiltModules.length, 'module')}, rebuilt from the instances: ${names}. Citations, licence and default parameter set are missing. Import the module config to restore them.`,
       })
     }
     if (piecesDropped.length) {
