@@ -7,6 +7,7 @@ import {
   IMPORT_KEYS,
   EXPORT_KEYS,
   SEND_KEYS,
+  COMBINE_FORMATS,
 } from '../utils/constants'
 
 import CellMLIcon from '../components/icons/CellMLIcon.vue'
@@ -25,7 +26,7 @@ import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { buildOpenCorUrl, createOmexDataFragment } from '../services/compress'
 import { generateOmexArchive } from '../services/export/omex'
 import { buildCaExport, findCaExportBlocker, findCaPortConflicts, generateExportZip } from '../services/export/ca'
-import { findWorkflow, workflowFiles } from '../services/export/cuflynxWorkflow'
+import { findCellmlTarget, findModuleArrayWorkflow, workflowFiles } from '../services/export/cuflynxWorkflow'
 import { zipModularModel } from '../services/export/modularCellml'
 import { buildModularModelInBackground } from '../services/libcellml/modelBuilding'
 import { resolvePlotConfig } from '../services/simulation/plotSelections'
@@ -218,10 +219,11 @@ export function useImportExportSend({
    *
    * @param {string} finalName
    * @param {ReturnType<typeof resolveScope>|null} [scope]
-   * @param {Array<{location: string, format: string, text: string}>} [extraFiles] - See generateOmexArchive.
+   * @param {(flat: string) => Array<{location: string, format: string, text: string}>} [extraFilesOf] - The files to
+   *   add (see generateOmexArchive), given the model's flattened CellML.
    * @returns {Promise<Blob>}
    */
-  const generateOmexArchiveAction = async (finalName, scope = null, extraFiles = []) => {
+  const generateOmexArchiveAction = async (finalName, scope = null, extraFilesOf = () => []) => {
     const cellmlFileName = omexStore.cellmlFileName
     const modular = await buildModular(scope, { mainFileName: cellmlFileName })
     const inScope = (selection) => !scope || scope.nodeIds.includes(selection.nodeId)
@@ -245,22 +247,41 @@ export function useImportExportSend({
         moduleFiles: modular.files,
         unitsFiles: libraryStore.availableUnits,
         annotationFiles: modular.sidecars,
-        extraFiles,
+        extraFiles: extraFilesOf(modular.flat),
       }
     )
   }
 
   /**
    * Builds the CUFLynx archive: the OMEX archive, with the workflow an imported study carries brought up to date with
-   * the model (see workflowFiles), so the workflow's steps run the model as it is now.
+   * the model, so the workflow's steps run the model as it is now.
+   *
+   * - A module array target is rewritten by workflowFiles.
+   * - A plain CellML target that is the study's model needs nothing more, as every export writes that model.
+   * - A plain CellML target that is the workflow's own copy is overwritten with the flattened model once the model has
+   *   changed. The files the old copy imported stay in the archive.
+   * - Such a copy is left, with a warning, when the target also names a parameters file.
    *
    * @param {string} finalName
    * @returns {Promise<Blob>}
-   * @throws {Error} When the archive carries a workflow and the model can't be exported to CA.
+   * @throws {Error} When the archive carries a workflow that targets a module array and the model can't be exported to CA.
    */
   const generateCuflynxArchiveAction = async (finalName) => {
     const extras = omexStore.preservedExtras
-    if (!findWorkflow(extras)) return generateOmexArchiveAction(finalName)
+    const cellmlTarget = findCellmlTarget(extras)
+    if (cellmlTarget && cellmlTarget.location !== omexStore.cellmlFileName && hasModelChanged.value) {
+      if (!cellmlTarget.parameters) {
+        return generateOmexArchiveAction(finalName, null, (flat) => [
+          { location: cellmlTarget.location, format: COMBINE_FORMATS.cellml, text: flat },
+        ])
+      }
+      // CA refuses a parameters file that names a constant the model lacks, and flattening moves constants to other components.
+      notify.warning({
+        title: 'Workflow not updated',
+        message: `The study's workflow still runs the model as it was imported, as its parameters file, ${cellmlTarget.parameters}, is written for that model.`,
+      })
+    }
+    if (!findModuleArrayWorkflow(extras)) return generateOmexArchiveAction(finalName)
     let caExport
     try {
       caExport = await buildCaExport(CUFLYNX_CA_NAME, nodes.value, edges.value, libraryStore, {
@@ -270,7 +291,8 @@ export function useImportExportSend({
     } catch (error) {
       throw new Error(`The study's workflow can't be brought up to date with the model: ${error.message}`)
     }
-    return generateOmexArchiveAction(finalName, null, workflowFiles(extras, { fileName: CUFLYNX_CA_NAME, ...caExport }))
+    const files = workflowFiles(extras, { fileName: CUFLYNX_CA_NAME, ...caExport })
+    return generateOmexArchiveAction(finalName, null, () => files)
   }
 
   const hasSelection = computed(() => (selectedNodeIds.value?.length ?? 0) > 0)

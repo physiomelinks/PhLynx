@@ -81,7 +81,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     const { refused } = await registerArchiveUnits(archive, result.otherCellmls, libraryStore)
     if (refused.length) notify.warning({ title: 'Units Files Left Out', message: refused.join('\n') })
     let nodeNameToIdMap = new Map()
-    // A study without a workflow is its model alone, built from the CellML below.
+    // A study without a module array is its model alone, built from the CellML below.
     const study = result.files?.study ? await readArchiveStudy(archive, result.files.study, result.files.moduleConfigs) : null
     // A study's modules go to the library in the study's namespace, also under a flow snapshot, whose nodes name them
     // and whose next CUFLynx export needs their configs.

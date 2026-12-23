@@ -6,7 +6,7 @@
  */
 import { findStudyManifest } from './studyManifest'
 import { moduleArrayJson } from './ca'
-import { folderOf } from '../import/omexStudy'
+import { folderOf, isModuleArrayTarget, targetParametersPath } from '../import/omexStudy'
 import { normalisePath } from '../import/cellmlImports'
 import { parametersFileName } from '../../utils/parameters/write'
 import { COMBINE_FORMATS } from '../../utils/constants'
@@ -57,6 +57,32 @@ export function findWorkflow(extras) {
   const workflow = parseJson(extras.find((extra) => extra.location === location))
   if (!workflow || typeof workflow !== 'object') return null
   return { location, folder: folderOf(location), workflow, study: manifest }
+}
+
+/**
+ * The workflow a study carries, when it targets a module array.
+ *
+ * @param {Array<Object>} extras - The archive's kept files.
+ * @returns {ReturnType<typeof findWorkflow>} Null also when it targets anything else, such as a plain CellML model.
+ */
+export function findModuleArrayWorkflow(extras) {
+  const found = findWorkflow(extras)
+  return isModuleArrayTarget(found?.workflow.target) ? found : null
+}
+
+/**
+ * The plain CellML model the workflow a study carries targets: the workflow's own copy of the study's model, or that
+ * model itself.
+ *
+ * @param {Array<Object>} extras - The archive's kept files.
+ * @returns {{location: string, parameters: string|null}|null} The model's archive location, and the path, relative to
+ *   the workflow, of the parameters file, if any, whose values replace the model's own. Null when it targets none.
+ */
+export function findCellmlTarget(extras) {
+  const found = findWorkflow(extras)
+  const target = found?.workflow.target
+  const location = typeof target?.cellml_model_path === 'string' ? resolveFrom(found.folder, target.cellml_model_path) : null
+  return location ? { location, parameters: target.parameters || null } : null
 }
 
 /**
@@ -124,7 +150,7 @@ function withLibraryUnits(text, kept, rewritten) {
 
 /**
  * The files a CUFLynx export writes into the study's workflow, from the CA export of the model:
- * - the target's module array and parameters, where the workflow names them, and where the manifest's `system` names
+ * - the target's module array and parameters, where the workflow has them, and where the manifest's `system` names
  *   them too, as the import reads those first;
  * - each module version the target uses: one the library has is rewritten where it is, its config entry keeping the
  *   fields the export doesn't write (its citations and notes) and its other files kept; one it lacks is added as
@@ -139,12 +165,12 @@ function withLibraryUnits(text, kept, rewritten) {
  * @param {Array<{location: string, payload: ArrayBuffer|string}>} extras - The archive's kept files.
  * @param {Object} caExport - From buildCaExport, and the `fileName` it was built with.
  * @returns {Array<{location: string, format: string, text: string}>} None when the archive carries no workflow, or its
- *   target isn't a module array and its parameters.
+ *   target isn't a module array.
  */
 export function workflowFiles(extras, { fileName, module_config, instance_array, parametersText, versionSets, cellmlFiles }) {
-  const found = findWorkflow(extras)
-  const target = found?.workflow.target
-  if (typeof target?.module_array !== 'string' || typeof target?.parameters !== 'string') return []
+  const found = findModuleArrayWorkflow(extras)
+  if (!found) return []
+  const target = found.workflow.target
 
   const files = new Map()
   const keptText = new Map(extras.map((extra) => [extra.location, extra.payload]))
@@ -154,7 +180,7 @@ export function workflowFiles(extras, { fileName, module_config, instance_array,
     location && text !== kept(location) && files.set(location, { location, format, text })
   const arrayText = moduleArrayJson(instance_array)
   write(resolveFrom(found.folder, target.module_array), arrayText)
-  write(resolveFrom(found.folder, target.parameters), parametersText)
+  write(resolveFrom(found.folder, targetParametersPath(target)), parametersText)
   const system = found.study.study.system ?? {}
   const studyFolder = folderOf(found.study.location)
   for (const [key, text] of [['module_array', arrayText], ['parameters', parametersText]]) {

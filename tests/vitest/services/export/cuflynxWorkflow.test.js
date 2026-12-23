@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { findWorkflow, workflowFiles } from '../../../../src/services/export/cuflynxWorkflow.js'
+import { findCellmlTarget, findModuleArrayWorkflow, findWorkflow, workflowFiles } from '../../../../src/services/export/cuflynxWorkflow.js'
 import { moduleArrayJson } from '../../../../src/services/export/ca.js'
 
 const json = (value) => JSON.stringify(value)
@@ -64,12 +64,47 @@ describe('findWorkflow', () => {
   })
 })
 
+describe('findCellmlTarget', () => {
+  const withTarget = (target) => [extra('target_cuflynx_study.json', MANIFEST), extra('workflow/calibration_workflow.json', { target })]
+
+  it("finds the workflow's copy of a plain CellML model, and the values it runs with", () => {
+    const location = 'workflow/inputs/_target/flat.cellml'
+    expect(findCellmlTarget(withTarget({ cellml_model_path: 'inputs/_target/flat.cellml' }))).toEqual({ location, parameters: null })
+    expect(findCellmlTarget(withTarget({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'p.json' }))).toEqual({ location, parameters: 'p.json' })
+  })
+
+  it('takes an empty parameters path as none', () => {
+    expect(findCellmlTarget(withTarget({ cellml_model_path: 'flat.cellml', parameters: '' })).parameters).toBeNull()
+  })
+
+  it('takes a target that also names a module array as a plain model, as import does', () => {
+    const extras = withTarget({ cellml_model_path: 'flat.cellml', module_array: 'cell_module_array.json' })
+    expect(findCellmlTarget(extras).location).toBe('workflow/flat.cellml')
+    expect(findModuleArrayWorkflow(extras)).toBeNull()
+  })
+
+  it('finds none for another target, or without a workflow', () => {
+    expect(findCellmlTarget(studyExtras())).toBeNull()
+    expect(findCellmlTarget([])).toBeNull()
+  })
+})
+
 describe('workflowFiles', () => {
   it('writes the target from the model as it is now', () => {
     const files = byLocation(workflowFiles(studyExtras(), caExport()))
     expect(files.get('workflow/inputs/_target/cell_module_array.json').text).toBe(moduleArrayJson(caExport().instance_array))
     expect(files.get('workflow/inputs/_target/cell_parameters.json').text).toBe('{"schema_version": 1}')
   })
+
+  it.each(['cell_module_array.json', 'cell_module_array.csv', 'cell_vessel_array.json', 'cell.json', 'cell'])(
+    "writes the parameters to CA's default file for %s when the target names none",
+    (array) => {
+      const extras = studyExtras().map((file) =>
+        file.location === 'workflow/calibration_workflow.json' ? extra(file.location, { ...WORKFLOW, target: { module_array: `inputs/_target/${array}` } }) : file
+      )
+      expect(byLocation(workflowFiles(extras, caExport())).get('workflow/inputs/_target/cell_parameters.json').text).toBe('{"schema_version": 1}')
+    }
+  )
 
   it('rewrites a version the library has where it is, keeping the fields the export does not write', () => {
     const files = byLocation(workflowFiles(studyExtras(), caExport()))
