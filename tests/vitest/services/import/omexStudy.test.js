@@ -168,6 +168,20 @@ describe('CUFLynx study archives', () => {
     await registered
   })
 
+  it('says which of its CellML files could not be read', async () => {
+    const zip = await studyArchive()
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    const leftOut = await registerStudyLibrary(study, {
+      loadCellml: async (_, key) => ({ ok: key !== 'target/pump_v01_units.cellml' }),
+      libraryStore: useLibraryStore(),
+      defaultParameters: useDefaultParametersStore(),
+    })
+
+    expect(leftOut).toEqual(["target/pump_v01_units.cellml isn't valid CellML."])
+  })
+
   it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
     const zip = await studyArchive()
     const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))

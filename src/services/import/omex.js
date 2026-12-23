@@ -4,7 +4,7 @@ import { classifyJsonEntry } from './omexClassifiers'
 import { resolveHref } from './cellmlImports'
 import { folderOf, studyModelLocation, studyWorkflowCellml } from './omexStudy'
 import { classifyAnnotationEntry, isAnnotationCandidate } from './omexAnnotations'
-import { cellmlFileNameProblem } from '../../utils/namespaces'
+import { cellmlFileNameProblem, notCellmlProblem } from '../../utils/namespaces'
 import { COMBINE_FORMATS, OMEX_MANIFEST_NS, XLINK_NS } from '../../utils/constants'
 import { parseXml } from '../../utils/xmlDom'
 
@@ -136,8 +136,8 @@ async function readCellmlWithImports(archive, location, except) {
  * @param {JSZip} archive
  * @param {string[]} locations
  * @param {{ addUnitsFile: Function }} libraryStore
- * @returns {Promise<{added: string[], refused: string[]}>} The names of the units files added, and why any whose
- *   names a CellML export couldn't write were left out.
+ * @returns {Promise<{added: string[], refused: string[]}>} The names of the units files added, and why any were left
+ *   out: a name a CellML export couldn't write, or CellML that can't be read.
  */
 export async function registerArchiveUnits(archive, locations, libraryStore) {
   const added = []
@@ -153,6 +153,7 @@ export async function registerArchiveUnits(archive, locations, libraryStore) {
 
   // Parsed first and added together: each addition has the canvas's math checked again, in the worker that parses.
   for (const { location, result } of await Promise.all(parsing)) {
+    if (result.type !== 'success') refused.push(notCellmlProblem(location))
     if (result.type !== 'success' || !result.units.count) continue
 
     const componentFile = location.split('/').pop()

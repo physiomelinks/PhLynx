@@ -8,7 +8,7 @@
 import { normalisePath } from './cellmlImports'
 import { moduleArrayRows } from '../../utils/import'
 import { parseParametersJson } from '../../utils/parameters/parse'
-import { fileKeyOf, moduleRefOf, sanitiseNamespace } from '../../utils/namespaces'
+import { fileKeyOf, moduleRefOf, notCellmlProblem, sanitiseNamespace } from '../../utils/namespaces'
 import { toParamSet } from '../../stores/defaultParametersStore'
 
 // CA's default module library, relative to the workflow, when the workflow names none.
@@ -171,13 +171,15 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
  *
  * @param {Awaited<ReturnType<typeof readArchiveStudy>>} study
  * @param {Object} deps
- * @param {(text: string, key: string) => Promise<unknown>} deps.loadCellml - Adds a CellML file's math and units.
+ * @param {(text: string, key: string) => Promise<{ ok: boolean }>} deps.loadCellml - Adds a CellML file's math and units.
  * @param {Object} deps.libraryStore
  * @param {Object} deps.defaultParameters - The default-parameters store.
+ * @returns {Promise<string[]>} Why any CellML files were left out.
  */
 export async function registerStudyLibrary(study, { loadCellml, libraryStore, defaultParameters }) {
   // All requested at once: each file added has the canvas's math checked again, in the worker that parses the next.
-  await Promise.all(study.modules.flatMap(({ cellmls }) => cellmls.map(({ key, text }) => loadCellml(text, key))))
+  const files = study.modules.flatMap(({ cellmls }) => cellmls)
+  const loaded = await Promise.all(files.map(({ key, text }) => loadCellml(text, key)))
   for (const module of study.modules) {
     libraryStore.addConfigFile(module.configKey, module.entries, { namespace: study.namespace, replace: true })
     for (const entry of module.entries) {
@@ -188,4 +190,5 @@ export async function registerStudyLibrary(study, { loadCellml, libraryStore, de
       }
     }
   }
+  return files.filter((_, i) => loaded[i]?.ok === false).map(({ key }) => notCellmlProblem(key))
 }
