@@ -41,7 +41,7 @@ export function toModulePorts(ports) {
 
 /**
  * Builds the module an instance is on from the instance, for a library that lacks it. It is the instance's own when its
- * ref is the one "Create new config" gives that instance.
+ * ref is the one "Create new config" gives that instance. `isRebuilt` lets the module's real config replace it.
  *
  * @param {string} nodeId
  * @param {Object} data - The node's data.
@@ -54,6 +54,7 @@ export function moduleOfInstance(nodeId, { name, moduleRef, mathRef, ports, vari
     mathRef,
     ports: toModulePorts(ports),
     variables: toModuleRows(variables ?? []),
+    isRebuilt: true,
     ...(isOwn && { source: instanceConfigSource(nodeId) }),
   }
 }

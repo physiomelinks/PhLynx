@@ -25,7 +25,10 @@ import {
 } from '../utils/parameters/applyValues'
 import { detachReactivity } from '../utils/reactivity'
 import { stripExtension } from '../utils/save'
-import { plural } from '../utils/text'
+import { listWithMore, plural } from '../utils/text'
+
+/** Most rebuilt modules a message names. */
+const MAX_NAMED_MODULES = 3
 
 /**
  * The library loaders.
@@ -268,20 +271,22 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
 
   /**
    * Adds the module an instance is on when the library lacks it, on the instance's math: from its study's library, which
-   * holds it in the study's namespace, else built from the instance.
+   * holds it in the study's namespace, else built from the instance. A study's also replaces one built earlier.
    *
    * @param {Object} node - The snapshot node.
    * @param {string} [studyNamespace]
+   * @returns {string|undefined} The module's ref, if it was built.
    */
   function restoreModule({ id, data }, studyNamespace) {
     const { moduleRef, mathRef } = data
-    if (!moduleRef || !libraryStore.availableMath.has(mathRef) || libraryStore.availableModules.has(moduleRef)) return
+    const stored = libraryStore.availableModules.get(moduleRef)
+    if (!moduleRef || !libraryStore.availableMath.has(mathRef) || (stored && !stored.isRebuilt)) return undefined
     const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
     const studyModule =
       studyNamespace && libraryStore.availableModules.get(moduleRefOf(moduleType, moduleSubtype, studyNamespace))
-    libraryStore.addModule(
-      studyModule ? { ...detachReactivity(studyModule), moduleRef, mathRef } : moduleOfInstance(id, data),
-    )
+    if (studyModule) libraryStore.replaceModule({ ...detachReactivity(studyModule), moduleRef, mathRef })
+    else if (!stored) libraryStore.addModule(moduleOfInstance(id, data))
+    return studyModule || stored ? undefined : moduleRef
   }
 
   /**
@@ -321,6 +326,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     let nodeNameToIdMap = new Map()
     const globalValues = new Map()
     const skippedParameters = []
+    const rebuiltModules = []
     const piecesDropped = []
     // Convert nodeData to nodes format expected by the workspace.
     const snapshotNodes = flowSnapshot.nodeData.map((snapshotNode) => {
@@ -366,7 +372,8 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         }
         delete node.data.mathHash
       }
-      restoreModule(node, studyNamespace)
+      const rebuilt = restoreModule(node, studyNamespace)
+      if (rebuilt) rebuiltModules.push(rebuilt)
       return node
     })
 
@@ -417,6 +424,13 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     }
     if (skippedParameters.length) {
       notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skippedParameters) })
+    }
+    if (rebuiltModules.length) {
+      const names = listWithMore(rebuiltModules, MAX_NAMED_MODULES)
+      notify.warning({
+        title: 'Modules Rebuilt',
+        message: `The library and this file lack ${plural(rebuiltModules.length, 'module')}, rebuilt from the instances: ${names}. Citations, licence and default parameter set are missing. Import the module config to restore them.`,
+      })
     }
     if (piecesDropped.length) {
       notify.warning({

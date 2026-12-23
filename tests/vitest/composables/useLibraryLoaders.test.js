@@ -177,12 +177,46 @@ describe('useLibraryLoaders', () => {
         ports: [{ label: 'flow', type: 'exit_ports', variables: ['V'] }],
         variables: [expect.objectContaining({ name: 'V', value: '7', units: 'm', type: 'constant' })],
         source: { kind: 'instance', nodeId: 'n1' },
+        isRebuilt: true,
       })
+      expect(notify.warning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining('1 module, rebuilt from the instances: pump:p1.') }),
+      )
     })
 
     it('builds a missing module that isn’t the instance’s own as no one’s', async () => {
       const library = await loadEdited({ hasConfig: false, dataOverrides: { moduleRef: 'pump:v2:lost' } })
       expect(library.availableModules.get('pump:v2:lost')).not.toHaveProperty('source')
+    })
+
+    it('gives way to the module’s real config when that is imported', async () => {
+      const library = await loadEdited({ hasConfig: false, dataOverrides: { moduleRef: 'pump:v2:study' } })
+      const config = {
+        module_type: 'pump',
+        module_subtype: 'v2',
+        component_file: 'pump.cellml',
+        component_type: 'pump',
+        variables_and_units: [['V', 'm', 'access', 'constant']],
+        licence: 'CC0-1.0',
+      }
+      const incoming = { configFiles: [{ key: 'study/c.json', configs: [config], namespace: 'study' }] }
+      expect(await library.findClashes(incoming)).toEqual([])
+      expect(library.addConfigFile('c.json', [config], { namespace: 'study' })).toBe(1)
+      const module = library.availableModules.get('pump:v2:study')
+      expect(module.configExtras).toMatchObject({ licence: 'CC0-1.0' })
+      expect(module).not.toHaveProperty('isRebuilt')
+      expect(library.addConfigFile('c.json', [config], { namespace: 'study' })).toBe(0)
+    })
+
+    it('gives way to the module of a study opened later', async () => {
+      const library = await loadEdited({ hasConfig: false })
+      const study = { moduleRef: 'pump:p1:study', mathRef, ports: [], variables: [], defaultParameterisation: 'default' }
+      library.addModule(study)
+      const data = { name: 'p1', mathRef, moduleRef: 'pump:p1', variables: [], ports: [], handles: [] }
+      const snapshot = { nodeData: [{ id: 'n2', type: 'instance', position: { x: 0, y: 0 }, data }], edges: [] }
+      await setUp({ library }).loadFlowSnapshot('b.omex', snapshot, {}, { notify: false, studyNamespace: 'study' })
+      expect(library.availableModules.get('pump:p1')).toMatchObject({ defaultParameterisation: 'default' })
+      expect(library.availableModules.get('pump:p1')).not.toHaveProperty('isRebuilt')
     })
 
     it('leaves out a module whose math is nowhere', async () => {
