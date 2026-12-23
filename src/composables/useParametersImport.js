@@ -350,7 +350,8 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
 
   /**
    * Imports parsed parameter files that are not `<variable>_<instance>` CSVs: the module files first, as one
-   * confirmation and undo step, then each model file and derivations file.
+   * confirmation and undo step, then each model file, then each derivations file, so the values the derivations read
+   * are in place when they are evaluated.
    *
    * @param {Array<{file: import('../utils/parameters/parse').ParameterFile, fileName: string}>} entries
    * @param {{record?: boolean}} [options] - `record: false` leaves the undo history alone, as a model load does.
@@ -361,9 +362,12 @@ export function useParametersImport({ nodes, recordEdit, confirm, choose, prompt
     const isModule = (entry) => entry.file.kind === 'module'
     const moduleResults = await importModuleFiles(entries.filter(isModule), record)
     const byEntry = new Map(entries.filter(isModule).map((entry, index) => [entry, moduleResults[index]]))
-    for (const entry of entries.filter((each) => !isModule(each))) {
-      const importFile = entry.file.kind === 'derivations' ? importDerivationsFile : importModelFile
-      byEntry.set(entry, await importFile(entry.file, entry.fileName, record))
+    const isDerivations = (entry) => entry.file.kind === 'derivations'
+    for (const entry of entries.filter((each) => !isModule(each) && !isDerivations(each))) {
+      byEntry.set(entry, await importModelFile(entry.file, entry.fileName, record))
+    }
+    for (const entry of entries.filter(isDerivations)) {
+      byEntry.set(entry, await importDerivationsFile(entry.file, entry.fileName, record))
     }
     return entries.map((entry) => byEntry.get(entry))
   }

@@ -428,4 +428,23 @@ describe('useParametersImport namespaces', () => {
 
     expect(result).toMatchObject({ ok: false, warnings: ['skipped, as no namespace was chosen'] })
   })
+
+  it("imports a derivations file after the parameters file beside it, whose values the derivations read", async () => {
+    const parameters = await parseParametersJson(
+      JSON.stringify({ schema_version: 1, a: { R: { value: 1, units: 'Pa' } }, derivation_R: { MAP: { value: 93, units: 'mmHg' } } }),
+      'toy_parameters.json',
+    )
+    const derivations = { kind: 'derivations', ref: 'toy', derivations: [{ name: 'R', entry: {}, cellml: '' }], warnings: [] }
+    const ownWhenAdded = []
+    vi.spyOn(defaults, 'addDerivations').mockImplementation(() => ownWhenAdded.push(defaults.derivationParameters.has('R')))
+    const { importParameterFiles } = useParametersImport(deps)
+
+    const results = await importParameterFiles([
+      { file: derivations, fileName: 'toy_derivations.json' },
+      { file: parameters, fileName: 'toy_parameters.json' },
+    ])
+
+    expect(ownWhenAdded).toEqual([true])
+    expect(results.map(({ fileName }) => fileName)).toEqual(['toy_derivations.json', 'toy_parameters.json'])
+  })
 })

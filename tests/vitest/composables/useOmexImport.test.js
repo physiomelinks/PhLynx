@@ -232,8 +232,8 @@ describe('useOmexImport', () => {
     expect(loaders.loadFlowSnapshot.mock.lastCall[3]).toEqual({ notify: false, studyNamespace: 's' })
   })
 
-  it("adds a study's derivations and their own parameters after its flow snapshot", async () => {
-    const { processImportedOmexArchive, defaultParametersStore, loaders } = setUp()
+  it("adds a study's derivations after its flow snapshot, own parameters and obs_data", async () => {
+    const { processImportedOmexArchive, defaultParametersStore, loaders, omexStore } = setUp()
     const entry = { name: 'gain', inputs: {}, outputs: { k: 'C/k' }, cellml: 'gain.cellml' }
     const archive = await archiveOf({
       'model.cellml': '<model/>',
@@ -254,6 +254,10 @@ describe('useOmexImport', () => {
     // Loading a snapshot clears the last study's.
     expect(defaultParametersStore.addDerivations.mock.invocationCallOrder[0]).toBeGreaterThan(
       loaders.loadFlowSnapshot.mock.invocationCallOrder[0],
+    )
+    // They are evaluated as they arrive, so the obs_data they read is there first.
+    expect(defaultParametersStore.addDerivations.mock.invocationCallOrder[0]).toBeGreaterThan(
+      omexStore.setArchive.mock.invocationCallOrder[0],
     )
   })
 
