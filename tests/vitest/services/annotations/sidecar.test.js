@@ -474,4 +474,22 @@ m:ca bqbiol:isPropertyOf local:Na_up .`
       'A process takes from this place and another delivers to it, so it is neither end of a tube.'
     )
   })
+
+  it('takes the ends from the tube’s stated direction, so a flow against it keeps its place', async () => {
+    // As a diffusion module's v_up = −v_down: the flow into the upstream end, from the downstream end.
+    const against = readToy('pipe.ttl').replace(
+      'local:process_va semsim:hasSinkParticipant',
+      'local:process_va semsim:hasSourceParticipant [ semsim:hasPhysicalEntityReference local:Na_down ] ;\n    semsim:hasSinkParticipant'
+    )
+    const stated = `${against}
+local:tube semsim:hasSourceParticipant [ semsim:hasPhysicalEntityReference local:upstream ] ;
+    semsim:hasSinkParticipant [ semsim:hasPhysicalEntityReference local:downstream ] .`
+    expect(located(await pipe(stated))).toEqual({
+      c_A_a: ['end:upstream', null],
+      c_A_b: ['end:downstream', null],
+      v_A_a: ['end:upstream', 'end:downstream'],
+      v_A_b: ['end:downstream', 'end:upstream'],
+    })
+    expect(located(await pipe(against)).c_A_a[0]).toBeNull()
+  })
 })
