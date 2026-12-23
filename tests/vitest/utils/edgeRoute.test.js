@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 
 import {
   MAX_WAYPOINTS,
-  clearWaypoints,
   editableRoute,
   enclosedEdgeOffsets,
   moveSegment,
@@ -140,12 +139,6 @@ describe('waypoint data', () => {
   it('moves waypoints by an offset', () => {
     expect(translateWaypoints([{ x: 1, y: 2 }], 10, -5)).toEqual([{ x: 11, y: -3 }])
     expect(translateWaypoints(undefined, 10, 10)).toBeUndefined()
-  })
-
-  it('clears every edge’s route, leaving its other data', () => {
-    const edges = [{ data: { couplings: [1], waypoints: [{ x: 1, y: 2 }] } }, { data: { couplings: [] } }, {}]
-    clearWaypoints(edges)
-    expect(edges).toEqual([{ data: { couplings: [1] } }, { data: { couplings: [] } }, {}])
   })
 })
 

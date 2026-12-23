@@ -25,6 +25,7 @@ export const STEP_LABELS = {
   'apply-parameter-set': 'Apply parameter set',
   'edge-route': 'Route connection',
   'clear-workspace': 'Clear workspace',
+  'clean-up': 'Clean up workspace',
   'update-cellml-code': 'Edit maths',
   'update-cellml-text-only': 'Edit maths',
   'bio-layout': 'Move',

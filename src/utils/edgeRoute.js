@@ -349,17 +349,6 @@ export function withEdgeWaypoints(data, waypoints) {
 }
 
 /**
- * Removes the waypoints of every edge, so each is drawn as smoothstep again.
- *
- * @param {Array<Object>} edges - Edges to change in place.
- */
-export function clearWaypoints(edges) {
-  edges.forEach((edge) => {
-    if (edge.data && 'waypoints' in edge.data) edge.data = withEdgeWaypoints(edge.data, undefined)
-  })
-}
-
-/**
  * Gives the route an edge is drawn along, through its waypoints or as smoothstep, with full-length
  * stubs at indices 1 and length - 2 so it can be edited.
  *

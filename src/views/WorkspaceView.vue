@@ -693,7 +693,7 @@ import { useActiveDocumentListeners } from '../composables/useActiveDocumentList
 import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
 import { useWorkspaceSearch } from '../composables/useWorkspaceSearch'
 import { SEARCH_MODES, variableKindLabel } from '../utils/workspaceSearch'
-import { relayoutNodes } from '../services/layouts/cytoscape'
+import { cleanUpWorkspace } from '../services/layouts/cleanUp'
 
 import { notify } from '../utils/notify'
 import { getHelperLines } from '../utils/helperLines'
@@ -717,7 +717,7 @@ import {
   PANEL_RESIZE_HANDLE_WIDTH,
 } from '../utils/constants'
 import { edgeOrdinals } from '../utils/edges'
-import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
+import { getEdgeWaypoints } from '../utils/edgeRoute'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
 import { saveWithDialog, stripExtension } from '../utils/save'
@@ -1492,9 +1492,7 @@ function createNewInstanceAtPosition(clientX, clientY) {
 }
 
 function handleAutoLayout() {
-  relayoutNodes(nodes.value, edges.value)
-  // Every node moved, so hand-placed routes no longer fit.
-  clearWaypoints(edges.value)
+  return cleanUpWorkspace({ nodes: nodes.value, edges: edges.value, findNode, findEdge, history: historyStore })
 }
 
 /**
