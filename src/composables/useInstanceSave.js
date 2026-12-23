@@ -16,13 +16,13 @@ import {
 } from '../services/math/reconcileRows'
 import { instanceConfigSource } from '../services/configOwnership'
 import { spreadConfig } from '../services/configSpread'
+import { toModulePorts, toModuleRows } from '../services/instanceModule'
 import { separateParameters } from '../services/math/separateParameters'
 import { rescaleRows } from '../services/math/unitRescale'
 import { rowsFromMath } from '../services/math/rowsFromMath'
 import { fillPlacementCouplings } from '../services/bioView/links'
 import { FLOW_IDS, PROTECTED_MATH_REFS } from '../utils/constants'
 import { carryDrivesState } from '../utils/edges'
-import { isAnnotatedPort } from '../utils/portIdentity'
 import { detachReactivity } from '../utils/reactivity'
 import { useAnnotationDrivenEdges } from './useAnnotationDrivenEdges'
 import { useCouplingContext } from '../services/annotations/couplingContext'
@@ -50,40 +50,6 @@ const NODE_KEYS = ['name', 'variables', 'ports', 'mathRef', 'moduleRef', 'parame
 function isSameMathEntry(entry, otherEntry) {
   const serialise = (value) => value && JSON.stringify([value.math, [...value.defaults], value.layout, value.source])
   return serialise(entry) === serialise(otherEntry)
-}
-
-/**
- * Gets a module's rows for a node's: their names and kinds, with the module's own values where it has the row.
- *
- * @param {Array} rows - The node's rows.
- * @param {Array} [moduleRows=rows] - The module's current rows, for their values.
- * @returns {Array}
- */
-function toModuleRows(rows, moduleRows = rows) {
-  const previous = new Map(moduleRows.map((row) => [row.name, row]))
-  return detachReactivity(
-    rows.map(({ name, units, access, type }) => ({
-      name,
-      value: previous.get(name)?.value ?? null,
-      units,
-      access,
-      type,
-      data_reference: previous.get(name)?.data_reference ?? null,
-    }))
-  )
-}
-
-/**
- * Copies a node's ports for its module, without the ids the connection dialog gives them, which are each node's own,
- * and without its annotated ports, which each instance's side-car gives it.
- *
- * @param {Array} ports
- * @returns {Array}
- */
-function toModulePorts(ports) {
-  return detachReactivity(ports ?? [])
-    .filter((port) => !isAnnotatedPort(port))
-    .map(({ _uid, ...port }) => port)
 }
 
 /**

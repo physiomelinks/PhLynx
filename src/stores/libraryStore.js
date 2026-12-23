@@ -229,7 +229,8 @@ export const useLibraryStore = defineStore('library', () => {
         return
       }
       fillModuleValues(module)
-      if (replace && availableModules.value.has(module.moduleRef)) {
+      const stored = availableModules.value.get(module.moduleRef)
+      if (stored && (replace || stored.isRebuilt)) {
         replaceModule(module)
         totalAdded++
       } else if (addModule(module)) {
@@ -344,7 +345,7 @@ export const useLibraryStore = defineStore('library', () => {
         const module = configModule(config, namespace)
         const moduleRef = module.moduleRef
         const stored = availableModules.value.get(moduleRef)
-        if (!stored) continue
+        if (!stored || stored.isRebuilt) continue
         if (!sameModuleConfig(stored, module)) clashes.push({ kind: 'module', key: moduleRef, existing: stored, incoming: module })
       }
     }
@@ -756,11 +757,12 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
-   * Replaces a stored module in place, moving it to its math's collection if that changed.
+   * Replaces a stored module in place, moving it to its math's collection if that changed. A rebuilt module that is
+   * replaced, by its own config or an edit, is no longer marked as rebuilt (see moduleOfInstance).
    *
-   * @param {Object} module
+   * @param {Object} replacement
    */
-  function replaceModule(module) {
+  function replaceModule({ isRebuilt: _isRebuilt, ...module }) {
     const existing = availableModules.value.get(module.moduleRef)
     if (!existing) return addModule(module)
     if (existing.mathRef !== module.mathRef) moveModule(module.moduleRef, existing.mathRef, module.mathRef)
