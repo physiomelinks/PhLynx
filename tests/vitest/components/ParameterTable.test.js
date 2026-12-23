@@ -291,8 +291,15 @@ describe('ParameterTable connection status', () => {
 })
 
 describe('ParameterTable virtual scrolling', () => {
-  /** Mounts the table with more rows than turns on virtual scrolling, the last two missing units. */
-  function mountLongTable() {
+  /**
+   * Mounts the table with more rows than turns on virtual scrolling, the last two missing units, and
+   * scrolled so its first rendered row is `first`.
+   *
+   * @param {number} first - The scroller's first rendered row.
+   * @returns {{ rows: Object[], scrollToIndex: import('vitest').Mock, scrollEvents: import('vitest').Mock }}
+   *   The rows, and spies on the scroller's `scrollToIndex` and on the scroll events its element gets.
+   */
+  function mountLongTable(first) {
     const rows = reactive(
       Array.from({ length: 45 }, (_, index) => ({
         name: `row_${index}`,
@@ -318,35 +325,51 @@ describe('ParameterTable virtual scrolling', () => {
       },
     })
     const scroller = wrapper.findComponent(DataTable).vm.getVirtualScrollerRef()
-    return { rows, scrollToIndex: vi.spyOn(scroller, 'scrollToIndex') }
+    scroller.first = first
+    const scrollEvents = vi.fn()
+    scroller.$el.addEventListener('scroll', scrollEvents)
+    return { rows, scrollToIndex: vi.spyOn(scroller, 'scrollToIndex'), scrollEvents }
   }
 
-  it('scrolls back to the top when a chip narrows the rows', async () => {
-    const { scrollToIndex } = mountLongTable()
+  it('scrolls back to the top when a chip narrows the rows past its first row (#791)', async () => {
+    const { scrollToIndex, scrollEvents } = mountLongTable(30)
     await wrapper.find('.issue-chip').trigger('click')
     await flushPromises()
 
     expect(scrollToIndex).toHaveBeenCalledWith(0)
+    expect(scrollEvents).toHaveBeenCalledOnce()
   })
 
-  it('scrolls back to the top when a search narrows the rows, but not when it widens them', async () => {
-    const { scrollToIndex } = mountLongTable()
+  it('scrolls back to the top when a search narrows the rows past its first row, but not when it widens them', async () => {
+    const { scrollToIndex, scrollEvents } = mountLongTable(30)
     await wrapper.find('.search-input-wrapper input').setValue('row_4')
     await flushPromises()
     expect(scrollToIndex).toHaveBeenCalledOnce()
     expect(scrollToIndex).toHaveBeenCalledWith(0)
+    expect(scrollEvents).toHaveBeenCalledOnce()
 
     await wrapper.find('.search-input-wrapper input').setValue('')
     await flushPromises()
     expect(scrollToIndex).toHaveBeenCalledOnce()
+    expect(scrollEvents).toHaveBeenCalledOnce()
+  })
+
+  it('keeps its place when a row is removed above the end', async () => {
+    const { rows, scrollToIndex, scrollEvents } = mountLongTable(20)
+    rows.splice(5, 1)
+    await flushPromises()
+
+    expect(scrollToIndex).not.toHaveBeenCalled()
+    expect(scrollEvents).toHaveBeenCalledOnce()
   })
 
   it('leaves the scroll alone when a row is edited', async () => {
-    const { rows, scrollToIndex } = mountLongTable()
+    const { rows, scrollToIndex, scrollEvents } = mountLongTable(20)
     rows[10].value = '2'
     await flushPromises()
 
     expect(scrollToIndex).not.toHaveBeenCalled()
+    expect(scrollEvents).not.toHaveBeenCalled()
   })
 })
 

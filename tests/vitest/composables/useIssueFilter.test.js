@@ -8,12 +8,24 @@ const MATCHERS = {
   values: (row) => row.value === '',
 }
 
-/** A filter over `rows`, offering each key while some row has that issue. */
+/**
+ * A filter over `rows`, offering each key while some row has that issue.
+ *
+ * @param {Object[]} rows - The reactive rows.
+ * @returns {Object} The useIssueFilter result.
+ */
 function createFilter(rows) {
   const availableKeys = computed(() => Object.keys(MATCHERS).filter((key) => rows.some(MATCHERS[key])))
   return useIssueFilter({ rows: computed(() => rows), matchers: MATCHERS, availableKeys })
 }
 
+/**
+ * The names of the rows the filter shows.
+ *
+ * @param {Object[]} rows - The rows.
+ * @param {Object} filter - A useIssueFilter result.
+ * @returns {string[]} Their names.
+ */
 const shownNames = (rows, filter) => rows.filter(filter.isShown).map((row) => row.name)
 
 describe('useIssueFilter', () => {
