@@ -50,6 +50,7 @@ function setUp() {
     setSimulationSettings: vi.fn(),
   }
   const omexStore = { setHash: vi.fn(), setArchive: vi.fn() }
+  const defaultParametersStore = { addDerivations: vi.fn(), addDerivationParameters: vi.fn(), addSet: vi.fn() }
   const loaders = {
     loadCellMLData: vi.fn(async () => ({ ok: true })),
     loadFlowSnapshot: vi.fn(async () => ({
@@ -71,12 +72,12 @@ function setUp() {
   const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'added' }]) }
   const { processImportedOmexArchive } = useOmexImport({
     libraryReady: Promise.resolve(),
-    stores: { libraryStore, simulationSettingsStore, omexStore },
+    stores: { libraryStore, simulationSettingsStore, omexStore, defaultParametersStore },
     loaders,
     diagram,
     driving,
   })
-  return { processImportedOmexArchive, libraryStore, simulationSettingsStore, omexStore, loaders, diagram, driving }
+  return { processImportedOmexArchive, libraryStore, simulationSettingsStore, omexStore, defaultParametersStore, loaders, diagram, driving }
 }
 
 beforeEach(() => {
@@ -229,6 +230,31 @@ describe('useOmexImport', () => {
     expect(libraryStore.addConfigFile).toHaveBeenCalledWith(expect.any(String), config, { namespace: 's', replace: true })
     expect(order).toEqual(['config', 'snapshot'])
     expect(loaders.loadFlowSnapshot.mock.lastCall[3]).toEqual({ notify: false, studyNamespace: 's' })
+  })
+
+  it("adds a study's derivations and their own parameters after its flow snapshot", async () => {
+    const { processImportedOmexArchive, defaultParametersStore, loaders } = setUp()
+    const entry = { name: 'gain', inputs: {}, outputs: { k: 'C/k' }, cellml: 'gain.cellml' }
+    const archive = await archiveOf({
+      'model.cellml': '<model/>',
+      'flow-snapshot.json': JSON.stringify({ nodeData: [], edges: [] }),
+      's_cuflynx_study.json': JSON.stringify({ study_name: 's', model: 'model.cellml', workflow: 'w.json' }),
+      'w.json': JSON.stringify({ target: { module_array: 'array.json', parameters: 's_parameters.json' } }),
+      'array.json': JSON.stringify([]),
+      's_parameters.json': JSON.stringify({ schema_version: 1, derivation_gain: { P0: { value: 133.32, units: 'Pa' } } }),
+      's_derivations.json': JSON.stringify({ derivations: [entry] }),
+      'gain.cellml': '<gain/>',
+    })
+    const files = { cellml: 'model.cellml', flowSnapshot: 'flow-snapshot.json', study: 's_cuflynx_study.json', moduleConfigs: [] }
+    await processImportedOmexArchive(archive, { files }, 'a.omex')
+
+    expect(defaultParametersStore.addDerivations).toHaveBeenCalledWith([{ name: 'gain', entry, cellml: '<gain/>' }])
+    const [ownParameters] = defaultParametersStore.addDerivationParameters.mock.lastCall
+    expect(ownParameters.get('gain').get('P0')).toMatchObject({ value: '133.32', units: 'Pa' })
+    // Loading a snapshot clears the last study's.
+    expect(defaultParametersStore.addDerivations.mock.invocationCallOrder[0]).toBeGreaterThan(
+      loaders.loadFlowSnapshot.mock.invocationCallOrder[0],
+    )
   })
 
   it('fails when the CellML has no modules to place', async () => {

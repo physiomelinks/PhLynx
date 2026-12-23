@@ -104,6 +104,10 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
           studyNamespace: study?.namespace,
         })
         nodeNameToIdMap = loaded?.nodeNameToIdMap
+        if (study) {
+          defaultParametersStore.addDerivations(study.derivations)
+          defaultParametersStore.addDerivationParameters(study.parameters?.derivations ?? new Map())
+        }
 
         for (const p of parameters.globalParameters) {
           libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
@@ -118,6 +122,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       // A CUFLynx study: its module array builds the workspace, seeded with each row's parameterisation, and the
       // study's parameters set the values.
       await loadFromInstanceArray({ instances: study.instances }, null, { preferredNamespace: study.namespace })
+      defaultParametersStore.addDerivations(study.derivations)
       if (study.parameters) {
         // The study's globals win over those the parameterisations seeded, without asking.
         for (const [name, { value, units, data_reference }] of study.parameters.globals) {

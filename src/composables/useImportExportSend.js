@@ -286,6 +286,9 @@ export function useImportExportSend({
     try {
       caExport = await buildCaExport(CUFLYNX_CA_NAME, nodes.value, edges.value, libraryStore, {
         getParameterSet: defaultParametersStore.getSet,
+        derivations: defaultParametersStore.derivations,
+        derivationParameters: defaultParametersStore.derivationParameters,
+        hasObsData: Boolean(protocolStore.source),
         forWorkflow: true,
       })
     } catch (error) {
@@ -332,6 +335,8 @@ export function useImportExportSend({
       action: (finalName) =>
         generateExportZip(finalName, nodes.value, edges.value, libraryStore, protocolStore.source?.entry.payload ?? null, {
           getParameterSet: defaultParametersStore.getSet,
+          derivations: defaultParametersStore.derivations,
+          derivationParameters: defaultParametersStore.derivationParameters,
           portChoices: caPortChoices,
         }),
       successMessage: () => 'Circulatory Autogen export zip generated.',

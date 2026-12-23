@@ -109,6 +109,27 @@ describe('CUFLynx study archives', () => {
     expect(study.warnings).toEqual([])
   })
 
+  it('reads the CellML derivations of the derivations file beside the parameters, warning of the rest', async () => {
+    const folder = 'workflow/inputs/_target'
+    const derivations = [
+      { name: 'k_b', inputs: { k: { parameter: 'a/k' } }, outputs: { k: 'b/k' }, cellml: 'derivations/double.cellml' },
+      { name: 'k_c', inputs: {}, outputs: { k: 'b/k' }, cellml: 'derivations/missing.cellml' },
+    ]
+    const zip = await studyArchive({
+      extra: {
+        [`${folder}/uncalibrated_derivations.json`]: ['application/json', { derivations }],
+        [`${folder}/derivations/double.cellml`]: [CELLML, MODEL],
+      },
+    })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+
+    expect(study.derivations).toEqual([{ name: 'k_b', entry: derivations[0], cellml: MODEL }])
+    expect(study.warnings).toEqual([
+      `${folder}/uncalibrated_derivations.json: derivation k_c: derivations/missing.cellml not found, so its outputs import as plain values.`,
+    ])
+  })
+
   it("takes the parameters the manifest's system block names over the workflow's", async () => {
     const zip = await studyArchive({
       system: { parameters: 'target_parameters.json' },
@@ -150,6 +171,21 @@ describe('CUFLynx study archives', () => {
     expect(pump.mathRef).toBe('target/pump_v01_modules.cellml:pump')
     expect(defaultParameters.getSet(pump.mathRef, 'default').values.get('k').value).toBe('1')
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
+  })
+
+  it("keeps the derivations' CellML beside each copy of the study's files, not registering it as units", async () => {
+    const extra = {}
+    for (const folder of ['', 'workflow/inputs/_target/']) {
+      const derivations = [{ name: 'k_b', inputs: {}, outputs: { k: 'b/k' }, cellml: 'derivations/double.cellml' }]
+      extra[`${folder}cell_derivations.json`] = ['application/json', { derivations }]
+      extra[`${folder}derivations/double.cellml`] = [CELLML, MODEL]
+    }
+    const zip = await studyArchive({ extra })
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+
+    const kept = (await readPreservedEntries(zip, result)).map(({ location }) => location)
+    expect(kept).toEqual(expect.arrayContaining(['derivations/double.cellml', 'workflow/inputs/_target/derivations/double.cellml']))
+    expect(result.otherCellmls).toEqual([])
   })
 
   it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {

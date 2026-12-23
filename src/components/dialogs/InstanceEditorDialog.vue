@@ -244,6 +244,7 @@
                 :issue-chips="issueChips"
                 :issue-filter="issueFilter"
                 :variable-kinds="variableKinds"
+                :derivations="defaultParameters.derivations"
                 :connection-supplied="connectionSupplied"
                 :ignored-notices="ignoredNotices"
                 :connection-status="connectionStatus"

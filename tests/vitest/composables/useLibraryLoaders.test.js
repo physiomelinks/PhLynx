@@ -114,6 +114,21 @@ describe('useLibraryLoaders', () => {
     expect(libraryStore.addConfigFile).toHaveBeenLastCalledWith('d.json', [{}], { replace: false })
   })
 
+  it.each([
+    ['2', 'gain'],
+    ['3', undefined],
+  ])('keeps a snapshot row derived while the CellML has its value (%s)', async (value, derivation) => {
+    const { loadFlowSnapshot, diagram } = setUp()
+    const k = { ...variable('k', '2.0'), derivation: 'gain' }
+    const data = { name: 'C', mathRef: 'c.cellml:c', variables: [k], ports: [], handles: [] }
+    const snapshot = { nodeData: [{ id: 'n1', type: 'instance', position: { x: 0, y: 0 }, data }], edges: [] }
+    await loadFlowSnapshot('a.omex', snapshot, { C: [variable('k', value)] }, { notify: false })
+
+    const [row] = diagram.addNodes.mock.lastCall[0][0].data.variables
+    expect(row.value).toBe(value)
+    expect(row.derivation).toBe(derivation)
+  })
+
   describe('with a flow snapshot whose math differs from the library’s', () => {
     const mathOf = (value) =>
       `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m"><component name="pump"><variable name="${value}" units="second"/></component></model>`

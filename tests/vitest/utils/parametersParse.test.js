@@ -85,6 +85,42 @@ describe('parseParametersJson', () => {
   })
 })
 
+describe('parseParametersJson: derivations\' own parameters', () => {
+  it('keeps a module file a module file, with `derivation_<name>` groups as its derivations\' parameters', async () => {
+    const file = await parseParametersJson(
+      json({ C: leaf(2), derivation_omega: { ratio: leaf(4, 'per_s') } }),
+      'osc_parameters.json'
+    )
+
+    expect(file.kind).toBe('module')
+    expect([...file.values.keys()]).toEqual(['C'])
+    expect(file.derivations.get('omega').get('ratio').value).toBe('4')
+  })
+
+  it('reads a supermodule file\'s `derivation_<name>` groups as derivations, not instances', async () => {
+    const derived = { ...leaf(7331500, 'J_per_m6'), origin: 'derived', derivation: 'ra_E_A' }
+    const file = await parseParametersJson(
+      json({ ra: { E_A: derived }, lv: { E_A: leaf(366575000, 'J_per_m6') }, derivation_ra_E_A: { ratio: leaf(0.02, 'dimensionless') } }),
+      'LVprop_parameters.json'
+    )
+
+    expect(file.kind).toBe('model')
+    expect([...file.instances.keys()]).toEqual(['ra', 'lv'])
+    expect(file.instances.get('ra').get('E_A').extra).toEqual({ origin: 'derived', derivation: 'ra_E_A' })
+    expect(file.derivations.get('ra_E_A').get('ratio').value).toBe('0.02')
+  })
+
+  it('reads an instance\'s own values for its parameterisation\'s derivations as `<instance>/<name>`', async () => {
+    const file = await parseParametersJson(
+      json({ heart: { lv: { E_A: leaf(1) }, derivation_ra_E_A: { ratio: leaf(0.03, 'dimensionless') } } }),
+      'model_parameters.json'
+    )
+
+    expect([...file.instances.keys()]).toEqual(['heart/lv', 'heart'])
+    expect(file.derivations.get('heart/ra_E_A').get('ratio').value).toBe('0.03')
+  })
+})
+
 describe('parameter CSVs', () => {
   const rowsOf = (fields, values) => values.map((row) => Object.fromEntries(fields.map((field, i) => [field, row[i]])))
 

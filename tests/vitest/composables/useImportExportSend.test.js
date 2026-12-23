@@ -26,11 +26,13 @@ vi.mock('../../../src/services/libcellml/modelBuilding', () => ({
 const { getModuleFormat } = vi.hoisted(() => ({ getModuleFormat: vi.fn() }))
 const caExportBlocker = vi.hoisted(() => vi.fn(() => null))
 const caPortConflicts = vi.hoisted(() => vi.fn(() => []))
+const caExportBuild = vi.hoisted(() => vi.fn(async () => ({ module_config: [], instance_array: [], parametersText: '{}', cellmlFiles: new Map() })))
 const caExportZip = vi.hoisted(() => vi.fn(async () => new Blob(['zip'])))
 vi.mock('../../../src/services/export/ca', async (importActual) => ({
   ...(await importActual()),
   findCaExportBlocker: caExportBlocker,
   findCaPortConflicts: caPortConflicts,
+  buildCaExport: caExportBuild,
   generateExportZip: caExportZip,
 }))
 vi.mock('../../../src/services/moduleFormats', async (importActual) => {
@@ -46,6 +48,7 @@ const { buildModularModelInBackground: buildModularModel } = await import('../..
 const { notify } = await import('../../../src/utils/notify')
 const { getFileHandle } = await import('../../../src/utils/save')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
+const { useDefaultParametersStore } = await import('../../../src/stores/defaultParametersStore.js')
 const { useOmexStore } = await import('../../../src/stores/omexStore.js')
 const { useSimulationSettingsStore } = await import('../../../src/stores/simulationSettingsStore.js')
 const { EXPORT_KEYS } = await import('../../../src/utils/constants.js')
@@ -134,6 +137,28 @@ describe('useImportExportSend selection exports', () => {
   }
 
   const menuItem = (items, label) => items.value.find((item) => item.label === label)
+
+  it("writes a CUFLynx study's workflow with its derivations, which may read the archive's obs data", async () => {
+    const json = (location, value) => ({ location, format: 'application/json', payload: JSON.stringify(value) })
+    const target = { module_array: 'a_module_array.json', parameters: 'a_parameters.json' }
+    const extras = [
+      json('a_cuflynx_study.json', { study_name: 'a', model: 'a.cellml', workflow: 'workflow.json' }),
+      json('workflow.json', { target, steps: [] }),
+      json('a_obs_data.json', { data_items: [], protocol_info: { pre_times: [0], sim_times: [[1]] } }),
+    ]
+    extras.forEach((extra) => useOmexStore().writeExtra(extra))
+    const defaults = useDefaultParametersStore()
+    defaults.addDerivations([{ name: 'a_E', entry: { name: 'a_E', outputs: { E: 'a/E' }, cellml: 'r.cellml' }, cellml: '<model/>' }])
+    const { exportMenuItems, currentExportMode } = setup()
+
+    await menuItem(exportMenuItems, 'CUFLynx').command()
+    await currentExportMode.value.action('model')
+
+    const options = caExportBuild.mock.calls[0][4]
+    expect(options).toMatchObject({ forWorkflow: true, hasObsData: true })
+    expect([...options.derivations.keys()]).toEqual(['a_E'])
+    expect(options.derivationParameters).toBe(defaults.derivationParameters)
+  })
 
   it('offers the selection exports after a separator, only while something is selected', () => {
     const { exportMenuItems, sendMenuItems } = setup()
@@ -388,6 +413,7 @@ describe('useImportExportSend selection exports', () => {
 
     it('leaves a workflow that targets a plain CellML model as it came when the model is unchanged', async () => {
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' })
+      expect(caExportBuild).not.toHaveBeenCalled()
       expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
     })
 
@@ -416,6 +442,7 @@ describe('useImportExportSend selection exports', () => {
     )
 
     it('stops when a workflow that targets a module array can’t be brought up to date', async () => {
+      caExportBuild.mockRejectedValueOnce(new Error('rename: global'))
       await expect(exportStudy({ module_array: 'array.json', parameters: 'parameters.json' })).rejects.toThrow('rename: global')
     })
   })

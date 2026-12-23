@@ -196,6 +196,9 @@ function findInitialiserPairings(analysis, previousRows, stateNames) {
  * @property {Map<string, string>} configTypes - The module config's types (see configuredTypes).
  */
 
+/** The derivation that sets a row's value, which a rebuilt row keeps so it stays read-only. */
+const derivationOf = (row) => (row?.derivation ? { derivation: row.derivation } : {})
+
 /**
  * Builds a Simple Mode row, where the table owns units, value, type and access.
  *
@@ -214,6 +217,7 @@ function buildSimpleModeRow(name, declaration, previousRow, { roles, portVariabl
     value: previousRow?.value ?? defaults.get(name) ?? seededValue,
     type: resolveRowType(name, roles, previousRow, portVariables, configTypes.get(name)),
     data_reference: previousRow?.data_reference ?? null,
+    ...derivationOf(previousRow),
   }
 }
 
@@ -237,6 +241,7 @@ function buildAdvancedModeRow(name, declaration, previousRow, { roles, portVaria
     // A missing initial value doesn't make it a variable: the value is set outside the math.
     type: resolveRowType(name, roles, previousRow, portVariables, configTypes.get(name)),
     data_reference: previousRow?.data_reference ?? null,
+    ...derivationOf(previousRow),
     ...(hasInitialValue ? { textInit: declaration.initialValue } : {}),
   }
 }
