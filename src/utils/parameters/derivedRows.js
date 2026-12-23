@@ -2,14 +2,15 @@
  * Computes the rows a study's CellML derivations set, as libcuflynx evaluates them (`evaluate_derivations`), so the
  * workspace's simulation and exports use the values their inputs give. A derivation's inputs are:
  *
- * - `parameter` `inst/name`: the row `name` of the instance `inst` (a bare name is a global constant), or the value an
- *   earlier derivation computed for it;
+ * - `parameter` `inst/name`: the row `name` of the instance `inst` (`name` or `global/name` is a global constant), or
+ *   the value an earlier derivation computed for it;
  * - `data_item` / `input_item`: the derivation's own parameter of that symbol (`derivation_<name>/<symbol>` in a
  *   parameters file), else the obs_data item of that name, a constant;
  * - a fixed constant: its own parameter, else the CellML initial value.
  *
  * Only rows that keep the derivation's name (`row.derivation`) are written: a calibrated or hand-set value has none.
  */
+import { globalParameterName } from './applyValues'
 import { evaluateCellml, fixedConstantValues } from './evaluateDerivation'
 
 /**
@@ -23,7 +24,7 @@ import { evaluateCellml, fixedConstantValues } from './evaluateDerivation'
 
 /** A parameter reference's instance and row name; the instance is '' for a global. */
 function splitPath(ref) {
-  const parts = String(ref).split('/')
+  const parts = globalParameterName(String(ref)).split('/')
   return { instance: parts.slice(0, -1).join('/'), name: parts.at(-1) }
 }
 

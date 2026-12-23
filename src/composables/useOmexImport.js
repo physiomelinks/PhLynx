@@ -101,10 +101,7 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         const parameters = await loadParametersFromCellMLInBackground(cellmlContent)
         const loaded = await loadFlowSnapshot(fileName, flowSnapshot, parameters.parameters, { notify: false })
         nodeNameToIdMap = loaded?.nodeNameToIdMap
-        if (study) {
-          defaultParametersStore.addDerivations(study.derivations)
-          defaultParametersStore.addDerivationParameters(study.parameters?.derivations ?? new Map())
-        }
+        if (study) defaultParametersStore.addDerivationParameters(study.parameters?.derivations ?? new Map())
 
         for (const p of parameters.globalParameters) {
           libraryStore.assignGlobalConstant(p.name, p.value, p.units, p.data_reference)
@@ -130,8 +127,6 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         })
         study.warnings.push(...(applied.warnings ?? []))
       }
-      // After the parameters, so the values the derivations read are in place when they are evaluated.
-      defaultParametersStore.addDerivations(study.derivations)
       if (study.warnings.length) notify.warning({ title: 'Study Loaded With Warnings', message: study.warnings.join(' ') })
     } else {
       // Without a flow snapshot or a study's module array, the workspace is built from the CellML file alone. An archive's module configuration
@@ -231,6 +226,8 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
       manifestXml,
       extras: preservedExtras,
     })
+    // Last, so the parameters and the archive's obs_data the derivations read are in place when they are evaluated.
+    if (study) defaultParametersStore.addDerivations(study.derivations)
     return driven
   }
 

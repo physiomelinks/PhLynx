@@ -121,6 +121,14 @@ describe('derivedRowUpdates', () => {
     expect(Number(valueOf(result, 'R_T0'))).toBeCloseTo((8 * MMHG) / 8e-5, 0)
   })
 
+  it.each(['Q_G', 'global/Q_G'])('reads the global constant %s', (parameter) => {
+    const fromGlobal = derivation('R_T0', { ...R_T0[1].entry.inputs, Q: { parameter } }, R_T0[1].entry.outputs)
+    const globalConstant = (name) => (name === 'Q_G' ? { value: '1.6e-4', units: 'm3_per_s' } : undefined)
+    const result = derivedRowUpdates([systemic([])], sources([fromGlobal], { globalConstant }))
+    expect(result.warnings).toEqual([])
+    expect(Number(valueOf(result, 'R_T0'))).toBeCloseTo((88 * MMHG) / 1.6e-4, 0)
+  })
+
   it('chains derivations, and leaves a row with no derivation (calibrated or set by hand) as it is', () => {
     const half = model(['x m3_per_s', 'y m3_per_s'], '<apply><eq/><ci>y</ci><apply><divide/><ci>x</ci><cn cellml:units="dimensionless">2</cn></apply></apply>').replace(
       '<component',
