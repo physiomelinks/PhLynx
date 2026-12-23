@@ -176,9 +176,8 @@ export async function readArchiveStudy(archive, studyLocation, configLocations) 
  * @param {Object} deps.defaultParameters - The default-parameters store.
  */
 export async function registerStudyLibrary(study, { loadCellml, libraryStore, defaultParameters }) {
-  for (const module of study.modules) {
-    for (const { key, text } of module.cellmls) await loadCellml(text, key)
-  }
+  // All requested at once: each file added has the canvas's math checked again, in the worker that parses the next.
+  await Promise.all(study.modules.flatMap(({ cellmls }) => cellmls.map(({ key, text }) => loadCellml(text, key))))
   for (const module of study.modules) {
     libraryStore.addConfigFile(module.configKey, module.entries, { namespace: study.namespace, replace: true })
     for (const entry of module.entries) {

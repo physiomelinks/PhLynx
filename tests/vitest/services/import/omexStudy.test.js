@@ -152,6 +152,22 @@ describe('CUFLynx study archives', () => {
     expect(defaultParameters.getSet(store.mathRef, 'default').values.get('k').value).toBe('2')
   })
 
+  it('requests every CellML file at once, so none waits for the math checks another one starts', async () => {
+    const zip = await studyArchive()
+    const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))
+    const study = await readArchiveStudy(zip, result.files.study, result.files.moduleConfigs)
+    const loadCellml = vi.fn(async () => {})
+
+    const registered = registerStudyLibrary(study, {
+      loadCellml,
+      libraryStore: useLibraryStore(),
+      defaultParameters: useDefaultParametersStore(),
+    })
+
+    expect(loadCellml).toHaveBeenCalledTimes(4)
+    await registered
+  })
+
   it('writes the workflow folder back unchanged on export, also after a saved workspace reloads', async () => {
     const zip = await studyArchive()
     const result = await importOmexFile(await zip.generateAsync({ type: 'arraybuffer' }))

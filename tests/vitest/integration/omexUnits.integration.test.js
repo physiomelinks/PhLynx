@@ -1,6 +1,6 @@
 import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { analyzeMathXml } from '../../../src/services/math/analyzeMath.js'
 import { reconcileRows } from '../../../src/services/math/reconcileRows.js'
@@ -101,5 +101,23 @@ describe('OMEX units files round trip', () => {
     await registerArchiveUnits(await JSZip.loadAsync(archivePayload), result.otherCellmls, store)
     const text = await (await generateFlattenedModel([node], [], store)).text()
     expect(text).toMatch(/<units name="per_fortnight">/)
+  })
+
+  it('adds the units files together, in order, so the math on the canvas is checked again only once', async () => {
+    const units = (name) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="${name}"><units name="${name}"/></model>`
+    let turn = 0
+    const turns = []
+    const store = {
+      addUnitsFile: vi.fn(() => {
+        turns.push(turn)
+        queueMicrotask(() => turn++)
+      }),
+    }
+    const archive = { file: (location) => ({ async: async () => units(location[0]) }) }
+
+    const { added } = await registerArchiveUnits(archive, ['a.cellml', 'b.cellml', 'c.cellml'], store)
+
+    expect(added).toEqual(['a.cellml', 'b.cellml', 'c.cellml'])
+    expect(turns).toEqual([0, 0, 0])
   })
 })

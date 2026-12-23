@@ -142,16 +142,17 @@ async function readCellmlWithImports(archive, location, except) {
 export async function registerArchiveUnits(archive, locations, libraryStore) {
   const added = []
   const refused = []
+  const parsing = []
   for (const location of locations ?? []) {
     const file = archive.file(location)
     if (!file) continue
     const refusal = cellmlFileNameProblem(location)
-    if (refusal) {
-      refused.push(refusal)
-      continue
-    }
+    if (refusal) refused.push(refusal)
+    else parsing.push(file.async('string').then(processCellMLDataInBackground).then((result) => ({ location, result })))
+  }
 
-    const result = await processCellMLDataInBackground(await file.async('string'))
+  // Parsed first and added together: each addition has the canvas's math checked again, in the worker that parses.
+  for (const { location, result } of await Promise.all(parsing)) {
     if (result.type !== 'success' || !result.units.count) continue
 
     const componentFile = location.split('/').pop()
