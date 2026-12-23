@@ -10,8 +10,10 @@ import { separateNodeParameters } from '../services/workspaceMigrator'
 import { useBioPiecesStore } from '../stores/bioPiecesStore'
 import { useNodeThemeStore } from '../stores/nodeThemeStore'
 import { useSkinLibraryStore } from '../stores/skinLibraryStore'
+import { parseModuleRef } from '../utils/config'
 import { NUM_GHOST_HANDLES_LEFT_RIGHT, NUM_GHOST_HANDLES_TOP_BOT } from '../utils/constants'
 import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
+import { moduleRefOf, namespaceOfFileKey } from '../utils/namespaces'
 import { notify } from '../utils/notify'
 import { buildParametersReport } from '../utils/parameters/apply'
 import {
@@ -20,6 +22,7 @@ import {
   loadGlobalParameters,
   skippedParametersMessage,
 } from '../utils/parameters/applyValues'
+import { detachReactivity } from '../utils/reactivity'
 import { stripExtension } from '../utils/save'
 import { plural } from '../utils/text'
 
@@ -262,7 +265,39 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
     return flowSnapshot.bioPieces ? useBioPiecesStore().loadState(flowSnapshot.bioPieces) : []
   }
 
-  async function loadFlowSnapshot(fileName, flowSnapshot, parameterData = {}, { notify: shouldNotify = true } = {}) {
+  /**
+   * Adds the module config an instance made for itself, which its study's library holds in the study's namespace, back
+   * under the ref the instance has, on the instance's math.
+   *
+   * @param {Object} data - The snapshot node's data.
+   * @param {string} studyNamespace
+   */
+  function restoreOwnConfig({ moduleRef, mathRef }, studyNamespace) {
+    if (!moduleRef || libraryStore.availableModules.has(moduleRef)) return
+    const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
+    const module = libraryStore.availableModules.get(moduleRefOf(moduleType, moduleSubtype, studyNamespace))
+    if (module) libraryStore.addModule({ ...detachReactivity(module), moduleRef, mathRef })
+  }
+
+  /**
+   * Replaces the workspace with a flow snapshot. The library's math is used over the snapshot's where they differ,
+   * except in the namespace of the study the snapshot came with, whose math the workspace may have edited.
+   *
+   * @param {string} fileName
+   * @param {Object} flowSnapshot
+   * @param {Object<string, Object[]>} [parameterData] - Parameter rows by instance name.
+   * @param {Object} [options]
+   * @param {boolean} [options.notify=true] - Whether to say it loaded.
+   * @param {string} [options.studyNamespace] - The namespace of the study in the snapshot's archive.
+   * @returns {Promise<{nodeNameToIdMap: Map<string, string>, globalValues: Map}|undefined>} Undefined for an invalid
+   *   snapshot.
+   */
+  async function loadFlowSnapshot(
+    fileName,
+    flowSnapshot,
+    parameterData = {},
+    { notify: shouldNotify = true, studyNamespace } = {},
+  ) {
     if (!flowSnapshot || !flowSnapshot.nodeData || !flowSnapshot.edges) {
       notify.error({
         title: 'Invalid Flow Snapshot',
@@ -307,7 +342,9 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
 
       // Check node math is the same as the math in the library store
       const nodeMath = libraryStore.availableMath.get(node.data.mathRef)
-      if (nodeMath) {
+      const isStudyMath = !!studyNamespace && namespaceOfFileKey(node.data.mathRef) === studyNamespace
+      const isEdited = isStudyMath && !!nodeMathFromSnapshot && nodeMath !== nodeMathFromSnapshot
+      if (nodeMath && !isEdited) {
         if (nodeMathFromSnapshot && nodeMath !== nodeMathFromSnapshot) {
           notify.warning({
             title: 'Math Mismatch',
@@ -324,6 +361,7 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         }
         delete node.data.mathHash
       }
+      if (studyNamespace) restoreOwnConfig(node.data, studyNamespace)
       return node
     })
 
