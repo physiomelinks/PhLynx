@@ -99,7 +99,10 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
         const flowSnapshot = JSON.parse(await flowSnapshotFile.async('string'))
 
         const parameters = await loadParametersFromCellMLInBackground(cellmlContent)
-        const loaded = await loadFlowSnapshot(fileName, flowSnapshot, parameters.parameters, { notify: false })
+        const loaded = await loadFlowSnapshot(fileName, flowSnapshot, parameters.parameters, {
+          notify: false,
+          studyNamespace: study?.namespace,
+        })
         nodeNameToIdMap = loaded?.nodeNameToIdMap
         if (study) {
           defaultParametersStore.addDerivations(study.derivations)
