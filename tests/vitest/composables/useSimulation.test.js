@@ -173,6 +173,21 @@ describe('useSimulation', () => {
     expect(engine.runs).toEqual([])
   })
 
+  it('reports the solver’s failure when its partial results can’t be mapped', async () => {
+    const { run } = useSimulation()
+    const failing = run(['a'])
+    await settle()
+    libcellml.ready = Promise.reject(new Error('mapping failed'))
+    libcellml.ready.catch(() => {})
+    const partial = { ...RESULTS, voi: { ...RESULTS.voi, values: new Float64Array([0]) } }
+    engine.runs[0].finish(Promise.reject(Object.assign(new Error('The simulation failed.'), { issues: [], partialResults: partial })))
+    await failing
+
+    expect(store.status).toBe('error')
+    expect(store.error).toEqual({ message: 'The simulation failed.', issues: [] })
+    expect(store.results).toBeNull()
+  })
+
   describe('a sweep', () => {
     const SWEEP = { key: 'a::k', nodeId: 'a', nodeName: 'a', parameterName: 'k', type: 'constant', from: 1, to: 3, points: 3 }
     const TARGET = { component: 'instance_parameters', variable: 'k', values: [1, 2, 3] }

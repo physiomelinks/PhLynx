@@ -218,6 +218,7 @@ function collectInstances(nodes, edges, libraryStore, getParameterSet, derivedPo
       inp_instances,
       out_instances,
       ...(parameterisation && parameterisation !== defaultSet && { parameterisation }),
+      ...node.data.recordExtras,
     }
     configs.get(signature).rows.push(row)
     instance_array.push(row)

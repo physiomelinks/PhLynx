@@ -72,6 +72,14 @@ describe('flow snapshot math', () => {
     expect(restored.getMathFormat('file:decay')).toBe('cellml')
   })
 
+  it('carries each math’s sidecar by the mathRef its nodes use', () => {
+    store.addMath('file:rc', xml('rc'))
+    store.addMath('file:decay', xml('decay'))
+    store.setModuleAnnotations('file:rc', '@prefix x: <x#> .')
+    const { annotations } = collectSnapshotMath([node('a', 'file:rc'), node('b', 'file:decay')], store)
+    expect(annotations).toEqual({ 'file:rc': '@prefix x: <x#> .' })
+  })
+
   it('leaves a CellML-only snapshot as it was', () => {
     store.addMath('file:decay', xml('decay'))
     const { mathLibrary, mathSources } = collectSnapshotMath([node('a', 'file:decay'), node('b', 'file:decay')], store)

@@ -329,8 +329,14 @@ export function useSimulation() {
     } catch (error) {
       if (token === runToken) {
         const source = changes ? kept : built
-        const partialResults = error.partialResults?.isSweep ? labelSweepResults(error.partialResults, settings.sweep) : error.partialResults
-        const partial = partialResults && source && (await mapPartialResults(source, scope, partialResults))
+        let partial = null
+        try {
+          const partialResults = error.partialResults?.isSweep ? labelSweepResults(error.partialResults, settings.sweep) : error.partialResults
+          partial = partialResults && source && (await mapPartialResults(source, scope, partialResults))
+        } catch (mapError) {
+          // The failure is still reported, without the points it computed.
+          console.error(mapError)
+        }
         if (token === runToken) store.failRun('error', { message: error.message, issues: error.issues ?? [] }, partial)
       }
     } finally {
@@ -521,8 +527,14 @@ export function useSimulation() {
     } catch (error) {
       if (error.code === 'no-session') session = null
       if (token !== runToken) return
-      const partial = error.partialResults && { experiments: error.partialResults.experiments, issues: [], elapsedMs: 0, isStopped: false }
-      const shown = partial && { results: selectExperiment(partial, protocolStore.activeExperiment), protocolResults: partial, inputs, featureOperands, mapping: source.mapping }
+      let shown = null
+      try {
+        const partial = error.partialResults && { experiments: error.partialResults.experiments, issues: [], elapsedMs: 0, isStopped: false }
+        shown = partial && { results: selectExperiment(partial, protocolStore.activeExperiment), protocolResults: partial, inputs, featureOperands, mapping: source.mapping }
+      } catch (mapError) {
+        // The failure is still reported, without the experiments it computed.
+        console.error(mapError)
+      }
       store.failRun('error', { message: error.message, issues: error.issues ?? [] }, shown)
     }
   }

@@ -200,7 +200,18 @@ function emptyFile(kind, ref) {
  *   object of no parameter entries), and with a message for a broken parameters file.
  */
 export async function parseParametersJson(input, fileName = input?.name ?? '') {
-  const text = typeof input === 'string' ? input : await input.text()
+  return parseParametersText(typeof input === 'string' ? input : await input.text(), fileName)
+}
+
+/**
+ * Reads a parameters JSON file's text, as parseParametersJson does.
+ *
+ * @param {string} text
+ * @param {string} [fileName] - Gives the ref.
+ * @returns {ParameterFile}
+ * @throws {Error} As parseParametersJson rejects.
+ */
+export function parseParametersText(text, fileName = '') {
   const parsed = parseKeepingNumberText(text)
   if (!isObject(parsed)) throw unrelatedError('Parameters file must be a JSON object.')
 

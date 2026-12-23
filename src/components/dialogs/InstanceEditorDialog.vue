@@ -322,7 +322,10 @@
                 :workspace-sidecars="workspaceSidecars"
                 :side-names="sideNames"
                 :held-constant="heldConstant"
+                :declined="store.getDeclinedSuggestions(mathRef)"
                 @update:held-constant="setHeldConstant"
+                @decline-suggestions="(names, kind) => store.declineSuggestions(mathRef, names, kind)"
+                @forget-declined="store.forgetDeclinedSuggestions(mathRef)"
               />
             </TabPanel>
           </TabPanels>

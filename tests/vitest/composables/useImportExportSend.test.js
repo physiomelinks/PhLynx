@@ -119,9 +119,10 @@ describe('useImportExportSend selection exports', () => {
   /**
    * Sets up the composable over the test's workspace.
    *
+   * @param {boolean} [modelChanged] - Whether the model has changed since its archive was opened.
    * @returns {ReturnType<typeof useImportExportSend>}
    */
-  function setup() {
+  function setup(modelChanged = false) {
     return useImportExportSend({
       nodes,
       edges,
@@ -129,7 +130,7 @@ describe('useImportExportSend selection exports', () => {
       exportDialogVisible: ref(false),
       currentImportConfig: ref(null),
       onExportConfirm,
-      hasModelChanged: ref(false),
+      hasModelChanged: ref(modelChanged),
       snapshotFlowState,
       selectedNodeIds,
     })
@@ -391,6 +392,59 @@ describe('useImportExportSend selection exports', () => {
     expect(addInfo.moduleFiles).toBe(files)
     expect(addInfo.annotationFiles).toBe(sidecars)
     expect(buildModularModel.mock.calls.at(-1)[4]).toEqual({ mainFileName: addInfo.cellmlFileName })
+  })
+
+  describe('to CUFLynx, with the workflow an imported study carries', () => {
+    /** Exports a model CA can't take, as it has a module named `global`, from a study whose workflow has the target. */
+    async function exportStudy(target, modelChanged) {
+      nodes.value[0].data.name = 'global'
+      const file = (location, content) => ({ location, format: 'application/json', payload: new TextEncoder().encode(JSON.stringify(content)) })
+      useOmexStore().setArchive({
+        cellmlFileName: 'flat.cellml',
+        extras: [
+          file('flat_cuflynx_study.json', { study_name: 'flat', model: 'flat.cellml', workflow: 'workflow/w.json' }),
+          file('workflow/w.json', { target }),
+        ],
+      })
+      const { exportMenuItems, currentExportMode } = setup(modelChanged)
+      await menuItem(exportMenuItems, 'CUFLynx').command()
+      return currentExportMode.value.action('model')
+    }
+
+    it('leaves a workflow that targets a plain CellML model as it came when the model is unchanged', async () => {
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' })
+      expect(caExportBuild).not.toHaveBeenCalled()
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+    })
+
+    it("writes a changed model, flattened, over the workflow's copy, without exporting it to CA", async () => {
+      buildModularModel.mockResolvedValueOnce({ main: '<main/>', flat: '<flat/>', files: [], sidecars: [], warnings: [] })
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' }, true)
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([
+        { location: 'workflow/inputs/_target/flat.cellml', format: 'http://identifiers.org/combine.specifications/cellml', text: '<flat/>' },
+      ])
+      expect(notify.warning).not.toHaveBeenCalled()
+    })
+
+    it("leaves the workflow's copy, with a warning, when a parameters file goes with it", async () => {
+      await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'values.json' }, true)
+      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('values.json') }))
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+    })
+
+    it.each([[undefined], ['values.json']])(
+      "adds nothing, and warns of nothing, when the target is the study's model, its parameters file %s",
+      async (parameters) => {
+        await exportStudy({ cellml_model_path: '../flat.cellml', parameters }, true)
+        expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+        expect(notify.warning).not.toHaveBeenCalled()
+      }
+    )
+
+    it('stops when a workflow that targets a module array can’t be brought up to date', async () => {
+      caExportBuild.mockRejectedValueOnce(new Error('rename: global'))
+      await expect(exportStudy({ module_array: 'array.json', parameters: 'parameters.json' })).rejects.toThrow('rename: global')
+    })
   })
 
   it('exports the CellML as a zip of the modular model', async () => {

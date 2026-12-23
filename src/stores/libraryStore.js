@@ -100,6 +100,9 @@ export const useLibraryStore = defineStore('library', () => {
   // mathRef -> MathSource: the document a math's CellML is generated from. A math with none is CellML.
   const mathSources = ref(new Map())
 
+  // mathRef -> { names: string[], kind: boolean }: the annotation suggestions the user cleared, not made again.
+  const declinedSuggestions = ref(new Map())
+
   // mathRef -> MathAnalysis. Non-reactive, since analyses are large and only read imperatively.
   const availableMathAnalysis = markRaw(new Map())
   // mathRef -> what checkModel finds in it; checked when asked for, and dropped when the math or units change.
@@ -118,7 +121,14 @@ export const useLibraryStore = defineStore('library', () => {
   // from each and resetState empties them. The stored math, its hashes and analysis go only with stored math, and the
   // sidecar caches through setModuleAnnotations, so those are handled where they are. A function, as
   // pendingAnalysis is made further down.
-  const plainMathMaps = () => [mathDefaults.value, mathLayouts.value, mathSources.value, pendingAnalysis, mathChecks]
+  const plainMathMaps = () => [
+    mathDefaults.value,
+    mathLayouts.value,
+    mathSources.value,
+    declinedSuggestions.value,
+    pendingAnalysis,
+    mathChecks,
+  ]
 
   // --- ACTIONS ---
   function resetState() {
@@ -545,6 +555,39 @@ export const useLibraryStore = defineStore('library', () => {
   }
 
   /**
+   * Gets the annotation suggestions the user cleared for a math.
+   *
+   * @param {string} mathRef
+   * @returns {{ names: Set<string>, kind: boolean }} The variables, and whether the module kind, not to suggest.
+   */
+  function getDeclinedSuggestions(mathRef) {
+    const declined = declinedSuggestions.value.get(mathRef)
+    return { names: new Set(declined?.names ?? []), kind: !!declined?.kind }
+  }
+
+  /**
+   * Adds to the annotation suggestions the user cleared for a math.
+   *
+   * @param {string} mathRef
+   * @param {Iterable<string>} names - The variables cleared.
+   * @param {boolean} [kind] - Whether the module kind was cleared too.
+   */
+  function declineSuggestions(mathRef, names, kind = false) {
+    const declined = getDeclinedSuggestions(mathRef)
+    const next = { names: [...new Set([...declined.names, ...names])].sort(), kind: declined.kind || kind }
+    if (next.names.length || next.kind) declinedSuggestions.value.set(mathRef, next)
+  }
+
+  /**
+   * Forgets the annotation suggestions the user cleared for a math, so they are suggested again.
+   *
+   * @param {string} mathRef
+   */
+  function forgetDeclinedSuggestions(mathRef) {
+    declinedSuggestions.value.delete(mathRef)
+  }
+
+  /**
    * Gets the source a math's CellML is generated from.
    *
    * @param {string} mathRef
@@ -801,6 +844,15 @@ export const useLibraryStore = defineStore('library', () => {
       }
     }
 
+    if (Array.isArray(state.declinedSuggestions)) {
+      // Only [mathRef, { names, kind }] entries are kept.
+      for (const entry of state.declinedSuggestions) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
+        const names = Array.isArray(entry[1]?.names) ? entry[1].names.filter((name) => typeof name === 'string') : []
+        declineSuggestions(entry[0], names, entry[1]?.kind === true)
+      }
+    }
+
     if (state.mathSources) {
       // A malformed source is skipped, leaving its math as plain CellML.
       for (const [mathRef, source] of state.mathSources) {
@@ -839,6 +891,7 @@ export const useLibraryStore = defineStore('library', () => {
       mathSources: Array.from(mathSources.value.entries()),
       // Until the format version that records sidecars, a library without any saves as before.
       ...(moduleAnnotations.value.size ? { moduleAnnotations: Array.from(moduleAnnotations.value.entries()) } : {}),
+      ...(declinedSuggestions.value.size ? { declinedSuggestions: Array.from(declinedSuggestions.value.entries()) } : {}),
     }
   }
 
@@ -995,6 +1048,9 @@ export const useLibraryStore = defineStore('library', () => {
     setMathDefaults,
     getMathLayout,
     setMathLayout,
+    getDeclinedSuggestions,
+    declineSuggestions,
+    forgetDeclinedSuggestions,
     getMathSource,
     setMathSource,
     getMathFormat,

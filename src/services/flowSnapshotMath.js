@@ -11,11 +11,13 @@ import { checkMathSource } from './moduleFormats'
  *
  * @param {Array<Object>} nodes - Snapshot nodes; each one with math gets `data.mathHash`.
  * @param {ReturnType<import('../stores/libraryStore').useLibraryStore>} libraryStore
- * @returns {{ mathLibrary: Object<string, string>, mathSources: Object<string, Object> }} Both sorted by
- *   hash; mathSources is empty when no math has a source.
+ * @returns {{ mathLibrary: Object<string, string>, mathSources: Object<string, Object>,
+ *   annotations: Object<string, string> }} The first two sorted by hash, mathSources empty when no math has a source;
+ *   annotations, each math's sidecar by the mathRef its nodes use, sorted by mathRef.
  */
 export function collectSnapshotMath(nodes, libraryStore) {
   const entries = new Map()
+  const annotations = new Map()
 
   for (const node of nodes) {
     const mathRef = node.data?.mathRef
@@ -37,6 +39,8 @@ export function collectSnapshotMath(nodes, libraryStore) {
 
     entries.set(mathHash, { mathText, sourceKey, source })
     node.data.mathHash = mathHash
+    const sidecar = libraryStore.getModuleAnnotations?.(mathRef)
+    if (sidecar?.trim()) annotations.set(mathRef, sidecar)
   }
 
   const sorted = [...entries.entries()].sort(([a], [b]) => a.localeCompare(b))
@@ -45,6 +49,7 @@ export function collectSnapshotMath(nodes, libraryStore) {
     mathSources: Object.fromEntries(
       sorted.filter(([, entry]) => entry.source).map(([hash, entry]) => [hash, entry.source])
     ),
+    annotations: Object.fromEntries([...annotations.entries()].sort(([a], [b]) => a.localeCompare(b))),
   }
 }
 

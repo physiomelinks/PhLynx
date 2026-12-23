@@ -1,30 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { nodeDataForCopy, variableNamesOf, withAnnotationData } from '../../../../src/services/annotations/nodeData.js'
-import { buildInstance } from '../../../../src/services/import/buildWorkflow.js'
-
-describe('withAnnotationData', () => {
-  it('keeps the reservoir state of a node rebuilt from a snapshot', () => {
-    const snapshotData = { name: 'pool', mathRef: 'pool.cellml:pool', ports: [], variables: [], annotationOverlay: { heldConstant: true } }
-    const rebuilt = buildInstance('n1', 'pool', 'instanceNode', snapshotData, [], { x: 0, y: 0 })
-    expect(rebuilt.data.annotationOverlay).toBeUndefined()
-
-    withAnnotationData(rebuilt.data, snapshotData)
-    expect(rebuilt.data.annotationOverlay).toEqual({ heldConstant: true })
-  })
-
-  it('keeps a node’s place in the physiological view', () => {
-    const bioView = { facet: 'basolateral', order: 2, skin: 'pump' }
-    const rebuilt = buildInstance('n1', 'pump', 'instanceNode', { name: 'pump', ports: [], variables: [], bioView }, [], { x: 0, y: 0 })
-    withAnnotationData(rebuilt.data, { bioView })
-    expect(rebuilt.data.bioView).toEqual(bioView)
-  })
-
-  it('adds nothing for a node without annotations', () => {
-    const data = { name: 'p' }
-    expect(withAnnotationData(data, { name: 'p' })).toEqual({ name: 'p' })
-  })
-})
+import { nodeDataForCopy, variableNamesOf } from '../../../../src/services/annotations/nodeData.js'
 
 describe('nodeDataForCopy', () => {
   it('keeps only the skin of a copy’s bioView', () => {

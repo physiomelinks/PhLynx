@@ -25,6 +25,15 @@ describe('parameter row types', () => {
     expect(isTypeFixed(row, new Map([['k', 'computed_constant']]))).toBe(true)
   })
 
+  it('lets a variable row the math does not compute change type, since only its config makes it a variable', () => {
+    const row = { name: 'c_ATP', type: 'variable' }
+    expect(isTypeFixed(row, new Map([['c_ATP', 'external']]))).toBe(false)
+    expect(isTypeFixed(row, new Map([['c_ATP', 'algebraic']]))).toBe(true)
+    expect(values(typeOptionsFor(row, new Map([['c_ATP', 'external']])))).toEqual(
+      expect.arrayContaining(['constant', 'boundary_condition', 'variable'])
+    )
+  })
+
   it('offers parameters every type except variable', () => {
     expect(values(typeOptionsFor({ name: 'k', type: 'constant' }))).not.toContain('variable')
     expect(values(typeOptionsFor({ name: 'x', type: 'variable' }))).toContain('variable')
