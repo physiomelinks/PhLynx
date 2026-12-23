@@ -12,13 +12,14 @@ vi.mock('../../../src/utils/notify', () => {
 
 import { useLibraryLoaders } from '../../../src/composables/useLibraryLoaders.js'
 import { useBioPiecesStore } from '../../../src/stores/bioPiecesStore'
+import { useLibraryStore } from '../../../src/stores/libraryStore'
 import { useNodeThemeStore } from '../../../src/stores/nodeThemeStore'
 import { notify } from '../../../src/utils/notify'
 
 const variable = (name, value = '1') => ({ name, units: 'm', value, type: 'constant' })
 
-function setUp({ nodes = [] } = {}) {
-  const libraryStore = {
+function setUp({ nodes = [], library } = {}) {
+  const libraryStore = library ?? {
     availableMath: new Map(),
     addMathFile: vi.fn(),
     addUnitsFile: vi.fn(),
@@ -126,6 +127,50 @@ describe('useLibraryLoaders', () => {
     const [row] = diagram.addNodes.mock.lastCall[0][0].data.variables
     expect(row.value).toBe(value)
     expect(row.derivation).toBe(derivation)
+  })
+
+  describe('with a flow snapshot whose math differs from the library’s', () => {
+    const mathOf = (value) =>
+      `<model xmlns="http://www.cellml.org/cellml/2.0#" name="m"><component name="pump"><variable name="${value}" units="second"/></component></model>`
+    const mathRef = 'study/pump.cellml:pump'
+
+    /** Loads an edited instance on its own config `pump:p1` over a library holding the original math. */
+    async function loadEdited(options) {
+      setActivePinia(createPinia())
+      const library = useLibraryStore()
+      library.addMath(mathRef, mathOf('original'))
+      library.addMath('study/pump_p1.cellml:pump', mathOf('edited'))
+      library.addModule({ moduleRef: 'pump:v1:study', mathRef, ports: [], variables: [] })
+      library.addModule({
+        moduleRef: 'pump:p1:study',
+        mathRef: 'study/pump_p1.cellml:pump',
+        ports: [],
+        variables: [],
+        defaultParameterisation: 'default',
+      })
+      const data = { name: 'p1', mathRef, moduleRef: 'pump:p1', mathHash: 'h', variables: [], ports: [], handles: [] }
+      const snapshot = {
+        mathLibrary: { h: mathOf('edited') },
+        nodeData: [{ id: 'n1', type: 'instance', position: { x: 0, y: 0 }, data }],
+        edges: [],
+      }
+      await setUp({ library }).loadFlowSnapshot('a.omex', snapshot, {}, { notify: false, ...options })
+      return library
+    }
+
+    it('keeps the edit of a study’s module, and the config the instance made for it', async () => {
+      const library = await loadEdited({ studyNamespace: 'study' })
+      expect(library.availableMath.get(mathRef)).toBe(mathOf('edited'))
+      expect(library.availableModules.get('pump:p1')).toMatchObject({ mathRef, defaultParameterisation: 'default' })
+      expect(notify.warning).not.toHaveBeenCalled()
+    })
+
+    it.each([undefined, 'other'])('uses the library’s math outside the study’s namespace (%s)', async (studyNamespace) => {
+      const library = await loadEdited({ studyNamespace })
+      expect(library.availableMath.get(mathRef)).toBe(mathOf('original'))
+      expect(library.availableModules.has('pump:p1')).toBe(false)
+      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ title: 'Math Mismatch' }))
+    })
   })
 
   it('refuses a flow snapshot with no nodes or edges', async () => {

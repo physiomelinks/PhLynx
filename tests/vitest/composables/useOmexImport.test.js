@@ -229,6 +229,7 @@ describe('useOmexImport', () => {
     })
     expect(libraryStore.addConfigFile).toHaveBeenCalledWith(expect.any(String), config, { namespace: 's', replace: true })
     expect(order).toEqual(['config', 'snapshot'])
+    expect(loaders.loadFlowSnapshot.mock.lastCall[3]).toEqual({ notify: false, studyNamespace: 's' })
   })
 
   it("adds a study's derivations after its flow snapshot, own parameters and obs_data", async () => {
