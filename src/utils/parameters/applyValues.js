@@ -52,7 +52,7 @@ export function globalParameterName(variableName) {
 }
 
 /** A skipped entry for a row whose units differ from its variable's. */
-const unitMismatch = (nodeName, name, fileUnits, units) => ({
+export const unitMismatch = (nodeName, name, fileUnits, units) => ({
   nodeName,
   name,
   unitMismatch: true,

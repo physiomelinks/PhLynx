@@ -21,6 +21,7 @@ import {
   applyParametersToNodes,
   loadGlobalParameters,
   skippedParametersMessage,
+  unitMismatch,
 } from '../utils/parameters/applyValues'
 import { detachReactivity } from '../utils/reactivity'
 import { stripExtension } from '../utils/save'
@@ -285,7 +286,8 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
    *
    * @param {string} fileName
    * @param {Object} flowSnapshot
-   * @param {Object<string, Object[]>} [parameterData] - Parameter rows by instance name.
+   * @param {Object<string, Object[]>} [parameterData] - Parameter rows by instance name. A row in other units than its
+   *   variable's is left out, with a warning.
    * @param {Object} [options]
    * @param {boolean} [options.notify=true] - Whether to say it loaded.
    * @param {string} [options.studyNamespace] - The namespace of the study in the snapshot's archive.
@@ -322,12 +324,16 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
       let node = snapshotNode
       // Update variables with parameter data if available.
       if (parameterData[node.data.name]) {
-        const paramVars = parameterData[node.data.name]
-        const result = applyParameterValues(node.data.variables, (name) =>
-          paramVars.find((p) => p.name.trimEnd() === name),
-        )
+        const { name: nodeName, variables } = node.data
+        const unitsOf = new Map(variables.map(({ name, type, units }) => [name.trim(), type === 'variable' ? null : units]))
+        const result = applyParameterValues(variables, (name) => {
+          const match = parameterData[nodeName].find((p) => p.name.trimEnd() === name)
+          const units = unitsOf.get(name)
+          if (!match?.units || !units || match.units.trim() === units.trim()) return match
+          skippedParameters.push(unitMismatch(nodeName, name, match.units, units))
+        })
         node.data.variables = result.variables
-        skippedParameters.push(...result.skipped.map((name) => ({ nodeName: node.data.name, name })))
+        skippedParameters.push(...result.skipped.map((name) => ({ nodeName, name })))
       }
       // Resolve math from the snapshot math library. Older snapshots keep values in the math, which
       // move into the node's rows here.
