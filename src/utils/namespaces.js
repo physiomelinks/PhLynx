@@ -29,6 +29,14 @@ export function sanitiseNamespace(name) {
 }
 
 /**
+ * Why a file that can't be read as CellML is left out of an import.
+ *
+ * @param {string} name - The file's name or location.
+ * @returns {string}
+ */
+export const notCellmlProblem = (name) => `${name} isn't valid CellML.`
+
+/**
  * Why a CellML file can't be imported under a key, if it can't: a CellML export imports from each file by its name,
  * and libCellML can't write a name holding '&', '<' or '"' there.
  *

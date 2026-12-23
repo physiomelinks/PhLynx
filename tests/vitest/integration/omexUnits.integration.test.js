@@ -120,4 +120,15 @@ describe('OMEX units files round trip', () => {
     expect(added).toEqual(['a.cellml', 'b.cellml', 'c.cellml'])
     expect(turns).toEqual([0, 0, 0])
   })
+
+  it('says which units file is not valid CellML, and adds the others', async () => {
+    const store = { addUnitsFile: vi.fn() }
+    const files = { 'units/cut.cellml': USER_UNITS.slice(0, 120), 'units/user_units.cellml': USER_UNITS }
+    const archive = { file: (location) => ({ async: async () => files[location] }) }
+
+    const { added, refused } = await registerArchiveUnits(archive, Object.keys(files), store)
+
+    expect(added).toEqual(['user_units.cellml'])
+    expect(refused).toEqual(["units/cut.cellml isn't valid CellML."])
+  })
 })

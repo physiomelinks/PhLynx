@@ -86,11 +86,12 @@ export function useOmexImport({ libraryReady: builtInLibraryReady, stores, loade
     // A study's modules go to the library in the study's namespace, also under a flow snapshot, whose nodes name them
     // and whose next CUFLynx export needs their configs.
     if (study) {
-      await registerStudyLibrary(study, {
+      const leftOut = await registerStudyLibrary(study, {
         loadCellml: (text, key) => loadCellMLData(text, key, { notify: false, trackEvents: false }),
         libraryStore,
         defaultParameters: defaultParametersStore,
       })
+      if (leftOut.length) notify.warning({ title: 'Module Files Left Out', message: leftOut.join('\n') })
     }
     if (result.files?.flowSnapshot) {
       // Best case scenario: we have a flow snapshot, which is the most complete representation of the workspace state.
