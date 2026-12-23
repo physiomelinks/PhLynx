@@ -12,6 +12,9 @@ import { parseDerivationsJson } from '../../utils/parameters/derivations'
 import { fileKeyOf, moduleRefOf, sanitiseNamespace } from '../../utils/namespaces'
 import { toParamSet } from '../../stores/defaultParametersStore'
 
+// CA's default module library, relative to the workflow, when the workflow names none.
+const DEFAULT_LIBRARY = 'modules'
+
 /** The folder of an archive location, with its trailing '/', or '' at the top. */
 export const folderOf = (location) => (location.includes('/') ? location.slice(0, location.lastIndexOf('/') + 1) : '')
 
@@ -47,22 +50,41 @@ export const targetParametersPath = ({ module_array, parameters }) =>
   parameters || `${module_array.replace(/_(module|vessel)_array\.(csv|json)$|\.[^./]+$/, '')}_parameters.json`
 
 /**
- * The archive location of the plain CellML model a study's workflow targets.
+ * The archive folders of a workflow's module libraries, which CA searches recursively.
+ *
+ * @param {{module_library_dirs?: string|string[]}} workflow
+ * @param {string} workflowFolder - The workflow's folder, with its trailing '/', or '' at the top.
+ * @returns {string[]} Each with its trailing '/', or '' for the whole archive.
+ */
+export const libraryFoldersOf = (workflow, workflowFolder) =>
+  [workflow.module_library_dirs ?? DEFAULT_LIBRARY]
+    .flat()
+    .map((dir) => normalisePath(`${workflowFolder}${dir}`))
+    .filter((folder) => folder !== null)
+    .map((folder) => (folder ? `${folder}/` : ''))
+
+/**
+ * Where the CellML files a study's workflow runs are in the archive.
  *
  * @param {import('jszip')} archive
  * @param {{workflow?: string}} study - The parsed manifest.
  * @param {string} studyLocation
- * @returns {Promise<string|null>} Null when the workflow targets no plain CellML model, or can't be read
- *   (readArchiveStudy reports that).
+ * @returns {Promise<{model: string|null, libraryFolders: string[]}>} The plain CellML model it targets, or the module
+ *   libraries when it targets a module array. Neither when it can't be read (readArchiveStudy reports that).
  */
-export async function studyCellmlTargetLocation(archive, study, studyLocation) {
-  if (!study.workflow) return null
+export async function studyWorkflowCellml(archive, study, studyLocation) {
+  const none = { model: null, libraryFolders: [] }
+  if (!study.workflow) return none
   const workflowLocation = resolveFrom(studyLocation, study.workflow)
   try {
-    const path = JSON.parse(await readText(archive, workflowLocation)).target?.cellml_model_path
-    return path ? resolveFrom(workflowLocation, path) : null
+    const workflow = JSON.parse(await readText(archive, workflowLocation))
+    if (isModuleArrayTarget(workflow.target)) {
+      return { ...none, libraryFolders: libraryFoldersOf(workflow, folderOf(workflowLocation)) }
+    }
+    const path = workflow.target?.cellml_model_path
+    return path ? { ...none, model: resolveFrom(workflowLocation, path) } : none
   } catch {
-    return null
+    return none
   }
 }
 
