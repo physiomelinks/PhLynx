@@ -136,7 +136,7 @@
           size="small"
           severity="secondary"
           data-test="suggest"
-          @click="suggest"
+          @click="suggestAll"
         />
       </div>
 
@@ -368,7 +368,7 @@
             </td>
             <td class="annotation-row__from">
               <Select
-                v-if="row.isFlow"
+                v-if="row.isFlow && !isProcess"
                 :model-value="row.entry.from ?? null"
                 :options="row.fromOptions"
                 :title="optionLabel(row.fromOptions, row.entry.from)"
@@ -542,9 +542,11 @@ const props = defineProps({
   workspaceSidecars: { type: Array, default: () => [] },
   // What the spaces either side of a placed module are, by GO term, e.g. { 'GO:0005737': 'Enterocyte cytosol' }.
   sideNames: { type: Object, default: () => ({}) },
+  // The suggestions the user cleared for this math, which are not made again unless they ask.
+  declined: { type: Object, default: () => ({ names: new Set(), kind: false }) },
 })
 
-const emit = defineEmits(['update:draft', 'update:heldConstant'])
+const emit = defineEmits(['update:draft', 'update:heldConstant', 'decline-suggestions', 'forget-declined'])
 
 /** The variables the sidecar sums flows into, which holding the instance constant pins at 0. */
 const aggregators = computed(() => aggregatorVariables(props.sidecar))
@@ -617,9 +619,11 @@ const END_OPTIONS = [
 
 // The places each module kind offers; without a kind, all of them.
 const LOCATION_OPTIONS = {
+  // A microdomain's host, the compartment it opens into, is cytoplasm to it (see pieces/placement.js).
   compartment: [
     { value: PLACE.self, label: 'This compartment' },
     { value: PLACE.ownMembrane, label: 'Its membrane' },
+    { value: PLACE.cytoplasm, label: 'Its host' },
   ],
   // A membrane's and a transporter's sides are relative: where it is placed, or an ApiCoord, says what they are.
   membrane: [
@@ -725,7 +729,13 @@ function setKind(value) {
   if ((value === 'process') !== isProcess.value) accessionText.value = ''
   const componentKind = value === 'none' ? null : value
   suggestedKind.value = null
-  const draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
+  let draft = setDraftKind(props.draft, base.value, componentKind, accession.value)
+  // A process makes and uses things in its own compartment, so its flows come from nowhere else.
+  if (value === 'process') {
+    for (const { name, entry } of annotationRows.value) {
+      if (entry?.from) draft = setDraftEntry(draft, base.value, name, { ...entry, from: null })
+    }
+  }
   // The places suggested for the old kind follow the new one.
   emit('update:draft', suggested.value.size ? fillSuggestions(draft, { replace: true }) : draft)
 }
@@ -974,7 +984,7 @@ const annotationRows = computed(() =>
         termProblems: termProblemsOf(terms),
         // Each cell reads these several times per render.
         locationOptions: locationOptionsOf(entry),
-        fromOptions: isFlow ? fromOptionsOf(entry) : [],
+        fromOptions: isFlow && !isProcess.value ? fromOptionsOf(entry) : [],
       }
     })
     .filter((row) => row.role !== 'voi')
@@ -1028,7 +1038,7 @@ const shownRows = computed(() =>
 // ── Cell edits ──────────────────────────────────────────────────────────────
 /**
  * A row's entry with a change, keeping it consistent: species only for a property that may name one, and a source only
- * for a flow into a side other than the source. Null once it says nothing.
+ * for a transporter's or other non-process module's flow into a side other than the source. Null once it says nothing.
  *
  * @param {Object|null} entry
  * @param {Object} change - Fields to set.
@@ -1037,7 +1047,8 @@ const shownRows = computed(() =>
 function changedEntry(entry, change) {
   const next = { property: null, species: [], location: null, from: null, ...entry, ...change }
   if (!allowsSpecies(next.property)) next.species = []
-  const keepsFrom = isFlowProperty(next.property) && next.location && !isSelfLocation(next.location)
+  const keepsFrom =
+    !isProcess.value && isFlowProperty(next.property) && next.location && !isSelfLocation(next.location)
   if (!keepsFrom || next.from === next.location) next.from = null
   return isAnnotatedEntry(next) ? next : null
 }
@@ -1051,6 +1062,8 @@ function draftEntries(edits) {
   let draft = props.draft
   for (const [name, entry] of edits) draft = setDraftEntry(draft, base.value, name, entry)
   touched.value = new Set([...touched.value, ...edits.map(([name]) => name)])
+  const cleared = edits.filter(([name, entry]) => !entry && suggested.value.has(name)).map(([name]) => name)
+  if (cleared.length) emit('decline-suggestions', cleared, false)
   dropSuggested(edits.map(([name]) => name))
   emit('update:draft', draft)
 }
@@ -1079,13 +1092,14 @@ function dropSuggested(names) {
 }
 
 /**
- * Fills a draft's empty rows with suggestions, and the module's kind when it has none.
+ * Fills a draft's empty rows with suggestions, and the module's kind when it has none, except those the user cleared.
  *
  * @param {Object} draft
- * @param {{ replace?: boolean }} [options] - replace refills the rows still as suggested, e.g. for a new kind.
+ * @param {{ replace?: boolean, declined?: { names: Set<string>, kind: boolean } }} [options] - replace refills the
+ *   rows still as suggested, e.g. for a new kind; declined are the suggestions not to make.
  * @returns {Object} The new draft.
  */
-function fillSuggestions(draft, { replace = false } = {}) {
+function fillSuggestions(draft, { replace = false, declined = props.declined } = {}) {
   const sidecar = draftBaseSidecar(draft, props.sidecar)
   const refill = replace ? suggested.value : new Map()
   const annotated = new Set(
@@ -1103,13 +1117,14 @@ function fillSuggestions(draft, { replace = false } = {}) {
     sidecars: [sidecar, ...props.workspaceSidecars],
   })
   let next = draft
-  if (!current && result.componentKind) {
+  if (!current && result.componentKind && !declined.kind) {
     next = setDraftKind(next, sidecar, result.componentKind.kind)
     suggestedKind.value = result.componentKind
   }
   const marks = new Map()
   for (const name of refill.keys()) if (!result.variables.has(name)) next = setDraftEntry(next, sidecar, name, null)
   for (const [name, { entry, why, basis }] of result.variables) {
+    if (declined.names.has(name)) continue
     next = setDraftEntry(next, sidecar, name, entry)
     marks.set(name, { why, basis })
   }
@@ -1117,13 +1132,20 @@ function fillSuggestions(draft, { replace = false } = {}) {
   return next
 }
 
-/** Fills the empty rows with suggestions. */
+/** Fills the empty rows with suggestions, as when the tab first shows. */
 function suggest() {
   emit('update:draft', fillSuggestions(props.draft))
 }
 
+/** Fills the empty rows with every suggestion, those the user cleared before included, and forgets clearing them. */
+function suggestAll() {
+  emit('forget-declined')
+  emit('update:draft', fillSuggestions(props.draft, { declined: { names: new Set(), kind: false } }))
+}
+
 /** Clears every row still as suggested, and a suggested module kind. */
 function clearSuggestions() {
+  emit('decline-suggestions', [...suggested.value.keys()], !!suggestedKind.value)
   let draft = props.draft
   for (const name of suggested.value.keys()) draft = setDraftEntry(draft, base.value, name, null)
   if (suggestedKind.value) draft = setDraftKind(draft, base.value, null)

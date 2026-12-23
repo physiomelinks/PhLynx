@@ -171,6 +171,24 @@ describe('AnnotationTab', () => {
       expect(entryOf('J')).toMatchObject({ property: 'OPB:00592', location: 'self' })
     })
 
+    it('reports the rows cleared, and forgets them on asking for suggestions', async () => {
+      await mountTab({ unitDefinitions })
+      await wrapper.setProps({ active: true })
+      await wrapper.find('[data-test="clear-suggestions"]').trigger('click')
+      expect(wrapper.emitted('decline-suggestions')).toEqual([[['J'], false]])
+
+      await wrapper.find('[data-test="suggest"]').trigger('click')
+      expect(wrapper.emitted('forget-declined')).toHaveLength(1)
+    })
+
+    it('does not suggest a row the user cleared before', async () => {
+      await mountTab({ unitDefinitions, declined: { names: new Set(['J']), kind: false } })
+      await wrapper.setProps({ active: true })
+      expect(entryOf('J')).toBeUndefined()
+      expect(wrapper.find('[data-test="suggestions"]').exists()).toBe(false)
+      expect(wrapper.find('[data-test="suggest"]').exists()).toBe(true)
+    })
+
     it('suggests the module kind when it has none, and moves suggested places with a new kind', async () => {
       const kindless = SIDECAR.replace(/^m:decay [^\n]*\n/m, '').replace(/^local:entity_self [^\n]*\n/m, '')
       const rows = [...ROWS, { name: 'W', units: 'pL', type: 'constant' }]
@@ -251,10 +269,12 @@ describe('AnnotationTab', () => {
       expect(whose.attributes('title')).toBe(place.label)
       expect(cell('J', 'what').attributes('title')).toBeUndefined()
       // A place the kind doesn't offer shows as its name and a warning; the note stays in the title and for readers.
-      expect(whose.attributes('title')).toBe('Cytoplasm (not usual for a compartment)')
-      expect(whose.find('[aria-hidden="true"]').text()).toBe('Cytoplasm')
-      expect(whose.find('.annotation-row__unusual').exists()).toBe(true)
-      expect(whose.find('.annotation-row__sr-only').text()).toBe('Cytoplasm (not usual for a compartment)')
+      await edit('x', 'whose', 'GO:0005576')
+      const unusual = cell('x', 'whose')
+      expect(unusual.attributes('title')).toBe('Extracellular region (not usual for a compartment)')
+      expect(unusual.find('[aria-hidden="true"]').text()).toBe('Extracellular region')
+      expect(unusual.find('.annotation-row__unusual').exists()).toBe(true)
+      expect(unusual.find('.annotation-row__sr-only').text()).toBe('Extracellular region (not usual for a compartment)')
     })
   })
 
@@ -544,9 +564,10 @@ describe('AnnotationTab', () => {
       expect(places('J')).toEqual([
         ['self', 'This compartment'],
         ['self+GO:0005886', 'Its membrane'],
+        ['GO:0005737', 'Its host'],
       ])
-      // x is in the cytoplasm, which a compartment doesn't offer.
-      expect(places('x').at(-1)).toEqual(['GO:0005737', 'Cytoplasm (not usual for a compartment)'])
+      await edit('x', 'whose', 'GO:0005576')
+      expect(places('x').at(-1)).toEqual(['GO:0005576', 'Extracellular region (not usual for a compartment)'])
 
       const kind = wrapper.findComponent('[data-test="module-kind"]')
       await kind.vm.$emit('update:modelValue', 'membrane')
@@ -620,6 +641,20 @@ describe('AnnotationTab', () => {
       await edit('J', 'what', 'OPB:00592')
       await edit('J', 'whose', 'container')
       expect(entryOf('J')).toMatchObject({ location: 'container', from: null })
+      expect(rowOf('J').find('[data-test="from"]').exists()).toBe(false)
+    })
+
+    it('drops the From a flow has when its module becomes a process', async () => {
+      await mountTab()
+      const kind = wrapper.findComponent('[data-test="module-kind"]')
+      await kind.vm.$emit('update:modelValue', 'transporter')
+      await edit('J', 'what', 'OPB:00592')
+      await edit('J', 'whose', 'GO:0005737')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: 'GO:0005576' })
+
+      await kind.vm.$emit('update:modelValue', 'process')
+      expect(entryOf('J')).toMatchObject({ location: 'GO:0005737', from: null })
+      expect(rowOf('J').find('[data-test="from"]').exists()).toBe(false)
     })
 
     it('shows the process on hover, naming the mediator by its protein once known', async () => {

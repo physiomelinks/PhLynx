@@ -29,7 +29,8 @@ const trackEvent = (name, params = {}) =>
   enabled ? gtag('event', name, params) : console.debug(`[analytics] ${name}`, params)
 
 /**
- * Sends a page view to GA4, where analytics is on.
+ * Sends a page view to GA4, where analytics is on. The address goes without its fragment, which holds the whole model
+ * when a link opens one.
  *
  * @param {{ path: string }} to - The route arrived at.
  * @param {string} pageTitle
@@ -38,7 +39,7 @@ const trackPageView = (to, pageTitle) =>
   enabled &&
   gtag('event', 'page_view', {
     page_title: pageTitle,
-    page_location: window.location.href,
+    page_location: window.location.origin + window.location.pathname + window.location.search,
     page_category: to.path.startsWith('/docs')
       ? 'Documentation'
       : to.path.startsWith('/about')

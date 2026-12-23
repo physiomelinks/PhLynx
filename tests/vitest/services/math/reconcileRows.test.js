@@ -360,6 +360,13 @@ describe('reconcileRows (module config types)', () => {
     const rows = [...module.variables.filter(({ name }) => name !== 'R'), { name: 'R', type: 'boundary_condition' }]
     expect(byName(reconcileRows(math, rows, { portVariables: ['R'], configTypes })).R.type).toBe('boundary_condition')
   })
+
+  it('keeps a configured variable the math only reads as the constant chosen in the table', () => {
+    const rows = [...module.variables.filter(({ name }) => name !== 'v_blood_intake'), { name: 'v_blood_intake', type: 'constant', value: '1' }]
+    for (const portVariables of [['v_blood_intake'], []]) {
+      expect(byName(reconcileRows(math, rows, { portVariables, configTypes })).v_blood_intake.type).toBe('constant')
+    }
+  })
 })
 
 describe('reconcileRows (DAE)', () => {

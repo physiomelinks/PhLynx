@@ -4,6 +4,7 @@
  */
 
 import { cellHint, CARD } from '../layout.js'
+import { regionNameBox } from '../nameLayout.js'
 import {
   MEMBRANE_BAND_HALF,
   NECK,
@@ -414,7 +415,17 @@ export function placesOf(scene) {
     if (!a || !b) continue
     // A joint stays on the straight of both sides it is on, clear of their rounded corners: a cell's, its membrane's.
     const radii = tube.ends.map((id) => (bulks.has(id) ? CELL_RADIUS : REGION_RADIUS))
-    const touch = contact(a, b, { radii, size: TUBE_ZONE, least: 2 * BRIDGE_HALF })
+    // Across a microdomain's open side, away from the membrane it lies against, short of the microdomain's name.
+    const microdomain = tube.ends
+      .map((id) => places.get(keyOfCompartment(id)))
+      .find((place) => place?.kind === 'region' && place.form === 'inner')
+    const touch = contact(a, b, {
+      radii,
+      size: TUBE_ZONE,
+      least: 2 * BRIDGE_HALF,
+      keepOut: microdomain ? [regionNameBox(microdomain, microdomain.label ?? '')] : [],
+      open: microdomain?.edge && OPPOSITE[microdomain.edge],
+    })
     const key = pieceKey(tube.id)
     const node = occupantOf(tube.id)
     const base = {
@@ -504,6 +515,7 @@ export function placesOf(scene) {
         // Out from an inner one's top or bottom, it runs down; its way may be up or left.
         ...(touch.vertical && { vertical: true }),
         ...(touch.reverse && { reverse: true }),
+        ...(touch.nameAbove && { nameAbove: true }),
       })
     } else {
       const points = routeTube(a, b, tube.bends ?? [])

@@ -298,6 +298,17 @@ describe('generateExportZip', () => {
     expect(Object.keys(JSON.parse(files['heart_module_array.json'])[0])).toEqual(['name', 'module_type', 'module_subtype', 'inp_instances', 'out_instances'])
   })
 
+  it("writes back an imported record's other keys unchanged, after its own, sharing the config", async () => {
+    const extras = { description: 'The root', phlynx_position: [1, 2], licence: null, creator: { name: 'A' } }
+    const nodes = [nodeWith('a', []), nodeWith('b', [])]
+    nodes[0].data.recordExtras = extras
+    const files = await readZip(await generateExportZip('heart', nodes, [], library))
+    const [a, b] = JSON.parse(files['heart_module_array.json'])
+    expect(Object.keys(a)).toEqual([...Object.keys(b), ...Object.keys(extras)])
+    expect(a).toMatchObject(extras)
+    expect(JSON.parse(files['modules/heart_module_config.json'])).toHaveLength(1)
+  })
+
   it("writes the module array as JSON in CA's dump_vessel_records layout, with no CSV", async () => {
     library.availableModules.get(BG_MODULE_REF).defaultParameterisation = 'vp'
     const nodes = [nodeWith('a', []), nodeWith('b', [])]

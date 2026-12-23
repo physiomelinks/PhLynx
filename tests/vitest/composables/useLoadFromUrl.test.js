@@ -54,7 +54,7 @@ describe('useLoadFromUrl', () => {
       onError
     )
 
-    expect(onError).toHaveBeenCalledWith('Failed to load from link: bad workspace')
+    expect(onError).toHaveBeenCalledWith('bad workspace')
     expect(replaceState).not.toHaveBeenCalled()
     expect(isLoading.value).toBe(false)
   })
