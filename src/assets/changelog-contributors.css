@@ -1,0 +1,74 @@
+/*
+ * Contributor tiles in the release notes (About > Release Notes and the docs changelog page).
+ * @hsorby/changelog emits:
+ *   <div class="changelog-contributors">
+ *     <a class="changelog-contributor" ...><img class="changelog-contributor-avatar" ...>
+ *       <span class="changelog-contributor-login">@login</span></a>
+ *   </div>
+ * This is the "Tiles" style from the @hsorby/changelog README, using PrimeVue's theme tokens
+ * so it follows light and dark mode.
+ */
+.changelog-contributors {
+  --changelog-text: var(--p-text-color);
+  --changelog-text-muted: var(--p-text-muted-color);
+  --changelog-background: var(--p-content-background);
+  --changelog-hover-background: var(--p-content-hover-background);
+  --changelog-border: var(--p-content-border-color);
+  --changelog-accent: var(--p-primary-color);
+
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.changelog-contributors .changelog-contributor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 88px;
+  padding: 10px 4px 8px;
+  border-radius: 8px;
+  color: var(--changelog-text);
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+
+.changelog-contributors .changelog-contributor:hover {
+  background: var(--changelog-hover-background);
+  text-decoration: none;
+}
+
+.changelog-contributors .changelog-contributor-avatar {
+  display: block;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--changelog-background),
+    0 0 0 3px var(--changelog-border);
+  transition: box-shadow 0.15s;
+}
+
+.changelog-contributors
+  .changelog-contributor:hover
+  .changelog-contributor-avatar {
+  box-shadow:
+    0 0 0 2px var(--changelog-background),
+    0 0 0 3px var(--changelog-accent);
+}
+
+.changelog-contributors .changelog-contributor-login {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--changelog-text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changelog-contributors
+  .changelog-contributor:hover
+  .changelog-contributor-login {
+  color: var(--changelog-text);
+}

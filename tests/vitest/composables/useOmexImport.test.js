@@ -68,7 +68,7 @@ function setUp() {
     recomputeMissingCouplings: vi.fn(),
     snapshotFlowState: vi.fn(() => '{}'),
   }
-  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'switched' }]) }
+  const driving = { prepareDriving: vi.fn(), driveEdgesNow: vi.fn(() => [{ kind: 'added' }]) }
   const { processImportedOmexArchive } = useOmexImport({
     libraryReady: Promise.resolve(),
     stores: { libraryStore, simulationSettingsStore, omexStore },
@@ -155,7 +155,7 @@ describe('useOmexImport', () => {
       manifestXml: '<omexManifest/>',
       extras: [expect.objectContaining({ location: 'notes.txt', format: 'text/plain' })],
     })
-    expect(driven).toBe('1 connection now uses annotation ports.')
+    expect(driven).toBe('1 connection also couples through annotation ports.')
   })
 
   it('builds the workspace from its CellML alone without a flow snapshot, restoring its ports', async () => {
@@ -173,6 +173,61 @@ describe('useOmexImport', () => {
     })
     expect(loaders.loadFlowSnapshot).not.toHaveBeenCalled()
     expect(diagram.updateNodeData).toHaveBeenCalledWith('n1', { ports: [{ label: 'p' }] })
+  })
+
+  it("builds a CUFLynx study without a workflow from its CellML, as CUFLynx sends a model's study", async () => {
+    const { processImportedOmexArchive, loaders } = setUp()
+    mocks.prepareCellmlImport.mockResolvedValue('<prepared/>')
+    mocks.parseCellMLConnections.mockReturnValue({ payload: true })
+    const study = { schema: 1, study_name: 'flat', model: 'flat.cellml', params_for_id: 'flat_params_for_id.json' }
+    const archive = await archiveOf({ 'flat.cellml': '<model/>', 'flat_cuflynx_study.json': JSON.stringify(study) })
+    await processImportedOmexArchive(
+      archive,
+      { files: { cellml: 'flat.cellml', study: 'flat_cuflynx_study.json', moduleConfigs: ['module_config.json'] } },
+      'url_imported.omex',
+    )
+
+    expect(loaders.loadFromCellML).toHaveBeenCalledWith({ payload: true }, 'flat.cellml', {
+      parameters: { heart: [] },
+      globalParameters: [],
+    })
+  })
+
+  it("puts a study's modules in the library before its flow snapshot, which names them", async () => {
+    const { processImportedOmexArchive, libraryStore, loaders } = setUp()
+    const order = []
+    libraryStore.addConfigFile = vi.fn(() => order.push('config'))
+    libraryStore.availableModules = new Map()
+    loaders.loadFlowSnapshot.mockImplementation(async () => order.push('snapshot'))
+    const config = [{ module_type: 'pump', module_subtype: 'v1', component_file: 'pump.cellml' }]
+    const archive = await archiveOf({
+      'model.cellml': '<model/>',
+      'flow-snapshot.json': JSON.stringify({ nodeData: [], edges: [] }),
+      's_cuflynx_study.json': JSON.stringify({ study_name: 's', model: 'model.cellml', workflow: 'workflow/w.json' }),
+      'workflow/w.json': JSON.stringify({ target: { module_array: 'array.json' } }),
+      'workflow/array.json': JSON.stringify([]),
+      'workflow/modules/pump/pump_v1_modules_config.json': JSON.stringify(config),
+      'workflow/modules/pump/pump.cellml': '<pump/>',
+    })
+    await processImportedOmexArchive(
+      archive,
+      {
+        files: {
+          cellml: 'model.cellml',
+          flowSnapshot: 'flow-snapshot.json',
+          study: 's_cuflynx_study.json',
+          moduleConfigs: ['workflow/modules/pump/pump_v1_modules_config.json'],
+        },
+      },
+      'a.omex',
+    )
+
+    expect(loaders.loadCellMLData).toHaveBeenCalledWith('<pump/>', expect.stringContaining('pump.cellml'), {
+      notify: false,
+      trackEvents: false,
+    })
+    expect(libraryStore.addConfigFile).toHaveBeenCalledWith(expect.any(String), config, { namespace: 's', replace: true })
+    expect(order).toEqual(['config', 'snapshot'])
   })
 
   it('fails when the CellML has no modules to place', async () => {

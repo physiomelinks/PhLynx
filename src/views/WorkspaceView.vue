@@ -403,7 +403,6 @@
             <span>Drop .cellml or .omex files to load</span>
           </div>
           <Toast
-            v-if="!isUrlLoading"
             position="top-right"
             :style="{ top: `${TOAST_TOP}px`, right: `${contextPanelCover + 25}px` }"
           >
@@ -632,8 +631,10 @@ import { useOmexImport } from '../composables/useOmexImport'
 import { useImportRunner } from '../composables/useImportRunner'
 import { useDefaultParametersStore } from '../stores/defaultParametersStore'
 import { useLoadFromInstanceArray } from '../composables/useLoadFromInstanceArray'
+import { useFlowSnapshot } from '../composables/useFlowSnapshot'
 import { useLoadFromCellML } from '../composables/useLoadFromCellml'
 import { useLoadFromUrl } from '../composables/useLoadFromUrl'
+import { createLibraryGate, useModuleLibrary } from '../composables/useModuleLibrary'
 import { createUrlLoaders } from '../services/urlLoaders'
 import { registerBuiltInLibrary } from '../services/library/builtInLibrary'
 import { loadModuleLibrary } from '../services/library/moduleLibrary'
@@ -694,8 +695,6 @@ import { useActiveDocumentListeners } from '../composables/useActiveDocumentList
 import { useCelldlEditorHost } from '../composables/useCelldlEditorHost'
 import { useWorkspaceSearch } from '../composables/useWorkspaceSearch'
 import { SEARCH_MODES, variableKindLabel } from '../utils/workspaceSearch'
-import { scopeFlowObject } from '../services/simulation/scopedModel'
-import { collectSnapshotMath } from '../services/flowSnapshotMath'
 import { relayoutNodes } from '../services/layouts/cytoscape'
 
 import { notify } from '../utils/notify'
@@ -718,9 +717,8 @@ import {
   edgeLineOptions,
   FLOW_IDS,
   PANEL_RESIZE_HANDLE_WIDTH,
-  PHLYNX_PROJECT_VERSION,
 } from '../utils/constants'
-import { edgeOrdinals, resolvePortCouplings } from '../utils/edges'
+import { edgeOrdinals } from '../utils/edges'
 import { clearWaypoints, getEdgeWaypoints } from '../utils/edgeRoute'
 import { parameterSetMenu } from '../utils/parameters/sets'
 import { detachReactivity } from '../utils/reactivity'
@@ -874,6 +872,7 @@ function miniMapNodeColour(node) {
   )
 }
 const { loadFromInstanceArray } = useLoadFromInstanceArray({ fitViewParams })
+const { snapshotFlowState, recomputeMissingCouplings } = useFlowSnapshot()
 const { loadFromCellML } = useLoadFromCellML({ fitViewParams })
 const { trackEvent } = useGA4()
 const { clearWorkspace } = useClearWorkspace()
@@ -882,10 +881,8 @@ const helperLineHorizontal = ref(null)
 const helperLineVertical = ref(null)
 const alignment = ref('edge')
 
-// Settles once the built-in library and the module library have loaded or failed to. Workspace and OMEX loads wait
-// on it, so a loaded workspace's library always lands after them, whatever the timing.
-let markLibraryReady
-const libraryReady = new Promise((resolve) => (markLibraryReady = resolve))
+// Settles once the library loads asked for so far have finished (see useModuleLibrary below).
+const libraryReady = createLibraryGate()
 const instanceEditorDefaultTab = ref('parameters')
 const instanceEditorDialogVisible = dialogFlag()
 const saveDialogVisible = dialogFlag()
@@ -1006,7 +1003,12 @@ onConnectEnd(() => {
   revertPendingGhostIfUnused()
 })
 
-const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({ mousePosition, allNodeNames })
+const { copySelection, pasteSelection, selectAllNodes } = useWorkspaceClipboard({
+  mousePosition,
+  allNodeNames,
+  choose,
+  recordEdit,
+})
 
 const onPaneClick = () => {
   if (searchQuery.value) {
@@ -1555,91 +1557,6 @@ async function onExportConfirm(fileName, handle) {
   }
 }
 
-/**
- * Recomputes port-label couplings for edges that have none — e.g. files saved
- * before couplings were introduced, or where edge data was lost on serialisation.
- * Uses the same ordinal-index logic as the live onConnect handler so results
- * are identical to a freshly drawn connection. Might not need in future.
- */
-function recomputeMissingCouplings() {
-  const nodeMap = new Map(nodes.value.map((n) => [n.id, n]))
-
-  // Normalise ports on every node: migrate legacy field names.
-  for (const node of nodes.value) {
-    if (!node.data?.ports) continue
-    node.data.ports = node.data.ports.map((p) => ({
-      ...p,
-      multiportType: p.multiportType ?? 'None',
-    }))
-  }
-
-  // Track inbound/outbound ordinal counts per node, matching buildEdges semantics.
-  const sourceOutCount = new Map()
-  const targetInCount = new Map()
-
-  for (const edge of edges.value) {
-    if (edge.data?.couplings?.length) continue // already has valid couplings
-
-    const sourceNode = nodeMap.get(edge.source)
-    const targetNode = nodeMap.get(edge.target)
-    if (!sourceNode || !targetNode) continue
-
-    const sourceIndex = sourceOutCount.get(edge.source) ?? 0
-    const targetIndex = targetInCount.get(edge.target) ?? 0
-
-    const couplings = resolvePortCouplings(
-      sourceNode.data.ports ?? [],
-      targetNode.data.ports ?? [],
-      sourceIndex,
-      targetIndex
-    )
-
-    if (couplings.length) {
-      edge.data = { ...edge.data, couplings }
-    }
-
-    sourceOutCount.set(edge.source, sourceIndex + 1)
-    targetInCount.set(edge.target, targetIndex + 1)
-  }
-}
-
-/**
- * Snapshots the flow (nodes, edges, math and global parameters) as JSON, for OMEX archives and for
- * detecting changes since one was imported.
- *
- * @param {string[]|null} [nodeIds] - Only these nodes and the edges between them, or every node.
- * @returns {string} The snapshot JSON.
- */
-function snapshotFlowState(nodeIds = null) {
-  const flowState = scopeFlowObject(toObject(), nodeIds)
-
-  const nodeData = flowState.nodes.map((node) => {
-    const { handles, ...restData } = node.data ?? {}
-    return {
-      id: node.id,
-      data: {
-        ...restData,
-        handles: handles?.filter((handle) => handle.variant !== 'ghost') ?? [],
-      },
-      position: node.position,
-      dimensions: node.dimensions,
-      type: node.type,
-    }
-  })
-  const { mathLibrary, mathSources } = collectSnapshotMath(nodeData, libraryStore)
-
-  return JSON.stringify({
-    id: 'phlynx-flow-snapshot',
-    version: PHLYNX_PROJECT_VERSION,
-    nodeData,
-    edges: flowState.edges,
-    mathLibrary,
-    // Only with math generated from a source, so a CellML-only snapshot reads as before.
-    ...(Object.keys(mathSources).length ? { mathSources } : {}),
-    globalParameters: Array.from(libraryStore.globalVariables.entries()),
-  })
-}
-
 const { handleSaveWorkspace, onSaveConfirm, applyWorkspaceState, buildSaveState } = useWorkspaceSaveLoad({
   saveDialogVisible,
   fillOwedModules: fillLoadedPieces,
@@ -1739,25 +1656,23 @@ const librarySettings = computed(() => ({
   ref: appSettings.libraryRef,
   manifest: appSettings.libraryManifest,
 }))
-const addModuleLibrary = (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore })
-
-// A changed setting adds the new library; modules already loaded stay, as a workspace may use them.
-watch(librarySettings, (settings, previous) => {
-  if (JSON.stringify(settings) !== JSON.stringify(previous)) void addModuleLibrary(settings)
+// A changed setting adds the new library once Settings closes; modules already loaded stay, as a workspace may use
+// them. Workspace, OMEX and link loads wait on libraryReady, so each lands after the library loads asked for before it
+// (or after 20 s, whichever is sooner).
+const { start: startLibrary } = useModuleLibrary({
+  ready: libraryReady,
+  settings: () => librarySettings.value,
+  load: (settings) => loadModuleLibrary(settings, { loadCellMLData, libraryStore }),
+  held: () => settingsDialogVisible.value,
 })
 
 onMounted(async () => {
   setWorkspaceMounted(true)
 
-  void registerBuiltInLibrary({ loadCellMLData, libraryStore })
-    .catch((error) => console.error('Failed to load the built-in library:', error))
-    .then(() => addModuleLibrary(librarySettings.value))
-    .catch((error) => console.error('Failed to load the module library:', error))
-    .finally(() => {
-      markLibraryReady()
-      // Marks the page once loads and drops can go ahead, which the end-to-end tests wait on.
-      document.documentElement.dataset.libraryReady = 'true'
-    })
+  void startLibrary(() => registerBuiltInLibrary({ loadCellMLData, libraryStore })).finally(() => {
+    // Marks the page once the first library has loaded, which the end-to-end tests wait on.
+    document.documentElement.dataset.libraryReady = 'true'
+  })
 
   await loadFromUrl(urlLoaders, (message) => {
     notify.error({ title: 'Failed to load from link', message })

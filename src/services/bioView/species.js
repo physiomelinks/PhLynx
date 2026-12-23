@@ -10,7 +10,7 @@
  * annotated in a place is the rate into that place.
  */
 
-import { OPB, isMolarFlow } from '../annotations/iris.js'
+import { OPB, TUBE_END, isMolarFlow } from '../annotations/iris.js'
 import { displayLabel } from '../annotations/labels.js'
 import { entryKey, selectionLabel } from './autoPlot.js'
 import { sideOf } from './sides.js'
@@ -87,6 +87,9 @@ function proteinFlow(sidecar, species, side) {
   )
 }
 
+/** A tube end's location, by the end it is. */
+const TUBE_ENDS = { [TUBE_END.upstream]: 'upstream', [TUBE_END.downstream]: 'downstream' }
+
 /**
  * Derives the species network.
  *
@@ -108,7 +111,7 @@ function proteinFlow(sidecar, species, side) {
  *     side: 'inside'|'outside'|null, proteinAnnotation: Object, compartmentAnnotation: Object}>,
  *   paths: Array<{protein: string, species: string, label: string, outside: string, inside: string}>,
  *   exchanges: Array<{process: string, compartment: string, species: string, label: string, variable: string,
- *     produces: 1|-1}>,
+ *     produces: 1|-1, end?: 'upstream'|'downstream'}>,
  *   dependences: Array<{protein: string, compartment: string, species: string, label: string,
  *     side: 'inside'|'outside'|null}>,
  *   species: Array<{species: string, label: string}>
@@ -116,7 +119,7 @@ function proteinFlow(sidecar, species, side) {
  *   way a membrane protein carries a species from outside its cell to inside, through flows coupled on both sides
  *   (on a side whose compartment is held at its concentration, the protein's own flow there, its amount coupled);
  *   each flow of a species between a process inside a cell and a compartment (`variable`: the process's flow,
- *   which times `produces` is positive while the process gives the species to the compartment);
+ *   which times `produces` is positive while the process gives the species to the compartment; `end`, a tube's end);
  *   each compartment species a protein reads only the amount of, as a pump does its ATP, with no flow coupled;
  *   and every species in scope, hidden ones too, in CURIE order.
  */
@@ -202,9 +205,22 @@ export function speciesNetwork({
   // A compartment held at its concentration (Hold summed flows at 0) has the flows into it left uncoupled on
   // purpose, so only its amount is coupled; a protein with a flow of the species on that side still carries it there.
   const isHeld = (id) => !!byId.get(id)?.data?.annotationOverlay?.heldConstant
+  // A compartment that annotates a species' amount but no flow of it holds it at a fixed amount, such as a cell's
+  // clamped ATP: a source or sink for whatever draws on it.
+  const isFixedPool = (id, species) =>
+    compartments.get(id)?.some((entry) => entry.species === species && entry.flow === null) ?? false
+  // A process's flow of a link's species into or out of the fixed pool the link couples the amount of, if any.
+  const poolFlow = (link) => {
+    if (!isFixedPool(link.compartment, link.species)) return null
+    const at = link.proteinAnnotation.location
+    const flows = (sidecarFor(link.protein)?.variables ?? []).filter(
+      (entry) => isMolarFlow(entry.property) && speciesOf(entry) === link.species
+    )
+    return flows.find((entry) => entry.location === at) ?? flows.find((entry) => entry.from === at) ?? null
+  }
   const heldEnd = (link) =>
     link.kind === 'amount' &&
-    isHeld(link.compartment) &&
+    (isHeld(link.compartment) || isFixedPool(link.compartment, link.species)) &&
     !!proteinFlow(sidecarFor(link.protein), link.species, link.side) &&
     !links.some(
       (other) =>
@@ -235,23 +251,40 @@ export function speciesNetwork({
   }
 
   // What a process inside a cell takes from or gives to a compartment: each flow of a species coupled between them.
-  // Two processes exchanging a species with one compartment are joined through its token.
+  // Two processes exchanging a species with one compartment are joined through its token. A fixed pool couples only
+  // its amount, so the process's own flow of the species from or into where that amount is stands for the exchange.
   const exchanges = []
   const exchangeKeys = new Set()
+  // A membrane protein's flow of a species on one side only, such as ATP it uses up, is an exchange on that side.
+  const otherSide = { inside: 'outside', outside: 'inside' }
+  const isOneSided = (link) =>
+    roleOf(link.protein) === 'membraneProtein' &&
+    link.kind === 'flow' &&
+    !!link.side &&
+    !proteinFlow(sidecarFor(link.protein), link.species, otherSide[link.side])
   for (const link of links) {
-    if (link.kind !== 'flow' || roleOf(link.protein) !== 'cytosolic') continue
-    if (!holds(link.compartment, link.species) || !link.proteinAnnotation.variable) continue
+    const oneSided = isOneSided(link)
+    if ((roleOf(link.protein) !== 'cytosolic' && !oneSided) || !holds(link.compartment, link.species)) continue
+    const flow = link.kind === 'flow' ? link.proteinAnnotation : link.kind === 'amount' ? poolFlow(link) : null
+    if (!flow?.variable) continue
     const key = [link.protein, link.compartment, link.species].join('|')
     if (exchangeKeys.has(key)) continue
     exchangeKeys.add(key)
+    const at = link.proteinAnnotation.location
+    // A flow is the rate into where it is annotated: into the process itself, or into the place it names; one from
+    // the pool's place takes from it.
+    const produces = flow.location === 'self' || (flow.from === at && flow.location !== at) ? -1 : 1
     exchanges.push({
       process: link.protein,
       compartment: link.compartment,
       species: link.species,
       label: displayLabel(link.species),
-      variable: link.proteinAnnotation.variable,
-      // A flow is the rate into where it is annotated: into the process itself, or into the place it names.
-      produces: link.proteinAnnotation.location === 'self' ? -1 : 1,
+      variable: flow.variable,
+      produces,
+      // A tube's flow at one of its ends, so its two ends' flows can be drawn as one run along it.
+      ...(TUBE_ENDS[at] && { end: TUBE_ENDS[at] }),
+      // A membrane protein's, at the face on the side it is.
+      ...(oneSided && { side: link.side }),
     })
   }
 
@@ -276,6 +309,9 @@ export function speciesNetwork({
     // A held compartment a path runs to is that path's end, not something the protein only reads.
     if (paths.some(({ protein, species, outside, inside }) =>
       protein === link.protein && species === link.species && [outside, inside].includes(link.compartment))) continue
+    // A fixed pool a process draws on is that exchange's end.
+    if (exchanges.some((exchange) => exchange.process === link.protein && exchange.compartment === link.compartment &&
+      exchange.species === link.species)) continue
     if (dependences.some((other) => same(other, link))) continue
     const { protein, compartment, species, side } = link
     dependences.push({ protein, compartment, species, label: displayLabel(species), side })

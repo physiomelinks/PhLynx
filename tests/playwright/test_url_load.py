@@ -94,10 +94,16 @@ class TestLoadViaUrl(unittest.TestCase):
         dialog.get_by_role("button", name="Save", exact=True).click()
         expect(dialog).to_be_hidden()
 
+    def test_failed_link_says_why(self):
+        page = self.new_page()
+        page.goto(BASE_URL + f"?open=omex#{base64.b64encode(b'not an archive').decode()}")
+        toast = page.locator(".p-toast")
+        expect(toast).to_contain_text("Failed to load from link", timeout=APP_READY_TIMEOUT)
+        expect(toast).to_contain_text("is not a valid ZIP archive")
+
     def test_dropped_omex_with_params_for_id_json(self):
-        # The SN archive with a libcuflynx 0.8 params_for_id beside it, dropped on the canvas (a URL load shows no
-        # toasts): its range for axon_SN/C replaces the archive's own slider, and its modifier entry, which has no
-        # slider, is reported.
+        # The SN archive with a libcuflynx 0.8 params_for_id beside it, dropped on the canvas: its range for
+        # axon_SN/C replaces the archive's own slider, and its modifier entry, which has no slider, is reported.
         with open(os.path.join(RESOURCE_PATH, "workspace-omex.base64")) as f:
             archive = zipfile.ZipFile(io.BytesIO(base64.b64decode(f.read().strip())))
         params_for_id = {

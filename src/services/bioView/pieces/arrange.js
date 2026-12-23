@@ -1,6 +1,6 @@
 /**
  * What stands in each container of the pieces' layout (see layoutOnce in layout.js), membranes, free compartments and
- * process zones: sized from the inside out, then placed from the outside in.
+ * flux zones: sized from the inside out, then placed from the outside in.
  */
 
 import { FOLD, MEMBRANE_BAND_HALF, fitCellRect, foldPocket } from '../geometry.js'
@@ -31,7 +31,7 @@ const ROOM = SYMBOL_HEIGHT / 2 + 36
 /** How many times a cell is laid out again to fit what stands in it round its folds, which move as it grows. */
 const FIT_PASSES = 8
 
-/** The least height a process zone is drawn: a row of symbols with their names, as one spanning its cell is. */
+/** The least height a flux zone is drawn: a row of symbols with their names, as one spanning its cell is. */
 const ZONE_HEIGHT = CARD.height + 16
 
 /** How far what stands in a cell keeps from a compartment docked inside it. */
@@ -308,7 +308,7 @@ export function arrange(ctx, containerId, width, height = 0) {
     makeRoom(framed, rel, stood)
   }
   const framedZones = framed.filter((piece) => piece.kind === 'zone').map((zone) => rel.get(zone.id))
-  // Process zones without a frame in rows from the top, their margin in from its sides, as wide as it is, passing
+  // Flux zones without a frame in rows from the top, their margin in from its sides, as wide as it is, passing
   // over a row anything with a frame stands in or comes within a margin of, so a zone dropped in is drawn in a
   // spare place touching nothing, for the user to move where they want it.
   let row = 0

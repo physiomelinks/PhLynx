@@ -65,12 +65,16 @@ describe('the CUFLynx exchange', () => {
     }
   })
 
-  it('puts the model on the canvas', async () => {
-    const { report } = await roundTripOmex(await fixtureBuffer())
+  it('puts the model on the canvas through the import a link opens it with, and sends that canvas back', async () => {
+    const { blob, report } = await roundTripOmex(await fixtureBuffer())
 
     expect(report.opened).toBe(true)
     expect(report.flow_snapshot).toBeNull()
     expect(report.canvas_nodes.length).toBeGreaterThan(1)
     expect(report.canvas_edges).toBeGreaterThan(0)
+    const returned = await JSZip.loadAsync(await blob.arrayBuffer())
+    const snapshot = JSON.parse(await returned.file('flow-snapshot.json').async('string'))
+    expect(snapshot.nodeData.map((node) => node.data.name)).toEqual(report.canvas_nodes)
+    expect(snapshot.edges).toHaveLength(report.canvas_edges)
   })
 })

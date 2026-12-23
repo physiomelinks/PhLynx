@@ -26,7 +26,9 @@ Views: **Plots**, **Sliders**, **Sweep**, **Runs**. Search matches every typed w
 - Search to add a variable to the chosen plot. A plot holds one unit; other units go to a matching or new plot.
 - **Add plot**; ⋯ menu: **Rename**, **Move up**, **Move down**, **Remove plot**.
 - **Phase plots:** ⋯ ▸ **Plot against a variable…**; **Plot against time** returns to the VoI, whatever it is.
-- **Zoom:** drag in, double-click out. Charts zoom together; hold Shift for one.
+- **Zoom:** drag in, double-click out, wheel to zoom, Shift+drag to pan. Hovering shows every line's value. Charts against time zoom and hover together; untick **X axis** ▸ **Linked** in a chart's right-click menu to zoom it alone.
+- **Legend:** lines go by their variable's name, and keep the instance only when two would share a name. Click a line to hide it, double-click to show only it. In the sidebar and the floating viewer it sits under the chart, which grows to make room for it; right-click to move it to another edge. The unit is at the top right.
+- **Image:** right-click a chart to copy it, or save it as PNG or SVG.
 
 ### Sliders {#sliders}
 
@@ -61,7 +63,10 @@ Views: **Plots**, **Sliders**, **Sweep**, **Runs**. Search matches every typed w
 
 ## Floating Viewer {#floating-viewer}
 
-One plot at a time (picker, or **New plot**), with **Edit this plot's variables**, scope, Play/Stop, **Sliders**, **Track this run** and **Back to the Simulation tab**.
+One plot at a time (picker, or **New plot**), with **Edit this plot's variables**, scope, Play/Stop, **Auto-update**, **Sliders**, **Track this run** and **Back to the Simulation tab**.
+
+- **Auto-update** (sync icon): off by default, and remembered. When it's on, results rerun after you change the model or the simulation settings, once you stop editing for a moment, so you don't need to press Play. A sweep of a model with ODEs still waits for Play, because it runs a time course for every point.
+  In the physiological view, with **Auto-plot selection** on in Settings, the viewer also follows the selection as the sidebar does: clicking a protein, compartment, membrane or species token shows a **Selection** plot of its flows, concentrations, amounts or potential.
 
 ## Simulation Settings {#simulation-settings}
 
@@ -86,7 +91,7 @@ Web OpenCOR doesn’t support a later **Plots start at**, so an export may not m
 Only on the simulation page, from **Export** (export icon) in the action bar. The button repeats the last download picked; the arrow beside it lists them all:
 
 - **CSV:** every plotted series.
-- **PNG:** the charts as one image (not for steady state).
+- **Images:** one chart at a time, from its right-click menu.
 - **SED-ML:** zip of the run, its plots and the CellML model.
 
 A download that isn't available is greyed out, and the button's tooltip says why.

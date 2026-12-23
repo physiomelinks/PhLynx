@@ -7,17 +7,19 @@
  */
 
 import { rankPlace } from '../bioView/placement.js'
-import { GO, ownPlaceLocation } from './iris.js'
+import { CONTAINER, GO, TUBE_END, ownPlaceLocation } from './iris.js'
 import { locateAll } from './locate.js'
 import { matchCouplings, matchedAs, pairing, roleOf, sameSpecies } from './match.js'
 import { hasUnknownVariable, variableNamesOf } from './nodeData.js'
 import { multiportTypeFor, portFor, portVariable } from './ports.js'
+import { joinWithAnd } from '../../utils/text.js'
 
 const COMPLEMENTARY_ROLES = { owner: 'reader', reader: 'owner', aggregator: 'contributor', contributor: 'aggregator' }
 // The side-car locations a copied annotation may take, most specific to the instance first.
 const RELATIVE_LOCATIONS = [
   'self',
   ownPlaceLocation(GO.plasmaMembrane),
+  CONTAINER,
   GO.cytoplasm,
   GO.plasmaMembrane,
   GO.extracellularRegion,
@@ -58,16 +60,14 @@ export function placesOf(node, context) {
   return places
 }
 
-// A compartment's space kind across a drawn edge: its side-car's, else unknown, as one module may be a cell's inside
-// in one instance and the space outside cells in another.
-const spaceKindOf = (node, context) => {
-  const component = context?.sidecarFor?.(node?.data?.mathRef)?.component
-  return component?.kind === 'compartment' ? (component.spaceKind ?? null) : undefined
-}
+// Whether a node is a compartment, whose kind of space only its placement says: one module may be a cell's inside in
+// one instance and the space outside cells in another.
+const isCompartment = (node, context) => context?.sidecarFor?.(node?.data?.mathRef)?.component?.kind === 'compartment'
 
 // A node's own places across a drawn edge, as its side-car alone says: a compartment owns 'self' (a cell's inside, or
-// one of unknown kind, also its membrane), a membrane 'self', a membrane protein nothing. `seen` gives the GO terms its
-// partner reaches each by: a compartment of unknown kind by both sides of a membrane.
+// one of unknown kind, also its membrane), a membrane 'self', a membrane protein or a process nothing. `seen` gives the
+// locations its partner reaches each by: a compartment of unknown kind by both sides of a membrane, and, being what a
+// process lies in, as its compartment (CONTAINER).
 function edgeOwnPlaces(node, context) {
   const component = context?.sidecarFor?.(node?.data?.mathRef)?.component
   const key = `node:${node.id}`
@@ -75,16 +75,14 @@ function edgeOwnPlaces(node, context) {
   const place = (suffix, kind, as, seen) => ({ key: `${key}${suffix}`, label, kind, as, seen })
   const membrane = () => place('#membrane', 'membrane', [ownPlaceLocation(GO.plasmaMembrane)], [GO.plasmaMembrane])
   switch (component?.kind) {
-    case 'compartment': {
-      const space = spaceKindOf(node, context)
-      if (space === null) return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion]), membrane()]
-      if (space === GO.cytoplasm) return [place('', 'cytosol', ['self'], [GO.cytoplasm]), membrane()]
-      return [place('', 'region', ['self'], [space])]
-    }
+    case 'compartment':
+      return [place('', 'cytosol', ['self'], [GO.cytoplasm, GO.extracellularRegion, CONTAINER]), membrane()]
     case 'membrane':
       return [place('', 'membrane', ['self'], [GO.plasmaMembrane])]
     case 'transporter':
       return [place('', 'membraneProtein', [], [])]
+    case 'process':
+      return [place('', 'cytosolic', [], [])]
     default:
       return []
   }
@@ -95,16 +93,18 @@ function edgePlaces(node, partner, context) {
   const own = edgeOwnPlaces(node, context)
   if (!own.length) return []
   const strip = ({ seen, ...place }) => place
+  // Only a process lies in a compartment, so only one reaches it as its compartment.
+  const isProcess = context?.sidecarFor?.(node?.data?.mathRef)?.component?.kind === 'process'
   const reached = edgeOwnPlaces(partner, context)
-    .filter((place) => place.seen.length)
-    .map((place) => ({ ...strip(place), as: place.seen }))
+    .map((place) => ({ ...strip(place), as: place.seen.filter((location) => isProcess || location !== CONTAINER) }))
+    .filter((place) => place.as.length)
   return [...own.map(strip), ...reached]
 }
 
 /**
  * The context two nodes couple in: the given one where the location source places both, else one where the edge
  * between them stands for their adjacency. There each node's places come from its own side-car (a compartment's
- * space kind, a membrane's or a protein's plasma membrane) and its partner's, so a side-car's relative locations
+ * inside, a membrane's or a protein's plasma membrane) and its partner's, so a side-car's relative locations
  * resolve to the partner across the edge and to nothing else in the workspace.
  *
  * @param {Object} nodeA
@@ -130,17 +130,30 @@ const locateAt = (node, location, context) =>
   location ? (context?.source?.locate ?? locateAll)(placesOf(node, context), location) : []
 
 /**
- * What the spaces either side of a placed node's membrane are, named after the places there.
+ * A place's name: the instances bound to its site, else its own label.
+ *
+ * @param {Object} place - A located place, with its key 'site:<site ref>' and label.
+ * @param {Object} context - From buildCouplingContext.
+ * @returns {string|undefined}
+ */
+function placeNameOf(place, context) {
+  const bound = (context?.nodes ?? []).filter((node) => `site:${node.data?.bioView?.site}` === place.key)
+  return bound.length ? bound.map((node) => node.data?.name ?? node.id).join(' / ') : place.label
+}
+
+/**
+ * What the spaces either side of a placed node's membrane are, named after the instances there, else the places.
  *
  * @param {Object} node
  * @param {Object} context - From buildCouplingContext.
- * @returns {Object<string, string>} The places' labels by GO term, for the cytoplasm and extracellular sides that
- *   resolve; empty for a node not placed.
+ * @returns {Object<string, string>} The names by location, for the cytoplasm and extracellular sides, and a tube's
+ *   ends, that resolve; empty for a node not placed.
  */
 export function sideNamesOf(node, context) {
   const names = {}
-  for (const side of [GO.cytoplasm, GO.extracellularRegion]) {
-    const labels = [...new Set(locateAt(node, side, context).filter((l) => !l.unresolved && l.label).map((l) => l.label))]
+  for (const side of [GO.cytoplasm, GO.extracellularRegion, TUBE_END.upstream, TUBE_END.downstream, CONTAINER]) {
+    const found = locateAt(node, side, context).filter((place) => !place.unresolved)
+    const labels = [...new Set(found.map((place) => placeNameOf(place, context)).filter(Boolean))]
     if (labels.length) names[side] = labels.join(' / ')
   }
   return names
@@ -363,9 +376,9 @@ export function annotatedCouplingsBetween(sourceNode, targetNode, nodes, context
 }
 
 /**
- * The matcher's matches between two nodes across a drawn edge, in an edgeContext. Next to a compartment of unknown
- * space kind, a quantity that pairs more than once could be either side of a membrane: then nothing is matched, and
- * the edge keeps the couplings it has until the user picks in the edge dialog or sets the compartment's kind.
+ * The matcher's matches between two nodes across a drawn edge, in an edgeContext. Next to a compartment, whose
+ * kind of space only placement says, a quantity that pairs more than once could be either side of a membrane: then
+ * nothing is matched, and the edge keeps the couplings it has until the user places it or picks in the edge dialog.
  *
  * @param {Object} nodeA
  * @param {Object} nodeB
@@ -374,7 +387,7 @@ export function annotatedCouplingsBetween(sourceNode, targetNode, nodes, context
  */
 export function edgeMatches(nodeA, nodeB, context) {
   const matches = annotatedMatches([nodeA, nodeB], context)
-  if (spaceKindOf(nodeA, context) !== null && spaceKindOf(nodeB, context) !== null) return matches
+  if (!isCompartment(nodeA, context) && !isCompartment(nodeB, context)) return matches
   const ends = matches.flatMap((match) =>
     match.couplings.flatMap((coupling) => [`s\0${coupling.source.variable}`, `t\0${coupling.target.variable}`])
   )
@@ -405,7 +418,9 @@ export function annotatedMatches(nodes, context) {
 
 /**
  * The couplings a match between two nodes gives an edge in its direction, with the ports they use (see
- * portsForCouplings).
+ * portsForCouplings). An ambiguous coupling, a reader or contributor that pairs with more than one counterpart (such
+ * as a tube's end quantity, both of whose ends answer to its place), is left out: the user sets its place or joins it
+ * by hand (see ambiguousVariables).
  *
  * @param {Array<Object>} matches - From annotatedMatches.
  * @param {Object} sourceNode - The edge's source.
@@ -421,8 +436,51 @@ export function couplingsFromMatches(matches, sourceNode, targetNode) {
   if (!match) return { couplings: [], addedPorts: new Map() }
 
   const reversed = match.sourceName !== sourceNode.id
-  const couplings = match.couplings.map((coupling) =>
-    reversed ? { source: coupling.target, target: coupling.source } : coupling
-  )
+  const couplings = match.couplings
+    .filter((coupling) => !coupling.ambiguous)
+    .map((coupling) => (reversed ? { source: coupling.target, target: coupling.source } : coupling))
   return portsForCouplings(sourceNode, targetNode, couplings)
+}
+
+const INNER_ROLES = new Set(['reader', 'contributor'])
+
+/**
+ * A node's annotated variables that pair with more than one counterpart, so couple to none (see
+ * couplingsFromMatches), each with what it could couple to: a node's name, or with its variables where more than one
+ * of a node's could ("microdomain's c_K and c_K_host").
+ *
+ * @param {Array<Object>} nodes - Every workspace node.
+ * @param {Object} node - The node whose variables are asked about.
+ * @param {Object} context - From buildCouplingContext.
+ * @returns {Map<string, Array<string>>} The candidates by variable, in node order; empty when the node isn't located.
+ */
+export function ambiguousVariables(nodes, node, context) {
+  const ambiguous = new Map()
+  if (!node || !isLocatedNode(node, context)) return ambiguous
+  const nameOf = new Map(nodes.map((other) => [other.id, other.data?.name ?? other.id]))
+  for (const match of annotatedMatches(nodes, context)) {
+    for (const coupling of match.couplings) {
+      if (!coupling.ambiguous) continue
+      const [own, other] =
+        coupling.source.instance === node.id ? [coupling.source, coupling.target] : [coupling.target, coupling.source]
+      if (own.instance !== node.id || !INNER_ROLES.has(own.role)) continue
+      if (!ambiguous.has(own.variable)) ambiguous.set(own.variable, new Map())
+      const byInstance = ambiguous.get(own.variable)
+      if (!byInstance.has(other.instance)) byInstance.set(other.instance, new Set())
+      byInstance.get(other.instance).add(other.variable)
+    }
+  }
+  const order = nodes.map((other) => other.id)
+  const candidate = (id, variables) => {
+    const name = nameOf.get(id) ?? id
+    return variables.size > 1 ? `${name}’s ${joinWithAnd([...variables])}` : name
+  }
+  return new Map(
+    [...ambiguous].map(([variable, byInstance]) => [
+      variable,
+      [...byInstance]
+        .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+        .map(([id, variables]) => candidate(id, variables)),
+    ])
+  )
 }

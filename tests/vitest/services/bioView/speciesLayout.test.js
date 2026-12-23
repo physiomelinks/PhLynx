@@ -11,6 +11,7 @@ import {
   arrowOffset,
   chipOrder,
   driftSpecies,
+  offsetWay,
   obstaclesOf,
   placeSpeciesTokens,
   placeTokens,
@@ -303,6 +304,96 @@ describe('where species mode draws its network', () => {
     expect(start(moved.paths[1].legs.process)[0]).toBe(start(given)[0] + 10)
     // Without a run it is drawn still.
     expect(layoutSpecies(exchanging, inCell).paths.map((path) => path.direction)).toEqual([null, null])
+  })
+
+  it('runs a tube’s flows at its two ends as one leg along its way, each species in a lane of its own', () => {
+    // Two regions joined by a tube whose way leaves the left one, runs down, and across into the right one.
+    const way = [
+      { x: 200, y: 100 },
+      { x: 250, y: 100 },
+      { x: 250, y: 300 },
+      { x: 400, y: 300 },
+    ]
+    const piped = new Map([
+      ['gut', { kind: 'region', rect: { x: 0, y: 0, width: 200, height: 200 } }],
+      ['liver', { kind: 'region', rect: { x: 400, y: 200, width: 200, height: 200 } }],
+      ['vein', { kind: 'card', x: 230, y: 180, link: 'piece:tube' }],
+      ['piece:tube', { kind: 'link', points: way, rect: { x: 200, y: 100, width: 200, height: 200 } }],
+    ])
+    const exchange = (compartment, species, end) => ({ process: 'vein', compartment, species, variable: `f_${species}_${end}`, produces: 1, end })
+    const flowing = {
+      compartments: new Map([
+        ['gut', [token('Na', 'Na⁺'), token('K', 'K⁺')]],
+        ['liver', [token('Na', 'Na⁺'), token('K', 'K⁺')]],
+      ]),
+      links: [],
+      paths: [],
+      exchanges: [
+        exchange('gut', 'Na', 'upstream'),
+        exchange('liver', 'Na', 'downstream'),
+        exchange('gut', 'K', 'upstream'),
+        exchange('liver', 'K', 'downstream'),
+      ],
+    }
+    // Na goes down the tube, into its downstream end; K back up it, into its upstream end.
+    const flowOf = (e) => ({ direction: (e.species === 'Na') === (e.end === 'downstream') ? 'out' : 'in', size: 1 })
+    const { paths, tokens } = layoutSpecies(flowing, piped, { flowOf })
+    expect(paths.map((path) => [path.species, path.upstream, path.downstream, path.direction])).toEqual([
+      ['Na', 'gut', 'liver', 'downstream'],
+      ['K', 'gut', 'liver', 'upstream'],
+    ])
+    const at = (nodeId, species) => tokens.find((t) => t.nodeId === nodeId && t.species === species)
+    const [na, k] = paths.map((path) => path.legs.way)
+    // Each starts at the token it leaves, and passes along the way, its corners included, beside it.
+    expect(na).toMatch(new RegExp(`^M${at('gut', 'Na').x + at('gut', 'Na').width / 2},`))
+    expect(k).toMatch(new RegExp(`^M${at('liver', 'K').x - at('liver', 'K').width / 2},`))
+    expect(na).toContain('L253,97 L253,297 L400,297')
+    expect(k).toContain('L247,303 L247,103 L200,103')
+    // Without a run, both are drawn still, down the tube.
+    expect(layoutSpecies(flowing, piped).paths.map((path) => path.direction)).toEqual([null, null])
+  })
+
+  it('meets a tube’s module at its joint’s end on each compartment’s side, not its card’s faces', () => {
+    // A diffusion from a cell into a microdomain inside it, drawn as a joint across the microdomain's right side.
+    const zone = { x: 260, y: 120, width: 80, height: 60 }
+    const way = [
+      { x: 340, y: 150 },
+      { x: 260, y: 150 },
+    ]
+    const joined = new Map([
+      ['cell', { kind: 'cell', piece: 'pm', bulk: 'outer', rect: { x: 0, y: 0, width: 600, height: 400 } }],
+      ['micro', { kind: 'region', piece: 'inner', rect: { x: 100, y: 100, width: 200, height: 100 } }],
+      ['diff', { kind: 'card', joint: 'arrow', x: 210, y: 114, link: 'piece:t' }],
+      ['piece:t', { kind: 'link', joint: 'arrow', rect: zone, zone, ends: ['outer', 'inner'], way }],
+    ])
+    const reads = {
+      compartments: new Map([
+        ['cell', [token('Na', 'Na⁺'), token('ATP', 'ATP')]],
+        ['micro', [token('Na', 'Na⁺'), token('K', 'K⁺')]],
+      ]),
+      links: [],
+      paths: [],
+      exchanges: [
+        { process: 'diff', compartment: 'cell', species: 'Na', variable: 'J_up', produces: 1, end: 'upstream' },
+        { process: 'diff', compartment: 'micro', species: 'Na', variable: 'J_down', produces: 1, end: 'downstream' },
+      ],
+      dependences: [
+        { protein: 'diff', compartment: 'cell', species: 'ATP' },
+        { protein: 'diff', compartment: 'micro', species: 'K' },
+        { protein: 'diff', compartment: 'cell', species: 'Na' },
+      ],
+    }
+    const { paths, dependences } = layoutSpecies(reads, joined)
+    // Its flows at its two ends are one run through the joint, along its way.
+    expect(paths.map((path) => [path.upstream, path.downstream])).toEqual([['cell', 'micro']])
+    expect(paths[0].legs.way).toContain('L260,150')
+    // Each read ends at the joint's end on its compartment's side, just out of it.
+    const [atp, k, na] = dependences
+    expect(k.end).toEqual({ x: 260 - DEPENDENCE_END, y: 150, r: DEPENDENCE_END })
+    // Those sharing an end are spread across it, either side of its middle.
+    for (const d of [atp, na]) expect(d.end.x).toBe(340 + DEPENDENCE_END)
+    expect(Math.abs(atp.end.y - na.end.y)).toBe(12)
+    expect((atp.end.y + na.end.y) / 2).toBe(150)
   })
 
   it('draws a dependence to a process card that only reads a species', () => {
@@ -650,6 +741,24 @@ describe('species in a cell with pieces inside it', () => {
     expect(inner.some((box) => box.width >= cell.width)).toBe(false)
   })
 
+  it.each([
+    ['a region', 'outside', { kind: 'region', rect: { x: 0, y: 0, width: 600, height: 400 } }],
+    ['a cell', 'cell', { kind: 'cell', rect: { x: 0, y: 0, width: 600, height: 400 } }],
+  ])('keeps %s’s tokens clear of its flux zones and the processes in them', async (_, id, place) => {
+    const { obstaclesOf } = await import('../../../../src/services/bioView/speciesLayout.js')
+    const zone = { x: 40, y: 40, width: 200, height: 120 }
+    const zoned = new Map([
+      [id, place],
+      ['zone', { kind: 'zone', cell: id, rect: zone }],
+      ['sink', { kind: 'cytosolic', symbol: true, cell: id, x: 140, y: 90 }],
+    ])
+    const without = obstaclesOf(id, new Map([[id, place]])).length
+    const boxes = obstaclesOf(id, zoned)
+    expect(boxes).toContainEqual(zone)
+    // The zone, and the process's symbol and name.
+    expect(boxes.length).toBeGreaterThan(without + 1)
+  })
+
   it('runs the path to the outside of a fold’s protein in at the fold’s mouth and down its lumen', async () => {
     const { routeSpecies } = await import('../../../../src/services/bioView/speciesLayout.js')
     const network = {
@@ -666,5 +775,23 @@ describe('species in a cell with pieces inside it', () => {
     expect(path.legs.outside).toMatch(/ L700,300 L[\d.]+,[\d.]+$/)
     expect(path.legs.outside).toContain('700,0')
     expect(path.legs.inside).not.toContain(' L')
+  })
+})
+
+describe('a protein’s flow on one side only', () => {
+  it('draws a protein’s one-sided flow as one leg between the token and its face on that side', () => {
+    const network = {
+      paths: [],
+      dependences: [],
+      exchanges: [{ process: 'porter', compartment: 'cell', species: 'ATP', label: 'ATP', variable: 'v', produces: 1, side: 'inside' }],
+    }
+    const tokens = [{ key: 'cell::ATP', x: 300, y: 330, width: 40, height: 22 }]
+    // ATP used up: from the token into the protein.
+    const [path] = routeSpecies(network, layout, tokens, { flowOf: () => ({ direction: 'in', size: 1 }) }).paths
+    expect(path).toMatchObject({ key: 'porter::ATP::cell', protein: 'porter', species: 'ATP', direction: 'in' })
+    expect(path.ends.process).toMatchObject({ token: 'cell::ATP', toToken: false })
+    // The inside face of a protein facing up is below it, towards the token.
+    expect(path.ends.process.face.point.y).toBeGreaterThan(200)
+    expect(path.head).toBeGreaterThan(0)
   })
 })

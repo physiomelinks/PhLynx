@@ -102,7 +102,6 @@ describe('SimulationView', () => {
     const items = wrapper.findComponent({ name: 'SplitButton' }).props('model')
     expect(items.map(({ label, disabled }) => [label, disabled])).toEqual([
       ['CSV', true],
-      ['PNG', true],
       ['SED-ML', true],
     ])
     wrapper.unmount()
