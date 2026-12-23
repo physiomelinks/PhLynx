@@ -219,6 +219,51 @@ describe('useLibraryLoaders', () => {
       expect(library.availableModules.get('pump:p1')).not.toHaveProperty('isRebuilt')
     })
 
+    /** Reopens an export of an instance on `moduleRef`, rebuilt before, whose study library holds the config written. */
+    async function reopen(moduleRef, config = {}) {
+      setActivePinia(createPinia())
+      const library = useLibraryStore()
+      library.addMath(mathRef, mathOf('original'))
+      const entry = {
+        module_type: 'pump',
+        module_subtype: moduleRef.split(':')[1],
+        module_format: 'cellml',
+        component_file: 'pump.cellml',
+        component_type: 'pump',
+        variables_and_units: [['V', 'm', 'access', 'constant']],
+      }
+      library.addConfigFile('study.json', [{ ...entry, ...config }], { namespace: 'study' })
+      const node = (id) => ({
+        id,
+        type: 'instance',
+        position: { x: 0, y: 0 },
+        data: { name: id, mathRef, moduleRef, variables: [], ports: [], handles: [] },
+      })
+      const snapshot = { nodeData: [node('p1'), node('p2')], edges: [], rebuiltModules: [moduleRef] }
+      await setUp({ library }).loadFlowSnapshot('a.omex', snapshot, {}, { notify: false, studyNamespace: 'study' })
+      return { library, entry }
+    }
+
+    it.each(['pump:p1', 'pump:v2:study'])('still marks %s as rebuilt after an export', async (moduleRef) => {
+      const { library, entry } = await reopen(moduleRef)
+      expect(library.availableModules.get(moduleRef)).toMatchObject({ isRebuilt: true })
+      expect(notify.warning).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining(`1 module, rebuilt from the instances: ${moduleRef}.`) }),
+      )
+      const namespace = moduleRef.split(':')[2] ?? null
+      library.addMath('pump.cellml:pump', mathOf('original'))
+      expect(library.addConfigFile('c.json', [{ ...entry, licence: 'CC0-1.0' }], { namespace })).toBe(1)
+      const module = library.availableModules.get(moduleRef)
+      expect(module.configExtras).toMatchObject({ licence: 'CC0-1.0' })
+      expect(module).not.toHaveProperty('isRebuilt')
+    })
+
+    it.each(['pump:p1', 'pump:v2:study'])('takes a config with a licence as %s’s real one', async (moduleRef) => {
+      const { library } = await reopen(moduleRef, { licence: 'CC0-1.0' })
+      expect(library.availableModules.get(moduleRef)).not.toHaveProperty('isRebuilt')
+      expect(notify.warning).not.toHaveBeenCalled()
+    })
+
     it('leaves out a module whose math is nowhere', async () => {
       const library = await loadEdited({ dataOverrides: { mathRef: 'lost.cellml:pump', mathHash: 'none' } })
       expect(library.availableModules.has('pump:p1')).toBe(false)
