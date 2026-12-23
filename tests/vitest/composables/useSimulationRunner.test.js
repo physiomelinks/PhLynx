@@ -131,6 +131,15 @@ describe('useSimulationRunner', () => {
     expect(runner.statusLine.value.text).toContain(' from -10 ms, plotted from 0 ms')
   })
 
+  it('says the simulator is loading while a run waits for it, then that it runs', () => {
+    const runner = setUpRunner({ instanceId: 'b' })
+    simulator.status = 'loading'
+    runner.store.startRun(null)
+    expect(runner.statusLine.value.text).toBe('Loading the simulator…')
+    simulator.status = 'ready'
+    expect(runner.statusLine.value.text).toBe('Running…')
+  })
+
   it('runs the whole model from an instance editor, or its instance on its own when switched to it', () => {
     const runner = setUpRunner({ instanceId: 'b' })
     expect(runner.blockedReason.value).toBeNull()

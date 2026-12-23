@@ -5,7 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const run = vi.hoisted(() => vi.fn(async () => {}))
-const isStale = vi.hoisted(() => ({ value: false }))
+// Set to a ref when useSimulation is mocked, so isOutdated follows it.
+const stale = vi.hoisted(() => ({ ref: null }))
 const nodes = ref([{ id: 'a', data: { name: 'A', variables: [] } }])
 
 vi.mock('@vue-flow/core', async (importOriginal) => ({
@@ -13,8 +14,9 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
   useVueFlow: () => ({ nodes, getSelectedNodes: computed(() => []) }),
 }))
 vi.mock('../../../../src/composables/useSimulation', async () => {
-  const { computed } = await import('vue')
-  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: computed(() => isStale.value) }) }
+  const { ref } = await import('vue')
+  stale.ref = ref(false)
+  return { useSimulation: () => ({ run, stop: vi.fn(), keepCurrent: vi.fn(), isStale: stale.ref }) }
 })
 vi.mock('../../../../src/services/simulation/libopencorLoader', async () => {
   const { reactive } = await import('vue')
@@ -72,7 +74,7 @@ describe('SimulationPanel ensureResults', () => {
     store = useSimulationResultsStore()
     run.mockClear()
     libopencor.status = 'ready'
-    isStale.value = false
+    stale.ref.value = false
   })
 
   it('plays while the simulator is still loading, as the run waits for it', () => {
@@ -101,6 +103,30 @@ describe('SimulationPanel ensureResults', () => {
     store.finishRun({ results: RESULTS, mapping: new Map(), signature: 's' })
     wrapper.vm.ensureResults()
     expect(run).not.toHaveBeenCalled()
+  })
+
+  it('plays when the results shown are outdated', () => {
+    const wrapper = mountPanel()
+    store.startRun(null)
+    store.finishRun({ results: RESULTS, mapping: new Map(), signature: 's' })
+    stale.ref.value = true
+    wrapper.vm.ensureResults()
+    expect(run).toHaveBeenCalledWith(null)
+  })
+
+  it('compares the running scope with this instance alone, once the switch is on it', async () => {
+    const wrapper = mountPanel()
+    wrapper.findComponent({ name: 'SimulationToolbar' }).vm.$emit('update:scopeMode', 'selection')
+    await wrapper.vm.$nextTick()
+    run.mockClear()
+
+    store.startRun(['a'])
+    wrapper.vm.ensureResults()
+    expect(run).not.toHaveBeenCalled()
+
+    store.startRun(null)
+    wrapper.vm.ensureResults()
+    expect(run).toHaveBeenCalledWith(['a'])
   })
 
   it('plays again after a failed run, though it kept partial results', () => {

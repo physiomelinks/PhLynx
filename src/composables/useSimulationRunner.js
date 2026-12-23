@@ -211,9 +211,10 @@ export function useSimulationRunner({ instanceId = null, isWholeModelOnly = fals
         hint: failureHint.value,
       }
     }
+    // Before running: a run started while the simulator loads waits for it.
+    if (isLoading.value) return { severity: 'info', icon: 'pi-spin pi-spinner', text: 'Loading the simulator…', details: [] }
     // The progress bar shows how far; announcing each percent would flood a screen reader.
     if (isRunning.value) return { severity: 'info', icon: null, text: 'Running…', details: warnings, notes }
-    if (isLoading.value) return { severity: 'info', icon: 'pi-spin pi-spinner', text: 'Loading the simulator…', details: [] }
     if (isStale.value && store.results) return { severity: 'warn', icon: 'pi-refresh', text: 'The model or settings changed · press play to update', details: warnings, notes }
     if (isSelectionChanged.value) return { severity: 'warn', icon: 'pi-refresh', text: 'The selection changed · press play to update', details: warnings, notes }
     if (isOtherRun.value) return { severity: 'warn', icon: 'pi-refresh', text: 'These results are from another run · press play to update', details: warnings, notes }
