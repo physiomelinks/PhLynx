@@ -1,8 +1,7 @@
-// @vitest-environment happy-dom
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
-import createLibOpenCOR from '@opencor/libopencor'
+import { createNodeLibOpenCOR } from '../helpers/libopencor.js'
 import JSZip from 'jszip'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,14 +17,15 @@ vi.mock('@vue-flow/core', async (importOriginal) => ({
 }))
 vi.mock('../../../src/composables/useClearWorkspace', () => ({ useClearWorkspace: () => ({ clearWorkspace: async () => {} }) }))
 vi.mock('../../../src/composables/useWorkflowLayout', () => ({ useWorkflowLayout: () => ({ prepareLayout: canvas.prepareLayout }) }))
-vi.mock('../../../src/composables/useGtm', () => ({ useGtm: () => ({ trackEvent: () => {} }) }))
+vi.mock('../../../src/composables/useGA4', () => ({ useGA4: () => ({ trackEvent: () => {} }) }))
 
 const { useLoadFromCellML } = await import('../../../src/composables/useLoadFromCellml.js')
 const { parseCellMLConnections } = await import('../../../src/services/import/parseCellmlConnections.js')
 const { checkScope, resolveScope } = await import('../../../src/services/simulation/scopedModel.js')
 const { createSimulationSession } = await import('../../../src/services/simulation/engine.js')
 const { useLibraryStore } = await import('../../../src/stores/libraryStore.js')
-const { generateFlattenedModel, loadParametersFromCellML, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { generateFlattenedModel, processCellMLData } = await import('../../../src/utils/cellml.js')
+const { loadParametersFromCellML } = await import('../../../src/utils/cellml/parameters.js')
 const { BASELINE_SIMULATION_SETTINGS } = await import('../../../src/utils/constants.js')
 
 const FILE = 'shared_constant.cellml'
@@ -95,7 +95,7 @@ describe('importing a CellML constant shared through connections (#786)', () => 
   beforeAll(async () => {
     restoreSelectors = patchUnderscoreTagSelectors()
     await ensureLibCellmlReady()
-    libOpenCOR = await createLibOpenCOR()
+    libOpenCOR = await createNodeLibOpenCOR()
   }, 120000)
 
   afterAll(() => restoreSelectors?.())

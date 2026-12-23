@@ -46,7 +46,7 @@
               severity="secondary"
               class="remove-button"
               :aria-label="`Remove the ${row.parameterName} slider`"
-              v-tooltip.left="'Remove the slider'"
+              v-hint.left="'Remove the slider'"
               @click="removeRow(row)"
             />
           </td>
@@ -56,24 +56,17 @@
     <p v-else-if="!isAdding" class="definitions-empty">No sliders yet.</p>
 
     <!-- Last, as on the Simulation tab. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="isAdding" ref="pickerEl" class="definitions-picker">
-      <VariablePathPicker
-        :index="index"
-        :filter="(entry) => entry.slidable && !definedKeys.has(entry.key)"
-        placeholder="Add a slider…"
-        aria-label="Add a slider"
-        @pick="addDefinition"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the slider search"
-        @click="isAdding = false"
-      />
-    </div>
+    <AddFromSearch
+      v-if="isAdding"
+      ref="pickerEl"
+      :index="index"
+      :filter="(entry) => isSlidableEntry(entry) && !definedKeys.has(entry.key)"
+      placeholder="Add a slider…"
+      aria-label="Add a slider"
+      close-label="Close the slider search"
+      @pick="addDefinition"
+      @close="isAdding = false"
+    />
     <Button v-else label="Add slider" icon="pi pi-plus" text size="small" class="definitions-add-button" @click="startAdding" />
   </section>
 </template>
@@ -90,9 +83,16 @@ import Button from 'primevue/button'
 import InputNumber from 'primevue/inputnumber'
 
 import InlineText from './InlineText.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
-import { createSliderDefinition, isSlidableRow, putSlider, removeSlider, sliderValueKey } from '../../services/simulation/parameterSliders'
+import AddFromSearch from './AddFromSearch.vue'
+import {
+  createSliderDefinition,
+  groupBySliderValue,
+  putSlider,
+  removeSlider,
+  sliderValueKey,
+} from '../../services/simulation/parameterSliders'
 import { GLOBAL_COMPONENT, buildVariableIndex } from '../../services/simulation/variableIndex'
+import { variableRowOf } from '../../utils/variables'
 
 // A slider moves smoothly across its range, so no step is asked for.
 const FIELDS = ['min', 'default', 'max']
@@ -101,6 +101,7 @@ const props = defineProps({
   scanConfig: { type: Object, default: () => ({ selections: [] }) },
   nodes: { type: Array, default: () => [] },
   getGlobalConstant: { type: Function, required: true },
+  isSlidable: { type: Function, required: true },
 })
 const emit = defineEmits(['update:scanConfig'])
 
@@ -112,41 +113,34 @@ const pickerEl = ref(null)
 async function startAdding() {
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 const index = computed(() => (isAdding.value ? buildVariableIndex(props.nodes) : []))
 const nodesById = computed(() => new Map(props.nodes.map((node) => [node.id, node])))
+const isSlidableEntry = (entry) => props.isSlidable(entry.nodeId, variableRowOf(nodesById.value.get(entry.nodeId), entry.rowName))
 const definitions = computed(() => props.scanConfig?.selections ?? [])
-// Sliders by their value: a global constant's is one value however many instances it was added from.
 const definedKeys = computed(() => new Set(definitions.value.map((definition) => sliderValueKey(definition))))
 const globalsInUse = computed(
   () => new Set(props.nodes.flatMap((node) => (node.data?.variables ?? []).filter((row) => row.type === 'global_constant').map((row) => row.name)))
 )
 
 // One row per slider value, the first definition standing for any others sharing it.
-const rows = computed(() => {
-  const byValue = new Map()
-  for (const definition of definitions.value) {
-    const valueKey = sliderValueKey(definition)
-    if (byValue.has(valueKey)) {
-      byValue.get(valueKey).keys.push(definition.key)
-      continue
-    }
+const rows = computed(() =>
+  groupBySliderValue(definitions.value).map(({ valueKey, items }) => {
+    const [definition] = items
     const isGlobal = definition.type === 'global_constant'
     const node = nodesById.value.get(definition.nodeId)
-    const row = node?.data?.variables?.find((candidate) => candidate.name === definition.parameterName)
-    byValue.set(valueKey, {
+    const row = variableRowOf(node, definition.parameterName)
+    return {
       ...definition,
       valueKey,
-      keys: [definition.key],
-      // A global constant is still a parameter while any instance uses it.
-      isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : isSlidableRow(row),
+      keys: items.map((each) => each.key),
+      isSlidable: isGlobal ? globalsInUse.value.has(definition.parameterName) : !!node && props.isSlidable(node.id, row),
       componentLabel: isGlobal ? GLOBAL_COMPONENT : node?.data?.name ?? definition.nodeName,
-    })
-  }
-  return [...byValue.values()]
-})
+    }
+  })
+)
 
 /**
  * Adds a slider for a picked parameter, its range around the parameter's value.
@@ -155,7 +149,7 @@ const rows = computed(() => {
  */
 function addDefinition(entry) {
   const node = nodesById.value.get(entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   emit('update:scanConfig', putSlider(props.scanConfig, createSliderDefinition(node, row, props.getGlobalConstant)))
   isAdding.value = false
@@ -188,17 +182,6 @@ function removeRow(row) {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.definitions-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.definitions-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .definitions-add-button {
@@ -254,23 +237,9 @@ function removeRow(row) {
   color: var(--p-orange-600);
 }
 
-/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
-.remove-button:hover {
-  color: var(--p-red-500);
-}
-
 .definitions-empty {
   margin: 0;
   font-size: 0.8125rem;
   color: var(--p-text-muted-color);
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 </style>

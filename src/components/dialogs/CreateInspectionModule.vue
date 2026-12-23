@@ -1,6 +1,6 @@
 <template>
   <Dialog
-    :visible="modelValue"
+    :visible="visible"
     :header="editingModule ? 'Edit Inspection Module' : 'New Inspection Module'"
     modal
     :draggable="false"
@@ -83,7 +83,7 @@
             <div v-if="nodeSearchOpen && nodeSearch" class="search-suffix-content">
               <div class="search-suffix-header">
                 <span class="search-match-count">
-                  {{ matchingNodeOptions.length }} match{{ matchingNodeOptions.length !== 1 ? 'es' : '' }}
+                  {{ plural(matchingNodeOptions.length, 'match', 'matches') }}
                 </span>
               </div>
               <ul v-if="matchingNodeOptions.length > 0" class="search-match-list">
@@ -130,9 +130,9 @@
           No variables match the current filters.
         </div>
 
-        <Accordion v-else :multiple="true" v-model:activeIndex="activePanels" class="node-accordion">
-          <AccordionTab v-for="(group, index) in groupedVisibleRows" :key="group.nodeName">
-            <template #header>
+        <Accordion v-else :multiple="true" v-model:value="activePanels" class="node-accordion">
+          <AccordionPanel v-for="(group, index) in groupedVisibleRows" :key="group.nodeName" :value="index">
+            <AccordionHeader>
               <div class="accordion-header-content">
                 <div class="node-title-group">
                   <i
@@ -148,50 +148,53 @@
                   </span>
                 </div>
               </div>
-            </template>
+              <!-- The chevron in the header is the dialog's own; an empty slot would bring PrimeVue's back -->
+              <template #toggleicon><span /></template>
+            </AccordionHeader>
+            <AccordionContent>
+              <DataTable
+                :value="group.rows"
+                dataKey="key"
+                size="small"
+                rowHover
+                :rowClass="(data) => ({ 'row-selected': data.selected })"
+                class="vars-datatable"
+              >
+                <Column style="width: 44px">
+                  <template #header>
+                    <Checkbox
+                      :modelValue="isGroupAllSelected(group.rows)"
+                      binary
+                      @update:modelValue="(val) => toggleGroupSelection(group.rows, val)"
+                    />
+                  </template>
+                  <template #body="{ data }">
+                    <Checkbox v-model="data.selected" binary />
+                  </template>
+                </Column>
 
-            <DataTable
-              :value="group.rows"
-              dataKey="key"
-              size="small"
-              rowHover
-              :rowClass="(data) => ({ 'row-selected': data.selected })"
-              class="vars-datatable"
-            >
-              <Column style="width: 44px">
-                <template #header>
-                  <Checkbox
-                    :modelValue="isGroupAllSelected(group.rows)"
-                    binary
-                    @update:modelValue="(val) => toggleGroupSelection(group.rows, val)"
-                  />
-                </template>
-                <template #body="{ data }">
-                  <Checkbox v-model="data.selected" binary />
-                </template>
-              </Column>
-
-              <Column field="variableName" header="Variable" sortable></Column>
-              <Column field="units" header="Units" style="width: 90px">
-                <template #body="{ data }">
-                  {{ data.units || '-' }}
-                </template>
-              </Column>
-              <Column header="Sign" style="width: 64px">
-                <template #body="{ data }">
-                  <Button
-                    :icon="data.sign === -1 ? 'pi pi-minus' : 'pi pi-plus'"
-                    text
-                    rounded
-                    size="small"
-                    :severity="data.sign === -1 ? 'danger' : 'success'"
-                    v-tooltip.top="data.sign === -1 ? 'Subtracted from total' : 'Added to total'"
-                    @click="toggleSign(data)"
-                  />
-                </template>
-              </Column>
-            </DataTable>
-          </AccordionTab>
+                <Column field="variableName" header="Variable" sortable></Column>
+                <Column field="units" header="Units" style="width: 90px">
+                  <template #body="{ data }">
+                    {{ data.units || '-' }}
+                  </template>
+                </Column>
+                <Column header="Sign" style="width: 64px">
+                  <template #body="{ data }">
+                    <Button
+                      :icon="data.sign === -1 ? 'pi pi-minus' : 'pi pi-plus'"
+                      text
+                      rounded
+                      size="small"
+                      :severity="data.sign === -1 ? 'danger' : 'success'"
+                      v-tooltip.top="data.sign === -1 ? 'Subtracted from total' : 'Added to total'"
+                      @click="toggleSign(data)"
+                    />
+                  </template>
+                </Column>
+              </DataTable>
+            </AccordionContent>
+          </AccordionPanel>
         </Accordion>
       </section>
     </div>
@@ -213,10 +216,12 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-import { sanitiseName } from '../../utils/identifiers'
+import { sanitiseName, uniqueName } from '../../utils/identifiers'
 
 import Accordion from 'primevue/accordion'
-import AccordionTab from 'primevue/accordiontab'
+import AccordionContent from 'primevue/accordioncontent'
+import AccordionHeader from 'primevue/accordionheader'
+import AccordionPanel from 'primevue/accordionpanel'
 import Button from 'primevue/button'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
@@ -226,9 +231,11 @@ import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 
 import SanitisedInput from '../SanitisedInput.vue'
+import { plural } from '../../utils/text'
+
+const visible = defineModel({ type: Boolean, default: false })
 
 const props = defineProps({
-  modelValue: Boolean,
   nodes: {
     type: Array,
     default: () => [],
@@ -243,7 +250,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['update:modelValue', 'confirm'])
+const emit = defineEmits(['confirm'])
 
 const moduleName = ref('')
 const variableRows = ref([])
@@ -254,7 +261,7 @@ const nodeSearchOpen = ref(false)
 const activePanels = ref([])
 
 watch(
-  () => props.modelValue,
+  visible,
   (isOpen) => {
     if (isOpen) initialiseDialog()
   }
@@ -417,24 +424,14 @@ const existingNames = computed(() => {
 })
 
 const defaultName = computed(() => {
-  const base = 'inspection_module'
   const taken = new Set(existingNames.value)
-
-  if (!taken.has(base.toLowerCase())) {
-    return base
-  }
-
-  let counter = 1
-  while (taken.has(`${base}_${counter}`.toLowerCase())) {
-    counter++
-  }
-  return `${base}_${counter}`
+  return uniqueName('inspection_module', (name) => taken.has(name.toLowerCase()))
 })
 
 const isNameDuplicate = computed(() => {
   const input = sanitiseName(moduleName.value)
   if (!input) return false // Empty string falls back to defaultName, which is guaranteed unique
-  return existingNames.value.includes(input)
+  return existingNames.value.includes(input.toLowerCase())
 })
 
 // ── Selection / validation ──────────────────────────────────────────────────
@@ -477,7 +474,7 @@ function handleConfirm() {
 }
 
 const closeDialog = () => {
-  emit('update:modelValue', false)
+  visible.value = false
 }
 </script>
 
@@ -537,9 +534,7 @@ const closeDialog = () => {
 }
 
 .subtle {
-  font-size: 12px;
   font-weight: 400;
-  color: var(--p-text-muted-color, #909399);
 }
 
 /* Toolbars */
@@ -634,43 +629,6 @@ const closeDialog = () => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-:deep(.node-accordion .p-accordion-tab) {
-  border: 1px solid var(--p-content-border-color, var(--p-surface-300, #dcdfe6));
-  border-radius: 6px;
-  overflow: hidden;
-  margin-bottom: 6px;
-}
-
-:deep(.node-accordion .p-accordion-header-link) {
-  background-color: color-mix(in srgb, var(--p-text-color, #1f2937) 6%, var(--p-content-background, #ffffff)) !important;
-  color: var(--p-text-color, inherit) !important;
-  border-bottom: 1px solid transparent;
-  padding: 10px 14px;
-  cursor: pointer;
-  user-select: none;
-  transition: background-color 0.2s, border-color 0.2s;
-}
-
-:deep(.node-accordion .p-accordion-header-link:hover) {
-  background-color: color-mix(in srgb, var(--p-text-color, #1f2937) 12%, var(--p-content-background, #ffffff)) !important;
-}
-
-:deep(.node-accordion .p-accordion-tab-active .p-accordion-header-link) {
-  background-color: var(--p-highlight-background, var(--p-primary-50, #e6f0fa)) !important;
-  color: var(--p-highlight-color, var(--p-primary-color, inherit)) !important;
-  border-bottom-color: var(--p-primary-color, #d0e3f7) !important;
-  font-weight: 600;
-}
-
-:deep(.node-accordion .p-accordion-header-link > *:not(.accordion-header-content)) {
-  display: none !important;
-}
-:deep(.node-accordion .p-accordion-header-link .p-accordion-toggle-icon),
-:deep(.node-accordion .p-accordion-header-link .p-accordion-header-icon),
-:deep(.node-accordion .p-accordion-header-link > .p-icon) {
-  display: none !important;
 }
 
 .accordion-header-content {
@@ -769,14 +727,7 @@ const closeDialog = () => {
   text-align: center;
 }
 
-.w-full {
-  width: 100%;
-}
-
 .dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
   margin-top: 10px;
 }
 </style>

@@ -7,7 +7,7 @@
 import { PACING, changesDuringWarmUp, findIntervals } from '@physiomelinks/protocol-kit'
 
 // A protocol split into more runs than this would be slow to run.
-export const MAX_SEGMENTS = 2000
+const MAX_SEGMENTS = 2000
 
 /**
  * Reads a cell as a value at each time of its sub-experiment's clock, and the times it changes at. A pacing shape's

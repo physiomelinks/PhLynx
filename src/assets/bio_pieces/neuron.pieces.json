@@ -1,0 +1,167 @@
+{
+  "$schema": "./bio-pieces.schema.json",
+  "schemaVersion": 4,
+  "id": "neuron",
+  "name": "Neuron",
+  "description": "A sympathetic neuron: its soma and a varicosity, each with its membrane, joined by the axon, an open channel of cytoplasm, with the space round the cell on every side.",
+  "pieces": [
+    {
+      "id": "soma",
+      "kind": "compartment",
+      "label": "Soma",
+      "term": "GO:0043025",
+      "tone": "teal"
+    },
+    {
+      "id": "soma-membrane",
+      "kind": "membrane",
+      "label": "Soma membrane",
+      "encloses": [
+        "soma"
+      ],
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 360,
+        "height": 300
+      },
+      "sides": {
+        "top": [
+          {
+            "id": "na-k-channels",
+            "label": "Na⁺ and K⁺ channels"
+          }
+        ],
+        "bottom": [
+          {
+            "id": "ca-channels",
+            "label": "Ca²⁺ channels, pumps and exchangers"
+          }
+        ],
+        "left": [
+          {
+            "id": "leaks",
+            "label": "Leak channels and Na⁺/K⁺ pump"
+          }
+        ],
+        "right": [
+          {
+            "id": "hillock",
+            "label": "Axon hillock",
+            "site": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "soma-er",
+      "kind": "zone",
+      "label": "ER Ca²⁺ release",
+      "compartment": "soma"
+    },
+    {
+      "id": "axon",
+      "kind": "tube",
+      "label": "Axon",
+      "ends": [
+        "soma",
+        "varicosity"
+      ],
+      "flux": "bridge"
+    },
+    {
+      "id": "varicosity",
+      "kind": "compartment",
+      "label": "Varicosity",
+      "term": "GO:0043196",
+      "tone": "violet"
+    },
+    {
+      "id": "varicosity-membrane",
+      "kind": "membrane",
+      "label": "Varicosity membrane",
+      "encloses": [
+        "varicosity"
+      ],
+      "frame": {
+        "x": 620,
+        "y": 50,
+        "width": 260,
+        "height": 200
+      },
+      "sides": {
+        "top": [
+          {
+            "id": "ca-channels",
+            "label": "Ca²⁺ channels"
+          }
+        ],
+        "bottom": [
+          {
+            "id": "pumps",
+            "label": "Ca²⁺ pumps and exchangers"
+          }
+        ],
+        "right": [
+          {
+            "id": "release",
+            "label": "Release sites"
+          }
+        ],
+        "left": [
+          {
+            "id": "axon-end",
+            "label": "Varicosity membrane (axon)",
+            "site": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "varicosity-er",
+      "kind": "zone",
+      "label": "ER Ca²⁺ release",
+      "compartment": "varicosity"
+    },
+    {
+      "id": "extracellular",
+      "kind": "compartment",
+      "label": "Extracellular space",
+      "tone": "sky",
+      "docks": [
+        {
+          "on": "soma-membrane",
+          "side": "top",
+          "face": "outside"
+        },
+        {
+          "on": "soma-membrane",
+          "side": "bottom",
+          "face": "outside"
+        },
+        {
+          "on": "soma-membrane",
+          "side": "left",
+          "face": "outside"
+        },
+        {
+          "on": "varicosity-membrane",
+          "side": "top",
+          "face": "outside"
+        },
+        {
+          "on": "varicosity-membrane",
+          "side": "bottom",
+          "face": "outside"
+        },
+        {
+          "on": "varicosity-membrane",
+          "side": "right",
+          "face": "outside"
+        }
+      ]
+    }
+  ],
+  "author": "PhLynx",
+  "license": "CC0-1.0"
+}

@@ -13,7 +13,10 @@
           v-if="previewCollapsed"
           type="button"
           class="preview-collapsed-bar"
-          :class="{ 'preview-collapsed-bar--error': shownErrors.length > 0 }"
+          :class="{
+            'preview-collapsed-bar--error': shownErrors.length > 0,
+            'preview-collapsed-bar--warn': !shownErrors.length && unitsNote,
+          }"
           title="Expand equation preview"
           @click="togglePreview"
         >
@@ -22,6 +25,7 @@
             <strong v-if="shownErrors[0].line">Line {{ shownErrors[0].line }}:</strong> {{ shownErrors[0].message }}
             <template v-if="shownErrors.length > 1"> (+{{ shownErrors.length - 1 }} more)</template>
           </span>
+          <span v-else-if="unitsNote" class="preview-collapsed-text">{{ unitsNote.summary }}</span>
           <span v-else class="preview-collapsed-text">Equation preview</span>
         </button>
 
@@ -40,7 +44,16 @@
               <strong v-if="err.line">Line {{ err.line }}:</strong> {{ err.message }}
             </div>
           </div>
-          <div v-else class="preview-pane" ref="latexContainer"></div>
+          <template v-else>
+            <div class="preview-pane" :class="{ 'preview-pane--noted': unitsNote }" ref="latexContainer"></div>
+            <div v-if="unitsNote" class="units-note" role="status">
+              <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+              <span v-if="unitsNote.here.length">
+                <span v-for="(message, index) in unitsNote.here" :key="index" class="units-note-message">{{ message }}</span>
+              </span>
+              <span v-else>{{ unitsNote.summary }}</span>
+            </div>
+          </template>
         </template>
       </section>
 
@@ -99,7 +112,7 @@
           :indent-with-tab="true"
           :tab-size="2"
           :extensions="extensions"
-          :disabled="isLocked"
+          :disabled="isLocked || readonly"
           @ready="handleReady"
           @update="handleStateUpdate"
         >
@@ -116,6 +129,7 @@ import { Codemirror } from 'vue-codemirror'
 import { basicSetup } from 'codemirror'
 import { EditorView, keymap } from '@codemirror/view'
 import { Prec } from '@codemirror/state'
+import { lintGutter, setDiagnostics } from '@codemirror/lint'
 import { oneDark } from '@codemirror/theme-one-dark'
 import 'katex/dist/katex.min.css'
 
@@ -129,8 +143,12 @@ import {
   renameIdentifier,
 } from 'cellml-text-editor'
 
+import { useColorScheme } from '../composables/useColorScheme'
+import { useDragResize } from '../composables/useDragResize'
 import { findVariableAt } from '../utils/cellmlTextVariables'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
+import { readStored, writeStored } from '../utils/storage'
+import { clamp } from '../utils/misc'
 
 const katexPromise = import('katex')
 
@@ -159,6 +177,20 @@ const props = defineProps({
   // The text layout saved with the math (comments, blank lines, statements as typed). Read on mount.
   layout: {
     type: Object,
+    default: null
+  },
+  // Shows the math without letting it be edited, e.g. math generated from a diagram. Variable clicks still emit.
+  readonly: {
+    type: Boolean,
+    default: false
+  },
+  /**
+   * Checks the units of the parsed math, given its XML: resolves to the equations whose units don't balance, as
+   * `[{ equation, messages }]`, `equation` counting the math's equations from 0, or null for one it can't place.
+   * The editor marks their lines. Without it, units aren't checked.
+   */
+  checkUnits: {
+    type: Function,
     default: null
   },
 })
@@ -232,23 +264,6 @@ let resizeRaf = null
 let applyingExternalText = false
 const cursorLine = ref(1)
 
-// ── Storage helpers ─────────────────────────────────────────────────────────
-function readStored(key) {
-  try {
-    return window.localStorage.getItem(key)
-  } catch (e) {
-    return null // localStorage unavailable (e.g. private browsing)
-  }
-}
-
-function writeStored(key, value) {
-  try {
-    window.localStorage.setItem(key, String(value))
-  } catch (e) {
-    // ignore storage errors
-  }
-}
-
 // ── Font size ───────────────────────────────────────────────────────────────
 const MIN_FONT_SIZE = 10
 const MAX_FONT_SIZE = 20
@@ -283,14 +298,22 @@ const PREVIEW_COLLAPSED_STORAGE_KEY = 'cellml-editor-preview-collapsed'
 function clampPreviewHeight(value) {
   const available = rootRef.value?.clientHeight
   const max = available ? Math.min(MAX_PREVIEW_HEIGHT, Math.round(available * 0.6)) : MAX_PREVIEW_HEIGHT
-  return Math.min(max, Math.max(MIN_PREVIEW_HEIGHT, Math.round(value)))
+  return clamp(Math.round(value), MIN_PREVIEW_HEIGHT, max)
 }
 
 const previewHeight = ref(clampPreviewHeight(Number(readStored(PREVIEW_HEIGHT_STORAGE_KEY)) || DEFAULT_PREVIEW_HEIGHT))
 const previewCollapsed = ref(readStored(PREVIEW_COLLAPSED_STORAGE_KEY) === 'true')
-const draggingPreview = ref(false)
-let dragStartY = 0
-let dragStartHeight = 0
+const {
+  isDragging: draggingPreview,
+  start: startPreviewResize,
+  nudge: nudgePreview,
+  reset: resetPreviewHeightTo,
+} = useDragResize({
+  size: previewHeight,
+  axis: 'y',
+  clamp: clampPreviewHeight,
+  onCommit: (height) => writeStored(PREVIEW_HEIGHT_STORAGE_KEY, height),
+})
 
 const previewStyle = computed(() => (previewCollapsed.value ? {} : { height: `${previewHeight.value}px` }))
 
@@ -300,43 +323,9 @@ function togglePreview() {
   if (!previewCollapsed.value) nextTick(updatePreview)
 }
 
-function onPreviewResizeMove(event) {
-  previewHeight.value = clampPreviewHeight(dragStartHeight + (event.clientY - dragStartY))
-}
+const resetPreviewHeight = () => resetPreviewHeightTo(DEFAULT_PREVIEW_HEIGHT)
 
-function stopPreviewResize() {
-  if (!draggingPreview.value) return
-  draggingPreview.value = false
-  window.removeEventListener('pointermove', onPreviewResizeMove)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function startPreviewResize(event) {
-  draggingPreview.value = true
-  dragStartY = event.clientY
-  dragStartHeight = previewHeight.value
-  event.currentTarget?.setPointerCapture?.(event.pointerId)
-  window.addEventListener('pointermove', onPreviewResizeMove)
-  window.addEventListener('pointerup', stopPreviewResize, { once: true })
-}
-
-function nudgePreview(delta) {
-  previewHeight.value = clampPreviewHeight(previewHeight.value + delta)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-function resetPreviewHeight() {
-  previewHeight.value = clampPreviewHeight(DEFAULT_PREVIEW_HEIGHT)
-  writeStored(PREVIEW_HEIGHT_STORAGE_KEY, previewHeight.value)
-}
-
-// ── Dynamic Dark Mode Detection ─────────────────────────────────────────────
-const isDarkMode = ref(false)
-let observer = null
-
-const checkDarkMode = () => {
-  isDarkMode.value = document.documentElement.classList.contains('p-dark')
-}
+const { isDarkMode } = useColorScheme()
 
 let cmView = null
 
@@ -443,7 +432,7 @@ const variableClickHandler = EditorView.domEventHandlers({
 })
 
 const extensions = computed(() => {
-  const base = [basicSetup, cellml(), shiftSpaceKeymap, appHistoryKeymap, variableClickHandler]
+  const base = [basicSetup, cellml(), shiftSpaceKeymap, appHistoryKeymap, variableClickHandler, lintGutter()]
   return isDarkMode.value ? [...base, oneDark] : base
 })
 
@@ -569,8 +558,89 @@ function run(source, { text = cellmlText.value, silent = false } = {}) {
     })
   }
 
-  if (valid) nextTick(updatePreview)
+  if (valid) {
+    nextTick(updatePreview)
+    checkEquationUnits()
+  }
 }
+
+// ── Units ───────────────────────────────────────────────────────────────────
+// The equations whose units don't balance, as the last check found them: `lines` is the [first, last] line of the
+// equation's statement, or null for one the check couldn't place.
+const unitsWarnings = ref([])
+// The math the latest check is for: a check that resolves after a newer one started is dropped.
+let unitsCheckedXml = null
+
+/** The [first, last] text line of each of the parsed math's equations, in order, from data-source-location. */
+function equationLines(doc) {
+  return Array.from(doc.getElementsByTagName('*'))
+    .filter((element) => element.localName === 'math')
+    .flatMap((math) => Array.from(math.children))
+    .map((equation) => {
+      const [first, last = first] = (equation.getAttribute('data-source-location') ?? '').split('-').map(Number)
+      return first ? [first, last] : null
+    })
+}
+
+/** Checks the last valid math's units, if the editor was given a check, and marks the lines whose units don't balance. */
+async function checkEquationUnits() {
+  const xml = lastXml
+  const doc = currentDoc
+  unitsCheckedXml = xml
+  if (!props.checkUnits || !doc) {
+    showUnitsWarnings([])
+    return
+  }
+  let found = []
+  try {
+    found = await props.checkUnits(xml)
+  } catch (error) {
+    console.warn('Could not check the units of the math', error)
+  }
+  if (unitsCheckedXml !== xml) return
+  const lines = equationLines(doc)
+  showUnitsWarnings(found.map(({ equation, messages }) => ({ lines: lines[equation] ?? null, messages })))
+}
+
+/**
+ * Shows units warnings: under their lines, as lint warnings, and in the equation preview.
+ *
+ * @param {Array<{ lines: number[]|null, messages: string[] }>} warnings
+ */
+function showUnitsWarnings(warnings) {
+  unitsWarnings.value = warnings
+  if (!cmView) return
+  const doc = cmView.state.doc
+  const diagnostics = warnings
+    .filter(({ lines }) => lines && lines[1] <= doc.lines)
+    .map(({ lines: [first, last], messages }) => ({
+      from: doc.line(first).from,
+      to: doc.line(last).to,
+      severity: 'warning',
+      source: 'Units',
+      message: messages.join('\n'),
+    }))
+  cmView.dispatch(setDiagnostics(cmView.state, diagnostics))
+}
+
+/** What the preview says about units: the cursor's equation's warnings, or which lines have one. */
+const unitsNote = computed(() => {
+  const warnings = unitsWarnings.value
+  if (!warnings.length) return null
+  const here = warnings
+    .filter(({ lines }) => !lines || (cursorLine.value >= lines[0] && cursorLine.value <= lines[1]))
+    .flatMap(({ messages }) => messages)
+  const placed = warnings.filter(({ lines }) => lines).map(({ lines }) => lines[0])
+  const where = placed.length === 1 ? `line ${placed[0]}` : placed.length ? `lines ${placed.join(', ')}` : 'the math'
+  return { here, summary: `Units don't balance on ${where}.` }
+})
+
+watch(
+  () => props.checkUnits,
+  () => {
+    if (currentDoc) checkEquationUnits()
+  }
+)
 
 function schedule(source) {
   if (debouncer && pendingSource === 'edit') source = 'edit'
@@ -671,10 +741,12 @@ function renameVariable(from, to) {
  * Shows a model written by another editor, as this editor's text.
  *
  * @param {string} xml
+ * @param {Object|null} [layout] - The model's text layout, replacing the current one; omitted, the current one stays.
  * @returns {Promise<void>}
  */
-function setModel(xml) {
+function setModel(xml, layout) {
   lastXml = xml
+  if (layout !== undefined) lastLayout = layout
   return setText(generateText(xml))
 }
 
@@ -689,10 +761,6 @@ defineExpose({
 })
 
 onMounted(() => {
-  checkDarkMode()
-  observer = new MutationObserver(checkDarkMode)
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-
   run('init')
 
   window.addEventListener('keydown', handleKeyDown)
@@ -705,11 +773,9 @@ onMounted(() => {
 onUnmounted(() => {
   if (debouncer) clearTimeout(debouncer)
   clearTimeout(variableClickTimer)
-  if (observer) observer.disconnect()
   if (resizeObserver) resizeObserver.disconnect()
   if (resizeRaf) cancelAnimationFrame(resizeRaf)
   window.removeEventListener('keydown', handleKeyDown)
-  window.removeEventListener('pointermove', onPreviewResizeMove)
 })
 </script>
 
@@ -779,6 +845,12 @@ onUnmounted(() => {
   color: var(--p-red-400, #f87171);
   border-color: color-mix(in srgb, var(--p-red-500, #ef4444) 35%, transparent);
   background-color: color-mix(in srgb, var(--p-red-500, #ef4444) 15%, var(--p-content-background));
+}
+
+.preview-collapsed-bar--warn {
+  color: var(--p-amber-600, #d97706);
+  border-color: color-mix(in srgb, var(--p-amber-500, #f59e0b) 35%, transparent);
+  background-color: color-mix(in srgb, var(--p-amber-500, #f59e0b) 12%, var(--p-content-background));
 }
 
 /* One box for the toggle in both states: 20px, centred 16px from the top and left edges of the preview. */
@@ -1037,6 +1109,39 @@ onUnmounted(() => {
 }
 
 /* Error Banner styling for Light/Dark Mode */
+/* Units warnings: pinned to the foot of the preview, over the equation's padding. */
+.preview-pane--noted {
+  padding-bottom: 40px;
+}
+
+.units-note {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: 50%;
+  overflow: auto;
+  padding: 6px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--p-amber-500, #f59e0b) 35%, transparent);
+  border-radius: 0 0 5px 5px;
+  background-color: color-mix(in srgb, var(--p-amber-500, #f59e0b) 12%, var(--p-content-background));
+  color: var(--p-amber-600, #d97706);
+  font-size: 0.8125rem;
+}
+
+.units-note .pi {
+  margin-top: 3px;
+  font-size: 0.75rem;
+}
+
+.units-note-message {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .error-banner {
   background-color: color-mix(in srgb, var(--p-red-500, #ef4444) 15%, var(--p-content-background));
   color: var(--p-red-400, #f87171);
@@ -1052,46 +1157,5 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   overflow-y: auto;
-}
-
-/* ==========================================================================
-   CodeMirror Dark Mode Overrides (Selection, Gutters, Tokens)
-   ========================================================================== */
-
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
-  background-color: #1e1e2e !important;
-  color: #cdd6f4 !important;
-}
-
-:root.p-dark :deep(.cm-focused .cm-selectionBackground),
-:root.p-dark :deep(.cm-selectionBackground),
-:root.dark :deep(.cm-selectionBackground) {
-  background-color: rgba(69, 71, 90, 0.7) !important;
-}
-
-:root.p-dark :deep(.cm-gutters),
-:root.dark :deep(.cm-gutters) {
-  background-color: #181825 !important;
-  color: #6c7086 !important;
-  border-right: 1px solid #313244 !important;
-}
-
-:root.p-dark :deep(.cm-cursor),
-:root.dark :deep(.cm-cursor) {
-  border-left-color: #f5e0dc !important;
-}
-
-/* Syntax Highlighting Token Overrides */
-:root.p-dark :deep(.cm-editor),
-:root.dark :deep(.cm-editor) {
-  .tok-keyword, .cm-keyword { color: #f38ba8 !important; font-weight: 600; }
-  .tok-string, .cm-string { color: #a6e3a1 !important; }
-  .tok-number, .cm-number, .tok-atom, .cm-atom { color: #fab387 !important; }
-  .tok-comment, .cm-comment { color: #6c7086 !important; font-style: italic; }
-  .tok-operator, .cm-operator, .tok-punctuation, .cm-punctuation { color: #89dceb !important; }
-  .tok-variableName, .cm-variableName { color: #cdd6f4 !important; }
-  .tok-typeName, .cm-typeName, .tok-className, .cm-className { color: #94e2d5 !important; }
-  .tok-propertyName, .cm-propertyName, .tok-attributeName, .cm-attributeName { color: #89b4fa !important; }
 }
 </style>

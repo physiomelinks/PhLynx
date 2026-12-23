@@ -1,9 +1,9 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { analyzeMathXml } from '../../../../src/services/math/analyzeMath'
 import { readFileSync, readdirSync } from 'node:fs'
-import { classifyRows, findConnectionSupplied, isInitialisable } from '../../../../src/services/math/variableKinds'
+import { annotationKinds, classifyRows, findConnectionSupplied, isInitialisable } from '../../../../src/services/math/variableKinds'
 import { getPortVariables, reconcileRows } from '../../../../src/services/math/reconcileRows'
+import { classifyAnnotationRow } from '../../../../src/services/annotations/draft'
 import { normalisePorts, normaliseVariables } from '../../../../src/utils/config'
 
 /** A component whose math is the given equations, in MathML. */
@@ -116,6 +116,14 @@ describe('boundary conditions', () => {
     expect(findConnectionSupplied(analysis, BC_ROWS)).toEqual(new Set(['b', 'k_b']))
     expect(findConnectionSupplied(analyzeMathXml(MATH), ROWS)).toEqual(new Set())
     expect(findConnectionSupplied(null, BC_ROWS)).toBeNull()
+  })
+
+  it('annotates what a connection makes constant as a variable, as a flux from connected concentrations', () => {
+    const forAnnotation = annotationKinds(kinds, findConnectionSupplied(analysis, BC_ROWS))
+    expect(classifyAnnotationRow(row('k_b'), kinds)).toBe('constant')
+    expect(classifyAnnotationRow(row('k_b'), forAnnotation)).toBe('variable')
+    expect(classifyAnnotationRow(row('g'), forAnnotation)).toBe('constant')
+    expect(annotationKinds(kinds, new Set())).toBe(kinds)
   })
 })
 

@@ -1,6 +1,6 @@
 <template>
   <div class="ghost-node" :style="nodeStyle">
-    <Card class="ghost-card" shadow="hover" style="height: 100%; box-sizing: border-box">
+    <Card class="ghost-card" style="height: 100%; box-sizing: border-box">
       <template #title>
         <div class="module-name">
           <span class="ghost-icon">👻</span>
@@ -34,12 +34,14 @@ import Card from 'primevue/card'
 import { useVueFlow, Handle } from '@vue-flow/core'
 import { getHandleId, getHandleStyle, handlePosition } from '../utils/handles'
 import { FLOW_IDS } from '../utils/constants'
+import { splitMathRef } from '../utils/namespaces'
 
 const props = defineProps(['id', 'data'])
 const { findNode, updateNodeInternals } = useVueFlow(FLOW_IDS.MACRO)
 
 const ghostLabel = computed(() => {
-  return `${props.data.mathRef.split(':')[1]} [${props.data.mathRef.split(':')[0]}]`
+  const { file, component } = splitMathRef(props.data.mathRef) ?? {}
+  return `${component} [${file}]`
 })
 
 const targetNode = computed(() => {

@@ -1,12 +1,10 @@
-// @vitest-environment happy-dom
 import { defineComponent, h, nextTick } from 'vue'
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EquationWorkbench } from 'vue3-math-editor'
 
 import MathWorkbenchEditor from '../../../src/components/MathWorkbenchEditor.vue'
 import { MATH_EDIT_DEBOUNCE_MS } from '../../../src/utils/constants'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 const XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   <component name="decay">
@@ -70,9 +68,9 @@ afterEach(() => {
 
 /** Mounts the editor and waits for its `init` report. */
 async function mountEditor({ stub = true, props = {} } = {}) {
-  wrapper = mount(MathWorkbenchEditor, {
+  wrapper = mountWithPrime(MathWorkbenchEditor, {
     props: { modelValue: XML, variableDefinitions: DEFINITIONS, ...props },
-    global: { plugins: [PrimeVue], ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
+    global: { ...(stub ? { stubs: { EquationWorkbench: WorkbenchStub } } : {}) },
   })
   await nextTick()
   await nextTick()
@@ -85,6 +83,22 @@ const edit = (lines) => workbench().vm.$emit('equations-change', lines, { source
 const commit = (committed, reason = 'enter') => workbench().vm.$emit('line-commit', committed, { reason })
 
 describe('MathWorkbenchEditor', () => {
+  it("marks the line of each equation whose units the check finds don't balance", async () => {
+    // The second equation is on the second of two lines; the first line holds two equations.
+    const checkUnits = vi.fn().mockResolvedValue([{ equation: 2, messages: ["b = k: 'b' is in 'metre' while 'k' is in 'per_second'."] }])
+    await mountEditor({ props: { checkUnits } })
+    const twoEquations = EQUATION.replace('</math>', '<apply><eq/><ci>c</ci><ci>k</ci></apply></math>')
+    edit([line(twoEquations, { id: 'first' }), { ...line(OTHER_EQUATION, { id: 'second' }), variables: ['b', 'k'] }])
+    commit()
+    // It names the variables in the terms whose units don't match, which the workbench marks.
+    await vi.waitFor(() =>
+      expect(workbench().props('issues')).toEqual([
+        { lineId: 'second', message: "b = k: 'b' is in 'metre' while 'k' is in 'per_second'.", variables: ['b', 'k'] },
+      ])
+    )
+    expect(checkUnits).toHaveBeenLastCalledWith(changes().at(-1).xml)
+  })
+
   it('reports init with the model rebuilt from the loaded equations', async () => {
     await mountEditor()
     const [init] = changes()
@@ -318,6 +332,14 @@ describe('MathWorkbenchEditor', () => {
 
   it('passes on the name of a variable clicked in the math', async () => {
     await mountEditor()
+    workbench().vm.$emit('variable-click', { name: 'x', lineId: 'loaded' })
+
+    expect(wrapper.emitted('variable-click')).toEqual([['x']])
+  })
+
+  it('shows the math read-only when asked, and still passes on clicked variables', async () => {
+    await mountEditor({ props: { readonly: true } })
+    expect(workbench().props('readonly')).toBe(true)
     workbench().vm.$emit('variable-click', { name: 'x', lineId: 'loaded' })
 
     expect(wrapper.emitted('variable-click')).toEqual([['x']])

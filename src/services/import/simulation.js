@@ -1,3 +1,5 @@
+import { variableKey } from '../../utils/variableKeys'
+
 function parseScopedValue(value, prefix) {
   if (!value || typeof value !== 'string') {
     return null
@@ -45,7 +47,7 @@ export function extractInputSelections(input = [], nodeNameToIdMap = new Map()) 
     const parameterName = scoped?.valueName || fallbackName
 
     return {
-      key: `${nodeNameToIdMap.get(nodeName) || 'unknown_node'}::${parameterName}`,
+      key: variableKey(nodeNameToIdMap.get(nodeName) || 'unknown_node', parameterName),
       nodeId: nodeNameToIdMap.get(nodeName) || 'unknown_node',
       nodeName,
       parameterName,
@@ -72,7 +74,7 @@ function processTrace(trace, groupId, nodeNameToIdMap) {
 
   const nodeId = nodeNameToIdMap.get(nodeName) || 'unknown_node'
   return {
-    key: `${nodeId}::${variableName}`,
+    key: variableKey(nodeId, variableName),
     nodeId,
     nodeName,
     variableName,
@@ -118,7 +120,7 @@ export function rehydrateSimulationConfig(jsonData, options = {}) {
   }
 }
 
-export function extractSimData(jsonData, options = {}) {
+export function extractSimDataFromSimulationJson(jsonData, options = {}) {
   if (!jsonData) {
     return null
   }

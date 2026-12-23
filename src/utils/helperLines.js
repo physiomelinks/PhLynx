@@ -36,8 +36,6 @@ export function getHelperLines(change, nodes, distance = 5) {
         right: nodeB.position.x + (nodeB.dimensions.width ?? 0),
         top: nodeB.position.y,
         bottom: nodeB.position.y + (nodeB.dimensions.height ?? 0),
-        width: nodeB.width ?? 0,
-        height: nodeB.height ?? 0,
         centreX: nodeB.position.x + (nodeB.dimensions.width ?? 0) / 2,
         centreY: nodeB.position.y + (nodeB.dimensions.height ?? 0) / 2,
       }
@@ -106,6 +104,7 @@ export function getHelperLines(change, nodes, distance = 5) {
       if (distanceRightLeft < verticalDistance) {
         result.snapPosition.x = nodeBBounds.left - nodeABounds.width
         result.vertical = nodeBBounds.left
+        result.alignment = 'edge'
         verticalDistance = distanceRightLeft
       }
 
@@ -117,6 +116,7 @@ export function getHelperLines(change, nodes, distance = 5) {
       if (distanceTopTop < horizontalDistance) {
         result.snapPosition.y = nodeBBounds.top
         result.horizontal = nodeBBounds.top
+        result.alignment = 'edge'
         horizontalDistance = distanceTopTop
       }
 

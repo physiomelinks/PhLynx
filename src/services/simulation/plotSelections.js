@@ -3,13 +3,30 @@
  * Shared by SimSettingsDialog and the instance editor's Plot tab, so both save the same shape.
  */
 
+import { variableKey } from '../../utils/variableKeys'
+import { variableRowOf } from '../../utils/variables'
+
+// The plots the results views make of their own. Inspection modules belong to no instance or plot group, so their
+// outputs make a plot of their own; so do the values a protocol sets, shown after the results when asked for; and
+// the variables on no plot.
+export const INSPECTION_PLOT = Object.freeze({ id: '__inspection_modules__', name: 'Inspection modules' })
+export const PROTOCOL_INPUTS_PLOT = Object.freeze({ id: '__protocol_inputs__', name: 'Protocol inputs' })
+export const UNGROUPED_PLOT = Object.freeze({ id: '__ungrouped__', name: 'Ungrouped' })
+
+/**
+ * A plot config with nothing on it.
+ *
+ * @returns {{groups: Array, selections: Array}}
+ */
+export const emptyPlotConfig = () => ({ groups: [], selections: [] })
+
 /**
  * Builds a plot group id from its position.
  *
  * @param {number} index
  * @returns {string}
  */
-export function makeGroupId(index) {
+function makeGroupId(index) {
   return `plot-${index + 1}`
 }
 
@@ -42,7 +59,7 @@ export function normaliseGroups(existingGroups) {
  */
 export function createPlotSelection(node, row, groupId) {
   return {
-    key: `${node.id}::${row.name}`,
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     variableName: row.name,
@@ -63,73 +80,19 @@ export function createPlotSelection(node, row, groupId) {
  */
 export function buildPlotConfig(groups, selections) {
   const groupIds = new Set(groups.map((group) => group.id))
-
-  const groupedSelections = groups
-    .map((group) => ({
-      id: group.id,
-      name: group.name,
-      selections: selections.filter((selection) => selection.groupId === group.id),
-    }))
-    .filter((group) => group.selections.length > 0)
-
-  const ungroupedSelections = selections
-    .filter((selection) => !groupIds.has(selection.groupId))
-    .map((selection) => ({ ...selection, groupId: null }))
-
-  return {
-    groups: groups.map((group) => ({ ...group })),
-    groupedSelections,
-    selections: [...groupedSelections.flatMap((group) => group.selections), ...ungroupedSelections],
-  }
+  const regrouped = selections.map((selection) => (groupIds.has(selection.groupId) ? selection : { ...selection, groupId: null }))
+  return withSelections({}, groups, regrouped)
 }
 
 /**
- * Checks whether a node's row can be plotted: only variables the simulation computes.
+ * Checks whether a node's row can be plotted: any named row. A boundary condition or connected constant plots its
+ * owner's series, and an unconnected constant a flat line.
  *
  * @param {Object} row
  * @returns {boolean}
  */
 export function isPlottableRow(row) {
-  return Boolean(row?.name) && (row.type || 'variable') === 'variable'
-}
-
-/**
- * Builds one row per plottable variable across the nodes, carrying any existing selection's group.
- *
- * @param {Array<Object>} nodes - Workspace nodes.
- * @param {Map<string, Object>} selectedByKey - Existing selections by key.
- * @returns {Array<Object>} Rows sorted by node name, then variable name.
- */
-export function buildPlotVariableRows(nodes, selectedByKey) {
-  const rows = []
-
-  for (const node of nodes || []) {
-    if (!node?.data?.name) continue
-    for (const variable of node.data.variables || []) {
-      if (!isPlottableRow(variable)) continue
-
-      const key = `${node.id}::${variable.name}`
-      const existing = selectedByKey.get(key)
-
-      rows.push({
-        key,
-        nodeId: node.id,
-        nodeName: node.data.name,
-        variableName: variable.name,
-        units: variable.units || '',
-        type: variable.type || 'variable',
-        plot: existing?.plot ?? false,
-        groupId: existing?.groupId ?? null,
-        selected: false,
-      })
-    }
-  }
-
-  return rows.sort((a, b) => {
-    const nodeDiff = a.nodeName.localeCompare(b.nodeName)
-    if (nodeDiff !== 0) return nodeDiff
-    return a.variableName.localeCompare(b.variableName)
-  })
+  return Boolean(row?.name)
 }
 
 /**
@@ -257,7 +220,7 @@ export function resolvePlotConfig(plotConfig, nodes) {
   const nodesById = new Map((nodes || []).map((node) => [node.id, node]))
   const resolve = (reference) => {
     const node = nodesById.get(reference.nodeId)
-    const row = node?.data?.variables?.find((variable) => variable.name === reference.variableName)
+    const row = variableRowOf(node, reference.variableName)
     return node?.data?.name && isPlottableRow(row) ? { node, row } : null
   }
 
@@ -282,7 +245,7 @@ export function resolvePlotConfig(plotConfig, nodes) {
  * @returns {{key: string, nodeId: string, nodeName: string, variableName: string, units: string}}
  */
 export function createPlotXAxis(node, row) {
-  return { key: `${node.id}::${row.name}`, nodeId: node.id, nodeName: node.data.name, variableName: row.name, units: row.units || '' }
+  return { key: variableKey(node.id, row.name), nodeId: node.id, nodeName: node.data.name, variableName: row.name, units: row.units || '' }
 }
 
 /**
@@ -478,14 +441,25 @@ export function choosePlotForUnits(plotConfig, units, preferredId, ignoredKey = 
  * @returns {{plotConfig: Object, plotId: string}} The new config and the plot the variable went on.
  */
 export function plotVariable(plotConfig, node, row, preferredId) {
-  let config = plotConfig
-  let plotId = choosePlotForUnits(config, row.units || '', preferredId, `${node.id}::${row.name}`)
-  if (!plotId) {
-    const added = addPlot(config)
-    config = added.plotConfig
-    plotId = added.id
-  }
+  const { plotConfig: config, plotId } = plotForUnits(plotConfig, row.units || '', preferredId, variableKey(node.id, row.name))
   return { plotConfig: addPlotSelection(config, node, row, plotId), plotId }
+}
+
+/**
+ * Finds the plot for a variable in some units, keeping one unit per plot: the plot choosePlotForUnits picks, or a
+ * new plot when none takes them.
+ *
+ * @param {Object} plotConfig
+ * @param {string} units
+ * @param {string|null} preferredId
+ * @param {string} [ignoredKey] - The variable's own selection, which doesn't count against its plot.
+ * @returns {{plotConfig: Object, plotId: string}} The config, with the new plot when one was added, and the plot.
+ */
+export function plotForUnits(plotConfig, units, preferredId, ignoredKey = null) {
+  const plotId = choosePlotForUnits(plotConfig, units, preferredId, ignoredKey)
+  if (plotId) return { plotConfig, plotId }
+  const added = addPlot(plotConfig)
+  return { plotConfig: added.plotConfig, plotId: added.id }
 }
 
 /**
@@ -522,10 +496,41 @@ export function replacePlotSelections(plotConfig, node, row) {
 export function renamePlotVariables(plotConfig, nodeId, renamed) {
   const rename = (reference) => {
     const name = reference.nodeId === nodeId ? renamed.get(reference.variableName) : undefined
-    return name === undefined ? reference : { ...reference, key: `${nodeId}::${name}`, variableName: name }
+    return name === undefined ? reference : { ...reference, key: variableKey(nodeId, name), variableName: name }
   }
   const seen = new Set()
   const selections = (plotConfig?.selections || []).map(rename).filter(({ key }) => !seen.has(key) && seen.add(key))
   const groups = resolveGroups(plotConfig).map((group) => (group.xAxis ? { ...group, xAxis: rename(group.xAxis) } : group))
   return withSelections(plotConfig, groups, selections)
+}
+
+/**
+ * Adds another config's plotted variables to a config as a plot of their own, as the instance editor sends its plot
+ * to the workspace's plots. A variable is on one plot at most, so those the config already plots stay where they are.
+ * An empty last plot is filled rather than another added.
+ *
+ * @param {Object} plotConfig - The config to add to.
+ * @param {Object} sourceConfig - The plot to add, its first plot's x-axis carried over.
+ * @param {string} name - The new plot's name.
+ * @returns {{plotConfig: Object, addedCount: number, skippedCount: number}} The config as it was when nothing is added.
+ */
+export function appendPlot(plotConfig, sourceConfig, name) {
+  const plotted = new Set((plotConfig?.selections || []).map(({ key }) => key))
+  const incoming = (sourceConfig?.selections || []).filter(({ plot }) => plot !== false)
+  const added = incoming.filter(({ key }) => !plotted.has(key))
+  const skippedCount = incoming.length - added.length
+  if (!added.length) return { plotConfig, addedCount: 0, skippedCount }
+
+  const groups = resolveGroups(plotConfig)
+  const last = groups.at(-1)
+  const isLastEmpty = !(plotConfig?.selections || []).some(({ groupId }) => groupId === last.id)
+  let next = plotConfig
+  let id = last.id
+  if (isLastEmpty && !last.xAxis) next = renamePlot(plotConfig, id, name)
+  else ({ plotConfig: next, id } = addPlot(plotConfig, name))
+
+  const xAxis = resolveGroups(sourceConfig)[0]?.xAxis ?? null
+  if (xAxis) next = setPlotXAxis(next, id, xAxis)
+  next = withSelections(next, resolveGroups(next), [...(next?.selections || []), ...added.map((selection) => ({ ...selection, groupId: id }))])
+  return { plotConfig: next, addedCount: added.length, skippedCount }
 }

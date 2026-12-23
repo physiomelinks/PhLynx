@@ -36,7 +36,7 @@ describe('simulationResultsStore tracked runs', () => {
   it('tracks only a finished run, with the settings it ran with', () => {
     expect(store.trackRun()).toBeNull()
     store.startRun(null)
-    expect(store.canTrackRun()).toBe(false)
+    expect(store.trackBlocker).not.toBeNull()
     store.finishRun({ results: makeResults(), mapping: new Map(), signature: 's', inspectionOutputs: [], inputs: { settings: SETTINGS, overrides: null } })
     const run = store.trackRun([{ key: 'k', label: 'a/k', value: 2, units: '' }])
     expect(run).toMatchObject({ number: 1, name: null, isVisible: true, settings: SETTINGS, inputs: [{ label: 'a/k' }] })
@@ -78,7 +78,6 @@ describe('simulationResultsStore tracked runs', () => {
     const blockers = []
     const expectAgreement = () => {
       blockers.push(store.trackBlocker)
-      expect(store.canTrackRun()).toBe(store.trackBlocker === null)
     }
     expectAgreement()
     store.startRun(null)

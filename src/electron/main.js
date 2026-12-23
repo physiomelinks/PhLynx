@@ -7,17 +7,8 @@ const __dirname = path.dirname(__filename)
 // This variable will be set by vite-plugin-electron
 const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"]
 
-function createWindow() {
-  // Create the browser window.
-  const win = new BrowserWindow({
-    width: 1440,
-    height: 1080,
-    webPreferences: {
-      // If you're using a preload script, specify it here
-      // preload: path.join(__dirname, 'preload.js'),
-    },
-  })
-
+// Registered once for the session, not per window, so a second window does not save each download twice.
+function saveDownloadsToDownloadsFolder() {
   session.defaultSession.on("will-download", (event, item, webContents) => {
     // Get the filename from the <a> link's 'download' attribute
     const fileName = item.getFilename()
@@ -43,6 +34,18 @@ function createWindow() {
       }
     })
   })
+}
+
+function createWindow() {
+  // Create the browser window.
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 1080,
+    webPreferences: {
+      // If you're using a preload script, specify it here
+      // preload: path.join(__dirname, 'preload.js'),
+    },
+  })
 
   if (VITE_DEV_SERVER_URL) {
     // 1. Development: Load the Vite dev server URL
@@ -66,7 +69,7 @@ app.whenReady().then(() => {
           ...details.responseHeaders,
           // This is a strong, browser-like CSP
           'Content-Security-Policy': [
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net;",
           ],
         },
       })
@@ -77,6 +80,7 @@ app.whenReady().then(() => {
     }
   })
 
+  saveDownloadsToDownloadsFolder()
   createWindow()
 })
 

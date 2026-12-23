@@ -1,11 +1,9 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import RunList from '../../../src/components/simulation/RunList.vue'
 import { useSimulationResultsStore } from '../../../src/stores/simulationResultsStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 describe('RunList', () => {
   let store
@@ -25,7 +23,7 @@ describe('RunList', () => {
 
   it('names a tracked run in place, by its number until it has a name', async () => {
     const run = store.trackRun()
-    const wrapper = mount(RunList, { global: { plugins: [PrimeVue] } })
+    const wrapper = mountWithPrime(RunList)
     expect(wrapper.find('.run-name--editable').text()).toBe('Run #1')
     expect(wrapper.find('[aria-label="Hide Run #1"]').exists()).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Track run')).toBe(false)

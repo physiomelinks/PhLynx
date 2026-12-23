@@ -15,7 +15,7 @@ vi.mock('../../../src/composables/useSimulation', () => ({
   getRunToken: () => simulation.token,
   isRerunningKeptModel: () => simulation.isKept,
 }))
-vi.mock('../../../src/services/simulation/libopencorLoader', () => ({ libopencor: { status: 'ready' } }))
+vi.mock('../../../src/services/simulation/libopencorLoader', () => import('../helpers/simulationMocks.js'))
 const store = vi.hoisted(() => ({ results: {}, scopeNodeIds: ['a'], status: 'done' }))
 vi.mock('../../../src/stores/simulationResultsStore', () => ({ useSimulationResultsStore: () => store }))
 const protocolStore = vi.hoisted(() => ({ areSlidersOff: false }))

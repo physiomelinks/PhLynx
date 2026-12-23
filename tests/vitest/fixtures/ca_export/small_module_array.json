@@ -1,0 +1,4 @@
+[
+ {"name": "aortic_root", "module_type": "arterial_simple", "module_subtype": "vp_aortic_root", "inp_instances": [], "out_instances": ["venous_ivc"]},
+ {"name": "venous_ivc", "module_type": "arterial_simple", "module_subtype": "vp_venous_ivc", "inp_instances": ["aortic_root"], "out_instances": []}
+]

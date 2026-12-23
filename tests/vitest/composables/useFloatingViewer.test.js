@@ -45,4 +45,25 @@ describe('useFloatingViewer', () => {
     expect(openTab).toHaveBeenCalledTimes(1)
     expect(collapse).toHaveBeenCalledTimes(1)
   })
+
+  it('takes back a setter only while it is still the one set', () => {
+    const first = vi.fn()
+    const second = vi.fn()
+    const forgetFirst = viewer.setTabOpener(first)
+    const forgetSecond = viewer.setTabOpener(second)
+
+    forgetFirst()
+    viewer.returnToTab()
+    expect(second).toHaveBeenCalledTimes(1)
+
+    forgetSecond()
+    viewer.returnToTab()
+    expect(second).toHaveBeenCalledTimes(1)
+    expect(first).not.toHaveBeenCalled()
+
+    const collapse = vi.fn()
+    viewer.setSidebarCollapser(collapse)()
+    viewer.toggle()
+    expect(collapse).not.toHaveBeenCalled()
+  })
 })

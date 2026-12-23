@@ -3,15 +3,20 @@ import { useFlowHistoryStore } from '../stores/historyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { FLOW_IDS } from '../utils/constants'
 import { detachReactivity } from '../utils/reactivity'
+import { isSame } from '../utils/misc'
+import { incidentEdgeIds } from '../utils/edges'
 
-const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
+
+/** The edge data fields that change along with an edge's couplings. */
+const COUPLING_COMPANIONS = ['manualCouplings', 'placement']
+const withCouplingCompanions = (keys) => (keys.includes('couplings') ? [...keys, ...COUPLING_COMPANIONS] : keys)
 
 /**
- * Records edits to node data, edge couplings and global constants as canvas undo steps. Nodes and
+ * Records edits to node data, edge data and global constants as canvas undo steps. Nodes and
  * edges are found by id on every undo and redo, so a step still applies after they are re-created.
  *
  * @param {string} [flowId=FLOW_IDS.MAIN] - Only the main flow records history.
- * @returns {Object} Snapshot helpers and recordEdit.
+ * @returns {Object} findIncidentEdgeIds and recordEdit.
  */
 export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   const { nodes, edges, findNode, findEdge, updateNodeData } = useVueFlow(flowId)
@@ -23,25 +28,35 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
    *
    * @param {Array<string>} ids
    * @param {Array<string>} keys
-   * @returns {Array<{ id: string, fields: Object }>} Missing nodes are left out.
+   * @returns {Array<{ id: string, fields: Object, absent: Array<string> }>} Missing nodes are left out;
+   *   `absent` lists the keys the node does not have.
    */
   function captureNodeFields(ids, keys) {
     return ids.flatMap((id) => {
       const data = findNode(id)?.data
       if (!data) return []
       const fields = Object.fromEntries(keys.filter((key) => key in data).map((key) => [key, data[key]]))
-      return [{ id, fields: detachReactivity(fields) }]
+      return [{ id, fields: detachReactivity(fields), absent: keys.filter((key) => !(key in data)) }]
     })
   }
 
   /**
-   * Writes copied fields back, skipping nodes that no longer exist.
+   * Writes copied fields back and removes the keys that were absent, skipping nodes that no longer exist.
    *
    * @param {ReturnType<typeof captureNodeFields>} snapshot
    */
   function restoreNodeFields(snapshot) {
-    snapshot.forEach(({ id, fields }) => {
-      if (findNode(id)) updateNodeData(id, detachReactivity(fields))
+    snapshot.forEach(({ id, fields, absent }) => {
+      if (!findNode(id)) return
+      updateNodeData(
+        id,
+        (node) => {
+          const next = { ...node.data, ...detachReactivity(fields) }
+          absent.forEach((key) => delete next[key])
+          return next
+        },
+        { replace: true }
+      )
     })
   }
 
@@ -52,32 +67,43 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
    * @returns {Array<string>}
    */
   function findIncidentEdgeIds(nodeIds) {
-    const ids = new Set(nodeIds)
-    return edges.value.filter((edge) => ids.has(edge.source) || ids.has(edge.target)).map((edge) => edge.id)
+    return incidentEdgeIds(edges.value, nodeIds)
   }
 
   /**
-   * Copies the couplings of each edge.
+   * Copies some data fields of each edge. Couplings bring along the manual ones annotated couplings set aside
+   * (see edgeCouplings.js) and whether placement made the edge (see isPlacementEdge), which an edit by hand clears.
    *
    * @param {Array<string>} edgeIds
-   * @returns {Array<{ id: string, couplings: Array|undefined }>} Missing edges are left out.
+   * @param {Array<string>} [keys=['couplings']]
+   * @returns {Array<{ id: string, fields: Object }>} Missing edges are left out.
    */
-  function captureEdgeCouplings(edgeIds) {
+  function captureEdgeFields(edgeIds, keys = ['couplings']) {
     return edgeIds.flatMap((id) => {
       const edge = findEdge(id)
-      return edge ? [{ id, couplings: edge.data?.couplings && detachReactivity(edge.data.couplings) }] : []
+      if (!edge) return []
+      const data = edge.data ?? {}
+      const fields = Object.fromEntries(
+        withCouplingCompanions(keys).filter((key) => data[key] !== undefined).map((key) => [key, data[key]])
+      )
+      return [{ id, fields: detachReactivity(fields) }]
     })
   }
 
   /**
-   * Writes copied couplings back, skipping edges that no longer exist.
+   * Writes copied fields back as new data, removing those the copy lacks and skipping edges that
+   * no longer exist.
    *
-   * @param {ReturnType<typeof captureEdgeCouplings>} snapshot
+   * @param {ReturnType<typeof captureEdgeFields>} snapshot
+   * @param {Array<string>} [keys=['couplings']] - The fields the snapshot was taken of.
    */
-  function restoreEdgeCouplings(snapshot) {
-    snapshot.forEach(({ id, couplings }) => {
+  function restoreEdgeFields(snapshot, keys = ['couplings']) {
+    snapshot.forEach(({ id, fields }) => {
       const edge = findEdge(id)
-      if (edge) edge.data = { ...edge.data, couplings: couplings && detachReactivity(couplings) }
+      if (!edge) return
+      const data = { ...edge.data }
+      withCouplingCompanions(keys).forEach((key) => delete data[key])
+      edge.data = { ...data, ...detachReactivity(fields) }
     })
   }
 
@@ -136,7 +162,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
 
   /**
    * Runs an edit, then records it as one undo step if it changed the given node fields, the
-   * couplings of the given edges, or the global constants. Off the main flow, or during undo and
+   * given fields of the given edges, or the global constants. Off the main flow, or during undo and
    * redo, the edit just runs. Undo and redo apply only while everything the step changed is as the
    * step left it, so they never overwrite a later change or leave the step half applied.
    *
@@ -144,24 +170,25 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
    * @param {string} options.type - The command type.
    * @param {Array<string>} options.nodeIds
    * @param {Array<string>} options.keys - The node data fields the edit may change.
-   * @param {Array<string>} [options.edgeIds=[]] - Edges whose couplings the edit may change.
+   * @param {Array<string>} [options.edgeIds=[]] - Edges whose data the edit may change.
+   * @param {Array<string>} [options.edgeKeys=['couplings']] - The edge data fields the edit may change.
    * @param {Function} options.apply - Makes the edit.
    * @param {Object} [options.library] - Other library state the edit changes: `isAt(side)` checks
    *   it is as it was 'before' or 'after' the edit, and `restore(side)` puts it back, after the nodes.
    * @returns {Promise<boolean>} Whether a step was recorded, once it is on the stack.
    */
-  async function recordEdit({ type, nodeIds, keys, edgeIds = [], apply, library }) {
+  async function recordEdit({ type, nodeIds, keys, edgeIds = [], edgeKeys = ['couplings'], apply, library }) {
     if (flowId !== FLOW_IDS.MAIN || history.isUndoRedoing) {
       apply()
       return false
     }
 
     const nodesBefore = captureNodeFields(nodeIds, keys)
-    const edgesBefore = captureEdgeCouplings(edgeIds)
+    const edgesBefore = captureEdgeFields(edgeIds, edgeKeys)
     const constantsBefore = captureConstants()
     apply()
     const nodesAfter = captureNodeFields(nodeIds, keys)
-    const edgesAfter = captureEdgeCouplings(edgeIds)
+    const edgesAfter = captureEdgeFields(edgeIds, edgeKeys)
     const constants = diffConstants(constantsBefore, captureConstants())
 
     const isUnchanged = !library && !constants.length && isSame(nodesBefore, nodesAfter) && isSame(edgesBefore, edgesAfter)
@@ -194,7 +221,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
      */
     const isAt = (side) =>
       isSame(captureNodeFields(nodeIds, keys), states[side].nodes) &&
-      isSame(captureEdgeCouplings(edgeIds), states[side].edges) &&
+      isSame(captureEdgeFields(edgeIds, edgeKeys), states[side].edges) &&
       constants.every((change) => isConstantAt(change, side)) &&
       (library?.isAt(side) ?? true)
 
@@ -205,7 +232,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
      */
     const restore = (side) => {
       restoreNodeFields(states[side].nodes)
-      restoreEdgeCouplings(states[side].edges)
+      restoreEdgeFields(states[side].edges, edgeKeys)
       library?.restore(side)
       applyConstants(constants, side)
     }
@@ -228,11 +255,7 @@ export function useNodeDataHistory(flowId = FLOW_IDS.MAIN) {
   }
 
   return {
-    captureNodeFields,
-    restoreNodeFields,
     findIncidentEdgeIds,
-    captureEdgeCouplings,
-    restoreEdgeCouplings,
     recordEdit,
   }
 }

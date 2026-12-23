@@ -8,7 +8,9 @@ export const CHROME = {
   dark: { text: '#c3c2b7', grid: '#2c2c2a', axis: '#383835', band: 'rgba(195, 194, 183, 0.07)', neutral: '#77766f' },
 }
 
-export const AXIS_FONT = '11px system-ui, -apple-system, "Segoe UI", sans-serif'
+// The charts' typeface: the system's own.
+export const FONT_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+export const AXIS_FONT = `11px ${FONT_STACK}`
 // What an axis takes beside its labels: uPlot's ticks (10px) and the gap after them (5px), and a little to spare.
 const AXIS_CHROME_PX = 18
 let measuringContext = null
@@ -52,9 +54,62 @@ export function measureLabel(text) {
 export const sizeValueAxis = (_, values) => Math.max(32, Math.ceil(Math.max(0, ...(values ?? []).map(measureLabel))) + AXIS_CHROME_PX)
 
 /**
- * Formats a value for the readout, to 5 significant figures.
+ * Pads a chart's right side by half its last x label, which is centred on the right edge, so it isn't cut off.
+ *
+ * @param {Object} chart
+ * @returns {number} Pixels.
+ */
+export const padRight = (chart) => Math.max(12, Math.ceil(measureLabel(chart.axes[0]?._values?.at(-1) ?? '') / 2) + 2)
+
+/**
+ * Formats a value as PhLynx shows every simulated value: to 5 significant figures, without trailing zeros.
  *
  * @param {number|null|undefined} value
- * @returns {string}
+ * @returns {string} The value, or '–' when it isn't a finite number.
  */
 export const formatValue = (value) => (Number.isFinite(value) ? String(Number(value.toPrecision(5))) : '–')
+
+/**
+ * Whether a unit is worth showing: any but none or dimensionless.
+ *
+ * @param {string|null|undefined} unit
+ * @returns {boolean}
+ */
+export const showsUnit = (unit) => !!unit && unit !== 'dimensionless'
+
+/**
+ * A unit to follow a value, such as ' mV', or nothing for a dimensionless one.
+ *
+ * @param {string|null|undefined} unit
+ * @returns {string}
+ */
+export const unitSuffix = (unit) => (showsUnit(unit) ? ` ${unit}` : '')
+
+// The readout's width, about, to keep it inside the chart.
+export const READOUT_WIDTH_PX = 150
+
+/**
+ * Places a chart's readout beside the cursor, flipping to its left near the chart's right edge.
+ *
+ * @param {Object} chart - The uPlot chart.
+ * @param {number} left - The cursor's position in the plot area.
+ * @returns {{left: number, top: number}}
+ */
+export function placeReadout(chart, left) {
+  const over = chart.over
+  const x = over.offsetLeft + left
+  const fitsRight = x + 12 + READOUT_WIDTH_PX <= chart.root.clientWidth
+  return { left: fitsRight ? x + 12 : Math.max(0, x - 12 - READOUT_WIDTH_PX), top: over.offsetTop + 6 }
+}
+
+/**
+ * Labels a chart's drawing for screen readers, leaving its legend and values readable as text.
+ *
+ * @param {Object|null} chart - The uPlot chart.
+ * @param {string} label
+ */
+export function labelChart(chart, label) {
+  const drawing = chart?.root.querySelector('.u-wrap')
+  drawing?.setAttribute('role', 'img')
+  drawing?.setAttribute('aria-label', label)
+}

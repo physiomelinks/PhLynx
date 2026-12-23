@@ -1,11 +1,10 @@
-// @vitest-environment happy-dom
 import fs from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 import { STANDARD_UNITS } from '../../../src/utils/constants'
 import { processCellMLData } from '../../../src/utils/cellml'
-import { expandUnits, extractUnitDefinitions, formatUnitExpansion } from '../../../src/utils/units'
-import { unitSuggestions } from '../../../src/utils/units'
+import { areUnitsModelsEquivalent, expandUnits, extractUnitDefinitions, formatUnitExpansion } from '../../../src/utils/units'
+import { closeUnits, unitSuggestions } from '../../../src/utils/units'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
 const NAMES = ['millivolt', 'millisecond', 'mV_per_ms', 'mV', 'mL_per_s', 'second', 'per_second']
@@ -349,5 +348,56 @@ describe('expandUnits on the bundled units library', () => {
     expect(expansions.get('J_per_m4_s')).toBe('J·m⁻⁴·s⁻¹')
     expect(expansions.get('rad_per_s')).toBe('rad·s⁻¹')
     expect(expansions.get('per_mMms')).toBe('10⁶ L·mol⁻¹·s⁻¹')
+  })
+})
+
+describe('areUnitsModelsEquivalent', () => {
+  const A = `<model name="units"><units name="per_s"><unit units="second" exponent="-1"/></units><units name="mM"><unit prefix="milli" units="mole"/></units></model>`
+  const B = `<model name="units">
+  <units name="mM"><unit units="mole" prefix="-3"/></units>
+  <units name="per_s"><unit exponent="-1" units="second"/></units>
+</model>`
+
+  it('ignores the order and writing of the definitions', () => {
+    expect(areUnitsModelsEquivalent(A, B)).toBe(true)
+    expect(areUnitsModelsEquivalent(null, '<model name="units"/>')).toBe(true)
+  })
+
+  it('tells apart different definitions', () => {
+    expect(areUnitsModelsEquivalent(A, B.replace('exponent="-1"', 'exponent="-2"'))).toBe(false)
+    expect(areUnitsModelsEquivalent(A, null)).toBe(false)
+  })
+})
+
+describe('closeUnits', () => {
+  const definitions = new Map([
+    ['a', [{ units: 'b' }, { units: 'c' }]],
+    ['b', [{ units: 'd' }]],
+    ['c', [{ units: 'second' }]],
+    ['d', []],
+  ])
+  const lookup = (name) => definitions.get(name)
+
+  it('follows each definition to the units it is made of, breadth first by default', () => {
+    const { units, missing } = closeUnits(['a'], lookup, { skip: (name) => name === 'second' })
+    expect([...units.keys()]).toEqual(['a', 'b', 'c', 'd'])
+    expect(missing).toEqual([])
+  })
+
+  it('follows the last units found first when asked', () => {
+    const { units } = closeUnits(['a'], lookup, { skip: (name) => name === 'second', depthFirst: true })
+    expect([...units.keys()]).toEqual(['a', 'c', 'b', 'd'])
+  })
+
+  it('lists the names it has no definition for once each, in the order met', () => {
+    const { units, missing } = closeUnits(['x', 'a', 'x'], lookup)
+    expect([...units.keys()]).toEqual(['a', 'b', 'c', 'd'])
+    expect(missing).toEqual(['x', 'second'])
+  })
+
+  it('neither looks up nor follows a skipped name', () => {
+    const looked = []
+    closeUnits(['a'], (name) => (looked.push(name), lookup(name)), { skip: (name) => name === 'b' })
+    expect(looked).toEqual(['a', 'c', 'second'])
   })
 })

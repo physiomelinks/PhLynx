@@ -1,7 +1,6 @@
-// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 
-import { renameLayoutComponent, renameModelComponent } from '../../../src/utils/cellml'
+import { renameLayoutComponent, renameModelComponent } from '../../../src/utils/cellmlDom'
 
 const MODEL = `<?xml version="1.0" encoding="UTF-8"?>
 <model xmlns="http://www.cellml.org/cellml/2.0#" name="m">

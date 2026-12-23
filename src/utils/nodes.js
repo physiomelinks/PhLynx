@@ -1,50 +1,45 @@
-import { useVueFlow } from "@vue-flow/core"
-import { FLOW_IDS } from "./constants"
-
-const { getNodes } = useVueFlow(FLOW_IDS.MAIN)
+import { nextSequentialId } from "./identifiers"
 
 /**
- * Generates a unique instance name based on the instance data and existing names.
+ * Each node's name by its id, the id standing in for a node without one.
  *
- * @param {*} instanceData - The instance to generate a unqiue name for.
- * @param {*} existingNames - A set of existing names to check against.
- * @returns {string} A unique instance name.
+ * @param {Array<{id: string, data?: {name?: string}}>} nodes
+ * @returns {Map<string, string>}
  */
-export function generateUniqueInstanceName(currentName, existingNames) {
-  let finalName = currentName
-  let counter = 1
-
-  while (existingNames.has(finalName)) {
-    finalName = `${currentName}_${counter}`
-    counter++
-  }
-
-  return finalName
+export function nodeNamesById(nodes) {
+  return new Map(nodes.map((node) => [node.id, node.data?.name ?? node.id]))
 }
+
+/**
+ * Names a connection by the instances at its ends, 'source → target'.
+ *
+ * @param {{source: string, target: string}} edge
+ * @param {Map<string, string>} names - From nodeNamesById; an id stands in for a node it lacks.
+ * @returns {string}
+ */
+export const connectionLabel = (edge, names) =>
+  `${names.get(edge.source) ?? edge.source} → ${names.get(edge.target) ?? edge.target}`
+
+/**
+ * Finds a node that uses a global constant. A global constant is one variable however many instances use it, so any
+ * of them names it: the first is taken.
+ *
+ * @param {Array<Object>} nodes
+ * @param {string} name - The global constant's.
+ * @returns {Object|undefined}
+ */
+export const findGlobalConstantNode = (nodes, name) =>
+  nodes.find((node) => node.data?.variables?.some((row) => row.name === name && row.type === 'global_constant'))
 
 /**
  * Generates a unique node ID for drag-and-drop nodes.
  *
+ * @param {Array<string>} nodeIds - The ids already taken.
+ * @param {string} [prefix='dndnode_']
  * @returns {string} Unique node ID.
  */
 export function getId(nodeIds, prefix = 'dndnode_') {
-  // Find the highest existing ID
-  let maxId = -1
-  nodeIds.forEach((nodeId) => {
-    if (nodeId.startsWith(prefix)) {
-      const numPart = parseInt(nodeId.split('_')[1], 10)
-      if (!isNaN(numPart) && numPart > maxId) {
-        maxId = numPart
-      }
-    }
-  })
-
-  // Return the next ID in the sequence
-  return `${prefix}${maxId + 1}`
-}
-
-export function findAnyNode() {
-  return getNodes.value.find(n => n.data?.layoutFrame)
+  return nextSequentialId(nodeIds, prefix)
 }
 
 /**

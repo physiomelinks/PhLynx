@@ -1,16 +1,24 @@
 import { ref, onUnmounted } from 'vue'
 import { ROW_H, AUTOSCROLL_SPEED, AUTOSCROLL_ZONE } from '../utils/constants'
+import { edgeAutoscrollStep } from '../utils/autoscroll'
 
-export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
+/**
+ * Dragging port rows to reorder them in the edge dialog.
+ *
+ * @param {import('vue').Ref<Array<Object>>} localSrcPorts
+ * @param {import('vue').Ref<Array<Object>>} localTgtPorts
+ * @param {import('vue').Ref<HTMLElement>} canvasEl
+ * @param {Object} [options]
+ * @param {(port: Object) => boolean} [options.isShown] - Whether a port has a row; hidden ones keep their places.
+ */
+export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl, { isShown = () => true } = {}) {
   const dragState = ref({
     active: false,
     uid: null,
     side: null,
     originIndex: -1,
-    fromIndex: -1,
     overIndex: -1,
     startContentY: 0,
-    startScrollTop: 0,
     clientY: 0,
   })
 
@@ -36,17 +44,7 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
       const el = canvasEl.value
       if (!state?.active || !el) { autoScrollRef = null; return }
 
-      const vy = viewportY(state.clientY)
-      const canvasH = el.clientHeight
-      const maxScroll = el.scrollHeight - el.clientHeight
-
-      if (vy < AUTOSCROLL_ZONE && el.scrollTop > 0) {
-        const speed = AUTOSCROLL_SPEED * (1 - Math.max(0, vy) / AUTOSCROLL_ZONE)
-        el.scrollTop = Math.max(0, el.scrollTop - speed)
-      } else if (vy > canvasH - AUTOSCROLL_ZONE && el.scrollTop < maxScroll) {
-        const speed = AUTOSCROLL_SPEED * (1 - (canvasH - vy) / AUTOSCROLL_ZONE)
-        el.scrollTop = Math.min(maxScroll, el.scrollTop + speed)
-      }
+      edgeAutoscrollStep(el, viewportY(state.clientY), AUTOSCROLL_ZONE, AUTOSCROLL_SPEED)
 
       updateDragState(state)
       autoScrollRef = requestAnimationFrame(tick)
@@ -62,9 +60,10 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
   }
 
   function updateDragState(state) {
-    const ports = state.side === 'source'
+    const all = state.side === 'source'
       ? localSrcPorts.value
       : localTgtPorts.value
+    const ports = all.filter(isShown)
 
     const totalDelta = contentY(state.clientY) - state.startContentY
     const nextIndex = Math.max(0, Math.min(ports.length - 1,
@@ -74,6 +73,11 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
     if (nextIndex !== state.overIndex) {
       const moved = ports.splice(state.overIndex, 1)[0]
       ports.splice(nextIndex, 0, moved)
+      // The rows take the shown ports' places in turn; hidden ports stay where they are.
+      let next = 0
+      all.forEach((port, i) => {
+        if (isShown(port)) all[i] = ports[next++]
+      })
       state.overIndex = nextIndex
     }
 
@@ -83,7 +87,7 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
 
   function startDrag(event, uid, side) {
     event.preventDefault()
-    const ports = side === 'source' ? localSrcPorts.value : localTgtPorts.value
+    const ports = (side === 'source' ? localSrcPorts.value : localTgtPorts.value).filter(isShown)
     const index = ports.findIndex(p => p._uid === uid)
 
     dragState.value = {
@@ -91,10 +95,8 @@ export function usePortDrag(localSrcPorts, localTgtPorts, canvasEl) {
       uid,
       side,
       originIndex: index,
-      fromIndex: index,
       overIndex: index,
       startContentY: contentY(event.clientY),
-      startScrollTop: canvasEl.value?.scrollTop ?? 0,
       clientY: event.clientY,
     }
     dragOffsetY.value = 0

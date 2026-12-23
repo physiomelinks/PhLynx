@@ -1,20 +1,33 @@
 /**
- * Parameter sliders: constants and global constants whose values a run can try out without changing the
- * model. They are the parameter scan selections in simulationSettingsStore.parameterScanConfig, which
+ * Parameter sliders: values a run can try out without changing the model. As in circulatory_autogen, those are the
+ * model's parameters: global constants, constants nothing they are connected to supplies, and boundary conditions that
+ * use their own value. They are the parameter scan selections in simulationSettingsStore.parameterScanConfig, which
  * SimSettingsDialog also edits and the OMEX export writes for web OpenCOR.
  */
-
-/** The row types a slider can vary. An initial value (`<state>_init`) is a constant row. */
-const SLIDABLE_TYPES = new Set(['constant', 'global_constant'])
+import { isSetAsConstant, resolveBoundaryValues, storeOptions } from '../export/boundaryValues'
+import { globalKey, variableKey } from '../../utils/variableKeys'
 
 /**
- * Checks whether a row can have a slider.
+ * Makes the test of whether a row can have a slider, resolving the workspace's connections once. An initial value
+ * (`<state>_init`) is a constant row. Where the connections can't be resolved (a port export rejects), constants can.
  *
- * @param {Object} row
- * @returns {boolean}
+ * @param {Array<Object>} nodes - Workspace nodes.
+ * @param {Array<Object>} edges - Workspace edges.
+ * @param {Object} [libraryStore] - Provides getMathAnalysis, getMathSource and unitDefinitions, as export uses them.
+ * @returns {(nodeId: string, row: Object) => boolean}
  */
-export function isSlidableRow(row) {
-  return Boolean(row?.name) && SLIDABLE_TYPES.has(row.type)
+export function slidableTest(nodes, edges, libraryStore = null) {
+  let boundaryValues = null
+  try {
+    boundaryValues = resolveBoundaryValues(nodes ?? [], edges ?? [], libraryStore?.getMathAnalysis ?? null, storeOptions(libraryStore))
+  } catch {
+    // Export reports the port; meanwhile only constants slide.
+  }
+  return (nodeId, row) => {
+    if (!row?.name) return false
+    if (row.type === 'global_constant') return true
+    return boundaryValues ? isSetAsConstant(boundaryValues, nodeId, row) : row.type === 'constant'
+  }
 }
 
 /**
@@ -56,7 +69,7 @@ export function createSliderDefinition(node, row, getGlobalConstant) {
   const defaultValue = pickDefaultValue(row, getGlobalConstant)
   const bounds = computeScanBounds(defaultValue)
   return {
-    key: `${node.id}::${row.name}`,
+    key: variableKey(node.id, row.name),
     nodeId: node.id,
     nodeName: node.data.name,
     parameterName: row.name,
@@ -70,36 +83,6 @@ export function createSliderDefinition(node, row, getGlobalConstant) {
     // A display name, such as a CUFLynx params_for_id `name_for_plotting`; null falls back to nodeName/parameterName.
     label: null,
   }
-}
-
-/**
- * Builds one row per slidable variable across the nodes, carrying any existing slider's settings.
- *
- * @param {Array<Object>} nodes
- * @param {Map<string, Object>} selectedByKey - Existing selections by key.
- * @param {Function} getGlobalConstant
- * @returns {Array<Object>} Rows sorted by node name, then parameter name.
- */
-export function buildParameterScanRows(nodes, selectedByKey, getGlobalConstant) {
-  const rows = []
-  for (const node of nodes || []) {
-    if (!node?.data?.name) continue
-    for (const variable of node.data.variables || []) {
-      if (!isSlidableRow(variable)) continue
-      const definition = createSliderDefinition(node, variable, getGlobalConstant)
-      const existing = selectedByKey.get(definition.key)
-      rows.push({
-        ...definition,
-        selected: existing?.selected ?? false,
-        default: existing?.default ?? definition.default,
-        min: existing?.min ?? definition.min,
-        max: existing?.max ?? definition.max,
-        step: existing?.step ?? null,
-        label: existing?.label ?? definition.label,
-      })
-    }
-  }
-  return rows.sort((a, b) => a.nodeName.localeCompare(b.nodeName) || a.parameterName.localeCompare(b.parameterName))
 }
 
 /**
@@ -133,7 +116,25 @@ export function removeSlider(scanConfig, key) {
  * @returns {string}
  */
 export function sliderValueKey(definition) {
-  return definition.type === 'global_constant' ? `global::${definition.parameterName}` : definition.key
+  return definition.type === 'global_constant' ? globalKey(definition.parameterName) : definition.key
+}
+
+/**
+ * Groups items by the slider value their definitions share, in the order each value is first met: sliders on one
+ * global constant from several instances share one value.
+ *
+ * @param {Array<Object>} items - Slider definitions, or things holding them.
+ * @param {(item: Object) => Object} [definitionOf] - An item's definition; the item itself by default.
+ * @returns {Array<{valueKey: string, items: Array<Object>}>}
+ */
+export function groupBySliderValue(items, definitionOf = (item) => item) {
+  const byValue = new Map()
+  for (const item of items) {
+    const valueKey = sliderValueKey(definitionOf(item))
+    if (!byValue.has(valueKey)) byValue.set(valueKey, { valueKey, items: [] })
+    byValue.get(valueKey).items.push(item)
+  }
+  return [...byValue.values()]
 }
 
 /**

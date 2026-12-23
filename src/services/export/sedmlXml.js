@@ -3,12 +3,14 @@
  * shared by a protocol's run and a time course's.
  */
 import { buildAlgorithm, formatSedNumber } from '../simulation/sedParameters'
+import { CELLML_NS, MATHML_NS, SEDML_NS } from '../../utils/constants'
+import { escapeXml } from '../../utils/escape'
 
-export const SEDML_NAMESPACE = 'http://sed-ml.org/sed-ml/level1/version4'
-export const CELLML_NAMESPACE = 'http://www.cellml.org/cellml/2.0#'
-export const MATHML_NAMESPACE = 'http://www.w3.org/1998/Math/MathML'
 
 const LINE_THICKNESS = '1.5'
+
+// The model language every SED-ML PhLynx writes names.
+const CELLML_LANGUAGE = 'urn:sedml:language:cellml.2_0'
 
 /**
  * Makes an XML element.
@@ -21,15 +23,6 @@ const LINE_THICKNESS = '1.5'
 export const element = (name, attributes = {}, children = []) => ({ name, attributes, children })
 
 /**
- * Escapes text for XML, between tags or in a double-quoted attribute (so XPaths keep their single quotes).
- *
- * @param {*} text
- * @returns {string}
- */
-const escapeXml = (text) =>
-  String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-
-/**
  * Writes an element and its children, indented two spaces a level.
  *
  * @param {Object} node - From element.
@@ -40,9 +33,9 @@ export function writeElement({ name, attributes, children }, depth = 0) {
   const indent = '  '.repeat(depth)
   const written = Object.entries(attributes)
     .filter(([, value]) => value != null)
-    .map(([key, value]) => ` ${key}="${escapeXml(value)}"`)
+    .map(([key, value]) => ` ${key}="${escapeXml(value, { apostrophes: false })}"`)
     .join('')
-  if (typeof children === 'string') return `${indent}<${name}${written}>${escapeXml(children)}</${name}>`
+  if (typeof children === 'string') return `${indent}<${name}${written}>${escapeXml(children, { apostrophes: false })}</${name}>`
   const kept = children.filter(Boolean)
   if (!kept.length) return `${indent}<${name}${written}/>`
   return [`${indent}<${name}${written}>`, ...kept.map((child) => writeElement(child, depth + 1)), `${indent}</${name}>`].join('\n')
@@ -54,7 +47,7 @@ export function writeElement({ name, attributes, children }, depth = 0) {
  * @param {Object} content
  * @returns {Object}
  */
-export const math = (content) => element('math', { xmlns: MATHML_NAMESPACE }, [content])
+export const math = (content) => element('math', { xmlns: MATHML_NS }, [content])
 
 /**
  * Makes MathML naming a variable.
@@ -104,6 +97,19 @@ export function writeColour(colour) {
 export const withUnit = (text, unit) => (unit ? `${text} (${unit})` : text)
 
 /**
+ * Names a plot's y axis by what it shows: its one variable, or the plot with the unit its variables share.
+ *
+ * @param {string} name - The plot's.
+ * @param {Array<{label: string, unit: string}>} items
+ * @returns {string}
+ */
+export function yAxisName(name, items) {
+  if (items.length === 1) return withUnit(items[0].label, items[0].unit)
+  const units = [...new Set(items.map(({ unit }) => unit ?? ''))]
+  return units.length === 1 ? withUnit(name, units[0]) : name
+}
+
+/**
  * Makes a line style.
  *
  * @param {string} id
@@ -139,6 +145,65 @@ export function algorithmElement(settings) {
     ),
   ])
 }
+
+/**
+ * Makes a uniform time course simulation.
+ *
+ * @param {string} id
+ * @param {{initialTime: number, outputStartTime: number, outputEndTime: number, numberOfSteps: number}} timeCourse
+ * @param {Array<Object|null|false>} children - Its algorithms.
+ * @returns {Object}
+ */
+export const timeCourseElement = (id, timeCourse, children) =>
+  element(
+    'uniformTimeCourse',
+    {
+      id,
+      initialTime: formatSedNumber(timeCourse.initialTime),
+      outputStartTime: formatSedNumber(timeCourse.outputStartTime),
+      outputEndTime: formatSedNumber(timeCourse.outputEndTime),
+      numberOfSteps: String(timeCourse.numberOfSteps),
+    },
+    children
+  )
+
+/**
+ * Makes a report with a data set for each data generator.
+ *
+ * @param {Array<{id: string, name: string}>} dataGenerators
+ * @returns {Object}
+ */
+export const reportElement = (dataGenerators) =>
+  element('report', { id: 'report' }, [
+    element(
+      'listOfDataSets',
+      {},
+      dataGenerators.map(({ id, name }) => element('dataSet', { id: `ds_${id}`, label: name, dataReference: id }))
+    ),
+  ])
+
+/**
+ * Makes a SED-ML document running one CellML model. The lists not given are left out; with no data generators there
+ * are no XPaths of model variables, so no `cellml` namespace either.
+ *
+ * @param {Object} options
+ * @param {{id: string, source: string}} options.model
+ * @param {Object[]} options.simulations
+ * @param {Object[]} options.tasks
+ * @param {Object[]} [options.dataGenerators]
+ * @param {Object[]} [options.outputs]
+ * @param {Object[]} [options.styles]
+ * @returns {Object} The sedML element.
+ */
+export const sedmlDocument = ({ model, simulations, tasks, dataGenerators, outputs, styles }) =>
+  element('sedML', { xmlns: SEDML_NS, 'xmlns:cellml': dataGenerators ? CELLML_NS : null, level: '1', version: '4' }, [
+    element('listOfModels', {}, [element('model', { id: model.id, language: CELLML_LANGUAGE, source: model.source })]),
+    element('listOfSimulations', {}, simulations),
+    element('listOfTasks', {}, tasks),
+    dataGenerators && element('listOfDataGenerators', {}, dataGenerators),
+    outputs && element('listOfOutputs', {}, outputs),
+    styles && element('listOfStyles', {}, styles),
+  ])
 
 // libOpenCOR's namespace, for what SED-ML has no place for, such as a time course's NLA solver.
 const LIBOPENCOR_NAMESPACE = 'https://opencor.ws/libopencor'

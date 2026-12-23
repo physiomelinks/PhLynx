@@ -3,16 +3,14 @@
 
     <!-- Sticky search -->
     <div class="mlc__search">
-      <IconField class="w-full">
-        <InputIcon class="pi pi-search" />
-        <InputText
-          v-model="filterText"
-          placeholder="Search Library…"
-          size="small"
-          class="w-full"
-        />
-        <InputIcon v-if="filterText" class="mlc__clear pi pi-times-circle" @click="filterText=''"/>
-      </IconField>
+      <SearchField
+        v-model="filterText"
+        :hint="false"
+        label="Search the library"
+        placeholder="Search Library…"
+        size="small"
+        @clear="filterText = ''"
+      />
     </div>
 
     <!-- Collections -->
@@ -30,7 +28,20 @@
             @click="toggleGroup(collection.componentFile)"
           >
             <i class="pi pi-chevron-right mlc__group-chevron" />
-            <span class="mlc__group-name"><span class="mlc__group-name-text">{{ collection.label }}</span></span>
+            <span class="mlc__group-name" :title="collection.componentFile">
+              <span class="mlc__group-name-text">{{ collection.label }}</span>
+              <span
+                v-if="collection.namespace"
+                class="mlc__group-namespace"
+                :class="{ 'mlc__group-namespace--action': !selectable }"
+                :role="selectable ? undefined : 'button'"
+                :tabindex="selectable ? undefined : 0"
+                :aria-label="selectable ? undefined : `Rename namespace ${collection.namespace}`"
+                v-hint.top="selectable ? '' : 'Rename namespace'"
+                @click="onNamespaceClick($event, collection.namespace)"
+                @keydown.enter.prevent="onNamespaceClick($event, collection.namespace)"
+              >{{ collection.namespace }}</span>
+            </span>
             <Tag 
               severity="secondary" 
               rounded 
@@ -41,7 +52,8 @@
 
           <!-- Module cards -->
           <transition name="slide">
-            <div v-show="activeCollapseNames.includes(collection.componentFile)" class="mlc__group-body">
+            <!-- v-if, not v-show: a large library mounted every card of every collapsed group. -->
+            <div v-if="activeCollapseNames.includes(collection.componentFile)" class="mlc__group-body">
               <div
                 v-for="card in collection.cards"
                 :key="card.cardKey"
@@ -67,7 +79,8 @@
                         text
                         rounded
                         class="mlc__preview-btn mlc__remove-btn"
-                        v-tooltip.top="'Remove module'"
+                        :aria-label="`Remove ${card.label}`"
+                        v-hint.top="'Remove module'"
                         @click.stop="deleteModule(activeModule(card))"
                       />
                       <span class="mlc__card-name">{{ card.label }}</span>
@@ -76,7 +89,7 @@
                           severity="info"
                           rounded
                           class="mlc__badge"
-                          :value="`${card.modules?.length} module${card.modules?.length !== 1 ? 's' : ''}`"
+                          :value="plural(card.modules?.length, 'module')"
                         />
                         
                         <Button
@@ -87,7 +100,8 @@
                           rounded
                           size="small"
                           class="mlc__preview-btn"
-                          v-tooltip.top="'Preview configuration'"
+                          :aria-label="`Preview the configuration of ${card.label}`"
+                          v-hint.top="'Preview configuration'"
                           @click.stop="openPreview(activeModule(card))"
                         />
                       </div>
@@ -98,14 +112,34 @@
                       class="mlc__config-row"
                       @click.stop
                     >
+                      <span class="mlc__row-label">Config</span>
                       <Select
-                        :modelValue="selectedModuleIndex[card.cardKey] ?? 0"
+                        :modelValue="moduleIndex(card)"
                         @update:modelValue="(val) => selectedModuleIndex[card.cardKey] = val"
-                        :options="card.modules.map((m, idx) => ({ label: m.moduleRef, value: idx }))"
+                        :options="card.modules.map((m, idx) => ({ label: moduleRefLabel(m.moduleRef, { withNamespace: false }), value: idx }))"
                         optionLabel="label"
                         optionValue="value"
                         size="small"
                         class="mlc__config-select"
+                      />
+                    </div>
+
+                    <!-- Parameter set selector - None or one of the math's sets, following the config's default until one is chosen -->
+                    <div
+                      v-if="!selectable && parameterSets(activeModule(card)).length"
+                      class="mlc__config-row"
+                      @click.stop
+                    >
+                      <span class="mlc__row-label">Parameters</span>
+                      <Select
+                        :modelValue="chosenParameterRef(activeModule(card))"
+                        @update:modelValue="(ref) => selectedParameterRefs[activeModule(card).moduleRef] = ref"
+                        :options="cardParameterSetOptions(parameterSets(activeModule(card)), activeModule(card).defaultParameterisation)"
+                        optionLabel="label"
+                        optionValue="value"
+                        size="small"
+                        class="mlc__config-select"
+                        aria-label="Parameter set"
                       />
                     </div>
 
@@ -149,23 +183,30 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive, onMounted, onUnmounted } from 'vue'
+import { computed, ref, reactive, onMounted, onUnmounted, watch } from 'vue'
 
 // PrimeVue Imports
-import InputText from 'primevue/inputtext'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
+import SearchField from './SearchField.vue'
 import Tag from 'primevue/tag'
 import Button from 'primevue/button'
 import Select from 'primevue/select'
-import vTooltip from 'primevue/tooltip'
 
-import { useLibraryProxyStore } from '../stores/libraryProxyStore'
 import { useLibraryStore } from '../stores/libraryStore'
 import { useFlowHistoryStore } from '../stores/historyStore.js'
-import useDragAndDrop from '../composables/useDnD'
-import ModulePreviewDialog from './ModulePreviewDialog.vue'
+import { useDefaultParametersStore } from '../stores/defaultParametersStore'
+import {
+  cardParameterSetOptions,
+  NO_PARAMETER_SET,
+  parameterSetRows,
+  pickedRef,
+  preferredModuleIndex,
+} from '../utils/parameters/sets'
+import { useLibraryDrag } from '../composables/useDnD'
+import ModulePreviewDialog from './dialogs/ModulePreviewDialog.vue'
 import { GHOST_MODULE_REF, NEW_MODULE_REF } from '../utils/constants.js'
+import { moduleRefLabel } from '../utils/namespaces'
+import { useNamespaceRename } from '../composables/useNamespaceRename'
+import { plural } from '../utils/text'
 
 const props = defineProps({
   selectable: { type: Boolean, default: false },
@@ -173,16 +214,19 @@ const props = defineProps({
 
 const emit = defineEmits(['select'])
 
-const view = useLibraryProxyStore()
 const store = useLibraryStore()
 const history = useFlowHistoryStore()
+const defaultParameters = useDefaultParametersStore()
 
-const { onDragStart } = useDragAndDrop()
+const { onDragStart } = useLibraryDrag()
+const { renameNamespace } = useNamespaceRename()
 
 const filterText = ref('')
 const activeCollapseNames = ref([])
 const selectedModuleIndex = reactive({})
 const selectedConfigs = reactive({})
+/** moduleRef -> the parameter set chosen for it; one not chosen follows the config's default. */
+const selectedParameterRefs = reactive({})
 const showPreview = ref(false)
 const previewTarget = ref(null)
 const isDragging = ref(false)
@@ -202,14 +246,35 @@ onUnmounted(() => {
 
 // ─── Filtering ────────────────────────────────────────────────────────────────
 
-const filteredCollections = computed(() => {
-  const q = filterText.value.toLowerCase().trim()
-  if (!q) return view.groups
+// Filters a moment after typing stops, so a large library isn't re-filtered and re-rendered on every keystroke.
+const FILTER_DEBOUNCE_MS = 150
+const appliedFilterText = ref('')
+let filterTimeout = null
 
-  return view.groups
+watch(filterText, (text) => {
+  clearTimeout(filterTimeout)
+  if (!text) {
+    appliedFilterText.value = ''
+    return
+  }
+  filterTimeout = setTimeout(() => {
+    appliedFilterText.value = text
+  }, FILTER_DEBOUNCE_MS)
+})
+
+onUnmounted(() => clearTimeout(filterTimeout))
+
+const filteredCollections = computed(() => {
+  const q = appliedFilterText.value.toLowerCase().trim()
+  if (!q) return store.libraryGroups
+
+  return store.libraryGroups
     .map((group) => ({
       ...group,
-      cards: group.cards.filter((card) => group.label.toLowerCase().includes(q) || cardMatches(card, q)),
+      cards: group.cards.filter(
+        (card) =>
+          group.label.toLowerCase().includes(q) || (group.namespace ?? '').toLowerCase().includes(q) || cardMatches(card, q)
+      ),
     }))
     .filter((group) => group.cards.length > 0)
 })
@@ -220,6 +285,15 @@ function cardMatches(card, q) {
     (module) =>
       (module.moduleSubtype ?? '').toLowerCase().includes(q) || module.moduleRef.toLowerCase().includes(q)
   )
+}
+
+// ─── Namespaces ─────────────────────────────────────────────────────────────
+
+/** Renames a namespace from its tag, leaving the group as it is; a picking library only shows the tag. */
+function onNamespaceClick(event, namespace) {
+  if (props.selectable) return
+  event.stopPropagation()
+  renameNamespace(namespace)
 }
 
 // ─── Accordion ───────────────────────────────────────────────────────────────
@@ -239,13 +313,32 @@ function configLabel(config) {
 
 // ─── Module helpers ────────────────────────────────────────────────────────────
 
-function activeModule(card) {
-  const index = selectedModuleIndex[card.cardKey] ?? 0
-  return card.modules[index] ?? card.modules[0]
+/** The index of the config a card shows: the one chosen, else the first whose default parameter set is loaded. */
+function moduleIndex(card) {
+  return selectedModuleIndex[card.cardKey] ?? preferredModuleIndex(card.modules, defaultParameters.getSet)
 }
 
-function deleteModule(card) {
-  const deletedModule = store.availableModules.get(card.moduleRef)
+function activeModule(card) {
+  return card.modules[moduleIndex(card)] ?? card.modules[0]
+}
+
+/** The parameter sets imported for a module's math. */
+function parameterSets(module) {
+  return defaultParameters.setsFor(module.mathRef)
+}
+
+/**
+ * The parameter set a module's instances are seeded with: the one chosen, else its config's default, else None (the
+ * math's own values).
+ */
+function chosenParameterRef(module) {
+  const chosen = selectedParameterRefs[module.moduleRef]
+  if (chosen === NO_PARAMETER_SET) return NO_PARAMETER_SET
+  return pickedRef(parameterSets(module), chosen, module.defaultParameterisation) ?? NO_PARAMETER_SET
+}
+
+function deleteModule(module) {
+  const deletedModule = store.availableModules.get(module.moduleRef)
   if (!deletedModule) return
 
   history.executeAndAddCommand({
@@ -266,7 +359,9 @@ function handleDragStart(event, module) {
   isDragging.value = true
   event.dataTransfer.effectAllowed = 'copy'
   const configIndex = selectedConfigs[module.moduleRef] ?? 0
-  onDragStart(event, { ...module, configIndex })
+  // "None" makes a new set of the math's values, so only when the card offers a choice; else the default applies.
+  const parameterisation = parameterSets(module).length ? chosenParameterRef(module) : undefined
+  onDragStart(event, { ...module, configIndex, parameterisation })
 }
 
 function handleDragEnd() {
@@ -276,10 +371,13 @@ function handleDragEnd() {
 // ─── Preview ──────────────────────────────────────────────────────────────────
 
 function openPreview(module) {
+  const parameterRef = chosenParameterRef(module)
+  const set = parameterRef !== NO_PARAMETER_SET && defaultParameters.getSet(module.mathRef, parameterRef)
   previewTarget.value = {
     moduleRef: module.moduleRef,
     ports: module.ports,
     variables: module.variables,
+    parameters: set ? { ref: set.ref, file: set.source.file, rows: parameterSetRows(set) } : null,
   }
   showPreview.value = true
 }
@@ -331,10 +429,6 @@ function handleSelect(module) {
   border-bottom: 1px solid var(--mlc-border);
   flex-shrink: 0;
   background: var(--mlc-surface);
-}
-
-.mlc__clear:hover {
-  color: var(--p-text-color);
 }
 
 /* ── Scroll container ────────────────────────────────────────────────────────── */
@@ -407,6 +501,31 @@ function handleSelect(module) {
   overflow-wrap: normal;
   word-break: normal;
   line-height: 1.4;
+}
+
+.mlc__group-namespace {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 3px;
+  padding: 0 0.5em;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: var(--mlc-text-muted);
+  background: color-mix(in srgb, var(--mlc-text-muted) 14%, transparent);
+}
+
+.mlc__group-namespace--action {
+  cursor: pointer;
+}
+.mlc__group-namespace--action:hover,
+.mlc__group-namespace--action:focus-visible {
+  color: var(--mlc-accent);
+  background: var(--mlc-accent-light);
 }
 
 .mlc__group-count {
@@ -500,9 +619,20 @@ function handleSelect(module) {
 }
 
 /* ── Config row ──────────────────────────────────────────────────────────────── */
-.mlc__config-row { margin-top: 6px; }
+.mlc__config-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
 
-.mlc__config-select { width: 100%; }
+.mlc__row-label {
+  flex: 0 0 4.5rem;
+  font-size: 0.75rem;
+  color: var(--mlc-text-muted);
+}
+
+.mlc__config-select { flex: 1; min-width: 0; }
 
 /* ── Empty State ─────────────────────────────────────────────────────────────── */
 .mlc__empty {

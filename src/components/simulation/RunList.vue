@@ -84,7 +84,8 @@ import Button from 'primevue/button'
 import InlineText from './InlineText.vue'
 import RunSwatch from './RunSwatch.vue'
 import { useTrackRun } from '../../composables/useTrackRun'
-import { formatPlotValue as formatValue, MAX_TRACKED_RUNS, runDash, runName } from '../../services/simulation/trackedRuns'
+import { MAX_TRACKED_RUNS, runDash, runName } from '../../services/simulation/trackedRuns'
+import { formatValue } from '../../services/simulation/chartStyle'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 
 const store = useSimulationResultsStore()

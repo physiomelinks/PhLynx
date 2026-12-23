@@ -1,11 +1,22 @@
 import { useVueFlow } from '@vue-flow/core'
+import { computed, ref } from 'vue'
+
+import { filesFromDataTransfer } from '../utils/import'
+import { AS_IS } from '../services/import/namespaceImport'
+import { cellmlFileNameProblem, fileKeyFromPath } from '../utils/namespaces'
 import { importOmexFile } from '../services/import/omex'
-import { prepareCellmlImport, prepareCellmlImports } from '../services/import/prepareCellml'
+import { prepareCellmlImport, prepareCellmlImports, resolveCellmlImports } from '../services/import/prepareCellml'
 import { parseCellMLConnections } from '../services/import/parseCellmlConnections'
-import { loadParametersFromCellML } from '../utils/cellml'
+import { loadParametersFromCellMLInBackground } from '../services/libcellml/modelQueries'
 import { FLOW_IDS } from '../utils/constants'
+import { offsetEdgeData } from '../utils/edgeRoute'
 import { readFileAsText } from '../utils/misc'
 import { notify } from '../utils/notify'
+import { plural } from '../utils/text'
+import { nextPaint } from '../utils/layout'
+
+/** How far right the workspace moves when a dropped file is added to it, clear of the new import. */
+const RESTORE_OFFSET_X = 1500
 
 /**
  * Loads CellML files into the workspace (from OS file drops or the import dialog) and routes
@@ -16,29 +27,81 @@ import { notify } from '../utils/notify'
  * @param {Function} options.loadFromCellML - Builds the connection graph from parsed CellML.
  * @param {Function} options.rebuildNodeEdgeIndex - Rebuilds the node to edge index after a load.
  * @param {Function} options.confirm - Confirm dialog; resolves true to overwrite the workspace.
- * @param {Object} options.libcellml - Injected libCellML state; drops wait for `status === 'ready'`.
  * @param {Function} options.processImportedOmexArchive - Applies an imported OMEX archive.
  * @param {Function} options.onDragOverModule - Internal module-drag dragover handler (from useDnD).
  * @param {Function} options.onDropModule - Internal module-drag drop handler (from useDnD).
+ * @param {Promise} [options.libraryReady] - Settles once the built-in library has loaded, which loads wait for, so
+ *   their modules land after it and convert against its units.
+ * @param {(files: Array<{ key: string, cellml: string }>) => Promise<Object>} [options.planImport] - Asks
+ *   which namespace files from a folder or zip go in, and what to do about clashes there (see planNamespaceImport).
  * @param {string} [options.flowId=FLOW_IDS.MAIN]
- * @returns {{ loadCellMLFiles: Function, onDragOver: Function, onDrop: Function }}
+ * @returns {{ loadCellMLFiles: Function, onDragOver: Function, onFileDragLeave: Function, onDrop: Function,
+ *   isFileDragOver: Ref<boolean>, dropLoadingMessage: ComputedRef<string> }}
  */
 export function useCellmlDrop({
   loadCellMLData,
   loadFromCellML,
   rebuildNodeEdgeIndex,
   confirm,
-  libcellml,
   processImportedOmexArchive,
   onDragOverModule,
   onDropModule,
+  libraryReady = Promise.resolve(),
+  planImport = async () => AS_IS,
   flowId = FLOW_IDS.MAIN,
 }) {
-  const { addEdges, addNodes, nodes, toObject } = useVueFlow(flowId)
+  const { edges, nodes } = useVueFlow(flowId)
 
   /**
-   * Load an array of CellML entries, each being either a browser File object or a
-   * plain `{ name, content }` object (used when content is already in memory).
+   * An entry's CellML text.
+   *
+   * @param {File|{ file?: File, content?: string }} entry
+   * @returns {Promise<string>}
+   */
+  const readEntry = (entry) => {
+    if (entry instanceof File) return readFileAsText(entry)
+    if (entry.file) return readFileAsText(entry.file)
+    return entry.content
+  }
+
+  /**
+   * The library key a file is imported as: in the namespace of the folder or zip it came from, by
+   * its name; a loose file by its name alone.
+   *
+   * @param {{ name: string, path?: string }} entry
+   * @returns {string}
+   */
+  const keyOf = (entry) => (entry.path?.includes('/') ? fileKeyFromPath(entry.path) : entry.name)
+
+  /** True while files from the OS are dragged over the workspace. */
+  const isFileDragOver = ref(false)
+  /** What a dropped load is doing; empty when idle. */
+  const loadingMessage = ref('')
+  /** True while the overwrite question is open, so the indicator steps aside for it. */
+  const isAsking = ref(false)
+  /** The indicator's message, hidden while the user is being asked something. */
+  const dropLoadingMessage = computed(() => (isAsking.value ? '' : loadingMessage.value))
+
+  /**
+   * Asks whether to overwrite the workspace, with the indicator hidden until it's answered.
+   *
+   * @param {Object} options - Confirm dialog options.
+   * @returns {Promise<boolean>}
+   */
+  const confirmOverwrite = async (options) => {
+    isAsking.value = true
+    try {
+      return await confirm(options)
+    } finally {
+      isAsking.value = false
+      if (loadingMessage.value) await nextPaint()
+    }
+  }
+
+  /**
+   * Load an array of CellML entries, each being a browser File, a `{ name, path, file }` from a
+   * dropped folder or zip, or a `{ name, path?, content }` already in memory. Paths are relative to
+   * what was dropped and let CellML imports resolve against the other files.
    *
    * If a single file contains inter-component connections it is treated as a
    * connection graph and loaded into the workspace via loadFromCellML.
@@ -48,71 +111,55 @@ export function useCellmlDrop({
    * Shows per-file notifications for a single file; a combined summary for multiple.
    */
   const loadCellMLFiles = async (entries) => {
+    await libraryReady
     // Single-file fast path: check for connections and load as a graph if present
     if (entries.length === 1) {
       const entry = entries[0]
-      const content = prepareCellmlImport(entry instanceof File ? await readFileAsText(entry) : entry.content, entry.name)
-      const parsedCellmlPayload = parseCellMLConnections(content, entry.name)
+      const refusal = cellmlFileNameProblem(keyOf(entry))
+      if (refusal) {
+        notify.error({ title: 'Import Failed', message: refusal })
+        return [{ ok: false, moduleCount: 0, unitsCount: 0 }]
+      }
+      let text
+      try {
+        text = await readEntry(entry)
+      } catch {
+        notify.error({ title: 'Import Failed', message: `Could not read ${entry.name}.` })
+        return [{ ok: false, moduleCount: 0, unitsCount: 0 }]
+      }
+      const [resolved] = await resolveCellmlImports([{ name: entry.name, path: entry.path, content: text }])
+      const content = await prepareCellmlImport(resolved, entry.name)
+      const plan = await planImport([{ key: keyOf(entry), cellml: content }])
+      if (plan.isSkipped(keyOf(entry))) return []
+      const key = plan.mapKey(keyOf(entry))
+      const parsedCellmlPayload = parseCellMLConnections(content, key)
 
       if (parsedCellmlPayload.edges.length > 0) {
-        if (nodes.value.length > 0) {
-          const overwrite = await confirm({
+        const addToWorkspace =
+          nodes.value.length > 0 &&
+          !(await confirmOverwrite({
             header: 'Workspace Not Empty',
             message: 'The workspace already contains nodes. What would you like to do?',
             severity: 'warning',
             acceptLabel: 'Overwrite',
             rejectLabel: 'Add to Workspace',
-          })
-
-          if (!overwrite) {
-            // Snapshot current workspace before wiping it
-            const snapshot = toObject()
-
-            // Load new graph into clean workspace using the normal path
-            const result = await loadCellMLData(content, entry.name, { notify: false })
-            const parameters = loadParametersFromCellML(content)
-            await loadFromCellML(parsedCellmlPayload, entry.name, parameters)
-
-            // Remap snapshotted node IDs to avoid clashes with newly loaded nodes
-            const existingIds = new Set(nodes.value.map((n) => n.id))
-            const idRemap = new Map()
-
-            const restoredNodes = snapshot.nodes.map((n) => {
-              let newId = n.id
-              let counter = 1
-              while (existingIds.has(newId)) {
-                newId = `${n.id}_${counter++}`
-              }
-              existingIds.add(newId)
-              idRemap.set(n.id, newId)
-
-              return {
-                ...n,
-                id: newId,
-                position: { x: n.position.x + 1500, y: n.position.y },
-                data: { ...n.data },
-              }
-            })
-
-            // Remap edge source/target to use new IDs
-            const restoredEdges = snapshot.edges.map((e) => ({
-              ...e,
-              id: `${e.id}_restored_${crypto.randomUUID()}`,
-              source: idRemap.get(e.source) ?? e.source,
-              target: idRemap.get(e.target) ?? e.target,
-            }))
-
-            addNodes(restoredNodes)
-            addEdges(restoredEdges)
-
-            return [result]
-          }
-        }
+          }))
+        const earlierNodes = addToWorkspace ? [...nodes.value] : []
+        const earlierEdges = addToWorkspace ? [...edges.value] : []
 
         // Register modules/units in the store first, then build the graph.
-        const result = await loadCellMLData(content, entry.name, { notify: false })
-        const parameters = loadParametersFromCellML(content)
-        await loadFromCellML(parsedCellmlPayload, entry.name, parameters)
+        const result = await loadCellMLData(content, key, { notify: false })
+        const parameters = await loadParametersFromCellMLInBackground(content)
+        // Added without clearing, so the workspace keeps its settings, constants and Bio pieces.
+        const placed = await loadFromCellML(parsedCellmlPayload, key, parameters, { clear: !addToWorkspace })
+        if (placed && addToWorkspace) {
+          for (const node of earlierNodes) {
+            node.position = { x: node.position.x + RESTORE_OFFSET_X, y: node.position.y }
+          }
+          for (const edge of earlierEdges) {
+            if (edge.data) edge.data = offsetEdgeData(edge.data, RESTORE_OFFSET_X, 0)
+          }
+        }
 
         rebuildNodeEdgeIndex()
 
@@ -120,7 +167,7 @@ export function useCellmlDrop({
       }
       // No connections — fall through to the standard module-registration path - TODO - might be nice to still drop single modules into workspace
       try {
-        const result = await loadCellMLData(content, entry.name)
+        const result = await loadCellMLData(content, key)
         return [result]
       } catch {
         return [{ ok: false, moduleCount: 0, unitsCount: 0 }]
@@ -130,54 +177,89 @@ export function useCellmlDrop({
     // Multi-file path: always register as module/unit libraries
     const multiFile = entries.length > 1
     const failed = { ok: false, moduleCount: 0, unitsCount: 0 }
+    // Files that can't be read, or whose names a CellML export couldn't write, fail without loading.
     const unreadable = new Set()
+    const refusals = []
     const texts = await Promise.all(
       entries.map(async (entry, index) => {
+        const refusal = cellmlFileNameProblem(keyOf(entry))
+        if (refusal) {
+          unreadable.add(index)
+          refusals.push(refusal)
+          return null
+        }
         try {
-          return entry instanceof File ? await readFileAsText(entry) : entry.content
+          return await readEntry(entry)
         } catch {
           unreadable.add(index)
           return null
         }
       })
     )
-    // Prepared together, so the batch gets one notice of each kind.
-    const contents = prepareCellmlImports(entries.map((entry, index) => ({ name: entry.name, content: texts[index] })))
+    if (refusals.length) notify.warning({ title: 'Files Left Out', message: refusals.join('\n') })
+    // Prepared together, so imports resolve against the other files and the batch gets one notice of each kind.
+    const resolved = await resolveCellmlImports(
+      entries.map((entry, index) => ({ name: entry.name, path: entry.path, content: texts[index] }))
+    )
+    const contents = await prepareCellmlImports(entries.map((entry, index) => ({ name: entry.name, content: resolved[index] })))
+    // A namespace holds one file of a name: a later one, from another folder of the same import, is left out.
+    const firstOfKey = new Map()
+    const duplicates = []
+    entries.forEach((entry, index) => {
+      if (unreadable.has(index)) return
+      if (firstOfKey.has(keyOf(entry))) duplicates.push(entry.path ?? entry.name)
+      else firstOfKey.set(keyOf(entry), index)
+    })
+    if (duplicates.length) {
+      notify.warning({
+        title: 'Same-Named Files Left Out',
+        message: `A namespace holds one file of each name, so these were left out: ${duplicates.join(', ')}.`,
+      })
+    }
+    const isLoaded = (entry, index) => unreadable.has(index) || firstOfKey.get(keyOf(entry)) === index
+    const plan = await planImport(
+      entries
+        .map((entry, index) => ({ key: keyOf(entry), cellml: contents[index] }))
+        .filter((file, index) => !unreadable.has(index) && isLoaded(entries[index], index))
+    )
+    // Files the user chose to leave out are not counted as failures.
+    const loading = entries
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry, index }) => isLoaded(entry, index) && !plan.isSkipped(keyOf(entry)))
     const results = await Promise.all(
-      entries.map(async (entry, index) => {
+      loading.map(async ({ entry, index }) => {
         if (unreadable.has(index)) return failed
         try {
-          return await loadCellMLData(contents[index], entry.name, { notify: !multiFile })
+          return await loadCellMLData(contents[index], plan.mapKey(keyOf(entry)), { notify: !multiFile })
         } catch {
           return failed
         }
       })
     )
 
-    if (multiFile) {
+    if (multiFile && results.length) {
       const succeeded = results.filter((r) => r.ok)
       const failed = results.length - succeeded.length
       const totalModules = succeeded.reduce((sum, r) => sum + r.moduleCount, 0)
       const totalUnits = succeeded.reduce((sum, r) => sum + r.unitsCount, 0)
-      const fileWord = (n) => `${n} file${n !== 1 ? 's' : ''}`
       const summary = [
-        totalModules > 0 ? `${totalModules} module${totalModules !== 1 ? 's' : ''}` : '',
-        totalUnits > 0 ? `${totalUnits} unit${totalUnits !== 1 ? 's' : ''}` : '',
+        totalModules > 0 ? plural(totalModules, 'module') : '',
+        totalUnits > 0 ? plural(totalUnits, 'unit') : '',
       ]
         .filter(Boolean)
         .join(' and ')
       if (succeeded.length > 0 && failed === 0) {
         notify.success({
           title: 'CellML Files Loaded',
-          message: `Loaded ${summary} from ${fileWord(succeeded.length)}.`,
+          message: `Loaded ${summary} from ${plural(succeeded.length, 'file')}.`,
         })
       } else if (succeeded.length > 0) {
         notify.warning({
           title: 'Partial Import',
-          message: `Loaded ${summary} from ${fileWord(succeeded.length)}. ${fileWord(failed)} failed.`,
+          message: `Loaded ${summary} from ${plural(succeeded.length, 'file')}. ${plural(failed, 'file')} failed.`,
         })
       } else {
-        notify.error({ title: 'Import Failed', message: `Failed to load all ${fileWord(failed)}.` })
+        notify.error({ title: 'Import Failed', message: `Failed to load all ${plural(failed, 'file')}.` })
       }
     }
 
@@ -192,8 +274,35 @@ export function useCellmlDrop({
     if (hasFiles) {
       event.preventDefault()
       event.dataTransfer.dropEffect = 'copy'
+      isFileDragOver.value = true
     } else {
       onDragOverModule(event)
+    }
+  }
+
+  /**
+   * Clears the file drag-over cue once the drag leaves the drop area, not when it moves between its children.
+   *
+   * @param {DragEvent} event
+   */
+  const onFileDragLeave = (event) => {
+    if (event.currentTarget?.contains?.(event.relatedTarget)) return
+    isFileDragOver.value = false
+  }
+
+  /**
+   * Shows `message` over the workspace while `taskFn` runs, painting it before the work starts.
+   *
+   * @param {string} message - Indicator text.
+   * @param {Function} taskFn - Async task to run.
+   */
+  const withLoadingIndicator = async (message, taskFn) => {
+    loadingMessage.value = message
+    try {
+      await nextPaint()
+      return await taskFn()
+    } finally {
+      loadingMessage.value = ''
     }
   }
 
@@ -201,40 +310,54 @@ export function useCellmlDrop({
    * Unified drop handler — routes OS file drops to CellML import, internal drags to the module DnD handler.
    */
   const onDrop = async (event) => {
+    isFileDragOver.value = false
     const files = event.dataTransfer?.files
     if (files && files.length > 0) {
       event.preventDefault()
+      // Read before anything else is awaited: the drop's items are only readable during the event.
+      const droppedPromise = filesFromDataTransfer(event.dataTransfer)
 
-      const cellmlFiles = Array.from(files).filter((f) => f.name.toLowerCase().endsWith('.cellml'))
-
-      const omexFiles = Array.from(files).filter((f) => f.name.toLowerCase().endsWith('.omex'))
-
-      if (cellmlFiles.length === 0 && omexFiles.length === 0) {
-        notify.warning({
-          title: 'Unsupported File Type',
-          message: 'Only .cellml and .omex files can be dropped onto the workspace.',
+      if (loadingMessage.value) {
+        notify.info({
+          title: 'Still Loading',
+          message: 'Please wait for the current files to finish loading.',
         })
         return
       }
 
-      if (libcellml.status !== 'ready') {
+      // Folders are walked and zips opened; loose files keep their names as paths.
+      const dropped = await droppedPromise
+      const hasExtension = (extension) => (entry) => entry.file.name.toLowerCase().endsWith(extension)
+      const cellmlFiles = dropped
+        .filter(hasExtension('.cellml'))
+        .map(({ file, path }) => ({ name: file.name, path, file }))
+      const omexFiles = dropped.filter(hasExtension('.omex')).map(({ file }) => file)
+
+      if (cellmlFiles.length === 0 && omexFiles.length === 0) {
         notify.warning({
-          title: 'CellML Library Not Ready',
-          message: 'Please wait for the CellML library to finish loading and try again.',
+          title: 'Unsupported File Type',
+          message: 'Only .cellml and .omex files, or folders and zips holding them, can be dropped onto the workspace.',
         })
         return
       }
 
       if (cellmlFiles.length > 0) {
-        await loadCellMLFiles(cellmlFiles)
+        const label = cellmlFiles.length === 1 ? cellmlFiles[0].name : `${cellmlFiles.length} CellML files`
+        try {
+          await withLoadingIndicator(`Loading ${label}...`, () => loadCellMLFiles(cellmlFiles))
+        } catch (error) {
+          notify.error({ title: 'Import Failed', message: error.message })
+        }
       }
 
       if (omexFiles.length > 0) {
         for (const file of omexFiles) {
           try {
-            const arrayBuffer = await file.arrayBuffer()
-            const result = await importOmexFile(arrayBuffer)
-            await processImportedOmexArchive(arrayBuffer, result, file.name)
+            await withLoadingIndicator(`Importing ${file.name}...`, async () => {
+              const arrayBuffer = await file.arrayBuffer()
+              const result = await importOmexFile(arrayBuffer)
+              await processImportedOmexArchive(arrayBuffer, result, file.name)
+            })
             notify.success({
               title: 'OMEX Import Complete',
               message: `${file.name} imported successfully!`,
@@ -252,5 +375,5 @@ export function useCellmlDrop({
     }
   }
 
-  return { loadCellMLFiles, onDragOver, onDrop }
+  return { loadCellMLFiles, onDragOver, onFileDragLeave, onDrop, isFileDragOver, dropLoadingMessage }
 }

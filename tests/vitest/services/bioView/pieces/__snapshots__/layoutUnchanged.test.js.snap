@@ -1,0 +1,978 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`layouts with nothing in a docked compartment > draws a cell with proteins on a stretch a dock cut, and a band over it, where it did 1`] = `
+{
+  "places": {
+    "c": {
+      "kind": "cell",
+      "rect": {
+        "height": 300,
+        "width": 896,
+        "x": 100,
+        "y": 100,
+      },
+    },
+    "grip:from:pool": {
+      "kind": "grip",
+      "x": 324,
+      "y": 450,
+    },
+    "grip:reach:band": {
+      "kind": "grip",
+      "x": 548,
+      "y": -40,
+    },
+    "grip:reach:pool": {
+      "kind": "grip",
+      "x": 548,
+      "y": 540,
+    },
+    "grip:to:pool": {
+      "kind": "grip",
+      "x": 772,
+      "y": 450,
+    },
+    "p1": {
+      "kind": "protein",
+      "x": 497,
+      "y": 400,
+    },
+    "p2": {
+      "kind": "protein",
+      "x": 599,
+      "y": 400,
+    },
+    "p3": {
+      "kind": "protein",
+      "x": 254,
+      "y": 400,
+    },
+    "pc:band": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 1056,
+        "x": 20,
+        "y": -40,
+      },
+    },
+    "pc:pool": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 448,
+        "x": 324,
+        "y": 360,
+      },
+    },
+  },
+  "rects": {
+    "band": {
+      "height": 180,
+      "width": 1056,
+      "x": 20,
+      "y": -40,
+    },
+    "cell": {
+      "height": 300,
+      "width": 896,
+      "x": 100,
+      "y": 100,
+    },
+    "pm": {
+      "height": 300,
+      "width": 896,
+      "x": 100,
+      "y": 100,
+    },
+    "pool": {
+      "height": 180,
+      "width": 448,
+      "x": 324,
+      "y": 360,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws a compartment docked inside a cell that holds a zone and an organelle where it did 1`] = `
+{
+  "places": {
+    "grip:from:domain": {
+      "kind": "grip",
+      "x": 142,
+      "y": 560,
+    },
+    "grip:from:top": {
+      "kind": "grip",
+      "x": 310,
+      "y": 152,
+    },
+    "grip:reach:domain": {
+      "kind": "grip",
+      "x": 247,
+      "y": 518,
+    },
+    "grip:reach:top": {
+      "kind": "grip",
+      "x": 410,
+      "y": 194,
+    },
+    "grip:to:domain": {
+      "kind": "grip",
+      "x": 352,
+      "y": 560,
+    },
+    "grip:to:top": {
+      "kind": "grip",
+      "x": 520,
+      "y": 152,
+    },
+    "pc:domain": {
+      "kind": "region",
+      "rect": {
+        "height": 84,
+        "width": 210,
+        "x": 142,
+        "y": 518,
+      },
+    },
+    "pc:om": {
+      "kind": "cell",
+      "rect": {
+        "height": 144,
+        "width": 200,
+        "x": 200,
+        "y": 358,
+      },
+    },
+    "pc:pm": {
+      "kind": "cell",
+      "rect": {
+        "height": 512,
+        "width": 420,
+        "x": 100,
+        "y": 100,
+      },
+    },
+    "pc:top": {
+      "kind": "region",
+      "rect": {
+        "height": 84,
+        "width": 200,
+        "x": 310,
+        "y": 110,
+      },
+    },
+    "pc:zone": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 360,
+        "x": 130,
+        "y": 210,
+      },
+    },
+  },
+  "rects": {
+    "cell": {
+      "height": 512,
+      "width": 420,
+      "x": 100,
+      "y": 100,
+    },
+    "domain": {
+      "height": 84,
+      "width": 210,
+      "x": 142,
+      "y": 518,
+    },
+    "lumen": {
+      "height": 144,
+      "width": 200,
+      "x": 200,
+      "y": 358,
+    },
+    "om": {
+      "height": 144,
+      "width": 200,
+      "x": 200,
+      "y": 358,
+    },
+    "pm": {
+      "height": 512,
+      "width": 420,
+      "x": 100,
+      "y": 100,
+    },
+    "top": {
+      "height": 84,
+      "width": 200,
+      "x": 310,
+      "y": 110,
+    },
+    "zone": {
+      "height": 88,
+      "width": 360,
+      "x": 130,
+      "y": 210,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws a compartment docked outside along part of a side, with a depth, where it did 1`] = `
+{
+  "places": {
+    "grip:from:fluid": {
+      "kind": "grip",
+      "x": 590,
+      "y": 160,
+    },
+    "grip:reach:fluid": {
+      "kind": "grip",
+      "x": 700,
+      "y": 235,
+    },
+    "grip:to:fluid": {
+      "kind": "grip",
+      "x": 590,
+      "y": 310,
+    },
+    "pc:fluid": {
+      "kind": "region",
+      "rect": {
+        "height": 150,
+        "width": 220,
+        "x": 480,
+        "y": 160,
+      },
+    },
+    "pc:pm": {
+      "kind": "cell",
+      "rect": {
+        "height": 300,
+        "width": 420,
+        "x": 100,
+        "y": 100,
+      },
+    },
+  },
+  "rects": {
+    "cell": {
+      "height": 300,
+      "width": 420,
+      "x": 100,
+      "y": 100,
+    },
+    "fluid": {
+      "height": 150,
+      "width": 220,
+      "x": 480,
+      "y": 160,
+    },
+    "pm": {
+      "height": 300,
+      "width": 420,
+      "x": 100,
+      "y": 100,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the cardiomyocyte template where it did 1`] = `
+{
+  "places": {
+    "grip:fold:t-tubule": {
+      "kind": "grip",
+      "x": 510,
+      "y": 450,
+    },
+    "grip:from:cleft": {
+      "kind": "grip",
+      "x": 371,
+      "y": 310,
+    },
+    "grip:reach:extracellular": {
+      "kind": "grip",
+      "x": 340,
+      "y": -140,
+    },
+    "grip:to:cleft": {
+      "kind": "grip",
+      "x": 371,
+      "y": 460,
+    },
+    "pc:cleft": {
+      "kind": "region",
+      "rect": {
+        "height": 82,
+        "width": 182,
+        "x": 280,
+        "y": 330,
+      },
+    },
+    "pc:extracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 840,
+        "x": -80,
+        "y": -140,
+      },
+    },
+    "pc:mitochondria": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 398,
+        "x": 30,
+        "y": 134,
+      },
+    },
+    "pc:myofilaments": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 398,
+        "x": 30,
+        "y": 30,
+      },
+    },
+    "pc:sarcolemma": {
+      "kind": "cell",
+      "rect": {
+        "height": 580,
+        "width": 680,
+        "x": 0,
+        "y": 0,
+      },
+    },
+    "pc:sr-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 150,
+        "width": 220,
+        "x": 80,
+        "y": 310,
+      },
+    },
+  },
+  "rects": {
+    "cleft": {
+      "height": 82,
+      "width": 182,
+      "x": 280,
+      "y": 330,
+    },
+    "extracellular": {
+      "height": 180,
+      "width": 840,
+      "x": -80,
+      "y": -140,
+    },
+    "mitochondria": {
+      "height": 88,
+      "width": 398,
+      "x": 30,
+      "y": 134,
+    },
+    "myocyte": {
+      "height": 580,
+      "width": 680,
+      "x": 0,
+      "y": 0,
+    },
+    "myofilaments": {
+      "height": 88,
+      "width": 398,
+      "x": 30,
+      "y": 30,
+    },
+    "sarcolemma": {
+      "height": 580,
+      "width": 680,
+      "x": 0,
+      "y": 0,
+    },
+    "sr": {
+      "height": 150,
+      "width": 220,
+      "x": 80,
+      "y": 310,
+    },
+    "sr-membrane": {
+      "height": 150,
+      "width": 220,
+      "x": 80,
+      "y": 310,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the cell template where it did 1`] = `
+{
+  "places": {
+    "pc:plasma-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 240,
+        "width": 320,
+        "x": 0,
+        "y": 0,
+      },
+    },
+  },
+  "rects": {
+    "cell": {
+      "height": 240,
+      "width": 320,
+      "x": 0,
+      "y": 0,
+    },
+    "plasma-membrane": {
+      "height": 240,
+      "width": 320,
+      "x": 0,
+      "y": 0,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the chemical-synapse template where it did 1`] = `
+{
+  "places": {
+    "grip:gap:cleft": {
+      "kind": "grip",
+      "x": 332,
+      "y": 340,
+    },
+    "grip:reach:ecs": {
+      "kind": "grip",
+      "x": 180,
+      "y": -140,
+    },
+    "pc:ca-signalling": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 370,
+      },
+    },
+    "pc:cleft": {
+      "kind": "region",
+      "rect": {
+        "height": 120,
+        "width": 320,
+        "x": 20,
+        "y": 240,
+      },
+    },
+    "pc:ecs": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 520,
+        "x": -80,
+        "y": -140,
+      },
+    },
+    "pc:post-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 260,
+        "width": 360,
+        "x": 0,
+        "y": 340,
+      },
+    },
+    "pc:pre-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 260,
+        "width": 360,
+        "x": 0,
+        "y": 0,
+      },
+    },
+    "pc:vesicle-cycle": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 30,
+      },
+    },
+  },
+  "rects": {
+    "ca-signalling": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 370,
+    },
+    "cleft": {
+      "height": 120,
+      "width": 320,
+      "x": 20,
+      "y": 240,
+    },
+    "ecs": {
+      "height": 180,
+      "width": 520,
+      "x": -80,
+      "y": -140,
+    },
+    "post": {
+      "height": 260,
+      "width": 360,
+      "x": 0,
+      "y": 340,
+    },
+    "post-membrane": {
+      "height": 260,
+      "width": 360,
+      "x": 0,
+      "y": 340,
+    },
+    "pre": {
+      "height": 260,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "pre-membrane": {
+      "height": 260,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "vesicle-cycle": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 30,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the epithelial-cell template where it did 1`] = `
+{
+  "places": {
+    "grip:reach:apical-fluid": {
+      "kind": "grip",
+      "x": 180,
+      "y": -140,
+    },
+    "grip:reach:basolateral-fluid": {
+      "kind": "grip",
+      "x": 180,
+      "y": 440,
+    },
+    "grip:reach:paracellular": {
+      "kind": "grip",
+      "x": 480,
+      "y": 150,
+    },
+    "pc:apical-fluid": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 520,
+        "x": -80,
+        "y": -140,
+      },
+    },
+    "pc:basolateral-fluid": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 520,
+        "x": -80,
+        "y": 260,
+      },
+    },
+    "pc:metabolism": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 30,
+      },
+    },
+    "pc:paracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 300,
+        "width": 160,
+        "x": 320,
+        "y": 0,
+      },
+    },
+    "pc:plasma-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 300,
+        "width": 360,
+        "x": 0,
+        "y": 0,
+      },
+    },
+  },
+  "rects": {
+    "apical-fluid": {
+      "height": 180,
+      "width": 520,
+      "x": -80,
+      "y": -140,
+    },
+    "basolateral-fluid": {
+      "height": 180,
+      "width": 520,
+      "x": -80,
+      "y": 260,
+    },
+    "cell": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "metabolism": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 30,
+    },
+    "paracellular": {
+      "height": 300,
+      "width": 160,
+      "x": 320,
+      "y": 0,
+    },
+    "plasma-membrane": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the neuron template where it did 1`] = `
+{
+  "places": {
+    "grip:reach:extracellular": {
+      "kind": "grip",
+      "x": 440,
+      "y": -110,
+    },
+    "pc:axon": {
+      "kind": "link",
+      "rect": {
+        "height": 88,
+        "width": 284,
+        "x": 348,
+        "y": 106,
+      },
+    },
+    "pc:extracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 520,
+        "width": 1100,
+        "x": -110,
+        "y": -110,
+      },
+    },
+    "pc:soma-er": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 300,
+        "x": 30,
+        "y": 30,
+      },
+    },
+    "pc:soma-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 300,
+        "width": 360,
+        "x": 0,
+        "y": 0,
+      },
+    },
+    "pc:varicosity-er": {
+      "kind": "zone",
+      "rect": {
+        "height": 88,
+        "width": 200,
+        "x": 650,
+        "y": 80,
+      },
+    },
+    "pc:varicosity-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 200,
+        "width": 260,
+        "x": 620,
+        "y": 50,
+      },
+    },
+  },
+  "rects": {
+    "extracellular": {
+      "height": 520,
+      "width": 1100,
+      "x": -110,
+      "y": -110,
+    },
+    "soma": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "soma-er": {
+      "height": 88,
+      "width": 300,
+      "x": 30,
+      "y": 30,
+    },
+    "soma-membrane": {
+      "height": 300,
+      "width": 360,
+      "x": 0,
+      "y": 0,
+    },
+    "varicosity": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+    "varicosity-er": {
+      "height": 88,
+      "width": 200,
+      "x": 650,
+      "y": 80,
+    },
+    "varicosity-membrane": {
+      "height": 200,
+      "width": 260,
+      "x": 620,
+      "y": 50,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the rod-photoreceptor template where it did 1`] = `
+{
+  "places": {
+    "grip:reach:extracellular": {
+      "kind": "grip",
+      "x": 450,
+      "y": -110,
+    },
+    "grip:to:outer-segment": {
+      "kind": "grip",
+      "x": 450,
+      "y": 130,
+    },
+    "pc:cilium": {
+      "kind": "link",
+      "rect": {
+        "height": 88,
+        "width": 174,
+        "x": 363,
+        "y": 86,
+      },
+    },
+    "pc:extracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 480,
+        "width": 1120,
+        "x": -110,
+        "y": -110,
+      },
+    },
+    "pc:inner-segment": {
+      "kind": "region",
+      "rect": {
+        "height": 240,
+        "width": 440,
+        "x": 450,
+        "y": 10,
+      },
+    },
+    "pc:outer-segment": {
+      "kind": "region",
+      "rect": {
+        "height": 240,
+        "width": 440,
+        "x": 10,
+        "y": 10,
+      },
+    },
+    "pc:plasma-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 260,
+        "width": 900,
+        "x": 0,
+        "y": 0,
+      },
+    },
+  },
+  "rects": {
+    "extracellular": {
+      "height": 480,
+      "width": 1120,
+      "x": -110,
+      "y": -110,
+    },
+    "inner-segment": {
+      "height": 240,
+      "width": 440,
+      "x": 450,
+      "y": 10,
+    },
+    "outer-segment": {
+      "height": 240,
+      "width": 440,
+      "x": 10,
+      "y": 10,
+    },
+    "plasma-membrane": {
+      "height": 260,
+      "width": 900,
+      "x": 0,
+      "y": 0,
+    },
+  },
+}
+`;
+
+exports[`layouts with nothing in a docked compartment > draws the two-cell-epithelium template where it did 1`] = `
+{
+  "places": {
+    "grip:gap:paracellular": {
+      "kind": "grip",
+      "x": 440,
+      "y": 232,
+    },
+    "grip:reach:apical-fluid": {
+      "kind": "grip",
+      "x": 380,
+      "y": -140,
+    },
+    "grip:reach:basolateral-fluid": {
+      "kind": "grip",
+      "x": 380,
+      "y": 400,
+    },
+    "pc:a-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 260,
+        "width": 320,
+        "x": 0,
+        "y": 0,
+      },
+    },
+    "pc:apical-fluid": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 920,
+        "x": -80,
+        "y": -140,
+      },
+    },
+    "pc:b-membrane": {
+      "kind": "cell",
+      "rect": {
+        "height": 260,
+        "width": 320,
+        "x": 440,
+        "y": 0,
+      },
+    },
+    "pc:basolateral-fluid": {
+      "kind": "region",
+      "rect": {
+        "height": 180,
+        "width": 920,
+        "x": -80,
+        "y": 220,
+      },
+    },
+    "pc:paracellular": {
+      "kind": "region",
+      "rect": {
+        "height": 220,
+        "width": 160,
+        "x": 300,
+        "y": 20,
+      },
+    },
+  },
+  "rects": {
+    "a": {
+      "height": 260,
+      "width": 320,
+      "x": 0,
+      "y": 0,
+    },
+    "a-membrane": {
+      "height": 260,
+      "width": 320,
+      "x": 0,
+      "y": 0,
+    },
+    "apical-fluid": {
+      "height": 180,
+      "width": 920,
+      "x": -80,
+      "y": -140,
+    },
+    "b": {
+      "height": 260,
+      "width": 320,
+      "x": 440,
+      "y": 0,
+    },
+    "b-membrane": {
+      "height": 260,
+      "width": 320,
+      "x": 440,
+      "y": 0,
+    },
+    "basolateral-fluid": {
+      "height": 180,
+      "width": 920,
+      "x": -80,
+      "y": 220,
+    },
+    "paracellular": {
+      "height": 220,
+      "width": 160,
+      "x": 300,
+      "y": 20,
+    },
+  },
+}
+`;

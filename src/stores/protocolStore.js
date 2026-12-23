@@ -48,11 +48,13 @@ export const useProtocolStore = defineStore('protocol', () => {
   const protocolInfo = computed(() => (source.value?.document === undefined ? null : readObsDataParts(source.value.document).protocolInfo))
   /** Whether the workspace has a protocol to run. */
   const hasProtocol = computed(() => protocolInfo.value != null)
+  /** protocol-kit's check of the protocol, or null when there is none. */
+  const checkedProtocol = computed(() => (hasProtocol.value ? validateProtocolInfo(protocolInfo.value) : null))
   /** `{ errors, warnings }` from checking the protocol; an unreadable file is an error. */
   const validation = computed(() => {
     if (source.value?.parseError) return { errors: [`${source.value.entry.location} isn't valid JSON: ${source.value.parseError.message}`], warnings: [] }
     if (!hasProtocol.value) return { errors: [], warnings: [] }
-    const { errors, warnings: checked, protocolInfo: valid } = validateProtocolInfo(protocolInfo.value)
+    const { errors, warnings: checked, protocolInfo: valid } = checkedProtocol.value
     const warnings = [...checked, ...findIgnoredSettings(protocolInfo.value)]
     // What CUFLynx couldn't run, though PhLynx can.
     return { errors, warnings: valid ? [...warnings, ...findCircAutogenLimits(readProtocolInfo(valid))] : warnings }
@@ -60,7 +62,7 @@ export const useProtocolStore = defineStore('protocol', () => {
   /** The protocol as experiments of sub-experiments (see readProtocolInfo), or null when it can't run. */
   const view = computed(() => {
     if (!hasProtocol.value) return null
-    const { errors, protocolInfo: valid } = validateProtocolInfo(protocolInfo.value)
+    const { errors, protocolInfo: valid } = checkedProtocol.value
     return errors.length ? null : markRaw(readProtocolInfo(valid))
   })
   /** The drivers its ramps and traces need, written into the model (see planDrivers). */

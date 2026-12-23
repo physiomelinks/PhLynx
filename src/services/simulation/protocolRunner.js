@@ -3,8 +3,9 @@
  * another, each later one starting from the states the one before ended with, and joins each experiment's results.
  * Some variables also keep each sub-experiment's own series, as circulatory_autogen records it for its features.
  */
-import { MAX_RESULT_BYTES, SimulationError } from './engine'
+import { SimulationError, assertFitsMemory } from './engine'
 import { buildExperimentTime, joinSegmentValues } from '../protocol/libopencorEngine/protocolPlan.js'
+import { splitReportedName } from '../../utils/variableKeys'
 
 /**
  * Splits a reported name into the component and variable libOpenCOR changes it by.
@@ -12,8 +13,6 @@ import { buildExperimentTime, joinSegmentValues } from '../protocol/libopencorEn
  * @param {string} name - `component/variable`.
  * @returns {{component: string, variable: string}}
  */
-const splitName = (name) => ({ component: name.slice(0, name.indexOf('/')), variable: name.slice(name.indexOf('/') + 1) })
-
 /**
  * Combines lists of changes into one change per variable, later lists winning: the base changes, then the protocol's
  * values, then the states carried over.
@@ -38,7 +37,7 @@ function buildValueChanges(values, targets) {
   return values.map(({ parameter, value }) => {
     const target = targets.get(parameter)
     if (!target) throw new SimulationError(`The protocol sets ${parameter}, which isn't in the model.`)
-    return { ...splitName(target), value }
+    return { ...splitReportedName(target), value }
   })
 }
 
@@ -49,7 +48,7 @@ function buildValueChanges(values, targets) {
  * @returns {Array<{component: string, variable: string, value: number}>}
  */
 function buildCarriedStates(variables) {
-  return [...variables].filter(([, { kind }]) => kind === 'state').map(([name, { values }]) => ({ ...splitName(name), value: values.at(-1) }))
+  return [...variables].filter(([, { kind }]) => kind === 'state').map(([name, { values }]) => ({ ...splitReportedName(name), value: values.at(-1) }))
 }
 
 /**
@@ -175,9 +174,7 @@ export function runProtocol({ session, plan, settings, targets, baseChanges = []
           const variableCount = experiment.variables.size + 1
           const pointCount = plan.experiments.reduce((total, { pointCount: count }) => total + count, 0)
           const bytes = variableCount * pointCount * Float64Array.BYTES_PER_ELEMENT
-          if (finished.length === 0 && bytes > MAX_RESULT_BYTES) {
-            throw new SimulationError(`The results would need ${(bytes / 1024 ** 3).toFixed(1)} GB of memory. Use fewer points (a larger point interval).`)
-          }
+          if (finished.length === 0) assertFitsMemory(bytes, 'The results')
         }
         joinSegment(experiment, results, segment)
         issues.push(...results.issues)

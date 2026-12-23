@@ -1,21 +1,20 @@
-// @vitest-environment happy-dom
-import { flushPromises, mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ThemeColourButton from '../../../src/components/ThemeColourButton.vue'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 
 function mountButton(props = {}) {
-  wrapper = mount(ThemeColourButton, {
+  wrapper = mountWithPrime(ThemeColourButton, {
     props: {
       modelValue: '#ffe2ec',
       textColour: '#334155',
       'onUpdate:modelValue': (value) => wrapper.setProps({ modelValue: value }),
       ...props,
     },
-    global: { plugins: [PrimeVue], directives: { tooltip: {} } },
+    global: { directives: { tooltip: {}, hint: {} } },
     attachTo: document.body,
   })
   return wrapper

@@ -2,7 +2,8 @@
  * Runs a CellML model through libOpenCOR. The only module that touches libOpenCOR's API; the rest of the
  * app gets plain results.
  */
-import { buildAlgorithm, buildUniformTimeCourse, findSolverSettingsProblem, resolveSolverSettings } from './sedParameters'
+import { isSamePoint } from './axisAlignment'
+import { buildAlgorithm, buildUniformTimeCourse, findSolverSettingsProblem, findTimeCourseProblem, resolveSolverSettings } from './sedParameters'
 import { DEFAULT_READOUT, reduceSeries } from './sweepReadouts'
 
 // Above this, a run's results risk exhausting WebAssembly's 4 GB of memory.
@@ -30,7 +31,35 @@ const VARIABLE_KINDS = [
   { kind: 'algebraic', count: 'algebraicVariableCount', name: 'algebraicVariableName', unit: 'algebraicVariableUnit', values: 'algebraicVariable' },
 ]
 
+// Why a time course can't run on a model, or a sweep of one read readings over time.
+const NO_ODE_MESSAGE = 'The model has no differential equation, so there is nothing to simulate over time.'
+
 let fileCount = 0
+
+/**
+ * Calls a function with each variable a task reports, in VARIABLE_KINDS order.
+ *
+ * @param {Object} task - A SedInstanceTask.
+ * @param {(variable: {kind: string, name: string, unit: string, values: () => Float64Array}) => void} fn - `values`
+ *   reads the variable's values when called.
+ */
+function forEachVariable(task, fn) {
+  for (const { kind, count, name, unit, values } of VARIABLE_KINDS) {
+    for (let i = 0; i < task[count]; i++) fn({ kind, name: task[name](i), unit: task[unit](i), values: () => task[values](i) })
+  }
+}
+
+/**
+ * Stops an instance that is still running. Freeing one mid-run blocks the page.
+ *
+ * @param {Object|null} instance - A SedInstance.
+ */
+function stopIfRunning(instance) {
+  if (instance?.status.value === RUNNING) {
+    instance.stopRun()
+    instance.waitForRun()
+  }
+}
 
 /**
  * A failed simulation, with libOpenCOR's issues when it gave any, and the results it computed before
@@ -126,9 +155,8 @@ function applySolver(loc, simulation, settings, keep) {
  */
 export function countComputedPoints(voi, { outputStartTime, outputEndTime, numberOfSteps }) {
   const interval = numberOfSteps > 0 ? (outputEndTime - outputStartTime) / numberOfSteps : 0
-  const tolerance = 1e-9 * Math.max(Math.abs(outputStartTime), Math.abs(outputEndTime), 1)
   let count = 0
-  while (count < voi.length && Math.abs(voi[count] - (outputStartTime + count * interval)) <= tolerance) count++
+  while (count < voi.length && isSamePoint(voi[count], outputStartTime + count * interval)) count++
   return count
 }
 
@@ -145,11 +173,7 @@ function readResults(task, stoppedTimeCourse, pointCount) {
   const length = pointCount ?? (stoppedTimeCourse ? countComputedPoints(voi, stoppedTimeCourse) : voi.length)
   const copy = (values) => Float64Array.from(values.subarray(0, length))
   const variables = new Map()
-  for (const { kind, count, name, unit, values } of VARIABLE_KINDS) {
-    for (let i = 0; i < task[count]; i++) {
-      variables.set(task[name](i), { kind, unit: task[unit](i), values: copy(task[values](i)) })
-    }
-  }
+  forEachVariable(task, ({ kind, name, unit, values }) => variables.set(name, { kind, unit, values: copy(values()) }))
   return { voi: { name: task.voiName, unit: task.voiUnit, values: copy(voi) }, variables }
 }
 
@@ -160,20 +184,8 @@ function readResults(task, stoppedTimeCourse, pointCount) {
  * @param {Object} settings - Simulation settings.
  */
 export function checkSettings(settings) {
-  const { initialPoint, startingPoint, endingPoint, pointInterval } = settings
-  const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
-  if (![initialPoint, startingPoint, endingPoint, pointInterval].every(isNumber)) {
-    throw new SimulationError('Every time in the simulation settings needs a value.')
-  }
-  if (endingPoint <= startingPoint) throw new SimulationError('The simulation settings need an end after the start.')
-  if (pointInterval <= 0) throw new SimulationError('The simulation settings need a point interval above 0.')
-  if (pointInterval > endingPoint - startingPoint) {
-    throw new SimulationError('The point interval is longer than the time between the start and the end.')
-  }
-  if (initialPoint > startingPoint) throw new SimulationError('The initial time can’t be after the start.')
-
-  const solverProblem = findSolverSettingsProblem(settings)
-  if (solverProblem) throw new SimulationError(solverProblem)
+  const problem = findTimeCourseProblem(settings) ?? findSolverSettingsProblem(settings)
+  if (problem) throw new SimulationError(problem)
 }
 
 /**
@@ -201,6 +213,19 @@ export function checkTimeCourse({ initialTime, outputStartTime, outputEndTime, n
 export function estimateResultBytes(task, numberOfSteps) {
   const variableCount = 1 + VARIABLE_KINDS.reduce((total, { count }) => total + task[count], 0)
   return variableCount * (numberOfSteps + 1) * Float64Array.BYTES_PER_ELEMENT
+}
+
+/**
+ * Throws when results would need more memory than a run may take.
+ *
+ * @param {number} bytes
+ * @param {string} what - What needs it, to begin the message: 'The results', 'Each time course'.
+ * @throws {SimulationError}
+ */
+export function assertFitsMemory(bytes, what) {
+  if (bytes > MAX_RESULT_BYTES) {
+    throw new SimulationError(`${what} would need ${(bytes / 1024 ** 3).toFixed(1)} GB of memory. Use fewer points (a larger point interval).`)
+  }
 }
 
 /**
@@ -369,10 +394,7 @@ export function createSimulationSession({ module: loc, cellml }) {
             task?.delete()
           }
         } finally {
-          if (instance.status.value === RUNNING) {
-            instance.stopRun()
-            instance.waitForRun()
-          }
+          stopIfRunning(instance)
           instance.delete()
           instance = null
         }
@@ -420,21 +442,16 @@ export function createSimulationSession({ module: loc, cellml }) {
      */
     const createCoursePointSolver = (readout, numberOfSteps) =>
       async function solveCoursePoint(task, onPointProgress) {
-        if (!task?.voiName) throw new SimulationError('The model has no differential equation, so there is nothing to simulate over time.')
+        if (!task?.voiName) throw new SimulationError(NO_ODE_MESSAGE)
         // Each time course is held whole while it runs, though only its readings are kept.
-        const bytes = estimateResultBytes(task, numberOfSteps)
-        if (bytes > MAX_RESULT_BYTES) {
-          throw new SimulationError(`Each time course would need ${(bytes / 1024 ** 3).toFixed(1)} GB of memory. Use fewer points (a larger point interval).`)
-        }
+        assertFitsMemory(estimateResultBytes(task, numberOfSteps), 'Each time course')
         if (!instance.startRun()) return { failure: { message: 'The simulation could not start.', issues: readIssues(instance) } }
         const elapsedMs = await runInstance(onPointProgress)
         if (isStopped) return null
         if (instance.hasErrors) return { failure: { message: describeRunFailure(instance, settings), issues: readIssues(instance) } }
         const length = task.voi.length
         const values = new Map()
-        for (const { kind, count, name, unit, values: series } of VARIABLE_KINDS) {
-          for (let i = 0; i < task[count]; i++) values.set(task[name](i), { kind, unit: task[unit](i), value: reduceSeries(task[series](i), length, readout) })
-        }
+        forEachVariable(task, ({ kind, name, unit, values: series }) => values.set(name, { kind, unit, value: reduceSeries(series(), length, readout) }))
         return { values, elapsedMs }
       }
 
@@ -477,22 +494,12 @@ export function createSimulationSession({ module: loc, cellml }) {
         throwOnErrors(instance, 'The model could not be simulated.')
 
         const task = keepForRun(instance.task(0))
-        if (!task?.voiName) {
-          throw new SimulationError('The model has no differential equation, so there is nothing to simulate over time.')
-        }
-        const bytes = estimateResultBytes(task, timeCourse.numberOfSteps)
-        if (bytes > MAX_RESULT_BYTES) {
-          const gigabytes = (bytes / 1024 ** 3).toFixed(1)
-          throw new SimulationError(`The results would need ${gigabytes} GB of memory. Use fewer points (a larger point interval).`)
-        }
+        if (!task?.voiName) throw new SimulationError(NO_ODE_MESSAGE)
+        assertFitsMemory(estimateResultBytes(task, timeCourse.numberOfSteps), 'The results')
 
         if (isStopped) return { ...readResults(task, timeCourse, 0), issues: [], elapsedMs: 0, isStopped, isSteadyState }
         if (!instance.startRun()) throw new SimulationError('The simulation could not start.', readIssues(instance))
-        for (let poll = 0; instance.status.value === RUNNING; poll++) {
-          onProgress(instance.progress)
-          await new Promise((resolve) => setTimeout(resolve, POLL_INTERVALS_MS[Math.min(poll, POLL_INTERVALS_MS.length - 1)]))
-        }
-        const elapsedMs = instance.waitForRun()
+        const elapsedMs = await runInstance(onProgress)
         if (instance.hasErrors) {
           // The points computed before the failure help to see what went wrong.
           const partial = readResults(task, timeCourse)
@@ -503,10 +510,7 @@ export function createSimulationSession({ module: loc, cellml }) {
         return { ...readResults(task, isStopped ? timeCourse : null), issues: readIssues(instance), elapsedMs, isStopped, isSteadyState }
       } finally {
         // A run still going (a throwing onProgress, say) is stopped first: freeing it mid-run blocks the page.
-        if (instance?.status.value === RUNNING) {
-          instance.stopRun()
-          instance.waitForRun()
-        }
+        stopIfRunning(instance)
         runHandles.reverse().forEach((handle) => handle.delete())
         instance?.delete()
         instance = null
@@ -535,9 +539,7 @@ export function createSimulationSession({ module: loc, cellml }) {
       throwOnErrors(instance, 'The model could not be simulated.')
       task = instance.task(0)
       const variables = new Map()
-      for (const { kind, count, name, unit } of VARIABLE_KINDS) {
-        for (let i = 0; i < task[count]; i++) variables.set(task[name](i), { kind, unit: task[unit](i) })
-      }
+      forEachVariable(task, ({ kind, name, unit }) => variables.set(name, { kind, unit }))
       return { voi: { name: task.voiName, unit: task.voiUnit }, variables, isSteadyState, needsNlaSolver }
     } finally {
       task?.delete()
@@ -546,37 +548,4 @@ export function createSimulationSession({ module: loc, cellml }) {
   }
 
   return { run, describe, dispose }
-}
-
-/**
- * Simulates a CellML model once with the given settings, in a session of its own.
- *
- * @param {Object} options
- * @param {Object} options.module - The libOpenCOR module (see libopencorLoader.js).
- * @param {string} options.cellml - The flattened CellML model.
- * @param {Object} options.settings - Simulation settings (simulationSettingsStore.simulationSettings).
- * @param {Function} [options.onProgress] - Called with the progress, from 0 to 1.
- * @returns {{promise: Promise<Object>, stop: Function}} As a session's run.
- */
-export function startSimulation({ module, cellml, settings, onProgress = () => {} }) {
-  let current = null
-  let isStopped = false
-  const promise = (async () => {
-    await Promise.resolve()
-    const session = createSimulationSession({ module, cellml })
-    try {
-      current = session.run({ settings, onProgress })
-      if (isStopped) current.stop()
-      return await current.promise
-    } finally {
-      session.dispose()
-    }
-  })()
-  return {
-    promise,
-    stop: () => {
-      isStopped = true
-      current?.stop()
-    },
-  }
 }

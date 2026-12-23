@@ -4,14 +4,17 @@ import { buildSimulationJson } from '../../../../src/services/export/simulation.
 import {
   acceptsUnits,
   addPlot,
+  appendPlot,
   addPlotSelection,
   assignSelection,
   buildPlotConfig,
-  buildPlotVariableRows,
   choosePlotForUnits,
+  plotForUnits,
   createPlotXAxis,
+  createSinglePlotConfig,
   getPlotUnits,
   getNodePlotEntries,
+  isPlottableRow,
   movePlot,
   normaliseGroups,
   removePlot,
@@ -105,13 +108,9 @@ describe('buildPlotConfig', () => {
   })
 })
 
-describe('buildPlotVariableRows', () => {
-  it('lists only computed variables, carrying an existing selection’s group', () => {
-    const rows = buildPlotVariableRows([createNode('b'), createNode('a')], new Map([['a::y', selectionOf('a', 'y', 'plot-2')]]))
-
-    expect(rows.map((row) => row.key)).toEqual(['a::x', 'a::y', 'b::x', 'b::y'])
-    expect(rows[1]).toMatchObject({ plot: true, groupId: 'plot-2', selected: false })
-    expect(rows[0]).toMatchObject({ plot: false, groupId: null })
+describe('isPlottableRow', () => {
+  it('plots a boundary condition, which plots its owner’s series', () => {
+    expect(isPlottableRow({ name: 'p_in', units: 'Pa', type: 'boundary_condition' })).toBe(true)
   })
 })
 
@@ -164,10 +163,11 @@ describe('setNodePlotVariables', () => {
     expect(next.selections[0]).toMatchObject({ nodeName: 'renamed', units: 'metre' })
   })
 
-  it('skips constants, missing variables and duplicates', () => {
+  it('keeps constants, and skips missing variables and duplicates', () => {
     const next = setNodePlotVariables({}, createNode('a'), [{ name: 'k' }, { name: 'gone' }, { name: 'x' }, { name: 'x' }])
 
-    expect(next.selections.map((selection) => selection.key)).toEqual(['a::x'])
+    expect(next.selections.map((selection) => selection.key)).toEqual(['a::k', 'a::x'])
+    expect(next.selections[0]).toMatchObject({ type: 'constant', units: 'per_second' })
   })
 
   it('keeps a variable whose group no longer exists ungrouped', () => {
@@ -191,13 +191,29 @@ describe('resolvePlotConfig', () => {
       selectionOf('a', 'x', 'plot-1', { nodeName: 'stale' }),
       selectionOf('a', 'removed', 'plot-1'),
       selectionOf('deleted', 'x', 'plot-2'),
-      selectionOf('a', 'k', 'plot-2'),
     ])
 
     const resolved = resolvePlotConfig(config, [createNode('a', 'current')])
 
     expect(resolved.selections).toEqual([selectionOf('a', 'x', 'plot-1', { nodeName: 'current' })])
     expect(resolved.groupedSelections.map((group) => group.id)).toEqual(['plot-1'])
+  })
+
+  it('keeps a plotted constant, as an export plots it', () => {
+    const config = buildPlotConfig(GROUPS, [selectionOf('a', 'x', 'plot-1'), selectionOf('a', 'k', 'plot-2', { type: 'constant' })])
+
+    const resolved = resolvePlotConfig(config, [createNode('a')])
+
+    expect(resolved.selections.map((selection) => [selection.key, selection.type, selection.units])).toEqual([
+      ['a::x', 'variable', 'metre'],
+      ['a::k', 'constant', 'per_second'],
+    ])
+  })
+
+  it('keeps a plot against a constant', () => {
+    const config = setPlotXAxis(buildPlotConfig(GROUPS, [selectionOf('a', 'x', 'plot-1')]), 'plot-1', createPlotXAxis(createNode('a'), { name: 'k', units: 'per_second' }))
+
+    expect(resolvePlotConfig(config, [createNode('a')]).groups[0].xAxis).toMatchObject({ key: 'a::k' })
   })
 
   it('resolves an empty config to no selections', () => {
@@ -371,5 +387,52 @@ describe('renamePlotVariables', () => {
     const renamed = renamePlotVariables(config, 'a', new Map([['x', 'y'], ['y', 'y']]))
     expect(renamed.selections.map(({ key }) => key)).toEqual(['a::y', 'b::x'])
     expect(renamed.groups[0].xAxis).toMatchObject({ key: 'a::y', variableName: 'y' })
+  })
+})
+
+describe('appendPlot', () => {
+  const nodeA = createNode('a')
+  const rowOf = (node, name) => node.data.variables.find((row) => row.name === name)
+  const plotOf = (...names) => names.reduce((config, name) => addPlotSelection(config, nodeA, rowOf(nodeA, name), 'plot-1'), buildPlotConfig(normaliseGroups(), []))
+
+  it('fills an empty last plot, named for the instance', () => {
+    const { plotConfig, addedCount } = appendPlot(buildPlotConfig(normaliseGroups(), []), plotOf('x'), 'a')
+    expect(addedCount).toBe(1)
+    expect(resolveGroups(plotConfig).map(({ name }) => name)).toEqual(['a'])
+    expect(plotConfig.selections.map(({ key, groupId }) => [key, groupId])).toEqual([['a::x', 'plot-1']])
+  })
+
+  it('adds a plot of its own after the workspace’s, leaving variables already plotted where they are', () => {
+    const workspace = plotOf('x')
+    const { plotConfig, addedCount, skippedCount } = appendPlot(workspace, plotOf('x', 'y'), 'a')
+    expect([addedCount, skippedCount]).toEqual([1, 1])
+    const groups = resolveGroups(plotConfig)
+    expect(groups.map(({ name }) => name)).toEqual(['Plot 1', 'a'])
+    expect(plotConfig.selections.map(({ key, groupId }) => [key, groupId])).toEqual([
+      ['a::x', 'plot-1'],
+      ['a::y', groups[1].id],
+    ])
+  })
+
+  it('carries the plot’s x-axis over, and adds nothing already plotted', () => {
+    const source = setPlotXAxis(plotOf('y'), 'plot-1', createPlotXAxis(nodeA, rowOf(nodeA, 'x')))
+    const { plotConfig } = appendPlot(plotOf('k'), source, 'a')
+    expect(resolveGroups(plotConfig)[1].xAxis.key).toBe('a::x')
+
+    const again = appendPlot(plotConfig, source, 'a')
+    expect([again.addedCount, again.skippedCount]).toEqual([0, 1])
+    expect(again.plotConfig).toBe(plotConfig)
+  })
+})
+
+describe('plotForUnits', () => {
+  it('takes a plot already in the units, else adds one', () => {
+    const node = { id: 'n', data: { name: 'n' } }
+    const config = addPlotSelection(createSinglePlotConfig(), node, { name: 'v', units: 'mV' }, null)
+    const [plot] = resolveGroups(config)
+    expect(plotForUnits(config, 'mV', null)).toEqual({ plotConfig: config, plotId: plot.id })
+    const added = plotForUnits(config, 's', plot.id)
+    expect(resolveGroups(added.plotConfig)).toHaveLength(2)
+    expect(added.plotId).not.toBe(plot.id)
   })
 })

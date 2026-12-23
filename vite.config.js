@@ -5,14 +5,13 @@ import fs from 'fs'
 import path from 'path'
 import Markdown from 'unplugin-vue-markdown/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
-import LinkAttributes from 'markdown-it-link-attributes'
-import MarkdownItAttrs from 'markdown-it-attrs'
-import MarkdownItGitHubAlerts from 'markdown-it-github-alerts'
-import packageJson from './package.json'
+import { markdownItOptions, markdownItSetup } from './scripts/markdownSetup.js'
+import { docsSearchIndex } from './scripts/docsSearchIndex.js'
+import packageJson from './package.json' with { type: 'json' }
 import { execSync } from 'child_process'
 import { libopencorAssets } from './scripts/libopencorAssets.js'
 
-const latestChangelogPath = path.resolve(__dirname, 'changelogs/latest.md')
+const latestChangelogPath = path.resolve(import.meta.dirname, 'changelogs/latest.md')
 
 let buildStateMarker = ''
 if (fs.existsSync(latestChangelogPath)) {
@@ -31,17 +30,20 @@ export default defineConfig({
     __COMMIT_HASH__: JSON.stringify(execSync('git rev-parse --short HEAD').toString().trim()),
     __BRANCH__: JSON.stringify(execSync('git rev-parse --abbrev-ref HEAD').toString().trim()),
     __BUILD_DATE__: JSON.stringify(new Date().toISOString()),
+    // True in the Electron build (vite.electron.config.js).
+    __IS_ELECTRON__: JSON.stringify(false),
   },
   worker: {
     // The simulator's worker imports libOpenCOR's glue, an ES module, at run time.
     format: 'es',
   },
   optimizeDeps: {
-    // Exclude the wasm-based library from pre-bundling
-    exclude: ['vue3-libcellml.js'],
-    esbuildOptions: {
-      target: 'es2020',
-    },
+    // Exclude the wasm-based libraries from pre-bundling, which breaks their wasm URLs. Saving converts
+    // with the CellDL editor's own bundled oxigraph; the live conversion's worker loads oxigraph's.
+    exclude: ['oxigraph'],
+    // The live conversion's worker imports these. Listed up front, so the dev server doesn't find them
+    // when the CellDL tab first opens and reload the page.
+    include: ['libcellml.js/libcellml.js', '@xmldom/xmldom'],
   },
   plugins: [
     vue({
@@ -51,29 +53,15 @@ export default defineConfig({
     libopencorAssets(),
     Markdown({
       headEnabled: false, // Set true to manage <head> tags
-      markdownItSetup(md) {
-        // Enable the attribute syntax
-        md.use(MarkdownItAttrs)
-        md.use(LinkAttributes, {
-          pattern: /^https?:\/\//,
-          attrs: {
-            target: '_blank',
-            rel: 'noopener',
-          },
-        })
-        md.use(MarkdownItGitHubAlerts)
-      },
-      markdownItOptions: {
-        html: true,
-        linkify: true,
-        typographer: true,
-      },
+      markdownItSetup,
+      markdownItOptions,
     }),
+    docsSearchIndex(),
     visualizer(),
   ],
   resolve: {
     alias: {
-      '@docs': path.resolve(__dirname, './docs'),
+      '@docs': path.resolve(import.meta.dirname, './docs'),
     },
     // One copy of protocol-kit's peers, PhLynx's, even when the package is linked from a checkout with its own.
     dedupe: ['vue', 'primevue', 'papaparse', '@primeuix/utils'],
@@ -92,6 +80,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'happy-dom',
-    exclude: ['tests/playwright/**', 'tests/e2e/**', 'node_modules/**'],
+    // .claude/ holds agent worktrees: other checkouts, whose tests aren't this one's.
+    exclude: ['tests/playwright/**', 'tests/e2e/**', 'node_modules/**', '.claude/**'],
   },
 })

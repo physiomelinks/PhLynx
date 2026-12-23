@@ -1,11 +1,9 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import SimulationSettingsSection from '../../../src/components/simulation/SimulationSettingsSection.vue'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore'
+import { mountWithPrime } from '../helpers/mounting.js'
 
 let wrapper
 
@@ -15,7 +13,7 @@ let wrapper
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountSection() {
-  wrapper = mount(SimulationSettingsSection, { global: { plugins: [PrimeVue] } })
+  wrapper = mountWithPrime(SimulationSettingsSection)
   return wrapper
 }
 
@@ -54,6 +52,37 @@ describe('SimulationSettingsSection', () => {
     await input.setValue('42')
     await input.trigger('blur')
     expect(store.simulationSettings.endingPoint).toBe(42)
+  })
+
+  it('keeps a time course the simulator would refuse in the fields, saying why', async () => {
+    const store = useSimulationSettingsStore()
+    const before = store.simulationSettings.endingPoint
+    mountSection()
+    await wrapper.find('[data-testid="sim-settings-toggle"]').trigger('click')
+
+    const input = wrapper.find('[data-testid="side-ending-point"]')
+    await input.setValue('-5')
+    await input.trigger('blur')
+    expect(store.simulationSettings.endingPoint).toBe(before)
+    expect(wrapper.find('.settings-problem').text()).toBe('The simulation settings need an end after the start.')
+  })
+
+  it('saves an absolute tolerance typed in scientific notation', async () => {
+    const store = useSimulationSettingsStore()
+    mountSection()
+    await wrapper.find('[data-testid="sim-settings-toggle"]').trigger('click')
+
+    await wrapper.find('[data-testid="side-absolute-tolerance"]').setValue('1e-20')
+    expect(store.simulationSettings.absoluteTolerance).toBe(1e-20)
+  })
+
+  it('doesn’t save a field while it isn’t a number', async () => {
+    const store = useSimulationSettingsStore()
+    mountSection()
+    await wrapper.find('[data-testid="sim-settings-toggle"]').trigger('click')
+
+    await wrapper.find('[data-testid="side-relative-tolerance"]').setValue('1e-')
+    expect(store.simulationSettings.relativeTolerance).toBe(1e-7)
   })
 
   it('shows what it follows from the store when the settings change elsewhere', async () => {

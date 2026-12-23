@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  downloadJson,
   ensureExtension,
   getFileHandle,
   legacyDownload,
@@ -53,6 +54,12 @@ describe('ensureExtension', () => {
   it('only replaces the last extension when the name has multiple dots', () => {
     expect(ensureExtension('my.model.v2.xml', '.cellml')).toBe('my.model.v2.cellml')
     expect(ensureExtension('my.model.cellml', '.cellml')).toBe('my.model.cellml')
+  })
+
+  it('adds the dot to an extension given without one', () => {
+    expect(ensureExtension('model', 'cellml')).toBe('model.cellml')
+    expect(ensureExtension('model.cellml', 'cellml')).toBe('model.cellml')
+    expect(ensureExtension('model.xml', 'cellml')).toBe('model.cellml')
   })
 
   it('matches the extension case-sensitively', () => {
@@ -110,6 +117,15 @@ describe('legacyDownload', () => {
     vi.advanceTimersByTime(1)
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake-url')
     expect(document.body.contains(created)).toBe(false)
+  })
+
+  it('downloads JSON text as a JSON blob', async () => {
+    downloadJson('theme.json', '{"a":1}')
+
+    const [blob] = URL.createObjectURL.mock.calls[0]
+    expect(blob.type).toBe('application/json')
+    expect(await blob.text()).toBe('{"a":1}')
+    expect(created.download).toBe('theme.json')
   })
 })
 
@@ -232,6 +248,15 @@ describe('saveWithDialog', () => {
     expect(handle.writable.write).toHaveBeenCalledWith(blob)
     expect(URL.createObjectURL).not.toHaveBeenCalled()
     expect(result).toEqual({ success: true, savedName: 'picked', method: 'system' })
+  })
+
+  it('reports no success when the write through the handle is aborted', async () => {
+    const handle = fakeHandle('picked.json')
+    handle.writable.write.mockRejectedValue(abortError())
+
+    const result = await saveWithDialog(new Blob(['{}']), handle, 'workspace', '.json')
+
+    expect(result).toEqual({ success: false, cancelled: true, method: 'system' })
   })
 
   it('falls back to a download named with the ensured extension when there is no handle', async () => {

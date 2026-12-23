@@ -1,19 +1,14 @@
 /**
  * Maps the variables of a scope's instances to the names libOpenCOR reports their values under. It reports
  * each set of equivalent variables once, under one member: a coupled port variable can appear under the
- * module that computes it, a constant under instance_parameters, and the variable of integration under environment.
+ * module that computes it, a constant under instance_parameters, and the variable of integration under phlynx_environment.
  */
 
-import { sanitiseCellMLIdentifier } from '../../utils/cellml'
+import { generatedComponentName, sanitiseCellMLIdentifier } from '../../utils/cellml/generatedComponents'
+import { PHLYNX_GENERATED_COMPONENTS } from '../../utils/constants'
+import { getUniqueName } from '../../utils/identifiers'
+import { variableKey } from '../../utils/variableKeys'
 
-/**
- * Builds the key of a node's variable in a mapping.
- *
- * @param {string} nodeId
- * @param {string} variableName
- * @returns {string}
- */
-export const mappingKey = (nodeId, variableName) => `${nodeId}::${variableName}`
 
 /**
  * Finds the member of a variable's equivalence set that libOpenCOR reported.
@@ -55,11 +50,11 @@ function findReportedMember(variable, reportedNames, known, handles) {
  * Maps each variable row of the scope's instances to the name its values are reported under.
  *
  * @param {Object} options
- * @param {Object} options.libcellml - The libcellml module (see whenLibCellMLReady).
+ * @param {Object} options.libcellml - The libcellml module (see loadLibCellML).
  * @param {string} options.cellml - The flattened CellML model that was run.
  * @param {Array<Object>} options.nodes - The scope's nodes, named as they were when the model was built.
  * @param {{voi: {name: string}, variables: Map<string, Object>}} options.results - The engine's results.
- * @returns {Map<string, string>} Reported name by mappingKey(nodeId, variableName); rows the model doesn't
+ * @returns {Map<string, string>} Reported name by variableKey(nodeId, variableName); rows the model doesn't
  *   have, or whose values weren't reported, are left out.
  */
 export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
@@ -79,7 +74,7 @@ export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
         if (!variable) continue
         handles.push(variable)
         const reported = findReportedMember(variable, reportedNames, known, handles)
-        if (reported) mapping.set(mappingKey(node.id, row.name), reported)
+        if (reported) mapping.set(variableKey(node.id, row.name), reported)
       }
     }
   } finally {
@@ -99,7 +94,7 @@ export function buildVariableMapping({ libcellml, cellml, nodes, results }) {
  *   reported; null when the run has none for it.
  */
 export function readNodeSeries(results, mapping, nodeId, variableName) {
-  const name = mapping.get(mappingKey(nodeId, variableName))
+  const name = mapping.get(variableKey(nodeId, variableName))
   if (!name) return null
   if (name === results.voi.name) return { name, kind: 'voi', unit: results.voi.unit, values: results.voi.values }
   const series = results.variables.get(name)
@@ -109,7 +104,8 @@ export function readNodeSeries(results, mapping, nodeId, variableName) {
 /**
  * Finds the output of each inspection module in a run. createInspectionModuleComponent names a module's
  * output after the module and each of its terms `op_<variable>`, adding a suffix to a name already taken,
- * so the names are worked out in the same order.
+ * so the names are worked out in the same order. Their component is `inspection_modules`, with a suffix when an
+ * instance has that name.
  *
  * @param {Array<Object>} modules - The scope's inspection modules, as flattened.
  * @param {Array<Object>} nodes - The scope's nodes.
@@ -120,12 +116,15 @@ export function readNodeSeries(results, mapping, nodeId, variableName) {
 export function mapInspectionModules(modules, nodes, results) {
   const taken = new Set()
   const takeName = (base) => {
-    let name = base
-    for (let index = 1; taken.has(name); index++) name = `${base}_${index}`
+    const name = getUniqueName(base, taken)
     taken.add(name)
     return name
   }
   const nodesById = new Map(nodes.map((node) => [node.id, node]))
+  const component = generatedComponentName(
+    PHLYNX_GENERATED_COMPONENTS.inspectionModules.name,
+    nodes.map((node) => node.data?.name)
+  )
   const outputs = []
   for (const module of modules ?? []) {
     const name = takeName(sanitiseCellMLIdentifier(module.name))
@@ -133,7 +132,7 @@ export function mapInspectionModules(modules, nodes, results) {
       const node = nodesById.get(entry.nodeId)
       if (node?.data?.variables?.some((row) => row.name === entry.variableName)) takeName(`op_${entry.variableName}`)
     }
-    const reportedName = `inspection_modules/${name}`
+    const reportedName = `${component}/${name}`
     if (results.variables.has(reportedName)) {
       outputs.push({ id: module.id, name: module.name, units: module.units || 'dimensionless', reportedName })
     }

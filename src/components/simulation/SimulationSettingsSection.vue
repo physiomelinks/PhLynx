@@ -17,13 +17,11 @@
       <div class="settings-grid">
         <div class="field">
           <label for="side-initial-point">Starts at</label>
-          <InputNumber
+          <ScientificNumberInput
             v-model="draft.initialPoint"
             input-id="side-initial-point"
-            :pt:pcInputText:root="{ 'data-testid': 'side-initial-point' }"
-            suffix=" s"
-            :minFractionDigits="0"
-            :maxFractionDigits="8"
+            test-id="side-initial-point"
+            suffix="s"
             size="small"
             fluid
             @update:model-value="commit"
@@ -31,13 +29,11 @@
         </div>
         <div class="field">
           <label for="side-starting-point">Plots start at</label>
-          <InputNumber
+          <ScientificNumberInput
             v-model="draft.startingPoint"
             input-id="side-starting-point"
-            :pt:pcInputText:root="{ 'data-testid': 'side-starting-point' }"
-            suffix=" s"
-            :minFractionDigits="0"
-            :maxFractionDigits="8"
+            test-id="side-starting-point"
+            suffix="s"
             size="small"
             fluid
             @update:model-value="commit"
@@ -45,13 +41,11 @@
         </div>
         <div class="field">
           <label for="side-ending-point">Ends at</label>
-          <InputNumber
+          <ScientificNumberInput
             v-model="draft.endingPoint"
             input-id="side-ending-point"
-            :pt:pcInputText:root="{ 'data-testid': 'side-ending-point' }"
-            suffix=" s"
-            :minFractionDigits="0"
-            :maxFractionDigits="8"
+            test-id="side-ending-point"
+            suffix="s"
             size="small"
             fluid
             @update:model-value="commit"
@@ -59,14 +53,12 @@
         </div>
         <div class="field">
           <label for="side-point-interval">Point interval</label>
-          <InputNumber
+          <ScientificNumberInput
             v-model="draft.pointInterval"
             input-id="side-point-interval"
-            :pt:pcInputText:root="{ 'data-testid': 'side-point-interval' }"
-            suffix=" s"
+            test-id="side-point-interval"
+            suffix="s"
             :min="0"
-            :minFractionDigits="0"
-            :maxFractionDigits="8"
             size="small"
             fluid
             @update:model-value="commit"
@@ -88,14 +80,12 @@
         </div>
         <div v-if="isFixedStepSolver" class="field">
           <label for="side-time-step">Time step</label>
-          <InputNumber
+          <ScientificNumberInput
             v-model="draft.timeStep"
             input-id="side-time-step"
-            :pt:pcInputText:root="{ 'data-testid': 'side-time-step' }"
-            suffix=" s"
+            test-id="side-time-step"
+            suffix="s"
             :min="0"
-            :minFractionDigits="0"
-            :maxFractionDigits="12"
             size="small"
             fluid
             @update:model-value="commit"
@@ -103,14 +93,24 @@
         </div>
         <template v-else>
           <div class="field">
-            <label for="side-tolerance">Tolerance</label>
-            <InputNumber
-              v-model="draft.tolerance"
-              input-id="side-tolerance"
-              :pt:pcInputText:root="{ 'data-testid': 'side-tolerance' }"
+            <label for="side-relative-tolerance">Relative tolerance</label>
+            <ScientificNumberInput
+              v-model="draft.relativeTolerance"
+              input-id="side-relative-tolerance"
+              test-id="side-relative-tolerance"
               :min="0"
-              :minFractionDigits="0"
-              :maxFractionDigits="12"
+              size="small"
+              fluid
+              @update:model-value="commit"
+            />
+          </div>
+          <div class="field">
+            <label for="side-absolute-tolerance">Absolute tolerance</label>
+            <ScientificNumberInput
+              v-model="draft.absoluteTolerance"
+              input-id="side-absolute-tolerance"
+              test-id="side-absolute-tolerance"
+              :min="0"
               size="small"
               fluid
               @update:model-value="commit"
@@ -132,14 +132,12 @@
           </div>
           <div class="field">
             <label for="side-maximum-step">Maximum step</label>
-            <InputNumber
+            <ScientificNumberInput
               v-model="draft.timeStep"
               input-id="side-maximum-step"
-              :pt:pcInputText:root="{ 'data-testid': 'side-maximum-step' }"
-              suffix=" s"
+              test-id="side-maximum-step"
+              suffix="s"
               :min="0"
-              :minFractionDigits="0"
-              :maxFractionDigits="12"
               size="small"
               fluid
               @update:model-value="commit"
@@ -163,28 +161,30 @@ import { computed, ref, watch } from 'vue'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
 
-import { MAX_SOLVER_STEPS, SOLVERS, findSolverSettingsProblem } from '../../services/simulation/sedParameters'
+import ScientificNumberInput from '../ScientificNumberInput.vue'
+
+import {
+  MAX_SOLVER_STEPS,
+  SOLVERS,
+  SOLVER_OPTIONS as solverOptions,
+  changeSolver as changeSolverOf,
+  findSolverSettingsProblem,
+  findTimeCourseProblem,
+  isFixedStep,
+} from '../../services/simulation/sedParameters'
 import { cloneSimulationSettings, useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
+import { readStored, writeStored } from '../../utils/storage'
 
 const STORAGE_KEY = 'phlynx.simulationSettingsSection.open'
 
 const settingsStore = useSimulationSettingsStore()
-const solverOptions = Object.entries(SOLVERS).map(([value, { label }]) => ({ label, value }))
 
 /**
  * Reads whether the section was left open, closed when it can't be told.
  *
  * @returns {boolean}
  */
-function readIsOpen() {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === 'true'
-  } catch {
-    return false
-  }
-}
-
-const isOpen = ref(readIsOpen())
+const isOpen = ref(readStored(STORAGE_KEY) === 'true')
 const draft = ref(cloneSimulationSettings(settingsStore.simulationSettings))
 
 // The store changes elsewhere too: the dialog saves, a project loads.
@@ -195,8 +195,8 @@ watch(
   }
 )
 
-const isFixedStepSolver = computed(() => !!SOLVERS[draft.value.solver]?.isFixedStep)
-const problem = computed(() => findSolverSettingsProblem(draft.value))
+const isFixedStepSolver = computed(() => isFixedStep(draft.value.solver))
+const problem = computed(() => findTimeCourseProblem(draft.value) ?? findSolverSettingsProblem(draft.value))
 const summary = computed(() => {
   const { initialPoint, endingPoint, solver } = draft.value
   return `${initialPoint ?? 0}–${endingPoint ?? '?'} s · ${SOLVERS[solver]?.label ?? solver}`
@@ -205,11 +205,8 @@ const summary = computed(() => {
 /** Opens or folds the section, remembering which for next time. */
 function toggle() {
   isOpen.value = !isOpen.value
-  try {
-    localStorage.setItem(STORAGE_KEY, String(isOpen.value))
-  } catch {
-    // Not remembered; the section still works.
-  }
+  // Not remembered without storage; the section still works.
+  writeStored(STORAGE_KEY, isOpen.value)
 }
 
 /** Saves the fields to the settings, unless the simulator would refuse them. */
@@ -220,17 +217,12 @@ function commit() {
 }
 
 /**
- * Changes the solver. The time step means a fixed-step solver's step but CVODE's maximum step, so moving
- * between the two starts it afresh: a tenth of the point interval, or no limit.
+ * Changes the solver (see sedParameters' changeSolver) and saves it.
  *
  * @param {string} solver
  */
 function changeSolver(solver) {
-  const settings = draft.value
-  if (!!SOLVERS[solver]?.isFixedStep !== isFixedStepSolver.value) {
-    settings.timeStep = SOLVERS[solver]?.isFixedStep && settings.pointInterval > 0 ? settings.pointInterval / 10 : 0
-  }
-  settings.solver = solver
+  changeSolverOf(draft.value, solver)
   commit()
 }
 </script>

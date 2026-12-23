@@ -12,9 +12,12 @@
  *   more than one port: every connected Sum port on the instance contributes terms to the same total.
  * - Multiply: reaches the neighbour's paired variable times its factor.
  *
- * Imports nothing, so config.js, cellml.js and boundaryValues.js can all use it.
+ * Imports only portIdentity.js, so config.js, cellml.js and boundaryValues.js can all use it.
  */
+import { portDisplayName, portIdentity, samePort } from './portIdentity'
+
 const TYPES = { none: 'None', true: 'True', sum: 'Sum', multiply: 'Multiply' }
+const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 const isPlain = (type) => type === 'None' || type === 'True'
 const unmixed = (types) => (types.every((type) => type === 'None') ? types : types.map((type) => (type === 'None' ? 'True' : type)))
@@ -27,13 +30,86 @@ function typeOf(value) {
 }
 
 /**
- * A multi_port value as stored on a port: anything unknown is 'None', and a list is copied as written
- * unless its entries all agree, when it is that one value.
+ * Converts a list-form multi_port entry to the form circulatory_autogen takes.
+ *
+ * @param {*} entry
+ * @returns {'True'|'sum'|'multiply'|undefined} Undefined for an entry CA refuses.
+ */
+function toListEntry(entry) {
+  if (entry === true || entry === 'True') return 'True'
+  const type = typeof entry === 'string' ? TYPES[entry.toLowerCase()] : undefined
+  return type === 'Sum' || type === 'Multiply' ? LIST_ENTRY[type] : undefined
+}
+
+/**
+ * Parses a multi_port value leniently, as old workspaces need: anything unknown is 'None', a list whose
+ * entries are all None is 'None', and any other list is copied as written.
+ *
+ * @param {*} value
+ * @returns {'None'|'True'|'Sum'|'Multiply'|Array}
  */
 export function parseMultiport(value) {
   if (!Array.isArray(value)) return typeOf(value) ?? 'None'
-  const types = value.map(typeOf)
-  return types[0] && types.every((type) => type === types[0]) ? types[0] : [...value]
+  return value.every((entry) => (typeOf(entry) ?? 'None') === 'None') ? 'None' : [...value]
+}
+
+/**
+ * Parses a config port's multi_port strictly, refusing what circulatory_autogen refuses, with its messages
+ * (generators/multi_port.py). A list stays a list.
+ *
+ * @param {Object} port - The config's port, with port_type, variables and multi_port.
+ * @param {string} description - The config entry, to start each message.
+ * @returns {'None'|'True'|'Sum'|'Multiply'|string[]}
+ * @throws {Error} for a value CA refuses.
+ */
+export function parseMultiportStrict(port, description) {
+  const value = port.multi_port
+  const variables = Array.isArray(port.variables) ? port.variables : []
+  const where = `${description}: port "${port.port_type}"`
+  if (value == null || value === false) return 'None'
+  if (Array.isArray(value)) {
+    if (value.length !== variables.length) {
+      throw new Error(
+        `${where} has a list-form multi_port ${JSON.stringify(value)} of length ${value.length}, but ${variables.length} variables ${JSON.stringify(variables)}. The list must have one entry per port variable.`
+      )
+    }
+    return value.map((entry, i) => {
+      const entryType = toListEntry(entry)
+      if (!entryType) throw new Error(`${where} has multi_port entry ${JSON.stringify(entry)} for variable "${variables[i]}". List-form entries must be "sum", "True" or "multiply".`)
+      return entryType
+    })
+  }
+  const type = typeof value === 'string' || value === true ? typeOf(value) : undefined
+  if (type === 'Sum' && !variables.length) {
+    throw new Error(`${where} has multi_port "${value}" but no variables. A "Sum" port must map at least one variable.`)
+  }
+  if (type === 'Multiply' && variables.length !== 1) {
+    throw new Error(`${where} has multi_port "${value}" but variables ${JSON.stringify(variables)}. A "Multiply" port must map exactly one variable.`)
+  }
+  if (type === 'True' || type === 'Sum' || type === 'Multiply') return type
+  throw new Error(
+    `${where} has multi_port ${JSON.stringify(value)}. It must be "True", "Sum" or "Multiply" (any case), true/false, or a list with one entry per port variable.`
+  )
+}
+
+/**
+ * Builds a port's multi_port for a CA config: a list as a list (a None entry as 'True'), and a whole-port
+ * Sum or Multiply over several variables as a list, as CA takes a whole-port Multiply on one variable only.
+ *
+ * @param {Object} port - A PhLynx port, with multiportType and variables.
+ * @returns {'True'|'Sum'|'Multiply'|string[]|undefined} Undefined for a port that takes one connection.
+ */
+export function unparseMultiport(port) {
+  const value = port.multiportType
+  if (Array.isArray(value)) {
+    const types = value.map(typeOf)
+    if (types.every((type) => type === 'None')) return undefined
+    return value.map((entry, i) => LIST_ENTRY[types[i] === 'None' ? 'True' : types[i]] ?? entry)
+  }
+  const type = typeOf(value)
+  if (!type || type === 'None') return undefined
+  if (type !== 'True' && (port.variables ?? []).length > 1) return port.variables.map(() => LIST_ENTRY[type])
+  return type
 }
 
 /**
@@ -46,12 +122,12 @@ export function variableTypes(port) {
   const value = port.multiportType
   if (!Array.isArray(value)) return variables.map(() => typeOf(value) ?? 'None')
   if (value.length !== variables.length) {
-    throw new Error(`Port "${port.label}" has ${value.length} multiport entries for ${variables.length} variables.`)
+    throw new Error(`Port "${portDisplayName(port)}" has ${value.length} multiport entries for ${variables.length} variables.`)
   }
   return unmixed(
     value.map((entry, i) => {
       const type = typeOf(entry)
-      if (!type) throw new Error(`Port "${port.label}" has an unknown multiport ${JSON.stringify(entry)} for "${variables[i]}".`)
+      if (!type) throw new Error(`Port "${portDisplayName(port)}" has an unknown multiport ${JSON.stringify(entry)} for "${variables[i]}".`)
       return type
     })
   )
@@ -66,7 +142,7 @@ export function multiplyFactor(port, i) {
   const value = Array.isArray(port.multiplyFactor) ? port.multiplyFactor[i] : port.multiplyFactor
   const factor = value == null || value === '' ? 1 : Number(value)
   if (!Number.isFinite(factor)) {
-    throw new Error(`Port "${port.label}" variable "${port.variables[i]}" needs a numeric multiply factor.`)
+    throw new Error(`Port "${portDisplayName(port)}" variable "${port.variables[i]}" needs a numeric multiply factor.`)
   }
   return factor
 }
@@ -84,7 +160,7 @@ export function couplingConflicts(sourcePort, targetPort) {
     return [error.message]
   }
   if (sourceTypes.length !== targetTypes.length && ![...sourceTypes, ...targetTypes].every(isPlain)) {
-    return [`Ports "${sourcePort.label}" and "${targetPort.label}" need the same number of variables to sum or multiply.`]
+    return [`Ports "${portDisplayName(sourcePort)}" and "${portDisplayName(targetPort)}" need the same number of variables to sum or multiply.`]
   }
   return sourceTypes.flatMap((type, i) =>
     type === targetTypes[i] && !isPlain(type)
@@ -94,9 +170,6 @@ export function couplingConflicts(sourcePort, targetPort) {
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────
-
-const samePort = (a, b) =>
-  !!a && !!b && a.label === b.label && a.portType === b.portType && JSON.stringify(a.variables) === JSON.stringify(b.variables)
 
 /** Runs a strict helper, recording its error in issues and returning fallback instead of throwing. */
 function attempt(read, issues, fallback) {
@@ -109,7 +182,7 @@ function attempt(read, issues, fallback) {
 }
 
 /**
- * The math export builds for a node's Sum and Multiply variables, one entry per variable, as
+ * The math export builds for a node's Sum and Multiply variables, one entry per variable and type, as
  * generateFlattenedModel does. Types and factors come from each port as edited; its connections from
  * the port as saved, which the edges hold. Never throws: problems are listed in the entry's issues.
  *
@@ -139,7 +212,7 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
     const types = attempt(() => variableTypes(current), portIssues, spread(current))
     const pending =
       !original ||
-      original.label !== current.label ||
+      portIdentity(original) !== portIdentity(current) ||
       original.portType !== current.portType ||
       original.variables?.length !== current.variables?.length
     const portEntries = new Map() // variable index → entry
@@ -149,7 +222,7 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
       const issues = [...portIssues]
       const factor = type === 'Multiply' ? attempt(() => multiplyFactor(current, i), issues, null) : null
       const linkedElsewhere = coupledPorts.some((port) => !samePort(original, port) && port.variables?.includes(variable))
-      const entry = { variable, portLabel: current.label, type, factor, terms: [], issues, pending, connected: false, linkedElsewhere }
+      const entry = { variable, portLabel: portDisplayName(current), type, factor, terms: [], issues, pending, connected: false, linkedElsewhere }
       portEntries.set(i, entry)
       entries.push(entry)
     })
@@ -165,7 +238,7 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
           const neighbourIssues = []
           const neighbourTypes = attempt(() => variableTypes(neighbourPort), neighbourIssues, [])
           if (neighbourTypes.length && neighbourTypes.length !== types.length) {
-            neighbourIssues.push(`Ports "${current.label}" and "${neighbourPort.label}" need the same number of variables to sum or multiply.`)
+            neighbourIssues.push(`Ports "${portDisplayName(current)}" and "${portDisplayName(neighbourPort)}" need the same number of variables to sum or multiply.`)
           }
           for (const [i, entry] of portEntries) {
             entry.issues.push(...neighbourIssues.filter((message) => !entry.issues.includes(message)))
@@ -178,7 +251,7 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
               if (!entry.issues.includes(message)) entry.issues.push(message)
               continue
             }
-            const term = { nodeId: neighbourId, nodeName: nameOf(neighbourId), edgeId: edge.id, portLabel: neighbourPort.label, variable }
+            const term = { nodeId: neighbourId, nodeName: nameOf(neighbourId), edgeId: edge.id, portLabel: portDisplayName(neighbourPort), variable }
             if (entry.type === 'Sum') {
               const factor = neighbourType === 'Multiply' ? attempt(() => multiplyFactor(neighbourPort, i), entry.issues, null) : 1
               entry.terms.push({ ...term, factor, role: 'term' })
@@ -191,13 +264,41 @@ export function multiportSummary(nodeId, edges, { ownPorts, nameOf = (id) => id 
     }
   }
 
-  return entries
+  return mergeByVariable(entries)
+}
+
+/**
+ * One entry per variable and type, as export writes one equation per variable however many of the node's ports
+ * carry it: a hidden label port and the annotated port that took its place, or two Sum ports on one variable. Terms
+ * and issues are pooled; the entry is connected if any port is, pending only if every port is, and linked elsewhere
+ * only if none is connected and every port is.
+ */
+function mergeByVariable(entries) {
+  const merged = new Map()
+  for (const entry of entries) {
+    const key = `${entry.type}\0${entry.variable}`
+    const into = merged.get(key)
+    if (!into) {
+      merged.set(key, { ...entry, terms: [...entry.terms], issues: [...entry.issues] })
+      continue
+    }
+    if (entry.portLabel && !into.portLabel.split(', ').includes(entry.portLabel)) {
+      into.portLabel = into.portLabel ? `${into.portLabel}, ${entry.portLabel}` : entry.portLabel
+    }
+    into.terms.push(...entry.terms)
+    into.issues.push(...entry.issues.filter((message) => !into.issues.includes(message)))
+    into.factor ??= entry.factor
+    into.pending &&= entry.pending
+    into.connected ||= entry.connected
+    into.linkedElsewhere &&= entry.linkedElsewhere
+  }
+  for (const entry of merged.values()) entry.linkedElsewhere &&= !entry.connected
+  return [...merged.values()]
 }
 
 // ── Editing ─────────────────────────────────────────────────────────────────
 
 const CYCLE = ['True', 'Sum', 'Multiply']
-const LIST_ENTRY = { True: 'True', Sum: 'sum', Multiply: 'multiply' }
 
 // Lenient, for the editors: a missing or unknown entry reads as None.
 const spread = (port) =>
@@ -210,11 +311,13 @@ const factorAt = (port, i) => (Array.isArray(port.multiplyFactor) ? port.multipl
 const factorsOf = (port) => (port.variables ?? []).map((_, i) => factorAt(port, i) ?? null)
 
 /**
- * Stores per-variable types and factors, as one whole-port value wherever every variable agrees. A port
- * with no Multiply variable keeps a whole-port factor.
+ * Stores per-variable types and factors, as one whole-port value wherever every variable agrees, unless the
+ * port's config wrote its multi_port as a list (multiportList), which stays a list while it takes several
+ * connections. A port with no Multiply variable keeps a whole-port factor.
  */
 function setTypes(port, types, factors) {
-  port.multiportType = types.every((type) => type === types[0]) ? types[0] : types.map((type) => LIST_ENTRY[type])
+  const whole = types.every((type) => type === types[0]) && (!port.multiportList || types[0] === 'None')
+  port.multiportType = whole ? types[0] : types.map((type) => LIST_ENTRY[type])
   const used = factors.filter((_, i) => types[i] === 'Multiply')
   if (new Set(used).size > 1) {
     port.multiplyFactor = factors.map((factor, i) => (types[i] === 'Multiply' ? factor : null))
@@ -223,12 +326,19 @@ function setTypes(port, types, factors) {
   }
 }
 
-/** Whether a port takes several connections, which its variables are then True, Sum or Multiply. */
+/**
+ * Whether a port takes several connections, which its variables are then True, Sum or Multiply. An unknown string
+ * counts as 'None', unlike isSingleConnection (utils/edges.js), which counts any value but 'None' as a multiport.
+ */
 export const isMultiport = (port) => Array.isArray(port.multiportType) || parseMultiport(port.multiportType) !== 'None'
 
-/** Makes a port take several connections, every variable True, or one, every variable None. */
+/**
+ * Makes a port take several connections, every variable True (a list of them on a multiportList port), or one,
+ * every variable None.
+ */
 export function setMultiport(port, multiport) {
-  port.multiportType = multiport ? 'True' : 'None'
+  const list = multiport && port.multiportList && port.variables?.length
+  port.multiportType = list ? port.variables.map(() => LIST_ENTRY.True) : multiport ? 'True' : 'None'
 }
 
 /** The multiport type a port variable's chip shows. */

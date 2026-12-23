@@ -6,23 +6,24 @@
 import { nameExperiment, resolveExperimentColour } from '@physiomelinks/protocol-kit'
 
 import { CLOCK_OFFSET, CLOCK_TIME } from '../simulation/protocolDriverModel'
-import { formatSedNumber } from '../simulation/sedParameters'
 import { SERIES_COLOURS } from '../simulation/seriesSlots'
 import {
-  CELLML_NAMESPACE,
-  SEDML_NAMESPACE,
   algorithmElement,
   ci,
   cn,
   element,
   kinsolElement,
   math,
+  reportElement,
+  sedmlDocument,
   style,
+  timeCourseElement,
   variable,
   withUnit,
   writeColour,
   writeDocument,
   writeTarget,
+  yAxisName,
 } from './sedmlXml'
 
 export { writeTarget }
@@ -170,17 +171,7 @@ export function buildProtocolSedml({
 
   const algorithm = algorithmElement(settings)
   const simulationElements = [...simulations.values()].map(({ n, timeCourse }) =>
-    element(
-      'uniformTimeCourse',
-      {
-        id: `sim${n}`,
-        initialTime: formatSedNumber(timeCourse.initialTime),
-        outputStartTime: formatSedNumber(timeCourse.outputStartTime),
-        outputEndTime: formatSedNumber(timeCourse.outputEndTime),
-        numberOfSteps: String(timeCourse.numberOfSteps),
-      },
-      [algorithm, needsNlaSolver && kinsolElement('nlaAlgorithm')]
-    )
+    timeCourseElement(`sim${n}`, timeCourse, [algorithm, needsNlaSolver && kinsolElement('nlaAlgorithm')])
   )
   const taskElements = [...simulations.values()].map(({ n }) => element('task', { id: `task${n}`, modelReference: MODEL_ID, simulationReference: `sim${n}` }))
 
@@ -219,18 +210,12 @@ export function buildProtocolSedml({
       items: traces.flatMap((trace, j) => (trace.groupId === group.id ? [{ ...trace, ref: `tr${j}` }] : [])),
     })),
   ].filter(({ items }) => items.length > 0)
-  /** Names a plot's y axis by what it shows. */
-  const yAxisName = ({ name, items }) => {
-    const units = [...new Set(items.map(({ unit }) => unit ?? ''))]
-    if (items.length === 1) return withUnit(items[0].label, items[0].unit)
-    return units.length === 1 ? withUnit(name, units[0]) : name
-  }
   const timeAxis = element('xAxis', { type: 'linear', name: withUnit('Time', time?.unit) })
   /** Makes a trace plot of some experiments. */
   const tracePlot = (id, name, panel, experimentIndices) =>
     element('plot2D', { id, name, legend: 'true' }, [
       timeAxis,
-      element('yAxis', { type: 'linear', name: yAxisName(panel) }),
+      element('yAxis', { type: 'linear', name: yAxisName(panel.name, panel.items) }),
       element(
         'listOfCurves',
         {},
@@ -265,15 +250,7 @@ export function buildProtocolSedml({
     )
   }
 
-  outputs.push(
-    element('report', { id: 'report' }, [
-      element(
-        'listOfDataSets',
-        {},
-        dataGenerators.map(({ id, name }) => element('dataSet', { id: `ds_${id}`, label: name, dataReference: id }))
-      ),
-    ])
-  )
+  outputs.push(reportElement(dataGenerators))
 
   const styles = [
     ...experimentIndices.map((e) => style(`style_e${e}`, { line: { type: 'solid', color: colourOf(e) } })),
@@ -284,13 +261,13 @@ export function buildProtocolSedml({
     ),
   ]
 
-  const document = element('sedML', { xmlns: SEDML_NAMESPACE, 'xmlns:cellml': CELLML_NAMESPACE, level: '1', version: '4' }, [
-    element('listOfModels', {}, [element('model', { id: MODEL_ID, language: 'urn:sedml:language:cellml.2_0', source: SEDML_MODEL })]),
-    element('listOfSimulations', {}, simulationElements),
-    element('listOfTasks', {}, [...taskElements, ...repeatedTasks]),
-    element('listOfDataGenerators', {}, dataGenerators.map(({ element: generator }) => generator)),
-    element('listOfOutputs', {}, outputs),
-    element('listOfStyles', {}, styles),
-  ])
+  const document = sedmlDocument({
+    model: { id: MODEL_ID, source: SEDML_MODEL },
+    simulations: simulationElements,
+    tasks: [...taskElements, ...repeatedTasks],
+    dataGenerators: dataGenerators.map(({ element: generator }) => generator),
+    outputs,
+    styles,
+  })
   return writeDocument(document)
 }

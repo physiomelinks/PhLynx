@@ -89,22 +89,6 @@ button.multiport-chip:hover {
   flex-shrink: 0;
 }
 
-.resize-handle {
-  width: 5px;
-  height: 100%;
-  /* transform: translateY(50%); */
-  cursor: col-resize;
-  background-color: #f4f2f2;
-  border-left: 1px solid #dcdfe6;
-  border-right: 1px solid #dcdfe6;
-  flex-shrink: 0;
-  position: relative;
-}
-
-.resize-handle:hover {
-  background-color: #e0e0e0;
-}
-
 .handle-icon {
   /* Center the icon */
   position: absolute;
@@ -126,6 +110,198 @@ button.multiport-chip:hover {
 .align-center {
   display: block;
   margin: 0 auto;
+}
+
+/* ── Shared by components ────────────────────────────────────────────── */
+
+/* A dialog's own footer, its buttons at the end. A dialog sets its own gap or alignment where it differs. */
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Text for screen readers only. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* Secondary text, smaller and muted. */
+.subtle {
+  font-size: 12px;
+  color: var(--p-text-muted-color);
+}
+
+/* Removing reads as removing, not as closing: a bin, red as the pointer reaches it. */
+.remove-button:hover {
+  color: var(--p-red-500);
+}
+
+/* A dialog or page whose buttons are drawn larger than PrimeVue's own. */
+.large-buttons .p-button {
+  padding: 9px 20px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+/* A box a DataTable fills, scrolling its rows rather than growing past it. */
+.filled-table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.filled-table .p-datatable {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+
+.filled-table .p-datatable-table-container {
+  min-height: 0 !important;
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+}
+
+/* The overlay a canvas shows while it loads, and its fade. */
+.flow-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: color-mix(in srgb, var(--p-content-background, #18181b) 85%, transparent);
+  backdrop-filter: blur(4px);
+  z-index: 20;
+  color: var(--p-text-muted-color, #909399);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.loading-icon {
+  font-size: 22px;
+  color: var(--p-primary-color, #409eff);
+}
+
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.25s ease-in-out;
+}
+
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
+}
+
+/* A search box's dropdowns (see SearchField), which other search boxes draw theirs with too. */
+.search-match-count {
+  font-size: 12px;
+  color: var(--p-text-muted-color);
+  padding-right: 8px;
+}
+
+.search-suffix-content {
+  display: flex;
+  flex-direction: column;
+  background: var(--p-content-background);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--p-text-color) 15%, transparent);
+  overflow: hidden;
+}
+
+.search-suffix-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+.search-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+  border-top: 1px solid var(--p-content-border-color, color-mix(in srgb, var(--p-text-color) 10%, transparent));
+}
+
+.search-match-item {
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--p-text-color);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-match-item:hover {
+  background: color-mix(in srgb, var(--p-text-color) 6%, transparent);
+}
+
+.search-match-item.active {
+  background: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+  color: var(--p-primary-color);
+  font-weight: 600;
+}
+
+.search-match-vars {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--p-text-muted-color);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-empty {
+  margin: 0;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--p-text-muted-color);
+}
+
+/* ── The physiology view ──────────────────────────────────────────────── */
+
+/* A joint's name, below it, clear of the tubes or cells either side (see BioJoint, BioLink). */
+.bio-name-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--p-content-background) 85%, transparent);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* A badge on a piece's corner (see BioBrokenBadge, BioUncoupledBadge); each sets its own size and colour. */
+.bio-badge {
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--p-content-background);
+  cursor: help;
 }
 
 /* Helpers for debugging vue-flow nodes and edges. Uncomment to use. */

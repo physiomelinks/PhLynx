@@ -1,5 +1,6 @@
 <template>
   <button
+    ref="chip"
     type="button"
     class="colour-chip"
     :class="{ 'colour-chip--auto': isAuto, 'colour-chip--open': isOpen }"
@@ -59,7 +60,7 @@
           size="small"
           text
           :disabled="isAuto"
-          v-tooltip.top="'Derive from the light colour'"
+          v-hint.top="'Derive from the light colour'"
           @click="emit('update:modelValue', undefined)"
         />
         <span class="spacer"></span>
@@ -113,6 +114,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const popover = ref(null)
+const chip = ref(null)
 const isOpen = ref(false)
 const hexText = ref('')
 /** Bumped when the colour is set from outside the picker, so its handles move to the new colour. */
@@ -167,16 +169,28 @@ function onHexInput(value) {
   setColour(text.startsWith('#') ? text : `#${text}`)
 }
 
+/** Remembers the colour to put back on Cancel and marks the picker open. */
+function beginPicking() {
+  original = props.modelValue
+  applied = false
+  isOpen.value = true
+}
+
 function toggle(event) {
   if (!isOpen.value) {
-    original = props.modelValue
-    applied = false
-    isOpen.value = true
+    beginPicking()
   } else if (!applied) {
     revert()
     isOpen.value = false
   }
   popover.value?.toggle(event)
+}
+
+/** Opens the picker from code, anchored to the chip; does nothing when it is already open. */
+function open() {
+  if (isOpen.value || !chip.value) return
+  beginPicking()
+  popover.value?.show({ currentTarget: chip.value }, chip.value)
 }
 
 function revert() {
@@ -201,7 +215,7 @@ function cancel() {
   popover.value?.hide()
 }
 
-defineExpose({ apply, cancel })
+defineExpose({ open, apply, cancel })
 </script>
 
 <style scoped>

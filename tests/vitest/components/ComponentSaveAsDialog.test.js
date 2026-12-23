@@ -1,20 +1,17 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
-import PrimeVue from 'primevue/config'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import ComponentSaveAsDialog from '../../../src/components/dialogs/ComponentSaveAsDialog.vue'
+import { DialogStub, mountWithPrime } from '../helpers/mounting.js'
 
-const DialogStub = { template: '<div><slot /><slot name="footer" /></div>' }
 const isTaken = (name) => (['new_module', 'existing'].includes(name) ? `"${name}" is taken.` : '')
 
 let wrapper
 afterEach(() => wrapper?.unmount())
 
 function mountDialog(initialName) {
-  wrapper = mount(ComponentSaveAsDialog, {
+  wrapper = mountWithPrime(ComponentSaveAsDialog, {
     props: { modelValue: true, initialName, isTaken },
-    global: { plugins: [PrimeVue], stubs: { Dialog: DialogStub } },
+    global: { stubs: { Dialog: DialogStub } },
   })
   return wrapper
 }

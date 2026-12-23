@@ -121,25 +121,18 @@
     </div>
 
     <!-- Last, as Add slider is. The search shows when asked for, and tucks away after a pick. -->
-    <div v-if="isAdding" ref="pickerEl" class="sweep-picker">
-      <VariablePathPicker
-        :index="index"
-        :filter="(entry) => isSweepableEntry(entry, { unsupplied, ignored, variables: lastRunVariables, sweep })"
-        :describe="describeSweepable"
-        :placeholder="pickingFor === 'family' ? 'Vary a parameter across curves…' : sweep ? 'Sweep another parameter…' : 'Sweep a parameter…'"
-        :aria-label="pickingFor === 'family' ? 'Choose a parameter for the curves' : 'Choose a parameter to sweep'"
-        @pick="sweepEntry"
-      />
-      <Button
-        icon="pi pi-times"
-        text
-        rounded
-        size="small"
-        severity="secondary"
-        aria-label="Close the sweep search"
-        @click="isAdding = false"
-      />
-    </div>
+    <AddFromSearch
+      v-if="isAdding"
+      ref="pickerEl"
+      :index="index"
+      :filter="(entry) => isSweepableEntry(entry, { unsupplied, ignored, variables: lastRunVariables, sweep })"
+      :describe="describeEntry"
+      :placeholder="pickingFor === 'family' ? 'Vary a parameter across curves…' : sweep ? 'Sweep another parameter…' : 'Sweep a parameter…'"
+      :aria-label="pickingFor === 'family' ? 'Choose a parameter for the curves' : 'Choose a parameter to sweep'"
+      close-label="Close the sweep search"
+      @pick="sweepEntry"
+      @close="isAdding = false"
+    />
     <!-- The editor has no title of its own: the tab or the dialog names it, so what it does is told beside its button. -->
     <div v-else-if="!sweep" class="sweep-add">
       <Button label="Sweep a parameter" icon="pi pi-plus" text size="small" @click="startAdding" />
@@ -169,8 +162,8 @@ import Message from 'primevue/message'
 import SelectButton from 'primevue/selectbutton'
 
 import InfoTip from './InfoTip.vue'
-import VariablePathPicker from './VariablePathPicker.vue'
-import { resolveBoundaryValues } from '../../services/export/boundaryValues'
+import AddFromSearch from './AddFromSearch.vue'
+import { resolveBoundaryValues, unitOptions } from '../../services/export/boundaryValues'
 import { resolveScope } from '../../services/simulation/scopedModel'
 import {
   createFamily,
@@ -183,13 +176,15 @@ import {
   scopeHasOde,
   sweepLabel,
   sweepReadout,
+  withoutFamily,
 } from '../../services/simulation/sweep'
 import { READOUTS } from '../../services/simulation/sweepReadouts'
-import { buildVariableIndex } from '../../services/simulation/variableIndex'
+import { buildVariableIndex, describeEntry } from '../../services/simulation/variableIndex'
 import { useLibraryStore } from '../../stores/libraryStore'
 import { useSimulationResultsStore } from '../../stores/simulationResultsStore'
 import { useSimulationSettingsStore } from '../../stores/simulationSettingsStore'
 import { FLOW_IDS } from '../../utils/constants'
+import { variableRowOf } from '../../utils/variables'
 
 const props = defineProps({
   // Every node in the workspace: any of their parameters can be swept.
@@ -216,7 +211,8 @@ const settingsStore = useSimulationSettingsStore()
 // What the header's info says: what a sweep does, how its reading works, and what an export makes of it.
 const ABOUT =
   'Run the model at each value of one parameter, and plot against it: solved once each, or with differential ' +
-  'equations, a time course each, read between the plots’ Start and End. Play runs it with the toolbar’s Sweep on. ' +
+  'equations, a time course each, read between the plots’ Start and End. Run plays it with the Sweep tab on. ' +
+  'A slider’s sweep button sweeps its parameter across the slider’s range, or draws a curve for each of its values. ' +
   'To step from a holding value and read the peak, use a protocol. Web OpenCOR can’t run sweeps, so an export solves ' +
   'or simulates the model once, at the parameter’s own value.'
 
@@ -234,7 +230,7 @@ const isBoundarySweep = computed(() => [sweep.value, sweep.value?.family].some((
 const scope = computed(() => (isAdding.value || isBoundarySweep.value ? resolveScope(scopeIds.value, props.nodes, edges.value) : null))
 // The boundary conditions nothing connected in the scope supplies, whose own values a sweep can vary. For the whole
 // model, this also leaves out what export ignores.
-const boundaryValues = computed(() => (scope.value ? resolveBoundaryValues(scope.value.nodes, scope.value.internalEdges) : null))
+const boundaryValues = computed(() => (scope.value ? resolveBoundaryValues(scope.value.nodes, scope.value.internalEdges, null, unitOptions(libraryStore)) : null))
 const unsupplied = computed(() => boundaryValues.value?.unsupplied ?? new Set())
 const ignored = computed(() => boundaryValues.value?.ignored ?? new Map())
 
@@ -295,19 +291,6 @@ const index = computed(() =>
 )
 
 /**
- * Notes whether a parameter was in the last run, and what the model makes the same as it.
- *
- * @param {Object} entry
- * @returns {string|null}
- */
-function describeSweepable(entry) {
-  const notes = []
-  if (!entry.inScope) notes.push('Not in the last run')
-  if (entry.equivalents.length) notes.push(`≡ ${entry.equivalents.join(', ')}`)
-  return notes.length ? notes.join(' · ') : null
-}
-
-/**
  * Shows the search and puts the cursor in it.
  *
  * @param {'sweep'|'family'} [target] - What the pick sets.
@@ -316,7 +299,7 @@ async function startAdding(target = 'sweep') {
   pickingFor.value = target
   isAdding.value = true
   await nextTick()
-  pickerEl.value?.querySelector('input')?.focus()
+  pickerEl.value?.focus()
 }
 
 /**
@@ -327,7 +310,7 @@ async function startAdding(target = 'sweep') {
  */
 function sweepEntry(entry) {
   const node = props.nodes.find((candidate) => candidate.id === entry.nodeId)
-  const row = node?.data?.variables?.find((candidate) => candidate.name === entry.rowName)
+  const row = variableRowOf(node, entry.rowName)
   if (!node || !row) return
   if (pickingFor.value === 'family') update({ family: createFamily(node, row, libraryStore.getGlobalConstant) })
   else {
@@ -394,10 +377,7 @@ const familyMenuItems = [
   {
     label: 'Draw one curve',
     icon: 'pi pi-trash',
-    command: () => {
-      const { family: _family, ...rest } = sweep.value
-      sweep.value = rest
-    },
+    command: () => (sweep.value = withoutFamily(sweep.value)),
   },
 ]
 </script>
@@ -493,17 +473,6 @@ const familyMenuItems = [
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--p-text-muted-color);
-}
-
-.sweep-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sweep-picker > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 
 .sweep-add {

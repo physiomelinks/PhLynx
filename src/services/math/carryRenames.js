@@ -3,6 +3,7 @@
  * session does. Pure (no Vue, no DOM), so it is safe in a worker.
  */
 import { detectRenames } from 'cellml-text-editor'
+import { escapeRegExp } from '../../utils/escape'
 
 /**
  * Carries rows across the variables renamed between two analyses. A variable renamed everywhere
@@ -89,8 +90,6 @@ export function followPendingRename(pending, { renames, partial }, nextAnalysis)
   if (!next || !references.includes(next.from) || !references.includes(next.to)) return null
   return { ...next, uses: references.filter((name) => name === next.from).length }
 }
-
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * Content MathML with every `<ci>` naming `from` renamed to `to`. Attributes are kept.

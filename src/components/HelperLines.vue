@@ -4,7 +4,7 @@
 
 <script setup>
 import { useVueFlow } from '@vue-flow/core'
-import { ref, watchEffect } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 import { useColorScheme } from '../composables/useColorScheme'
 
 const props = defineProps({
@@ -17,11 +17,11 @@ const { viewport, dimensions } = useVueFlow()
 const { isDarkMode } = useColorScheme()
 const canvasRef = ref(null)
 
-// Define styles in a config object.
-const LINE_STYLES = {
+// Read as the lines are drawn, so they follow a change of theme.
+const lineStyles = computed(() => ({
   centre: { color: isDarkMode.value ? '#E5F0FE' : '#394455', width: 2 },
   default: { color: isDarkMode.value ? '#E5F0FE' : '#236AD5', width: 1.5 },
-}
+}))
 
 function updateCanvasHelperLines() {
   const canvas = canvasRef.value
@@ -42,7 +42,7 @@ function updateCanvasHelperLines() {
   // Encapsulate drawing logic.
   const drawGuide = (position, isVertical) => {
     // Determine style based on alignment prop.
-    const style = LINE_STYLES[props.alignment] || LINE_STYLES.default
+    const style = lineStyles.value[props.alignment] || lineStyles.value.default
     ctx.strokeStyle = style.color
     ctx.lineWidth = style.width
 

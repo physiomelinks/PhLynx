@@ -1,15 +1,34 @@
-import { sanitiseName } from '../utils/identifiers'
 
 /**
- * Read a File object as text.
+ * Reads a file with a FileReader, rejecting when it can't be read rather than waiting for ever.
+ *
+ * @param {Blob} file
+ * @param {'readAsText'|'readAsArrayBuffer'} method
+ * @returns {Promise<string|ArrayBuffer>}
  */
-export const readFileAsText = (file) =>
+const readFile = (file, method) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = (e) => resolve(e.target.result)
     reader.onerror = () => reject(new Error(`Failed to read ${file.name}`))
-    reader.readAsText(file)
+    reader[method](file)
   })
+
+/**
+ * Read a File object as text.
+ *
+ * @param {Blob} file
+ * @returns {Promise<string>}
+ */
+export const readFileAsText = (file) => readFile(file, 'readAsText')
+
+/**
+ * Read a File object as bytes.
+ *
+ * @param {Blob} file
+ * @returns {Promise<ArrayBuffer>}
+ */
+export const readFileAsArrayBuffer = (file) => readFile(file, 'readAsArrayBuffer')
 
 /**
  * Takes the chosen file from a file input's `change` event and clears the input, so picking the
@@ -20,15 +39,6 @@ export function takeInputFile(event) {
   const file = target?.files?.[0]
   if (target && 'value' in target) target.value = ''
   return file
-}
-
-export function sanitiseNameOnBlur(name) {
-  if (name && name?.trim()) {
-    const sanitised = sanitiseName(name)
-    if (sanitised) {
-      name = sanitised
-    }
-  }
 }
 
 /**
@@ -51,3 +61,31 @@ export const cyrb53 = (str, seed = 0) => {
 
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 };
+
+/**
+ * Limits a number to a range.
+ *
+ * @param {number} value
+ * @param {number} low
+ * @param {number} high
+ * @returns {number} `low` below it, `high` above it, else `value`.
+ */
+export const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
+
+/**
+ * Whether two values write the same JSON: plain data alike, though key order counts.
+ *
+ * @param {*} value
+ * @param {*} otherValue
+ * @returns {boolean}
+ */
+export const isSame = (value, otherValue) => JSON.stringify(value) === JSON.stringify(otherValue)
+
+/**
+ * Finds the item with a name, or, when no name is given, the only item.
+ *
+ * @param {Array<{name: string}>} items
+ * @param {string} [name]
+ * @returns {Object|false|undefined} The item; falsy when there is none, or no name and not exactly one item.
+ */
+export const namedOrOnly = (items, name) => (name ? items.find((item) => item.name === name) : items.length === 1 && items[0])

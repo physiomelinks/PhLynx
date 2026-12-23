@@ -1,5 +1,11 @@
 import { ref, onUnmounted } from 'vue'
 
+import { CONNECT_AUTOSCROLL_SPEED, CONNECT_AUTOSCROLL_ZONE } from '../utils/constants'
+import { dispatchSyntheticMove, edgeAutoscrollStep } from '../utils/autoscroll'
+
+/** The node ids of the connection editor's ghost rows, one per side, which add a port when a connection is dropped on them. */
+export const GHOST_ID = Object.freeze({ source: 'ghost-src', target: 'ghost-tgt' })
+
 export function useConnectionAutoscroll(canvasEl) {
   const draggingFrom = ref(null)
   let connectScrollRaf = null
@@ -7,9 +13,6 @@ export function useConnectionAutoscroll(canvasEl) {
   let startScrollTop = 0
   let jitterToggle = false 
   let activePointerId = 0
-
-  const CONNECT_AUTOSCROLL_ZONE = 60
-  const CONNECT_AUTOSCROLL_SPEED = 12
 
   function onConnectMouseMove(event) {
     // Only capture real user mouse movements, ignore our synthetic events
@@ -34,21 +37,7 @@ export function useConnectionAutoscroll(canvasEl) {
       const targetY = mousePos.y + scrollDelta
 
       // 3. Immediately dispatch a corrected event
-      const eventOpts = {
-        clientX: mousePos.x,
-        clientY: targetY,
-        screenX: mousePos.x,
-        screenY: targetY,
-        pointerId: activePointerId || 1,
-        pointerType: 'mouse',
-        buttons: 1, 
-        bubbles: true,
-        cancelable: true,
-        view: window
-      }
-      
-      document.dispatchEvent(new PointerEvent('pointermove', eventOpts))
-      document.dispatchEvent(new MouseEvent('mousemove', eventOpts))
+      dispatchSyntheticMove(mousePos.x, targetY, activePointerId || 1)
     }
   }
 
@@ -62,49 +51,14 @@ export function useConnectionAutoscroll(canvasEl) {
       const el = canvasEl.value
       if (!el) { connectScrollRaf = null; return }
 
-      const rect = el.getBoundingClientRect()
-      const vy = mousePos.y - rect.top
-      const canvasH = el.clientHeight
-      const maxScroll = el.scrollHeight - canvasH
-      
-      let scrolled = false
-
-      // Scroll Up
-      if (vy < CONNECT_AUTOSCROLL_ZONE && el.scrollTop > 0) {
-        const speed = CONNECT_AUTOSCROLL_SPEED * (1 - Math.max(0, vy) / CONNECT_AUTOSCROLL_ZONE)
-        el.scrollTop = Math.max(0, el.scrollTop - speed)
-        scrolled = true
-      } 
-
-      // Scroll Down
-      else if (vy > canvasH - CONNECT_AUTOSCROLL_ZONE && el.scrollTop < maxScroll) {
-        const speed = CONNECT_AUTOSCROLL_SPEED * (1 - (canvasH - vy) / CONNECT_AUTOSCROLL_ZONE)
-        el.scrollTop = Math.min(maxScroll, el.scrollTop + speed)
-        scrolled = true
-      }
-
-      if (scrolled) {
+      const vy = mousePos.y - el.getBoundingClientRect().top
+      if (edgeAutoscrollStep(el, vy, CONNECT_AUTOSCROLL_ZONE, CONNECT_AUTOSCROLL_SPEED)) {
         // Toggle jitter between +0.1 and -0.1 to force Vue Flow to recalculate 
         // the coordinate projection against the new scrollTop position.
         jitterToggle = !jitterToggle
         const jitter = jitterToggle ? 0.1 : -0.1
-        const scrollDelta = el.scrollTop - startScrollTop 
-
-        const eventOpts = {
-          clientX: mousePos.x + jitter,
-          clientY: mousePos.y + jitter + scrollDelta,
-          screenX: mousePos.x + jitter,
-          screenY: mousePos.y + jitter + scrollDelta,
-          buttons: 1,
-          pointerType: 'mouse',
-          pointerId: activePointerId,
-          bubbles: true,
-          cancelable: true,
-          view: window
-        }
-
-        document.dispatchEvent(new PointerEvent('pointermove', eventOpts))
-        document.dispatchEvent(new MouseEvent('mousemove', eventOpts))
+        const scrollDelta = el.scrollTop - startScrollTop
+        dispatchSyntheticMove(mousePos.x + jitter, mousePos.y + jitter + scrollDelta, activePointerId)
       }
 
       connectScrollRaf = requestAnimationFrame(tick)
@@ -124,20 +78,13 @@ export function useConnectionAutoscroll(canvasEl) {
   }
 
   function onConnectStart({ nodeId, handleId, handleType }) {
-    const isGhost = nodeId === 'ghost-src' || nodeId === 'ghost-tgt'
+    const isGhost = nodeId === GHOST_ID.source || nodeId === GHOST_ID.target
     const uid  = isGhost ? nodeId : nodeId?.replace('src-', '').replace('tgt-', '')
-    const side = nodeId === 'ghost-src' ? 'source'
-               : nodeId === 'ghost-tgt' ? 'target'
+    const side = nodeId === GHOST_ID.source ? 'source'
+               : nodeId === GHOST_ID.target ? 'target'
                : handleType === 'source' ? 'source' : 'target'
 
-    draggingFrom.value = { uid, side }
-    startScrollTop = canvasEl.value?.scrollTop ?? 0
-    startConnectAutoScroll()
-  }
-
-  function onConnectEnd() {
-    draggingFrom.value = null
-    stopConnectAutoScroll()
+    beginDrag(uid, side)
   }
 
   function onEdgeUpdateStart({ edge, type }) {
@@ -150,14 +97,17 @@ export function useConnectionAutoscroll(canvasEl) {
     // Extract the UID exactly like you do in onConnectStart
     const uid = fixedNodeId?.replace('src-', '')?.replace('tgt-', '')
                
-    draggingFrom.value = { uid, side: fixedSide }
+    beginDrag(uid, fixedSide)
+  }
+
+  /** Starts scrolling with a drag from a port, measuring scroll from where the container is now. */
+  function beginDrag(uid, side) {
+    draggingFrom.value = { uid, side }
     startScrollTop = canvasEl.value?.scrollTop ?? 0
-    
-    // Start the identical autoscroll loop
     startConnectAutoScroll()
   }
 
-  function onEdgeUpdateEnd() {
+  function endDrag() {
     draggingFrom.value = null
     stopConnectAutoScroll()
   }
@@ -169,8 +119,8 @@ export function useConnectionAutoscroll(canvasEl) {
   return {
     draggingFrom,
     onConnectStart,
-    onConnectEnd,
+    onConnectEnd: endDrag,
     onEdgeUpdateStart,
-    onEdgeUpdateEnd,
+    onEdgeUpdateEnd: endDrag,
   }
 }

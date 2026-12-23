@@ -10,8 +10,8 @@
           :outputs="false"
           copy
           :history="false"
-          :readonly="isBlocked"
-          :issues="blockIssues"
+          :readonly="isBlocked || readonly"
+          :issues="shownIssues"
           :variable-units="variableUnits"
           @equations-change="handleEquationsChange"
           @line-commit="handleLineCommit"
@@ -33,9 +33,11 @@ import { EquationWorkbench } from 'vue3-math-editor'
 import 'vue3-math-editor/style.css'
 import 'katex/dist/katex.min.css'
 
+import { imbalanceTerms } from '../services/math/checkMath'
 import { buildModelFromEquations, extractEquationsMathML } from '../services/math/mathmlModel'
 import { renameCiInMathML } from '../services/math/carryRenames'
 import { MATH_EDIT_DEBOUNCE_MS } from '../utils/constants'
+import { parseXml } from '../utils/xmlDom'
 
 const props = defineProps({
   modelValue: {
@@ -54,6 +56,20 @@ const props = defineProps({
   keepVariables: {
     type: Array,
     default: () => [],
+  },
+  // Shows the math without letting it be edited, e.g. math generated from a diagram. Variable clicks still emit.
+  readonly: {
+    type: Boolean,
+    default: false,
+  },
+  /**
+   * Checks the units of the built math, given its XML: resolves to the equations whose units don't balance, as
+   * `[{ equation, messages }]`, `equation` counting the math's equations from 0. The editor marks their lines.
+   * Without it, units aren't checked.
+   */
+  checkUnits: {
+    type: Function,
+    default: null,
   },
 })
 
@@ -90,10 +106,12 @@ let editTimer = null
 // Math the workbench couldn't import would be lost on save, so the whole component is locked.
 const isBlocked = computed(() => importProblems.value.length > 0)
 
-// The workbench shows its own diagnostics; the only issue phlynx adds is why editing is locked.
+// The workbench shows its own diagnostics; phlynx adds why editing is locked, and equations whose units don't balance.
 const blockIssues = computed(() =>
   isBlocked.value && blockedLineId.value ? [{ lineId: blockedLineId.value, message: BLOCKED_MESSAGE }] : []
 )
+const unitsIssues = ref([])
+const shownIssues = computed(() => [...blockIssues.value, ...unitsIssues.value])
 
 // Hovering a variable shows the units the table gives it.
 const variableUnits = computed(() =>
@@ -165,7 +183,10 @@ function run(source, { silent = false } = {}) {
 
   errors.value = result.errors
   const valid = result.errors.length === 0 && !!result.xml
-  if (valid) lastXml = result.xml
+  if (valid) {
+    lastXml = result.xml
+    checkEquationUnits()
+  }
 
   if (!silent) {
     emit('change', {
@@ -177,6 +198,53 @@ function run(source, { silent = false } = {}) {
     })
   }
 }
+
+// ── Units ───────────────────────────────────────────────────────────────────
+// The math the latest units check is for: a check that resolves after a newer one started is dropped.
+let unitsCheckedXml = null
+
+/** How many equations a line's MathML holds: each top-level element of its `<math>`. */
+function countEquations(mathml) {
+  const root = parseXml(mathml)?.documentElement
+  return root?.localName === 'math' ? root.children.length : 1
+}
+
+/**
+ * Checks the last valid math's units, if the editor was given a check, and marks the lines whose units don't balance.
+ * An imbalance the check can't place on one equation isn't shown; the module's node still reports it.
+ */
+async function checkEquationUnits() {
+  const xml = lastXml
+  unitsCheckedXml = xml
+  if (!props.checkUnits) {
+    unitsIssues.value = []
+    return
+  }
+  // The line each of the math's equations is on, in the order buildModelFromEquations adds them.
+  const equationLines = lines.flatMap((line) => (line.mathml?.trim() ? Array(countEquations(line.mathml)).fill(line) : []))
+  let found = []
+  try {
+    found = await props.checkUnits(xml)
+  } catch (error) {
+    console.warn('Could not check the units of the math', error)
+  }
+  if (unitsCheckedXml !== xml) return
+  // The workbench marks the variables an issue names, so it names those in the terms whose units don't match.
+  unitsIssues.value = found.flatMap(({ equation, messages }) => {
+    const line = equationLines[equation]
+    if (!line) return []
+    const terms = messages.flatMap(imbalanceTerms)
+    const variables = (line.variables ?? []).filter((name) =>
+      terms.some((term) => new RegExp(`(^|[^\\w])${name}($|[^\\w])`).test(term))
+    )
+    return [{ lineId: line.id, message: messages.join('\n'), variables }]
+  })
+}
+
+watch(
+  () => props.checkUnits,
+  () => checkEquationUnits()
+)
 
 function schedule(source) {
   if (debouncer) clearTimeout(debouncer)

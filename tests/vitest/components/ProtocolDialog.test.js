@@ -1,13 +1,10 @@
-// @vitest-environment happy-dom
-import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import PrimeVue from 'primevue/config'
 import ConfirmationService from 'primevue/confirmationservice'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { addPredictionItem, createPredictionItem, ensureProtocol } from '@physiomelinks/protocol-kit'
 import { isSettable, searchVariables } from '@physiomelinks/protocol-kit/editor'
 
-import ProtocolDialog from '../../../src/components/ProtocolDialog.vue'
+import ProtocolDialog from '../../../src/components/dialogs/ProtocolDialog.vue'
 import { SERIES_COLOURS } from '../../../src/services/simulation/seriesSlots.js'
 import { buildVariableIndex, searchVariableIndex } from '../../../src/services/simulation/variableIndex.js'
 import { defaultAppSettings } from '../../../src/utils/appSettings.js'
@@ -16,6 +13,10 @@ import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { useOmexStore } from '../../../src/stores/omexStore.js'
 import { useProtocolStore } from '../../../src/stores/protocolStore.js'
 import { useSimulationSettingsStore } from '../../../src/stores/simulationSettingsStore.js'
+import { mountWithPrime } from '../helpers/mounting.js'
+
+const flow = vi.hoisted(() => ({ edges: { value: [] } }))
+vi.mock('@vue-flow/core', async (importOriginal) => ({ ...(await importOriginal()), useVueFlow: () => ({ edges: flow.edges }) }))
 
 const NODES = [
   {
@@ -37,6 +38,7 @@ const { saveAppSettings } = useAppSettings()
 let wrapper
 afterEach(() => wrapper?.unmount())
 beforeEach(() => {
+  flow.edges.value = []
   setActivePinia(createPinia())
   saveAppSettings(defaultAppSettings())
 })
@@ -46,13 +48,13 @@ beforeEach(() => {
  *
  * @returns {Object} The stubbed editor's props.
  */
-function mountEditor() {
-  wrapper = mount(ProtocolDialog, {
-    props: { modelValue: true, nodes: NODES },
+function mountEditor(nodes = NODES) {
+  wrapper = mountWithPrime(ProtocolDialog, {
+    props: { modelValue: true, nodes },
     global: {
-      plugins: [PrimeVue, ConfirmationService],
+      plugins: [ConfirmationService],
       stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' }, ObsDataEditor: true },
-      directives: { tooltip: {} },
+      directives: { tooltip: {}, hint: {} },
     },
   })
   return wrapper.findComponent({ name: 'ObsDataEditor' }).props()
@@ -68,11 +70,32 @@ describe('ProtocolDialog', () => {
     ])
   })
 
+  describe('a boundary condition', () => {
+    const nodes = [
+      { id: 'src', data: { name: 'src', variables: [{ name: 'I', type: 'variable', units: 'nA' }] } },
+      { id: 'soma', data: { name: 'soma', variables: [{ name: 'I', type: 'boundary_condition', value: '0', units: 'nA' }] } },
+    ]
+    const port = (variables) => ({ label: 'i_stim', variables })
+
+    it('is offered to set while nothing is connected to it, as it is then a constant of the model', () => {
+      const { variables } = mountEditor(nodes)
+      expect(variables.find(({ name }) => name === 'soma/I').kind).toBe('constant')
+      expect(searchVariables(variables, 'soma', { filter: isSettable }).map(({ name }) => name)).toEqual(['soma/I'])
+    })
+
+    it('is not offered once a connection supplies it', () => {
+      flow.edges.value = [{ source: 'src', target: 'soma', data: { couplings: [{ sourcePort: port(['I']), targetPort: port(['I']) }] } }]
+      const { variables } = mountEditor(nodes)
+      expect(variables.find(({ name }) => name === 'soma/I').kind).toBe('boundary_condition')
+      expect(searchVariables(variables, 'soma', { filter: isSettable })).toEqual([])
+    })
+  })
+
   it('offers the parameters to set as the variable index did, in the same order', () => {
     const { variables } = mountEditor()
     const index = buildVariableIndex(NODES)
     for (const query of ['', 'g', 'na', 'cell', 'r', 'global']) {
-      const before = searchVariableIndex(index, query, { filter: (entry) => entry.slidable }).map(({ path }) => path)
+      const before = searchVariableIndex(index, query, { filter: (entry) => entry.kind.endsWith('constant') }).map(({ path }) => path)
       expect(searchVariables(variables, query, { filter: isSettable }).map(({ name }) => name)).toEqual(before)
     }
   })
@@ -116,9 +139,9 @@ describe('ProtocolDialog', () => {
     /** Opens the dialog with the real editor. */
     const open = async () => {
       wrapper?.unmount()
-      wrapper = mount(ProtocolDialog, {
+      wrapper = mountWithPrime(ProtocolDialog, {
         props: { modelValue: false, nodes: NODES },
-        global: { plugins: [PrimeVue, ConfirmationService], stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } }, directives: { tooltip: {} } },
+        global: { plugins: [ConfirmationService], stubs: { Dialog: { template: '<div><slot /><slot name="footer" /></div>' } }, directives: { tooltip: {}, hint: {} } },
       })
       await wrapper.setProps({ modelValue: true })
     }
@@ -132,6 +155,14 @@ describe('ProtocolDialog', () => {
     expect(row.find('button[aria-label="remove"]').exists()).toBe(false)
     expect(wrapper.find('.footer-count').text()).toBe('1 data item(s)')
     expect(section.find('[data-testid="od-preserved"]').text()).toContain('1 non-editable item(s)')
+    // Its details show its operands, but not what a calibration weighs it by, and still nothing to change.
+    await row.find('button[aria-label="details"]').trigger('click')
+    const opened = wrapper.find('section[aria-label="data_items"] [data-testid="od-data-row"]')
+    expect(opened.text()).toContain('cell/V')
+    expect(opened.text()).not.toContain('weight')
+    expect(wrapper.find('section[aria-label="data_items"]').findAll('input, select')).toHaveLength(0)
+    // Listing them changes nothing to save.
+    expect(wrapper.findAll('button').find((button) => button.text() === 'Save').attributes('disabled')).toBeDefined()
 
     saveAppSettings({ showDataItems: false })
     await open()

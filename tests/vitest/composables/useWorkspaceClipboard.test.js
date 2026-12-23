@@ -1,10 +1,9 @@
-// @vitest-environment happy-dom
 import { computed, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import ToastEventBus from 'primevue/toasteventbus'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { shouldIgnoreShortcut, useWorkspaceClipboard } from '../../../src/composables/useWorkspaceClipboard.js'
+import { useWorkspaceClipboard } from '../../../src/composables/useWorkspaceClipboard.js'
 import { useLibraryStore } from '../../../src/stores/libraryStore.js'
 import { ensureLibCellmlReady } from '../helpers/libcellml-bootstrap.js'
 
@@ -14,8 +13,6 @@ const edges = ref([])
 // Flow coordinates are the screen ones shifted, so a test can tell the conversion was applied.
 const screenToFlowCoordinate = vi.fn(({ x, y }) => ({ x: x - 10, y: y - 20 }))
 
-// utils/nodes.js calls useVueFlow when it is imported, before the refs above exist, so the mock
-// hands out an object that is filled in afterwards.
 const flow = vi.hoisted(() => ({}))
 vi.mock('@vue-flow/core', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -36,7 +33,7 @@ const MODULE_REF = 'mod:decay'
 const DECAY_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay">
   <component name="decay">
     <variable name="t" units="second" interface="public_and_private"/>
-    <variable name="x" units="metre" initial_value="1"/>
+    <variable name="x" units="metre" initial_value="1" id="vdecayx01"/>
     <variable name="k" units="per_second" initial_value="0.5"/>
     <math xmlns="http://www.w3.org/1998/Math/MathML">
       <apply><eq/>
@@ -46,6 +43,18 @@ const DECAY_XML = `<model xmlns="http://www.cellml.org/cellml/2.0#" name="decay"
     </math>
   </component>
 </model>`
+
+const DECAY_SIDECAR = `@prefix bqbiol: <http://biomodels.net/biology-qualifiers/> .
+@prefix semsim: <http://bime.uw.edu/semsim/> .
+@prefix opb: <https://identifiers.org/opb/OPB_> .
+@prefix sbo: <https://identifiers.org/sbo/SBO:> .
+@prefix m: <./file#> .
+@prefix local: <./decay.ttl#> .
+m:decay bqbiol:is sbo:0000290 .
+local:entity_self bqbiol:is sbo:0000290 .
+m:vdecayx01 bqbiol:isVersionOf opb:00154 ; bqbiol:isPropertyOf local:entity_self .
+`
+const X_SUBJECT = 'https://phlynx.invalid/modules/file#vdecayx01'
 
 const createNode = (id, name, x, y, extra = {}) => ({
   id,
@@ -218,6 +227,30 @@ describe('useWorkspaceClipboard', () => {
       expect(nodes.value[0].data.mathRef).toBe(MATH_REF)
     })
 
+    it('makes a pasted instance a second user of a config another instance owns, not its owner', async () => {
+      library.replaceModule({ ...library.availableModules.get(MODULE_REF), source: { kind: 'instance', nodeId: 'dndnode_0' } })
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      await clipboard.pasteSelection()
+
+      expect(nodes.value[3]).toMatchObject({ id: 'dndnode_3', data: { moduleRef: MODULE_REF } })
+      expect(library.availableModules.get(MODULE_REF).source).toEqual({ kind: 'instance', nodeId: 'dndnode_0' })
+    })
+
+    it('drops the owner of a config pasted into a library without it, as that instance is not there', async () => {
+      library.replaceModule({ ...library.availableModules.get(MODULE_REF), source: { kind: 'instance', nodeId: 'dndnode_0' } })
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+
+      setActivePinia(createPinia())
+      const freshLibrary = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(freshLibrary.availableModules.get(MODULE_REF)).not.toHaveProperty('source')
+    })
+
     it('restores the math layout into a fresh library, and drops a layout that is not valid', async () => {
       const layout = {
         format: 'cellml-text-layout',
@@ -243,6 +276,57 @@ describe('useWorkspaceClipboard', () => {
 
         expect(freshLibrary.getMathLayout(MATH_REF)).toEqual(expected)
       }
+    })
+
+    it('restores the math source into a fresh library, and drops a source that is not valid', async () => {
+      const source = { format: 'celldl', document: '<svg/>', documentUri: 'https://example.org/decay.celldl', elements: {} }
+      library.setMathSource(MATH_REF, source)
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      const copied = systemClipboard.text
+
+      for (const [text, expected] of [
+        [copied, source],
+        [copied.replace('"documentUri":', '"otherUri":'), null],
+      ]) {
+        setActivePinia(createPinia())
+        const freshLibrary = useLibraryStore()
+        nodes.value = []
+        edges.value = []
+        systemClipboard.text = text
+
+        await createClipboard().pasteSelection()
+
+        expect(freshLibrary.getMathSource(MATH_REF)).toEqual(expected)
+      }
+    })
+
+    it('keeps the reservoir state and skin of pasted nodes, not their place', async () => {
+      const overlay = { heldConstant: true }
+      const bioView = { role: 'membraneProtein', skin: 'pump', site: 'bt-1/cell.apical', order: 0 }
+      findNode('dndnode_0').data = { ...findNode('dndnode_0').data, annotationOverlay: overlay, bioView }
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+
+      await clipboard.pasteSelection()
+
+      const pasted = nodes.value.at(-1)
+      expect(pasted.data.annotationOverlay).toEqual({ heldConstant: true })
+      expect(pasted.data.bioView).toEqual({ skin: 'pump' })
+      expect(findNode('dndnode_0').data.bioView).toEqual(bioView)
+    })
+
+    it('restores the module side-car into a fresh library', async () => {
+      library.setModuleAnnotations(MATH_REF, '# side-car')
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+
+      setActivePinia(createPinia())
+      const freshLibrary = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+      expect(freshLibrary.getModuleAnnotations(MATH_REF)).toBe('# side-car')
     })
 
     it('gives pasted nodes new unique ids and names, and selects only them', async () => {
@@ -290,6 +374,22 @@ describe('useWorkspaceClipboard', () => {
       expect(new Set([...names, 'A', 'B', 'C']).size).toBe(5)
     })
 
+    it('gives each pasted edge its own data, keeping its appearance', async () => {
+      edges.value[0].data = { couplings: [], appearance: { path: 'step' } }
+      select(['dndnode_0', 'dndnode_1'], ['edge_0'])
+      await clipboard.copySelection()
+      navigator.clipboard.readText.mockRejectedValue(new Error('denied'))
+
+      await clipboard.pasteSelection()
+      await clipboard.pasteSelection()
+
+      const [first, second] = edges.value.slice(2)
+      expect(first.data.appearance).toEqual({ path: 'step' })
+      expect(second.data.appearance).toEqual({ path: 'step' })
+      expect(first.data).not.toBe(second.data)
+      expect(first.data.appearance).not.toBe(second.data.appearance)
+    })
+
     it('recreates edges between pasted nodes and drops edges to nodes that were not copied', async () => {
       select(['dndnode_0', 'dndnode_1'], ['edge_0', 'edge_1'])
       await clipboard.copySelection()
@@ -306,6 +406,17 @@ describe('useWorkspaceClipboard', () => {
         data: { couplings: [] },
       })
       expect(edges.value.filter((edge) => edge.selected).map((edge) => edge.id)).toEqual(['edge_2'])
+    })
+
+    it('moves pasted edge routes with their nodes', async () => {
+      edges.value[0].data = { couplings: [], waypoints: [{ x: 120, y: 30 }] }
+      select(['dndnode_0', 'dndnode_1'], ['edge_0'])
+      await clipboard.copySelection()
+
+      await clipboard.pasteSelection()
+
+      expect(edges.value.at(-1).data.waypoints).toEqual([{ x: 170, y: 80 }])
+      expect(edges.value[0].data.waypoints).toEqual([{ x: 120, y: 30 }])
     })
 
     it('gives every pasted edge its own id', async () => {
@@ -380,6 +491,125 @@ describe('useWorkspaceClipboard', () => {
     })
   })
 
+  describe('pasting into a workspace that differs', () => {
+    const EDITED_XML = DECAY_XML.replace(
+      '<variable name="k" units="per_second" initial_value="0.5"/>',
+      '<variable name="k" units="per_second" initial_value="0.5"/>\n    <variable name="j" units="per_second" initial_value="0.1"/>'
+    ).replace('<apply><minus/><ci>k</ci></apply>', '<apply><minus/><apply><plus/><ci>k</ci><ci>j</ci></apply></apply>')
+    const GLOBAL_ROW = { name: 'F', type: 'global_constant', units: 'C_per_mol', value: '' }
+
+    /** Copies node A from a workspace whose decay math was edited and whose F differs, then opens another window. */
+    async function copyEditedThenOpenOriginal(choose) {
+      library.addMath(MATH_REF, EDITED_XML)
+      library.setModuleAnnotations(MATH_REF, DECAY_SIDECAR)
+      library.assignGlobalConstant('F', '96485', 'C_per_mol', null, true)
+      findNode('dndnode_0').data.variables = [GLOBAL_ROW]
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+
+      setActivePinia(createPinia())
+      const here = useLibraryStore()
+      registerDecay(here)
+      here.assignGlobalConstant('F', '96000', 'C_per_mol', null, true)
+      nodes.value = [createNode('dndnode_0', 'Here', 0, 0)]
+      edges.value = []
+      const allNodeNames = computed(() => nodes.value.map((node) => node.data.name))
+      return { here, other: useWorkspaceClipboard({ mousePosition, allNodeNames, choose }) }
+    }
+
+    it('copies the global constants the nodes read, and adds those the workspace lacks', async () => {
+      library.assignGlobalConstant('RT', '2577.34', 'J_per_mol', 'R T', true)
+      findNode('dndnode_0').data.variables = [{ ...GLOBAL_ROW, name: 'RT' }]
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      expect(JSON.parse(systemClipboard.text).globals).toEqual({
+        RT: { value: '2577.34', units: 'J_per_mol', data_reference: 'R T' },
+      })
+
+      setActivePinia(createPinia())
+      const fresh = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(fresh.getGlobalConstant('RT')).toEqual({ value: '2577.34', units: 'J_per_mol', data_reference: 'R T' })
+    })
+
+    it('copies the library units the math uses, and those they build on, adding those the workspace lacks', async () => {
+      const unitsXml = (rate) => `<model xmlns="http://www.cellml.org/cellml/2.0#" name="my_units">
+  <units name="per_ms"><unit units="second" prefix="milli" exponent="-1"/></units>
+  <units name="${rate}"><unit units="per_ms"/><unit units="metre"/></units>
+</model>`
+      library.addUnitsFile({ componentFile: 'my_units.cellml', model: unitsXml('metre_per_ms') })
+      library.addMath(MATH_REF, DECAY_XML.replace('units="metre"', 'units="metre_per_ms"'))
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      expect(Object.keys(JSON.parse(systemClipboard.text).units).sort()).toEqual(['metre_per_ms', 'per_ms'])
+
+      setActivePinia(createPinia())
+      const fresh = useLibraryStore()
+      nodes.value = []
+      edges.value = []
+      await createClipboard().pasteSelection()
+
+      expect(fresh.availableUnitNames.has('metre_per_ms')).toBe(true)
+      expect(fresh.availableUnitNames.has('per_ms')).toBe(true)
+    })
+
+    it('pastes without asking when the workspace holds the same math, configs and constants', async () => {
+      const choose = vi.fn()
+      const allNodeNames = computed(() => nodes.value.map((node) => node.data.name))
+      const own = useWorkspaceClipboard({ mousePosition, allNodeNames, choose })
+      select(['dndnode_0'])
+      await own.copySelection()
+      await own.pasteSelection()
+
+      expect(choose).not.toHaveBeenCalled()
+      expect(nodes.value).toHaveLength(4)
+    })
+
+    it('lists what differs, and Replace here gives every instance here the pasted math, side-car and constants', async () => {
+      const choose = vi.fn(async () => 'accept')
+      const { here, other } = await copyEditedThenOpenOriginal(choose)
+
+      await other.pasteSelection()
+
+      const { issues } = choose.mock.calls[0][0]
+      expect(issues.map((issue) => issue.key)).toEqual(['math:file:decay', 'global:F'])
+      expect(here.availableMath.get(MATH_REF)).toContain('name="j"')
+      expect(here.getModuleAnnotations(MATH_REF)).toBe(DECAY_SIDECAR)
+      expect(here.getGlobalConstant('F').value).toBe('96485')
+      expect(findNode('dndnode_0').data.variables.map((row) => row.name)).toContain('j')
+      expect(nodes.value[1].data.mathRef).toBe(MATH_REF)
+    })
+
+    it('Keep both moves the pasted math and its config to new names, leaving this workspace as it was', async () => {
+      const choose = vi.fn(async () => 'extra')
+      const { here, other } = await copyEditedThenOpenOriginal(choose)
+      const original = here.availableMath.get(MATH_REF)
+
+      await other.pasteSelection()
+
+      const pasted = nodes.value[1]
+      expect(pasted.data.mathRef).toBe('file:decay_2')
+      expect(pasted.data.moduleRef).toBe('mod:decay_2')
+      expect(here.availableMath.get(MATH_REF)).toBe(original)
+      expect(here.availableMath.get('file:decay_2')).toContain('<component name="decay_2">')
+      expect(here.availableModules.get('mod:decay_2').mathRef).toBe('file:decay_2')
+      expect(here.getModuleAnnotations('file:decay_2')).toContain('decay_2')
+      expect(here.getGlobalConstant('F').value).toBe('96000')
+    })
+
+    it('pastes nothing when the question is cancelled', async () => {
+      const { here, other } = await copyEditedThenOpenOriginal(vi.fn(async () => 'reject'))
+      const original = here.availableMath.get(MATH_REF)
+
+      expect(await other.pasteSelection()).toEqual([])
+      expect(nodes.value).toHaveLength(1)
+      expect(here.availableMath.get(MATH_REF)).toBe(original)
+    })
+  })
+
   describe('selectAllNodes', () => {
     it('selects every node', () => {
       select(['dndnode_1'])
@@ -390,35 +620,39 @@ describe('useWorkspaceClipboard', () => {
     })
   })
 
-  describe('shouldIgnoreShortcut', () => {
-    const eventOn = (tagName, closest = () => null) => ({ target: { tagName, closest } })
+  describe('side-car ports', () => {
+    it('gives pasted nodes the side-car ports of their math here, keeping label ports', async () => {
+      const labelPort = { portType: 'general_ports', label: 'p', variables: ['x'], multiportType: 'None' }
+      findNode('dndnode_0').data = { ...findNode('dndnode_0').data, variables: [{ name: 'x' }], ports: [labelPort] }
+      library.setModuleAnnotations(MATH_REF, DECAY_SIDECAR)
+      select(['dndnode_0'])
+      await clipboard.copySelection()
+      const beforeIds = nodes.value.map((node) => node.id)
 
-    it('ignores shortcuts typed in inputs and textareas', () => {
-      expect(shouldIgnoreShortcut(eventOn('INPUT'), false)).toBe(true)
-      expect(shouldIgnoreShortcut(eventOn('TEXTAREA'), false)).toBe(true)
+      await clipboard.pasteSelection()
+
+      const [pasted] = pastedNodes(beforeIds)
+      expect(pasted.data.ports[0]).toEqual(labelPort)
+      expect(pasted.data.ports.map((port) => port.annotation?.subject)).toEqual([undefined, X_SUBJECT])
+      expect(findNode('dndnode_0').data.ports).toEqual([labelPort])
     })
 
-    it('ignores shortcuts while a dialog is open', () => {
-      expect(shouldIgnoreShortcut(eventOn('DIV'), true)).toBe(true)
-    })
+    it('brings back the manual couplings of a pasted edge, as its copied ends are not placed', async () => {
+      const labelPort = { portType: 'general_ports', label: 'p', variables: ['x'], multiportType: 'None' }
+      const coupling = { sourcePort: labelPort, targetPort: labelPort }
+      for (const id of ['dndnode_0', 'dndnode_1']) {
+        findNode(id).data = { ...findNode(id).data, variables: [{ name: 'x' }], ports: [labelPort] }
+      }
+      edges.value[0].data = { couplings: [], manualCouplings: [coupling] }
+      select(['dndnode_0', 'dndnode_1'], ['edge_0'])
+      await clipboard.copySelection()
 
-    it('ignores shortcuts inside a CodeMirror editor', () => {
-      const closest = vi.fn((selector) => (selector === '.cm-editor' ? {} : null))
+      await clipboard.pasteSelection()
 
-      expect(shouldIgnoreShortcut(eventOn('DIV', closest), false)).toBe(true)
-      expect(closest).toHaveBeenCalledWith('.cm-editor')
-    })
-
-    it('lets other shortcuts through', () => {
-      expect(shouldIgnoreShortcut(eventOn('DIV'), false)).toBe(false)
-    })
-
-    it('decides on the tag and the dialog before looking for an editor', () => {
-      const closest = vi.fn()
-
-      expect(shouldIgnoreShortcut(eventOn('INPUT', closest), false)).toBe(true)
-      expect(shouldIgnoreShortcut(eventOn('DIV', closest), true)).toBe(true)
-      expect(closest).not.toHaveBeenCalled()
+      const pasted = edges.value.at(-1)
+      expect(pasted.data.couplings).toEqual([coupling])
+      expect(pasted.data).not.toHaveProperty('manualCouplings')
+      expect(edges.value[0].data.manualCouplings).toEqual([coupling])
     })
   })
 })

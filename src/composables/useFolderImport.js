@@ -1,49 +1,11 @@
 import { ref } from 'vue'
-import { hasRelevantExtension } from '../utils/import'
+import { hasRelevantExtension, isIgnoredPath } from '../utils/import'
+import { createKeyValueStore } from '../utils/keyValueStore'
 import { STORE_NAME, DB_NAME, HANDLE_KEY } from '../utils/constants'
 
-function openDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1)
-    request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-        request.result.createObjectStore(STORE_NAME)
-      }
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-async function idbGet(key) {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readonly')
-    const req = tx.objectStore(STORE_NAME).get(key)
-    req.onsuccess = () => resolve(req.result ?? null)
-    req.onerror = () => reject(req.error)
-  })
-}
-
-async function idbSet(key, value) {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.objectStore(STORE_NAME).put(value, key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-}
-
-async function idbDelete(key) {
-  const db = await openDb()
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, 'readwrite')
-    tx.objectStore(STORE_NAME).delete(key)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-}
+// The chosen folder's handle, kept across visits. Made on first use, so a page without IndexedDB fails only then.
+let handles = null
+const handleStore = () => (handles ??= createKeyValueStore(DB_NAME, STORE_NAME))
 
 export function useFolderImport() {
   const supportsFolderAccess = typeof window !== 'undefined' && 'showDirectoryPicker' in window
@@ -56,7 +18,7 @@ export function useFolderImport() {
   async function restoreFolder() {
     if (!supportsFolderAccess) return
     try {
-      const handle = await idbGet(HANDLE_KEY)
+      const handle = await handleStore().get(HANDLE_KEY)
       if (!handle) return
 
       directoryHandle.value = handle
@@ -79,7 +41,7 @@ export function useFolderImport() {
       directoryHandle.value = handle
       folderName.value = handle.name
       folderStatus.value = 'connected'
-      await idbSet(HANDLE_KEY, handle)
+      await handleStore().put(handle, HANDLE_KEY)
       return true
     } catch (err) {
       // AbortError = user cancelled the picker; not an error worth surfacing.
@@ -101,7 +63,7 @@ export function useFolderImport() {
     directoryHandle.value = null
     folderName.value = ''
     folderStatus.value = 'disconnected'
-    await idbDelete(HANDLE_KEY)
+    await handleStore().delete(HANDLE_KEY)
   }
 
   // Recursively walks the granted directory and returns plain File objects
@@ -116,7 +78,7 @@ export function useFolderImport() {
     async function walk(dirHandle, path, depth) {
       if (depth > maxDepth) return
       for await (const [name, handle] of dirHandle.entries()) {
-        if (name.startsWith('.') || name === 'node_modules') continue
+        if (isIgnoredPath([name])) continue
 
         if (handle.kind === 'file') {
           if (!hasRelevantExtension(name)) continue

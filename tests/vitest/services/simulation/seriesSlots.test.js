@@ -35,3 +35,10 @@ describe('SERIES_COLOURS', () => {
     expect(SERIES_COLOURS.light).toEqual(EXPERIMENT_PALETTE)
   })
 })
+
+describe('SERIES_COLOURS', () => {
+  it('has a colour for every slot, in each theme', () => {
+    expect(SERIES_COLOURS.light).toHaveLength(SLOT_COUNT)
+    expect(SERIES_COLOURS.dark).toHaveLength(SLOT_COUNT)
+  })
+})

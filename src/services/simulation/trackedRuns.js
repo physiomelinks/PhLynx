@@ -4,6 +4,9 @@
  * each run with its own dash, so the colours still say which variable a line is.
  */
 
+import { globalKey } from '../../utils/variableKeys'
+import { isSamePoint, mergeTimes } from './axisAlignment'
+
 /** How many runs can be tracked at once. */
 export const MAX_TRACKED_RUNS = 5
 
@@ -17,7 +20,7 @@ export const RUN_DASHES = [
 ]
 
 /** A tracked run's lines show at this opacity, under the live run's. */
-export const TRACKED_RUN_ALPHA = 0.6
+const TRACKED_RUN_ALPHA = 0.6
 
 /**
  * Gets a run's dash.
@@ -47,14 +50,6 @@ export const runName = (number, name = null) => name || `Run #${number}`
 export const runLabel = (label, number, name = null) => `${label} [${name || `#${number}`}]`
 
 /**
- * Formats a value to 5 significant figures, as the charts' readout and the runs list show values.
- *
- * @param {number} value
- * @returns {string} The value, or '–' when it isn't a finite number.
- */
-export const formatPlotValue = (value) => (Number.isFinite(value) ? String(Number(value.toPrecision(5))) : '–')
-
-/**
  * Picks the lowest number no tracked run has, so the runs tracked at once never share a dash.
  *
  * @param {Array<{number: number}>} runs
@@ -78,14 +73,8 @@ export const fadeColour = (colour) =>
     .toString(16)
     .padStart(2, '0')}`
 
-/**
- * Checks whether two values of the variable of integration (VoI) are the same output point.
- *
- * @param {number} a
- * @param {number} b
- * @returns {boolean}
- */
-const isSameVoi = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b))
+// Two values of the variable of integration (VoI) are the same output point by the one rule (see isSamePoint).
+const isSameVoi = isSamePoint
 
 /**
  * Checks whether two runs have the same output points.
@@ -112,9 +101,7 @@ export function haveSameVoi(a, b) {
  */
 export function alignVoi(first, others) {
   if (others.every((voi) => haveSameVoi(first, voi))) return { values: first, align: (_, values) => values }
-  const all = [first, ...others].flatMap((voi) => Array.from(voi)).sort((a, b) => a - b)
-  const values = []
-  for (const point of all) if (!values.length || !isSameVoi(values.at(-1), point)) values.push(point)
+  const { times: values } = mergeTimes([first, ...others])
   return {
     values,
     align(voi, series) {
@@ -164,7 +151,7 @@ export function describeRunInputs(overrides, definitions, globalComponent) {
     return { key, label: `${definition?.nodeName ?? key.split('::')[0]}/${definition?.parameterName ?? parameter}`, value, units: definition?.units ?? '' }
   })
   const globals = [...overrides.globals].map(([name, value]) => ({
-    key: `global::${name}`,
+    key: globalKey(name),
     label: `${globalComponent}/${name}`,
     value,
     units: byGlobal.get(name)?.units ?? '',

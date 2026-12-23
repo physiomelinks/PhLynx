@@ -1,14 +1,8 @@
-// @vitest-environment happy-dom
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import MultiportSummary from '../../../src/components/MultiportSummary.vue'
-
-// Records each tooltip's text on its element.
-const tooltip = {
-  mounted: (el, { value }) => (el.dataset.tooltip = value),
-  updated: (el, { value }) => (el.dataset.tooltip = value),
-}
+import { recordingTooltip } from '../helpers/mounting.js'
 
 const term = (variable, nodeName, extra = {}) => ({
   nodeId: `${nodeName}-id`,
@@ -45,7 +39,7 @@ afterEach(() => wrapper?.unmount())
  * @returns {import('@vue/test-utils').VueWrapper}
  */
 function mountSummary(props) {
-  wrapper = mount(MultiportSummary, { props, global: { directives: { tooltip } } })
+  wrapper = mount(MultiportSummary, { props, global: { directives: { tooltip: recordingTooltip, hint: recordingTooltip } } })
   return wrapper
 }
 
