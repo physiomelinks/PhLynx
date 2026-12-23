@@ -392,11 +392,10 @@ describe('useImportExportSend selection exports', () => {
     })
 
     it("writes a changed model, flattened, over the workflow's copy, without exporting it to CA", async () => {
+      buildModularModel.mockResolvedValueOnce({ main: '<main/>', flat: '<flat/>', files: [], sidecars: [], warnings: [] })
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' }, true)
-      const [{ flat }, , , { extraFiles }] = generateOmexArchive.mock.calls.at(-1)
-      expect(flat).toBeTruthy()
-      expect(extraFiles).toEqual([
-        { location: 'workflow/inputs/_target/flat.cellml', format: 'http://identifiers.org/combine.specifications/cellml', text: flat },
+      expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([
+        { location: 'workflow/inputs/_target/flat.cellml', format: 'http://identifiers.org/combine.specifications/cellml', text: '<flat/>' },
       ])
       expect(notify.warning).not.toHaveBeenCalled()
     })
@@ -406,6 +405,15 @@ describe('useImportExportSend selection exports', () => {
       expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('values.json') }))
       expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
     })
+
+    it.each([[undefined], ['values.json']])(
+      "adds nothing, and warns of nothing, when the target is the study's model, its parameters file %s",
+      async (parameters) => {
+        await exportStudy({ cellml_model_path: '../flat.cellml', parameters }, true)
+        expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+        expect(notify.warning).not.toHaveBeenCalled()
+      }
+    )
 
     it('stops when a workflow that targets a module array can’t be brought up to date', async () => {
       await expect(exportStudy({ module_array: 'array.json', parameters: 'parameters.json' })).rejects.toThrow('rename: global')

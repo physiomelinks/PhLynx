@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { findCellmlTarget, findWorkflow, workflowFiles } from '../../../../src/services/export/cuflynxWorkflow.js'
+import { findCellmlTarget, findModuleArrayWorkflow, findWorkflow, workflowFiles } from '../../../../src/services/export/cuflynxWorkflow.js'
 import { moduleArrayJson } from '../../../../src/services/export/ca.js'
 
 const json = (value) => JSON.stringify(value)
@@ -73,6 +73,16 @@ describe('findCellmlTarget', () => {
     expect(findCellmlTarget(withTarget({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'p.json' }))).toEqual({ location, parameters: 'p.json' })
   })
 
+  it('takes an empty parameters path as none', () => {
+    expect(findCellmlTarget(withTarget({ cellml_model_path: 'flat.cellml', parameters: '' })).parameters).toBeNull()
+  })
+
+  it('takes a target that also names a module array as a plain model, as import does', () => {
+    const extras = withTarget({ cellml_model_path: 'flat.cellml', module_array: 'cell_module_array.json' })
+    expect(findCellmlTarget(extras).location).toBe('workflow/flat.cellml')
+    expect(findModuleArrayWorkflow(extras)).toBeNull()
+  })
+
   it('finds none for another target, or without a workflow', () => {
     expect(findCellmlTarget(studyExtras())).toBeNull()
     expect(findCellmlTarget([])).toBeNull()
@@ -86,7 +96,7 @@ describe('workflowFiles', () => {
     expect(files.get('workflow/inputs/_target/cell_parameters.json').text).toBe('{"schema_version": 1}')
   })
 
-  it.each(['cell_module_array.json', 'cell_vessel_array.json', 'cell.json'])(
+  it.each(['cell_module_array.json', 'cell_module_array.csv', 'cell_vessel_array.json', 'cell.json', 'cell'])(
     "writes the parameters to CA's default file for %s when the target names none",
     (array) => {
       const extras = studyExtras().map((file) =>

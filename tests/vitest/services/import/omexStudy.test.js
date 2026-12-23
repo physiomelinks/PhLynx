@@ -221,7 +221,7 @@ describe('CUFLynx study archives', () => {
         .join('')}</model>`
 
     /** What importOmexFile makes of a study's CellML files: its model, its units files and those it keeps as extras. */
-    async function sort({ model = 'flat.cellml', workflow, target, cellmls }) {
+    async function importStudyCellmls({ model = 'flat.cellml', workflow, target, cellmls }) {
       const zip = new JSZip()
       const files = {
         'flat_cuflynx_study.json': ['application/json', JSON.stringify({ study_name: 'flat', model, workflow })],
@@ -244,7 +244,7 @@ describe('CUFLynx study archives', () => {
       async (_, folder) => {
         const target = `${folder}inputs/_target/flat.cellml`
         expect(
-          await sort({ workflow: `${folder}w.json`, target: 'inputs/_target/flat.cellml', cellmls: { 'flat.cellml': MODEL, [target]: MODEL, 'units/units.cellml': MODEL } })
+          await importStudyCellmls({ workflow: `${folder}w.json`, target: 'inputs/_target/flat.cellml', cellmls: { 'flat.cellml': MODEL, [target]: MODEL, 'units/units.cellml': MODEL } })
         ).toEqual({ model: 'flat.cellml', units: ['units/units.cellml'], kept: [target] })
       }
     )
@@ -252,7 +252,7 @@ describe('CUFLynx study archives', () => {
     it("keeps the files the workflow's copy imports, also through others", async () => {
       const at = 'workflow/inputs/_target/'
       expect(
-        await sort({
+        await importStudyCellmls({
           workflow: 'workflow/w.json',
           target: 'inputs/_target/flat.cellml',
           cellmls: {
@@ -265,9 +265,57 @@ describe('CUFLynx study archives', () => {
       ).toEqual({ model: 'flat.cellml', units: [], kept: [`${at}flat.cellml`, `${at}modules/pump.cellml`, `${at}units.cellml`] })
     })
 
+    it("registers a CellML file in the workflow's folder that its copy doesn't import", async () => {
+      expect(
+        await importStudyCellmls({
+          workflow: 'workflow/w.json',
+          target: 'flat.cellml',
+          cellmls: { 'flat.cellml': MODEL, 'workflow/flat.cellml': MODEL, 'workflow/units.cellml': MODEL },
+        })
+      ).toEqual({ model: 'flat.cellml', units: ['workflow/units.cellml'], kept: ['workflow/flat.cellml'] })
+    })
+
+    it("keeps a file the workflow's copy imports from outside the workflow's folder", async () => {
+      expect(
+        await importStudyCellmls({
+          workflow: 'workflow/w.json',
+          target: 'flat.cellml',
+          cellmls: { 'flat.cellml': MODEL, 'workflow/flat.cellml': importing(['../shared/units.cellml', 'units']), 'shared/units.cellml': MODEL },
+        })
+      ).toEqual({ model: 'flat.cellml', units: [], kept: ['shared/units.cellml', 'workflow/flat.cellml'] })
+    })
+
+    it("registers, and also keeps, a units file that both the model and the workflow's copy import", async () => {
+      expect(
+        await importStudyCellmls({
+          workflow: 'workflow/w.json',
+          target: 'inputs/flat.cellml',
+          cellmls: {
+            'flat.cellml': importing(['shared/units.cellml', 'units']),
+            'workflow/inputs/flat.cellml': importing(['../../shared/units.cellml', 'units']),
+            'shared/units.cellml': MODEL,
+          },
+        })
+      ).toEqual({ model: 'flat.cellml', units: ['shared/units.cellml'], kept: ['shared/units.cellml', 'workflow/inputs/flat.cellml'] })
+    })
+
+    it("keeps neither the study's model nor its imports when the workflow's copy imports it", async () => {
+      expect(
+        await importStudyCellmls({
+          workflow: 'workflow/w.json',
+          target: 'flat.cellml',
+          cellmls: {
+            'flat.cellml': importing(['units.cellml', 'units']),
+            'units.cellml': MODEL,
+            'workflow/flat.cellml': importing(['../flat.cellml', 'component']),
+          },
+        })
+      ).toEqual({ model: 'flat.cellml', units: ['units.cellml'], kept: ['workflow/flat.cellml'] })
+    })
+
     it("registers the units, and keeps no module, of a model inside the workflow's folder that is itself the target", async () => {
       expect(
-        await sort({
+        await importStudyCellmls({
           model: 'workflow/flat.cellml',
           workflow: 'workflow/w.json',
           target: 'flat.cellml',

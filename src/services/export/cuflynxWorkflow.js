@@ -71,17 +71,18 @@ export function findModuleArrayWorkflow(extras) {
 }
 
 /**
- * The plain CellML model the workflow a study carries targets, which is the workflow's own copy of the study's model.
+ * The plain CellML model the workflow a study carries targets: the workflow's own copy of the study's model, or that
+ * model itself.
  *
  * @param {Array<Object>} extras - The archive's kept files.
- * @returns {{location: string, parameters: string|null}|null} The copy's archive location, and the parameters file, if
- *   any, whose values the workflow runs it with in place of its own. Null when it targets none.
+ * @returns {{location: string, parameters: string|null}|null} The model's archive location, and the path, relative to
+ *   the workflow, of the parameters file, if any, whose values replace the model's own. Null when it targets none.
  */
 export function findCellmlTarget(extras) {
   const found = findWorkflow(extras)
   const target = found?.workflow.target
   const location = typeof target?.cellml_model_path === 'string' ? resolveFrom(found.folder, target.cellml_model_path) : null
-  return location ? { location, parameters: target.parameters ?? null } : null
+  return location ? { location, parameters: target.parameters || null } : null
 }
 
 /**

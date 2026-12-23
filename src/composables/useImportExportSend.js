@@ -254,9 +254,13 @@ export function useImportExportSend({
 
   /**
    * Builds the CUFLynx archive: the OMEX archive, with the workflow an imported study carries brought up to date with
-   * the model, so the workflow's steps run the model as it is now: a module array target by workflowFiles, and a plain
-   * CellML model, once the model has changed, by writing the flattened model over the workflow's copy. A plain model
-   * with a parameters file of its own is left, with a warning.
+   * the model, so the workflow's steps run the model as it is now.
+   *
+   * - A module array target is rewritten by workflowFiles.
+   * - A plain CellML target that is the study's model needs nothing more, as every export writes that model.
+   * - A plain CellML target that is the workflow's own copy is overwritten with the flattened model once the model has
+   *   changed. The files the old copy imported stay in the archive.
+   * - Such a copy is left, with a warning, when the target also names a parameters file.
    *
    * @param {string} finalName
    * @returns {Promise<Blob>}
@@ -265,7 +269,7 @@ export function useImportExportSend({
   const generateCuflynxArchiveAction = async (finalName) => {
     const extras = omexStore.preservedExtras
     const cellmlTarget = findCellmlTarget(extras)
-    if (cellmlTarget && hasModelChanged.value) {
+    if (cellmlTarget && cellmlTarget.location !== omexStore.cellmlFileName && hasModelChanged.value) {
       if (!cellmlTarget.parameters) {
         return generateOmexArchiveAction(finalName, null, (flat) => [
           { location: cellmlTarget.location, format: COMBINE_FORMATS.cellml, text: flat },
@@ -274,7 +278,7 @@ export function useImportExportSend({
       // CA refuses a parameters file that names a constant the model lacks, and flattening moves constants to other components.
       notify.warning({
         title: 'Workflow not updated',
-        message: `The study's workflow still runs the model as it was imported, as its values file, ${cellmlTarget.parameters}, is written for that model.`,
+        message: `The study's workflow still runs the model as it was imported, as its parameters file, ${cellmlTarget.parameters}, is written for that model.`,
       })
     }
     if (!findModuleArrayWorkflow(extras)) return generateOmexArchiveAction(finalName)
