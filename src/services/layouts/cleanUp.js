@@ -1,8 +1,11 @@
 import { setEdgeRoute } from '../routing/edgeRoutes'
-import { relayoutNodes } from './cytoscape'
+import { layoutReady, relayoutNodes } from './cytoscape'
+
+let running = null
 
 /**
- * Lays the workspace's modules out again and clears every connection's route, as one undo step.
+ * Lays the workspace's modules out again and clears every connection's route, as one undo step. A call while one is
+ * running joins it.
  *
  * @param {Object} options
  * @param {Array<Object>} options.nodes - The flow's nodes.
@@ -12,7 +15,14 @@ import { relayoutNodes } from './cytoscape'
  * @param {Object} options.history - The flow history store.
  * @returns {Promise<void>}
  */
-export async function cleanUpWorkspace({ nodes, edges, findNode, findEdge, history }) {
+export function cleanUpWorkspace(options) {
+  running ??= cleanUp(options).finally(() => {
+    running = null
+  })
+  return running
+}
+
+async function cleanUp({ nodes, edges, findNode, findEdge, history }) {
   const positions = () => nodes.map(({ id, position }) => ({ id, position: { ...position } }))
   // Nodes are found by id, so the step still applies after a node is re-created.
   const place = (placed) =>
@@ -21,6 +31,8 @@ export async function cleanUpWorkspace({ nodes, edges, findNode, findEdge, histo
       if (node) node.position = { ...position }
     })
 
+  // A module can still be dragged while the library loads.
+  await layoutReady()
   const before = positions()
   await relayoutNodes(nodes, edges)
   const after = positions()

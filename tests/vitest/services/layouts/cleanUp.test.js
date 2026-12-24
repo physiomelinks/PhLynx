@@ -1,15 +1,24 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../src/services/layouts/cytoscape.js', () => ({
-  relayoutNodes: vi.fn(async (nodes) => nodes.forEach((node, i) => (node.position = { x: 500 * i, y: 0 }))),
-}))
+vi.mock('../../../../src/services/layouts/cytoscape.js', () => {
+  const layoutReady = vi.fn(async () => {})
+  const relayoutNodes = async (nodes) => {
+    await layoutReady()
+    nodes.forEach((node, i) => (node.position = { x: 500 * i, y: 0 }))
+  }
+  return { layoutReady, relayoutNodes }
+})
 
 import { cleanUpWorkspace } from '../../../../src/services/layouts/cleanUp.js'
+import { layoutReady } from '../../../../src/services/layouts/cytoscape.js'
 import { useFlowHistoryStore } from '../../../../src/stores/historyStore.js'
 
+const find = (items) => (id) => items.find((item) => item.id === id)
+
+beforeEach(() => setActivePinia(createPinia()))
+
 it('is one undo step, which restores the positions and routes but keeps the step before it', async () => {
-  setActivePinia(createPinia())
   const history = useFlowHistoryStore()
   const nodes = [
     { id: 'a', position: { x: 1, y: 2 } },
@@ -19,8 +28,8 @@ it('is one undo step, which restores the positions and routes but keeps the step
   const edges = [
     { id: 'routed', data: { couplings: [1], waypoints } },
     { id: 'plain', data: { couplings: [] } },
+    { id: 'bare' },
   ]
-  const find = (items) => (id) => items.find((item) => item.id === id)
   const importUndo = vi.fn()
   history.addCommand({ type: 'add', undo: importUndo, redo: vi.fn() })
   const cleaned = [
@@ -30,7 +39,7 @@ it('is one undo step, which restores the positions and routes but keeps the step
 
   await cleanUpWorkspace({ nodes, edges, findNode: find(nodes), findEdge: find(edges), history })
   expect(nodes).toEqual(cleaned)
-  expect(edges.map((edge) => edge.data)).toEqual([{ couplings: [1] }, { couplings: [] }])
+  expect(edges.map((edge) => edge.data)).toEqual([{ couplings: [1] }, { couplings: [] }, undefined])
   expect(history.pointerIndex).toBe(1)
   expect(history.undoLabel).toBe('Clean up workspace')
 
@@ -42,4 +51,22 @@ it('is one undo step, which restores the positions and routes but keeps the step
   await history.redo()
   expect(nodes).toEqual(cleaned)
   expect(edges[0].data).toEqual({ couplings: [1] })
+})
+
+it('keeps a drag made while the layout library loads, and a second click then adds no step', async () => {
+  let loaded
+  layoutReady.mockReturnValue(new Promise((resolve) => (loaded = resolve)))
+  const history = useFlowHistoryStore()
+  const nodes = [{ id: 'a', position: { x: 1, y: 2 } }]
+  const options = { nodes, edges: [], findNode: find(nodes), findEdge: find([]), history }
+
+  const clicks = [cleanUpWorkspace(options), cleanUpWorkspace(options)]
+  nodes[0].position = { x: 30, y: 40 }
+  loaded()
+  await Promise.all(clicks)
+  expect(nodes[0].position).toEqual({ x: 0, y: 0 })
+  expect(history.pointerIndex).toBe(0)
+
+  await history.undo()
+  expect(nodes[0].position).toEqual({ x: 30, y: 40 })
 })
