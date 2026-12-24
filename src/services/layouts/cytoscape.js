@@ -7,6 +7,15 @@ const cytoscapePromise = import('cytoscape').then(({ default: cytoscape }) => {
 })
 
 /**
+ * Waits for the layout library, which loads in the background.
+ *
+ * @returns {Promise<void>}
+ */
+export async function layoutReady() {
+  await cytoscapePromise
+}
+
+/**
  * Physics settings for every fCoSE run. Only `randomize` differs between a fresh layout and a relayout.
  */
 const FCOSE_OPTIONS = {

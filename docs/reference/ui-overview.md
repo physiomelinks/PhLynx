@@ -149,7 +149,7 @@ Each change is one undo step (Ctrl/Cmd+Z). Moving both instances of a routed arr
 
 A route keeps a gap from the instances and turns as few times as it can. An arrow whose default line is already clear goes back to it. An arrow with no way through keeps its current route, and a notification (**Some Edges Kept Their Route**) says how many. Routing is one undo step, however many arrows it changes.
 
-**Clean up workspace** (dustpan) clears every arrow's route as it rearranges the instances.
+**Clean up workspace** (dustpan) clears every arrow's route as it rearranges the instances. Undo restores both.
 
 ---
 
