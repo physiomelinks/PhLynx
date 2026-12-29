@@ -15,7 +15,7 @@ import { useSkinLibraryStore } from '../stores/skinLibraryStore'
 import { parseModuleRef } from '../utils/config'
 import { NUM_GHOST_HANDLES_LEFT_RIGHT, NUM_GHOST_HANDLES_TOP_BOT } from '../utils/constants'
 import { buildGhostHandles, normaliseHandleSlots } from '../utils/handles'
-import { moduleRefOf, namespaceOfFileKey } from '../utils/namespaces'
+import { moduleRefOf, namespaceLabel, namespaceOfFileKey } from '../utils/namespaces'
 import { notify } from '../utils/notify'
 import { buildParametersReport } from '../utils/parameters/apply'
 import {
@@ -38,6 +38,22 @@ const MAX_NAMED_MODULES = 3
  * @returns {boolean}
  */
 const hasConfigMetadata = ({ configExtras = {} }) => Object.keys(configExtras).some((key) => key !== 'module_format')
+
+/**
+ * Names rebuilt modules, each with the namespace its config must be imported into to replace it. A module and its
+ * study's copy, which one import replaces, are named once.
+ *
+ * @param {Object[]} modules
+ * @returns {string[]}
+ */
+const rebuiltNames = (modules) => [
+  ...new Set(
+    modules.map(({ moduleRef, mathRef }) => {
+      const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
+      return `${moduleType}:${moduleSubtype} in "${namespaceLabel(namespaceOfFileKey(mathRef))}"`
+    }),
+  ),
+]
 
 /**
  * The library loaders.
@@ -242,12 +258,26 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
         replace,
         ...(namespace !== undefined && { namespace }),
       })
+      // Those on instances, as "Modules Rebuilt" names: not a study's own copy in its namespace.
+      const usedRefs = new Set(nodes.value.map((node) => node.data?.moduleRef))
+      const stillRebuilt = rebuiltNames(
+        libraryStore
+          .rebuiltInOtherNamespaces(content, namespace ?? namespaceOfFileKey(filename))
+          .filter(({ moduleRef }) => usedRefs.has(moduleRef)),
+      )
+      // Told even when a batch load quiets its other messages, as only another import replaces them.
+      if (stillRebuilt.length) {
+        notify.warning({
+          title: 'Rebuilt Modules Not Replaced',
+          message: `${filename} has the config of ${plural(stillRebuilt.length, 'rebuilt module')} in another namespace: ${listWithMore(stillRebuilt, MAX_NAMED_MODULES)}. Import the file again into the namespace named here to replace ${stillRebuilt.length > 1 ? 'them' : 'it'}.`,
+        })
+      }
       if (shouldNotify && added > 0) {
         notify.success({
           title: 'Configurations Loaded',
           message: `Loaded ${added} configurations from ${filename}.`,
         })
-      } else if (shouldNotify && added === 0) {
+      } else if (shouldNotify && !stillRebuilt.length) {
         notify.info({
           title: 'Configurations Not Loaded',
           message: `No new configurations were added from ${filename}.`,
@@ -450,10 +480,10 @@ export function useLibraryLoaders({ stores, diagram, parameters, trackEvent }) {
       notify.warning({ title: 'Some Parameters Not Applied', message: skippedParametersMessage(skippedParameters) })
     }
     if (rebuiltModules.length) {
-      const names = listWithMore(rebuiltModules, MAX_NAMED_MODULES)
+      const names = rebuiltNames(rebuiltModules.map((moduleRef) => libraryStore.availableModules.get(moduleRef)))
       notify.warning({
         title: 'Modules Rebuilt',
-        message: `The library and this file lack the original config of ${plural(rebuiltModules.length, 'module')}, rebuilt from the instances: ${names}. Citations, licence and default parameter set are missing. Import the module config to restore them.`,
+        message: `The library and this file lack the original config of ${plural(names.length, 'module')}, rebuilt from the instances: ${listWithMore(names, MAX_NAMED_MODULES)}. Citations, licence and default parameter set are missing. Import the module config into the namespace named here to restore them.`,
       })
     }
     if (piecesDropped.length) {
