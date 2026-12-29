@@ -402,7 +402,7 @@ describe('useImportExportSend selection exports', () => {
 
     it("leaves the workflow's copy, with a warning, when a parameters file goes with it", async () => {
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'values.json' }, true)
-      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('values.json') }))
+      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, message: expect.stringContaining('values.json') }))
       expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
     })
 

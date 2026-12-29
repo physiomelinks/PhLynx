@@ -279,6 +279,7 @@ export function useImportExportSend({
       notify.warning({
         title: 'Workflow not updated',
         message: `The study's workflow still runs the model as it was imported, as its parameters file, ${cellmlTarget.parameters}, is written for that model.`,
+        duration: 0,
       })
     }
     if (!findModuleArrayWorkflow(extras)) return generateOmexArchiveAction(finalName)
