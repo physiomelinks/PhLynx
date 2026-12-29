@@ -252,6 +252,8 @@ export function useImportExportSend({
     )
   }
 
+  let workflowWarning
+
   /**
    * Builds the CUFLynx archive: the OMEX archive, with the workflow an imported study carries brought up to date with
    * the model, so the workflow's steps run the model as it is now.
@@ -260,13 +262,16 @@ export function useImportExportSend({
    * - A plain CellML target that is the study's model needs nothing more, as every export writes that model.
    * - A plain CellML target that is the workflow's own copy is overwritten with the flattened model once the model has
    *   changed. The files the old copy imported stay in the archive.
-   * - Such a copy is left, with a warning, when the target also names a parameters file.
+   * - Such a copy is left, with a warning, when the target also names a parameters file. The warning stays until it is
+   *   closed or the next CUFLynx export.
    *
    * @param {string} finalName
    * @returns {Promise<Blob>}
    * @throws {Error} When the archive carries a workflow that targets a module array and the model can't be exported to CA.
    */
   const generateCuflynxArchiveAction = async (finalName) => {
+    workflowWarning?.close()
+    workflowWarning = undefined
     const extras = omexStore.preservedExtras
     const cellmlTarget = findCellmlTarget(extras)
     if (cellmlTarget && cellmlTarget.location !== omexStore.cellmlFileName && hasModelChanged.value) {
@@ -276,9 +281,10 @@ export function useImportExportSend({
         ])
       }
       // CA refuses a parameters file that names a constant the model lacks, and flattening moves constants to other components.
-      notify.warning({
+      workflowWarning = notify.warning({
         title: 'Workflow not updated',
         message: `The study's workflow still runs the model as it was imported, as its parameters file, ${cellmlTarget.parameters}, is written for that model.`,
+        duration: 0,
       })
     }
     if (!findModuleArrayWorkflow(extras)) return generateOmexArchiveAction(finalName)

@@ -370,8 +370,12 @@ describe('useImportExportSend selection exports', () => {
   })
 
   describe('to CUFLynx, with the workflow an imported study carries', () => {
-    /** Exports a model CA can't take, as it has a module named `global`, from a study whose workflow has the target. */
-    async function exportStudy(target, modelChanged) {
+    /**
+     * Opens the export of a model CA can't take, as it has a module named `global`, from a study whose workflow has the target.
+     *
+     * @returns {Promise<Function>} The export's action.
+     */
+    async function openStudyExport(target, modelChanged) {
       nodes.value[0].data.name = 'global'
       const file = (location, content) => ({ location, format: 'application/json', payload: new TextEncoder().encode(JSON.stringify(content)) })
       useOmexStore().setArchive({
@@ -383,8 +387,10 @@ describe('useImportExportSend selection exports', () => {
       })
       const { exportMenuItems, currentExportMode } = setup(modelChanged)
       await menuItem(exportMenuItems, 'CUFLynx').command()
-      return currentExportMode.value.action('model')
+      return currentExportMode.value.action
     }
+
+    const exportStudy = async (target, modelChanged) => (await openStudyExport(target, modelChanged))('model')
 
     it('leaves a workflow that targets a plain CellML model as it came when the model is unchanged', async () => {
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml' })
@@ -402,8 +408,19 @@ describe('useImportExportSend selection exports', () => {
 
     it("leaves the workflow's copy, with a warning, when a parameters file goes with it", async () => {
       await exportStudy({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'values.json' }, true)
-      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('values.json') }))
+      expect(notify.warning).toHaveBeenCalledWith(expect.objectContaining({ duration: 0, message: expect.stringContaining('values.json') }))
       expect(generateOmexArchive.mock.calls.at(-1)[3].extraFiles).toEqual([])
+    })
+
+    it('closes the warning of the export before, so repeated exports leave one open', async () => {
+      const closes = [vi.fn(), vi.fn()]
+      closes.forEach((close) => notify.warning.mockReturnValueOnce({ close }))
+      const action = await openStudyExport({ cellml_model_path: 'inputs/_target/flat.cellml', parameters: 'values.json' }, true)
+      await action('model')
+      expect(closes[0]).not.toHaveBeenCalled()
+      await action('model')
+      expect(closes[0]).toHaveBeenCalledOnce()
+      expect(closes[1]).not.toHaveBeenCalled()
     })
 
     it.each([[undefined], ['values.json']])(
