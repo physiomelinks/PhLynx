@@ -4,6 +4,7 @@ import { ref, computed, markRaw, shallowReactive, watch } from 'vue'
 import { normaliseConfig, buildModule, parseModuleRef, uniqueModuleRef } from '../utils/config'
 import {
   baseNameOf,
+  mathRefOf,
   moduleRefOf,
   resolveComponentFile,
   namespaceOfFileKey,
@@ -268,6 +269,29 @@ export const useLibraryStore = defineStore('library', () => {
         const parsed = parseModuleRef(ref)
         return parsed.moduleType === moduleType && parsed.moduleSubtype === moduleSubtype
       })
+  }
+
+  /**
+   * The rebuilt modules that configs would replace if loaded into another namespace, that of the module's math.
+   *
+   * @param {Object[]} configs
+   * @param {string|null} loadedInto - The namespace the configs were loaded into.
+   * @returns {Object[]}
+   */
+  function rebuiltInOtherNamespaces(configs, loadedInto) {
+    if (!Array.isArray(configs)) return []
+    return [...availableModules.value.values()].filter(({ isRebuilt, moduleRef, mathRef }) => {
+      const namespace = namespaceOfFileKey(mathRef)
+      if (!isRebuilt || namespace === (loadedInto || null)) return false
+      const { moduleType, moduleSubtype } = parseModuleRef(moduleRef)
+      return configs.some(
+        (config) =>
+          config.module_type === moduleType &&
+          config.module_subtype === moduleSubtype &&
+          typeof config.component_file === 'string' &&
+          mathRefOf(resolveComponentFile(namespace, config.component_file), config.component_type) === mathRef,
+      )
+    })
   }
 
   /** Keys of every CellML file with math or units in the library. */
@@ -1046,6 +1070,7 @@ export const useLibraryStore = defineStore('library', () => {
     findClashes,
     loadedNamespaces,
     namespacesWithFiles,
+    rebuiltInOtherNamespaces,
     addModule,
     addMathFile,
     createModuleForMath,

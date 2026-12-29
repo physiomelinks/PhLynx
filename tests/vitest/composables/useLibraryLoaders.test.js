@@ -25,6 +25,7 @@ function setUp({ nodes = [], library } = {}) {
     addMathFile: vi.fn(),
     addUnitsFile: vi.fn(),
     addConfigFile: vi.fn(() => 2),
+    rebuiltInOtherNamespaces: vi.fn(() => []),
     assignGlobalConstant: vi.fn(),
     getGlobalConstant: vi.fn(),
     setMathSource: vi.fn(),
@@ -180,7 +181,7 @@ describe('useLibraryLoaders', () => {
         isRebuilt: true,
       })
       expect(notify.warning).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining('1 module, rebuilt from the instances: pump:p1.') }),
+        expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining('1 module, rebuilt from the instances: pump:p1 in "study".') }),
       )
     })
 
@@ -246,6 +247,79 @@ describe('useLibraryLoaders', () => {
       }
     })
 
+    describe('when its config is imported into another namespace', () => {
+      const notReplaced = (name) =>
+        expect.objectContaining({ title: 'Rebuilt Modules Not Replaced', message: expect.stringContaining(`: ${name}.`) })
+
+      it.each([
+        ['pump:p1', 'study', 'study', 'other', 'pump:p1 in "study"'],
+        ['pump:p1', null, null, 'study', 'pump:p1 in "(no namespace)"'],
+        ['pump:v2:study', null, 'study', '', 'pump:v2 in "study"'],
+      ])('says where %s’s goes (study: %s)', async (moduleRef, studyNamespace, mathNamespace, wrong, name) => {
+        const mathRefUsed = mathNamespace ? mathRef : 'pump.cellml:pump'
+        const library = await loadEdited({
+          hasConfig: false,
+          studyNamespace,
+          dataOverrides: { moduleRef, mathRef: mathRefUsed },
+        })
+        for (const file of ['pump.cellml', 'other/pump.cellml']) library.addMath(`${file}:pump`, mathOf('original'))
+        notify.warning.mockClear()
+        const config = { ...realConfig, module_subtype: moduleRef.split(':')[1] }
+        const { loadConfigData } = setUp({ library, nodes: [{ data: { moduleRef } }] })
+
+        await loadConfigData([config], 'c.json', { namespace: wrong })
+        expect(notify.warning).toHaveBeenCalledExactlyOnceWith(notReplaced(name))
+        // The second import into it adds nothing, and still says where.
+        notify.warning.mockClear()
+        expect(await loadConfigData([config], 'c.json', { namespace: wrong, notify: false })).toMatchObject({ count: 0 })
+        expect(notify.warning).toHaveBeenCalledExactlyOnceWith(notReplaced(name))
+        expect(notify.info).not.toHaveBeenCalled()
+
+        notify.warning.mockClear()
+        expect(await loadConfigData([config], 'c.json', { namespace: mathNamespace ?? '' })).toMatchObject({ count: 1 })
+        expect(library.availableModules.get(moduleRef)).not.toHaveProperty('isRebuilt')
+        expect(notify.warning).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        [['pump:p1', 'pump:p1:study'], 'once for both when instances use both'],
+        [['pump:p1'], 'once when an instance uses only the module'],
+      ])('names %j %s', async (refs) => {
+        const { library } = await reopen('pump:p1')
+        library.addMath('other/pump.cellml:pump', mathOf('original'))
+        const nodes = refs.map((moduleRef) => ({ data: { moduleRef } }))
+        await setUp({ library, nodes }).loadConfigData([realConfig], 'c.json', { namespace: 'other' })
+        expect(notify.warning).toHaveBeenCalledExactlyOnceWith(notReplaced('pump:p1 in "study"'))
+      })
+
+      it('says nothing of a study’s copy no instance uses', async () => {
+        const { library } = await reopen('pump:p1')
+        library.addMath('pump.cellml:pump', mathOf('original'))
+        const nodes = [{ data: { moduleRef: 'pump:p1' } }]
+        await setUp({ library, nodes }).loadConfigData([realConfig], 'c.json', { namespace: '' })
+        expect(library.availableModules.get('pump:p1:study')).toMatchObject({ isRebuilt: true })
+        expect(notify.warning).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        ['another subtype', { module_subtype: 'v9' }],
+        ['other math', { component_file: 'valve.cellml' }],
+        ['no file', { component_file: undefined }],
+      ])('says nothing for a config of %s', async (_, change) => {
+        const library = await loadEdited({ hasConfig: false })
+        notify.warning.mockClear()
+        const nodes = [{ data: { moduleRef: 'pump:p1' } }]
+        await setUp({ library, nodes }).loadConfigData([{ ...realConfig, ...change }], 'c.json', { namespace: 'other' })
+        expect(notify.warning).not.toHaveBeenCalled()
+      })
+    })
+
+    it('says nothing was loaded from a config file that isn’t a list', async () => {
+      const library = await loadEdited({ hasConfig: false })
+      expect(await setUp({ library }).loadConfigData({}, 'c.json', { namespace: 'other' })).toEqual({ ok: false, count: 0 })
+      expect(notify.info).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Configurations Not Loaded' }))
+    })
+
     it('stays rebuilt when a study’s own configs load', async () => {
       const library = await loadEdited({ hasConfig: false })
       library.addConfigFile('c.json', [realConfig], { namespace: 'study', replace: true, replaceRebuilt: false })
@@ -289,14 +363,14 @@ describe('useLibraryLoaders', () => {
     }
 
     it.each([
-      ['pump:p1', false],
-      ['pump:v2:study', true],
-    ])('still marks %s as rebuilt after an export (warns: %s)', async (moduleRef, warns) => {
+      ['pump:p1', null],
+      ['pump:v2:study', 'pump:v2 in "study"'],
+    ])('still marks %s as rebuilt after an export (warns: %s)', async (moduleRef, named) => {
       const { library, entry } = await reopen(moduleRef)
       expect(library.availableModules.get(moduleRef)).toMatchObject({ isRebuilt: true })
-      if (warns) {
+      if (named) {
         expect(notify.warning).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining(`1 module, rebuilt from the instances: ${moduleRef}.`) }),
+          expect.objectContaining({ title: 'Modules Rebuilt', message: expect.stringContaining(`1 module, rebuilt from the instances: ${named}.`) }),
         )
       } else expect(notify.warning).not.toHaveBeenCalled()
       const namespace = moduleRef.split(':')[2] ?? null
